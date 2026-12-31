@@ -354,10 +354,13 @@ def hands_free_count(w):
 
 
 def release_from_hands(w, eid):
+    """eid leaves the hands, whichever verb takes it out of them, and the grip it was held by goes with it."""
     robot = w.robot_m()
     for hand, held in robot["hands"].items():
         if held == eid:
             robot["hands"][hand] = None
+    if "held_grip" in w.s["entities"].get(eid, {}):
+        w.mut(eid).pop("held_grip")
 
 
 def require_tool(ctx, capability, tool_id=None, consume=True):
@@ -1910,6 +1913,10 @@ def take_off(ctx):
 
 def _toggle_inverse(name):
     def inverse(ctx, before):
+        mech = before["entity"].get("mech") or {}
+        extents = [float(mech.get(k) or 0.0) for k in ("open_frac", "exposed_frac", "lift_frac")]
+        if name in ("open", "close") and any(0.01 < frac < 0.99 for frac in extents):
+            return None                 # it stood half open: neither verb puts that back
         return {"action": name, "target": ctx.args["target"]}
     return inverse
 

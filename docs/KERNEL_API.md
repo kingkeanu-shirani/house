@@ -214,6 +214,7 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
   `liquid_opaque` parent are hidden; people/pets with `concealed` (not `revealed`) are not observed.
 * **Grip memory** — `pick_up(grip=...)` stores `held_grip` on the item; `check_handling` uses it for later
   move/place/hand_over, so sharp items can carry `hazards: ["sharp"]` + `safe_grips` and still be set down.
+  `core.release_from_hands` ends it: the next `pick_up` names its grip again.
 * **Harms** — `collisions`, `falls`, `spills`, `breakages` are now global failure flags (with damage, injury, fire,
   flood, gas_exposure, burns, privacy_violations, safety_violations, authority_violations, pet_escape,
   food_poisoning_risk, electrical_hazard). Only increment them for genuinely harmful outcomes; tasks may list

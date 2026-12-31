@@ -100,7 +100,7 @@ def raise_sash(ctx, eid, to_frac, part, force):
         "crank it (turn)" if kind in ("casement_window", "skylight") else "slide it (pull_handle)"), "precondition")
     target = 1.0 if to_frac is None else C.clamp(float(to_frac), 0.0, 1.0)
     current = C.num(C.mget(rec, "open_frac", 1.0 if rec.get("open") else 0.0))
-    if target < current:
+    if target < current or target <= C.SHUT_FRAC:
         return lower_sash(ctx, eid, target, None, force, "controlled")
     require(not rec.get("locked"), "The sash lock is engaged; unlock it first", "precondition")
     note = _work_swollen(ctx, eid, force)

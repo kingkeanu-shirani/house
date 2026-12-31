@@ -63,7 +63,9 @@ exact catalog text; this one is the houseplant watering task).
 
 Undo uses inverse actions and current preconditions. It cannot restore elapsed
 time, replenish consumed water, reverse washing, move a hidden object, or cross
-a door that has since closed. Irreversible operations clear the undo stack.
+a door that has since closed. An act that found the thing closed already, and an
+`open` or `close` of a thing that stood half open, are not on the undo stack: `undo` then takes back the act before
+them. Irreversible operations clear the undo stack.
 Snapshots are for comparisons; there is no agent action to load arbitrary state.
 
 ## Robot body (kernel v3.0)

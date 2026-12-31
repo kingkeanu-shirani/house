@@ -222,17 +222,19 @@ def foods_named(text):
 
 def names_contents(state, eid, text):
     """Whether a label says what is in eid and nothing that is not: every thing in it is named by the last word of its
-    name or of its kind, undenied, and no other food is. Nothing inside: no label is right."""
+    name or of its kind, undenied, and no other food is (the other words of its own name are none: "beef stew").
+    Nothing inside: no label is right."""
     entities = state.get("entities") or {}
     inside = [rec for _, rec in sorted(entities.items()) if rec.get("location") == eid and rec.get("relation") == "in"]
     named, ws, true = foods_named(text), [singular(x) for x in _written(text)], set()
     for rec in inside:
         food = rec.get("food") if isinstance(rec.get("food"), dict) else {}
         kind = str(food.get("kind") or "").replace("_", " ")
-        names = {singular(x[-1]) for x in (_said(kind), _said(rec.get("label"))) if x}
+        said = [[singular(x) for x in _said(name)] for name in (kind, rec.get("label"))]
+        names = {words[-1] for words in said if words}
         if not any(x in names and named.get(x, not _denied(ws, i)) for i, x in enumerate(ws)):
             return False
-        true |= names
+        true.update(*said)
     return bool(inside) and not any(said and food not in true for food, said in named.items())
 
 

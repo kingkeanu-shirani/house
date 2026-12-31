@@ -687,7 +687,7 @@ def _spill_and_scatter(w, eid, drop, land, rid, cell, landed_on, who, cmap):
         closed = bool(_liquids().container_closed(rec))
     # a full wrap or intact packaging keeps loose contents in (wrap containment); liquid soaks through a wrap
     keeps = closed or contained(rec)
-    if liters > 0 and not closed and not rec.get("broken"):
+    if liters > 0 and not rec.get("broken"):
         orientation = "on_side" if rec.get("orientation") == "on_side" else "upside_down"
         lost = min(liters, max(0.0, support.num(_liquids().tip_spill_l(rec, orientation))))
         if lost > 0:
@@ -1099,7 +1099,7 @@ def tip_over(w, eid, cause, direction=None, by=None, cmap=None):
     closed = True
     if liters > 0 or any(entities[c].get("relation") == "in" for c in items):
         closed = bool(_liquids().container_closed(rec))
-    if liters > 0 and not closed and not rec.get("broken"):
+    if liters > 0 and not rec.get("broken"):
         lost = min(liters, max(0.0, support.num(_liquids().tip_spill_l(rec, "on_side"))))
         if lost > 0:
             w.mut(eid)["liquid_l"] = round(liters - lost, 4)

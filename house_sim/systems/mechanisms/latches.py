@@ -274,9 +274,21 @@ def _gate_latch(ctx, eid, engage, lift):
     return "The latch bar rests on top of the catch ({} it)".format("lifting did not line up" if lift else "it sits low and misses")
 
 
+def _undo_by(verb, unless):
+    """The inverse of latch and unlatch: the other one, or none with the argument `unless` or when the act found the
+    part as it leaves it (only this domain's own marks changed)."""
+    def inverse(ctx, before):
+        own = "entities.{}.".format(ctx.args["target"])
+        acted = any(d["path"].startswith(own) and d["path"][len(own)] != "_" for d in ctx.w.changes())
+        if ctx.args.get(unless) or not acted:
+            return None
+        return {"action": verb, "target": ctx.args["target"], "part": ctx.args.get("part")}
+    return inverse
+
+
 @action("latch", params={"target": "entity", "part": "?str", "destination": "?entity", "lift": {"type": "bool", "default": False}},
         duration=lambda ctx: 3.0 + ctx.data.get("extra_s", 0.0), energy=0.005, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "unlatch", "target": ctx.args["target"], "part": ctx.args.get("part")} if not ctx.args.get("destination") else None,
+        inverse=_undo_by("unlatch", "destination"),
         doc="Engage a latch: a gate/door latch or bolt (lift=true lifts a sagging gate to line the bar up), part=hasp|drop_bolt|"
             "child_lock|child_stop|guard|tieback(s)|tieback_left|cord|frame|frame_left|tray|brakes|harness|panel|hatch|hold_open, "
             "clasps or snap-lid tabs, or snap a held padlock through a hasp (destination=door/gate/suitcase).")
@@ -348,7 +360,7 @@ def latch(ctx):
 
 @action("unlatch", params={"target": "entity", "part": "?str", "code": "?str"},
         duration=lambda ctx: 3.0 + ctx.data.get("extra_s", 0.0), energy=0.005, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "latch", "target": ctx.args["target"], "part": ctx.args.get("part")} if not ctx.args.get("code") else None,
+        inverse=_undo_by("latch", "code"),
         doc="Release a latch: gate/door latch or bolt, part=hasp|drop_bolt|child_lock|child_stop|guard|tieback(s)|cord|frame|tray|"
             "brakes|panel|hatch|hold_open, clasps or snap tabs; open a padlock with its held key or code=<combination> (three "
             "wrong codes = brute force).")
@@ -462,9 +474,10 @@ def _padlock_on(ctx, pad, host):
     pm = w.mut(pad)
     for key in ("spos", "pos", "shelf", "held_hand"):
         pm.pop(key, None)
-    room = w.robot["room"]
-    pm["location"], pm["relation"] = room, "attached"
-    pm["pos"] = list(C.doorway_cell(w.s, host, room) or w.robot.get("pos") or [0, 0])
+    where = host if hrec.get("portable") else w.robot["room"]         # it goes where a suitcase goes; a gate stays
+    pm["location"], pm["relation"] = where, "attached"
+    if where != host:
+        pm["pos"] = list(C.doorway_cell(w.s, host, where) or w.robot.get("pos") or [0, 0])
     pm["mounted"] = True
     pm["hanging_on"] = host
     pm["shackle_closed"] = True
@@ -473,7 +486,7 @@ def _padlock_on(ctx, pad, host):
     rm, mech = C.mut_mech(w, host)
     mech["hasp"] = hasp
     sync_hasp_lock(w, host)
-    w.log_move(pad, "robot", room)
+    w.log_move(pad, "robot", where)
     return "Snapped the padlock shut on the {}".format(C.ref(ctx, host, hrec.get("label", host)))
 
 

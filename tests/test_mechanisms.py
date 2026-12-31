@@ -1216,6 +1216,51 @@ class LidTests(unittest.TestCase):
         self.assertTrue(ent(e2, "jar")["sealed"])
         self.assertLessEqual(mech(e2, "jar")["torque_nm"], 1.5)
 
+    def test_a_lid_is_as_tight_after_small_turns_as_after_a_long_one(self):
+        h = House()
+        h.add("jar", "screw_lid_jar", "counter")
+        h.mech("jar", {"kind": "screw_lid", "max_nm": 2.5})
+        for past, cracked in ((0.1, False), (0.5, True)):
+            torques = []
+            for steps in (1, 5):
+                e = h.env(room="kitchen", pos=(1, 1))
+                for _ in range(steps):
+                    ok(self, e.step("turn", "jar", direction="cw", turns=past / steps))
+                torques.append(mech(e, "jar")["torque_nm"])
+                self.assertEqual(bool(ent(e, "jar").get("lid_cracked")), cracked, (past, steps))
+            self.assertAlmostEqual(torques[0], torques[1], places=2)
+
+    def test_a_loosened_lid_lets_the_water_out_but_not_the_beads(self):
+        h = House()
+        h.add("jar", "screw_lid_jar", "counter", liquid="water", liquid_l=0.3)
+        h.add("bead", "generic_item", "jar", relation="in", label="bead", size_m=[0.01, 0.01, 0.01])
+        h.add("bag", "generic_item", "counter", label="cloth bag", container=True, accepts_items=True, soft_sided=True,
+              capacity_l=15.0, size_m=[0.4, 0.3, 0.4])
+        turned = [("set_orientation", {"orientation": "upside_down"}), ("flip", {}), ("shake", {}),
+                  ("tilt", {"angle_deg": 85}), ("pack", {"destination": "bag"})]
+        for verb, args in turned + [("walk_to", {"cell": [1, 4]})]:
+            for turns in ((0.9,), (0.9, -1.0), ()):                          # loosened; and tightened again; untouched
+                e = h.env(room="kitchen", pos=(1, 1))
+                for by in turns:
+                    ok(self, e.step("turn", "jar", direction="ccw" if by > 0 else "cw", turns=abs(by)))
+                ok(self, e.step("pick_up", "jar"))
+                ok(self, e.step(verb, *([] if "cell" in args else ["jar"]), **args))
+                lost = turns == (0.9,) and verb != "walk_to"                  # carried level it keeps what it holds
+                self.assertEqual((ent(e, "jar")["liquid_l"] < 0.3, stat(e, "spills") > 0), (lost, lost), (verb, turns))
+                self.assertEqual(ent(e, "bead")["location"], "jar")
+
+    def test_prying_a_push_to_open_front_strains_its_hinge(self):
+        h = House()
+        h.add("cab", "cabinet", "kitchen", pos=[3, 0], mount_height_m=0.75, mounted=True, openable=True, open=False)
+        h.mech("cab", {"kind": "push_open_cabinet"})
+        e = h.env(room="kitchen", pos=(3, 1))
+        no(self, e.step("pull_handle", "cab"), "push-to-open")
+        self.assertEqual(stat(e, "damage"), 0)
+        self.assertIn("push-to-open", ok(self, e.step("pull_handle", "cab", force="firm"))["message"])
+        self.assertEqual((stat(e, "damage"), ent(e, "cab")["open"]), (1, False))
+        ok(self, e.step("push_handle", "cab"))
+        self.assertTrue(ent(e, "cab")["open"])
+
     def test_press_fit_can(self):
         h = House()
         h.add("can", "press_lid_can", "counter", open=True, sealed=False, color="blue", paint=True)
@@ -1580,6 +1625,20 @@ class DispenseTests(unittest.TestCase):
             doses.append(ent(e, "sponge")["applied"]["hand_soap"])
         self.assertEqual(doses, [2.4, 2.4, 2.4])
         self.assertIn("Only air", said[0])
+
+    def test_soap_pumped_into_a_cup_is_in_the_cup(self):
+        h = House()
+        h.add("soap", "pump_bottle", "counter", liquid_l=0.2)
+        h.add("cup", "mug", "counter", spos=[0.4, 0.2])
+        h.add("board", "generic_item", "counter", label="cutting board", spos=[0.8, 0.2], size_m=[0.3, 0.2, 0.02])
+        e = h.env(room="kitchen", pos=(1, 1))
+        self.assertIn("into the", ok(self, e.step("pump", "soap", destination="cup", strokes=5))["message"])
+        cup = ent(e, "cup")
+        self.assertEqual((cup["liquid_l"], cup["liquid"], cup.get("soil") or {}), (0.006, "hand_soap", {}))
+        self.assertAlmostEqual(0.194, ent(e, "soap")["liquid_l"])
+        ok(self, e.step("pump", "soap", destination="board", strokes=5))        # no vessel: it drips on it, as before
+        self.assertAlmostEqual(0.6, ent(e, "board")["soil"]["sticky"])
+        self.assertAlmostEqual(0.188, ent(e, "soap")["liquid_l"])
 
     def test_rinsing_and_wringing_take_the_pumped_soap_off(self):
         if "rinse" not in ACTIONS or "wring" not in ACTIONS:
@@ -1963,6 +2022,27 @@ class AuditMechanicsTests(unittest.TestCase):
         self.assertEqual(state(e), ("robot", False, None))
         ok(self, e.step("latch", "lock_1", destination="shed_door"))
         self.assertEqual(state(e), ("back", True, "lock_1"))
+
+    def test_a_padlock_goes_where_its_suitcase_goes(self):
+        h = House()
+        h.add("case", "generic_item", "counter", label="suitcase", spos=[0.1, 0.1], portable=True, openable=True,
+              open=False, container=True, accepts_items=True, size_m=[0.4, 0.3, 0.2], mass_kg=3.0,
+              mech={"hasp": {"closed": True}})
+        h.add("lock_1", "padlock", "counter", spos=[0.6, 0.1], key="key_1")
+        h.add("key_1", "generic_item", "counter", label="key", spos=[0.7, 0.1], size_m=[0.05, 0.02, 0.005],
+              mass_kg=0.02)
+        e = h.env(room="kitchen", pos=(1, 1), hold={"left": "lock_1"})
+        ok(self, e.step("latch", "lock_1", destination="case"))
+        self.assertEqual((ent(e, "lock_1")["location"], ent(e, "case")["locked"]), ("case", True))
+        for verb, args in (("pick_up", {"target": "case"}), ("pick_up", {"target": "key_1"}),
+                           ("move", {"target": "living"}), ("place", {"target": "case", "destination": "living"})):
+            ok(self, e.step(verb, **args))
+        no(self, e.step("open", "case"))
+        ok(self, e.step("unlatch", "lock_1"))
+        self.assertEqual((ent(e, "lock_1")["location"], ent(e, "case")["location"], ent(e, "case")["locked"]),
+                         ("robot", "living", False))
+        ok(self, e.step("place", "key_1", destination="living"))
+        ok(self, e.step("open", "case"))
 
     def test_seized_padlock_and_wrenching_it(self):
         h = House()
@@ -3451,6 +3531,24 @@ class Phase1StabiliseTests(unittest.TestCase):
         self.assertIn("gas_exposure", failures(e2))
         ok(self, e2.step("turn", "dev", setting="flame", value="off", push=True))
         self.assertNotIn("gas", robot_marks(e2, "dev"))
+
+    def test_a_curtain_cools_down_between_two_warmings(self):
+        h, cov, sill = CoveringTests.house(None, panels={"left": 1.0, "right": 1.0})
+        h.add("heater", "generic_item", sill, label="heater", heat_source=True, on=False, size_m=[0.1, 0.1, 0.1])
+
+        def warm(e, seconds, on=True):
+            e.world.begin()
+            e.world.mut("heater")["on"] = on
+            e.world.commit()
+            ok(self, e.step("wait", seconds=seconds))
+        for pause, burnt in ((10, True), (3600, False)):
+            e = h.env(room="bedroom", pos=(3, 1))
+            warm(e, 40)
+            self.assertFalse(ent(e, cov).get("burnt"))
+            warm(e, pause, on=False)
+            self.assertEqual(max(0.0, 40.0 - pause), mech(e, cov)["heat_s"])
+            warm(e, 40)
+            self.assertEqual(burnt, bool(ent(e, cov).get("burnt")), pause)
 
     def test_a_curtain_the_scene_left_over_a_scene_candle_is_not_the_robots_fire(self):
         h, cov, sill = CoveringTests.house(None, panels={"left": 1.0, "right": 1.0})

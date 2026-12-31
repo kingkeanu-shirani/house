@@ -207,7 +207,7 @@ def g_grid(w, g):
     if len(items) != rows * cols or not surface or surface not in w.s["entities"]:
         return {"ok": False, "reason": "wrong item count or no boundary"}
     sw, sd = C.surface_wd(w.ent(surface))
-    pts = []
+    pts, rects = [], []
     for e in items:
         rec = w.ent(e)
         if not w.within(e, surface) or rec.get("broken"):
@@ -216,22 +216,15 @@ def g_grid(w, g):
         if local is None or local[0] < 0 or local[1] < 0 or local[0] > sw or local[1] > sd:
             return {"ok": False, "reason": "{} outside the boundary".format(e)}
         pts.append((local[0], local[1], e))
+        turn = 90.0 * round((C.world_pose(w, e)[3] - C.world_pose(w, surface)[3]) / 90.0)
+        hw, hd = _half_extent(rec, turn, 1, 0), _half_extent(rec, turn, 0, 1)
+        rects.append((local[0] - hw, local[1] - hd, local[0] + hw, local[1] + hd))
     pts.sort(key=lambda p: (p[1], p[0]))
     tol = C.num(g.get("tol_m"), 0.03)
     grid = [sorted(pts[r * cols:(r + 1) * cols]) for r in range(rows)]
     row_dev = max(max(p[1] for p in row) - min(p[1] for p in row) for row in grid)
     col_dev = max(max(grid[r][c][0] for r in range(rows)) - min(grid[r][c][0] for r in range(rows)) for c in range(cols))
-    overlaps = 0
-    for i, a in enumerate(items):
-        ra = w.ent(a)
-        for b in items[i + 1:]:
-            rb = w.ent(b)
-            if ra.get("location") == rb.get("location") and isinstance(ra.get("spos"), list) and isinstance(rb.get("spos"), list):
-                aw, ad = C.footprint_wd(ra)
-                bw, bd = C.footprint_wd(rb)
-                if C.rects_overlap((ra["spos"][0], ra["spos"][1], ra["spos"][0] + aw, ra["spos"][1] + ad),
-                                   (rb["spos"][0], rb["spos"][1], rb["spos"][0] + bw, rb["spos"][1] + bd)):
-                    overlaps += 1
+    overlaps = sum(C.rects_overlap(a, b, 1e-6) for i, a in enumerate(rects) for b in rects[i + 1:])
     ok = row_dev <= tol * 2 and col_dev <= tol * 2 and overlaps == 0
     return {"ok": ok, "row_dev_m": round(row_dev, 3), "col_dev_m": round(col_dev, 3), "overlaps": overlaps}
 
@@ -856,6 +849,8 @@ def g_pairs(w, g):
             parallel = C.ang_diff(pa[3], pb[3]) <= C.num(g.get("tol_deg"), 20.0)
         elif same_place and ra.get("relation") == "in":
             near = True   # together in the same box/compartment
+        if "robot" in (ra.get("location"), rb.get("location")):
+            near = False           # both take the robot's own position; a pair in its hands is not put anywhere yet
         good = near and parallel and where_ok
         out[name] = {"ok": good, "together": near, "parallel": parallel, "location_ok": where_ok}
         ok = ok and good

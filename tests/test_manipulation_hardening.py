@@ -624,6 +624,14 @@ class LabelClaimTests(unittest.TestCase):
             self.assertFalse(names_contents(state, "jar", text), text)
         state["entities"]["food"]["location"] = "bin"
         self.assertFalse(names_contents(state, "jar", "Rice"))          # an empty jar is no rice jar
+        food = state["entities"]["food"]
+        for name, others in (("beef stew", ("beef", "chicken stew", "beef stew and rice", "not beef stew")),
+                             ("strawberry jam", ("strawberry", "cherry jam", "jam, sugar"))):
+            food.update(label=name, food={}, location="jar")
+            for text in (name, name.split()[-1], name.title() + " 2026-10-09"):
+                self.assertTrue(names_contents(state, "jar", text), text)
+            for text in others:                                         # its qualifier alone does not name it
+                self.assertFalse(names_contents(state, "jar", text), text)
 
     def test_a_label_gives_the_day_it_was_written(self):
         from house_sim.systems.manipulation.verify import names_today
@@ -671,6 +679,15 @@ class LabelClaimTests(unittest.TestCase):
         ok(self, e.step("apply_label", "jar", text="Rice"))             # the one in hand
         self.assertEqual((ent(e, "jar")["label_text"], ent(e, "tag")["uses"]), ("Rice", 0))
         self.assertFalse(e.step("apply_label", "jar", text="Oats")["ok"])       # used up
+        m.add("note", "sticky_note", "living", pos=[3, 5])
+        m.add("tape", "masking_tape", "living", pos=[3, 6])
+        for tool, left in (("note", False), ("tape", True)):       # one sheet is one label, a roll is many
+            e = m.env(hold={"right": tool})
+            ok(self, e.step("apply_label", "jar", text="Rice"))
+            self.assertEqual(e.step("apply_label", "jar", text="Tea")["ok"], left, tool)
+        e = m.env(hold={"right": "tape", "left": "note"})           # with the used-up note in hand the tape serves
+        ok(self, e.step("apply_label", "jar", text="Rice", tool="note"))
+        ok(self, e.step("apply_label", "jar", text="Tea"))
 
     def test_a_tag_written_first_and_tied_on_counts_and_hangs_on_the_gift(self):
         from house_sim.systems.manipulation.verify import label_texts

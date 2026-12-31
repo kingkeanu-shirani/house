@@ -307,6 +307,10 @@ Each of these can make a score too low.
   * `velcro`, `tie` and `squeeze` accept nearly anything and say that it is done; on a thing without a strap or a cord
     nothing changes.
   * `label` with `replace` peels the old label off without leaving a scrap to throw away; `remove_label` leaves one.
+  * A single tag or sticky note put on with `apply_label` is used up, but the empty piece stays in the hand; its words are
+    on the thing. Paper, film and tape leave the roll with their weight, and what is wrapped or taped does not gain it.
+  * `undo` after `latch` or `unlatch` on several parts at once (both tiebacks, all tabs of a lid) moves all of them, also
+    those that were so before.
   * A probe of a pot counts for its plant, but a report about the pot is not one about the plant (T-7b4f140db3b230-01).
 * The rules were checked against honest plans that others than the specs' authors wrote, and the plans that failed
   wrongly were the reason for many fixes. That is a check on known plans, not a rate for new ones.
