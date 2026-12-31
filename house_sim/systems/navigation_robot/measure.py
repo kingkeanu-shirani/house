@@ -436,7 +436,7 @@ def mark(ctx):
     w = ctx.w
     state = w.s
     target = ctx.args["target"]
-    ctx.obj(target, touch=True)
+    rec = ctx.obj(target, touch=True)
     # realistic perception: an unfamiliar thing is refused identify-first, before any check whose wording could name it
     # (closeout_REV 7 / VER2 6: "Hold a pencil" was rewritten to "Hold a unfamiliar medium object" for an unfamiliar
     # pencil alone, telling it from every other unfamiliar twin)
@@ -449,6 +449,14 @@ def mark(ctx):
     require(tool, "Hold a pencil", "capability")
     height = ctx.args["height_m"]
     require(height <= geometry.robot_reach_m(state) + 1e-9, "Too high to mark from here; use a step stool", "capability")
+    size = [float(v) for v in rec.get("size_m") or [C.CELL] * 3]
+    bottom = geometry.height_m(state, target)
+    require(ctx.args["x_m"] <= max(size[:2]) + 1e-6,
+            "That is past the end of it (it is about {:.1f} m wide)".format(max(size[:2])), "argument")
+    require(height <= bottom + size[2] + 1e-6,
+            "That is above the top of it (it is about {:.1f} m high)".format(bottom + size[2]), "argument")
+    require(rec.get("portable") or height >= bottom - 1e-6,
+            "That is below it (it starts about {:.1f} m up)".format(bottom), "argument")
     measured = C.num((C.nav_read(state).get("measured") or {}).get(target), -1e9)
     precise = C.now(state) - measured <= 900.0
     err = ctx.rng.uniform(-1.0, 1.0) if precise else ctx.rng.uniform(-15.0, 15.0)

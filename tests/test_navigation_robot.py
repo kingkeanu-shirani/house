@@ -1889,6 +1889,23 @@ class TestMeasure(unittest.TestCase):
         ok(self, step(env2, "mark", "wall", height_m=1.45, x_m=0.5))
         self.assertEqual(len(env2.world.s["entities"]["wall"]["marks"]), 1)
 
+    def test_a_mark_lies_on_the_thing(self):
+        # the height was held against the robot's reach alone and x_m against nothing: marks in the air beside it
+        self.m.add("low", "generic_item", "living", pos=[6, 4], label="cabinet", portable=False, size_m=[0.6, 0.4, 0.8])
+        self.m.add("high", "generic_item", "living", pos=[6, 4], label="wall cabinet", portable=False, mounted=True,
+                   mount_height_m=1.4, size_m=[0.4, 0.6, 0.7])
+        env = self.m.env(pos=(6, 5), hold={"left": "pencil"})
+        for target, height, x, why in (("low", 1.5, 0.0, "above the top"), ("low", 0.5, 10.0, "past the end"),
+                                       ("high", 0.5, 0.0, "below"), ("low", 0.8, 0.6, None), ("low", 0.0, 0.0, None),
+                                       ("high", 1.4, 0.6, None)):
+            r = step(env, "mark", target, height_m=height, x_m=x)
+            if why is None:
+                ok(self, r)
+            else:
+                self.assertEqual((r["ok"], r["category"]), (False, "argument"), (target, height, x))
+                self.assertIn(why, r["message"])
+        self.assertEqual([len(env.world.s["entities"][e]["marks"]) for e in ("low", "high")], [2, 1])
+
 
 def building():
     reg = default_registry()
