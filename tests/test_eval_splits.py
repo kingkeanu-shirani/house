@@ -916,6 +916,12 @@ class PackagingTests(Isolated):
                     self.assertNotIn(secret, reason)
             for name in ("reports/public_page.html", "tests/test_fixture.py", "docs/notes.md"):
                 self.assertIn(name, listing["sdist"] + listing["wheel"], name)
+            # what Windows PowerShell 5.1's `>` writes, and its relatives: the same files are private for the same reasons
+            texts = {path: (root / path).read_text(encoding="utf-8") for path in files if not path.endswith(".py")}
+            for encoding in ("utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-8"):
+                for path, text in texts.items():
+                    (root / path).write_bytes(text.encode(encoding))
+                self.assertEqual(S.packaging_audit(root)["reasons"], audit["reasons"], encoding)
             # without the key and the manifest in the home directory, only the key and manifest-seed checks go away
             with fresh_home(self.tmp):
                 reasons = S.packaging_audit(root)["reasons"]

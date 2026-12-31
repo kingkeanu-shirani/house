@@ -1455,7 +1455,8 @@ def packaging_audit(root=None):
             if context is None:
                 context = _audit_context()
             try:
-                text = (root / path).read_bytes().decode("utf-8", "replace")
+                # without the NULs UTF-16 and UTF-32 text (PowerShell 5.1's `>`) reads as its ASCII, marked or not
+                text = (root / path).read_bytes().decode("utf-8", "replace").replace("\0", "")
             except OSError:
                 reason = "could not be read for the audit (reported, fail closed)"
             else:
