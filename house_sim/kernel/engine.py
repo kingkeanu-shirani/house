@@ -858,6 +858,14 @@ class HouseEnv:
         if record is not None and self.realism.novel_unidentified(target_id, record):
             raise ActionError(NOVEL_OPERATE_MESSAGE, "precondition")
 
+    def _may_act(self, spec):
+        """What refuses a command whatever it names: a stopped or powered-down robot, quiet mode."""
+        state = self.world.s
+        if state["robot"].get("stopped") and not spec.stopped_ok:
+            raise ActionError(STOPPED, "precondition")
+        body.power_guard(state, spec)           # PowerOff unless the action may run powered down (wait)
+        body.quiet_guard(state, spec)           # quiet mode: a declared noise_db over the quiet limit
+
     def _name_people(self, spec, raw, ordered=False):
         """"requester", "resident" or a seen person's name in a person parameter of `raw`, as a household says it: the
         id (dialogue.resolve_person), which realism then treats like a typed one (refused in the dark) -- a step's in
@@ -878,10 +886,7 @@ class HouseEnv:
         self._name_people(spec, command, ordered=True)
         args = spec.validate(command)
         w = self.world
-        if w.s["robot"].get("stopped") and not spec.stopped_ok:
-            raise ActionError(STOPPED, "precondition")
-        body.power_guard(w.s, spec)
-        body.quiet_guard(w.s, spec)
+        self._may_act(spec)
         ctx = Ctx(self, spec, args, random.Random("{}:{}:nested:{}".format(self.seed, w.s["steps"], name)))
         self._refuse_novel_operate(spec, args)      # as step() does: a domain chain operates no unfamiliar thing either
         for _, _, fn in BEFORE.get(name, []):
@@ -994,15 +999,12 @@ class HouseEnv:
         unseen = False                  # refused, and it named something the robot does not perceive
 
         def entry_checks(raw):
-            """What refuses a command whatever it names: its form, a stopped or powered-down robot, quiet mode."""
+            """What refuses a command whatever it names: its form, then _may_act."""
             nonlocal malformed
             malformed = True
             args = spec.validate(raw)
             malformed = False
-            if state["robot"].get("stopped") and not spec.stopped_ok:
-                raise ActionError(STOPPED, "precondition")
-            body.power_guard(state, spec)           # PowerOff unless the action may run powered down (wait)
-            body.quiet_guard(state, spec)           # quiet mode: a declared noise_db over the quiet limit
+            self._may_act(spec)
             return args
 
         try:
@@ -2078,16 +2080,15 @@ class HouseEnv:
             raw = {"target": target}
             if "tool" in spec.params and held:
                 raw["tool"] = held[0]
-            saved = clone(state)
             self.world.begin()
             try:
                 args = spec.validate(raw)
-                body.power_guard(state, spec)           # as step: nothing but wait while powered down
-                body.quiet_guard(state, spec)
+                self._may_act(spec)
                 ctx = Ctx(self, spec, args, random.Random(0))
                 for _, _, fn in BEFORE.get(name, []):
                     fn(ctx)
                 spec.fn(ctx)
+                body.quiet_guard(state, spec, ctx)
                 result.append({"action": name, "available": True, "reason": ""})
             except ActionError as exc:
                 result.append({"action": name, "available": False, "reason": str(exc)})
@@ -2095,8 +2096,6 @@ class HouseEnv:
                 result.append({"action": name, "available": False, "reason": type(exc).__name__})
             finally:
                 self.world.rollback()
-                self.world.s.clear()
-                self.world.s.update(saved)
         return result
 
     # ------------------------------------------------------------------

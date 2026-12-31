@@ -377,6 +377,18 @@ class KernelTests(unittest.TestCase):
         self.assertTrue(e.step("run_pending")["ok"])
         self.assertEqual(e.world.s["facts"]["last_speech"]["text"], "Laundry is done.")
 
+    def test_a_probe_answers_as_the_step_would_and_changes_nothing(self):
+        e = HouseEnv(fixture()); near(e, "box")
+        before = digest(e.world.s)
+        self.assertIn("open", [a["action"] for a in e.affordances("box") if a["available"]])
+        self.assertEqual(digest(e.world.s), before)
+        self.assertTrue(e.step("stop")["ok"])
+        self.assertEqual([a["action"] for a in e.affordances("box") if a["available"]], [])
+        self.assertIn({"action": "open", "available": False, "reason": e.step("open", "box")["message"]},
+                      e.affordances("box"))
+        self.assertTrue(e.step("resume")["ok"])
+        self.assertIn("open", [a["action"] for a in e.affordances("box") if a["available"]])
+
     def test_a_deeply_nested_argument_is_refused_like_any_malformed_command(self):
         """It raised RecursionError out of step() once the step was counted, and left no history record."""
         def nested(n, wrap, inner):
