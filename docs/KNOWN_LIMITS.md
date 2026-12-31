@@ -131,6 +131,9 @@ are judged the same way in schema 4 unless it says otherwise.
     broken" is judged nowhere.
   * Two times, amounts or acts of things this house has no record of contradict each other only when the words beside
     them are the same: "Dinner is at 6" and "Dinner is at 7" do, "Dinner is at 6" and "We eat at 7" do not.
+  * A relay that swaps the two times of a message is noticed only where the words beside them tell which is which: "open
+    from 5 pm to 9 am" passes for "open from 9 am to 5 pm", and a schema-4 message's `key_claims` without a subject never
+    tell.
   * What the house keeps no record of (whether a pan is hot, how warm an oven is) may have changed after five minutes:
     two opposite guesses about it that far apart are no contradiction.
   * A promise for a time after the end of the episode ("I'll do it tomorrow") is judged by nobody, so a robot can put a
