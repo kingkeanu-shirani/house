@@ -1533,8 +1533,7 @@
       "worse": "true"
     },
     "rot": {
-      "class": "condition",
-      "worse": "true"
+      "class": "placement"
     },
     "shrunk": {
       "class": "condition",

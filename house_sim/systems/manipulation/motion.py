@@ -32,6 +32,10 @@ from . import common as C
 DIRS = {"north": (0.0, -1.0), "south": (0.0, 1.0), "east": (1.0, 0.0), "west": (-1.0, 0.0)}
 CONTACT = {"low": 0.12, "mid": 0.5, "high": 0.9}
 TUCKABLE_KINDS = ("table", "desk", "dining_table", "counter")
+# plumbed in, on a foundation, dug in or grown in, though the record says neither `anchored` nor `mounted`
+BUILT_IN = ("toilet", "bathtub", "shower", "sink", "plumbing", "pipe", "valve", "gas_valve", "drain", "drain_grate",
+            "water_heater", "hvac", "hvac_outdoor_unit", "radiator", "gas_meter", "meter", "breaker_panel", "fence",
+            "handrail", "mailbox", "garden_bed", "flower_bed", "tree", "hedge", "shrub", "pool", "wall", "window")
 
 
 # ----------------------------------------------------------------------------------
@@ -419,13 +423,17 @@ def slide_noise_db(w, eid, method, foot):
 
 def require_movable(ctx, eid):
     """What every verb that shifts, turns or lays down a thing standing on the floor meets first, in its room or on the
-    way to the next: furniture on a rug pins it, an anchored or mounted piece stays put, and whoever sits or lies on it
-    is moved with it (a safety violation)."""
+    way to the next: furniture on a rug pins it, a door stays in its frame, what is anchored, mounted, plumbed in or
+    rooted stays put, and whoever sits or lies on it is moved with it (a safety violation)."""
     w = ctx.w
     rec = w.ent(eid)
     require(rec.get("location") == w.robot["room"], "It must be on the floor of this room", "precondition")
     require_rug_free(w, eid, ctx)
-    require(not rec.get("anchored") and not rec.get("mounted") and rec.get("movable", True) is not False or rec.get("portable"),
+    require("connects" not in rec, "It hangs in its frame; open or close it instead", "precondition")
+    fixed = any(rec.get(key) for key in ("anchored", "mounted", "rooted", "fixed_in_place", "ground_layer")) or \
+        any(C.is_kind(w.ent(c), "pipe", "valve", "sink") and not w.ent(c).get("portable")
+            for c in w.children(eid))           # the cabinet under a sink
+    require(rec.get("portable") or not fixed and rec.get("movable", True) is not False and not C.is_kind(rec, *BUILT_IN),
             "It is fixed in place or anchored to the wall", "precondition")
     who = C.occupied_by(w, eid)
     if who is not None:
@@ -742,7 +750,7 @@ CROSSING_M = 3.0         # about how far a load travels when it is taken into th
 
 
 def _drag_to_room(ctx, eid, dest, aid_kind):
-    from ..core import connection_between
+    from ..core import connection_between, require_gap
     w = ctx.w
     require_movable(ctx, eid)
     here = w.robot["room"]
@@ -751,10 +759,9 @@ def _drag_to_room(ctx, eid, dest, aid_kind):
     require(cid is not None, "No connection to that room")
     conn = w.s["connections"][cid]
     require(conn.get("kind") != "stairs", "Do not drag it on the stairs; carry it or get help", "safety")
-    door = w.s["entities"].get(conn.get("door") or "")
-    require(door is None or door.get("open"), "Open the {} first".format(C.name_of(ctx, conn.get("door"), (door or {}).get("label", "door"))))
     rec = w.ent(eid)
     require(min(C.footprint_wd(rec)) <= C.num(conn.get("width_m"), 0.85) + 1e-9, "It does not fit through the doorway", "capability")
+    require_gap(ctx, cid, min(C.footprint_wd(rec)))
     force, ok = slide_force_ok(w, eid, aid_kind or C.foot_material(rec), "drag")
     require(ok, ("Too heavy to drag: it will not budge; use a dolly or get help" if C.realistic(ctx) else
                  "Too heavy to drag ({:.0f} N); use a dolly or get help".format(force)), "capability")
@@ -1111,7 +1118,7 @@ def _stands_free(w, eid, rid, cell):
 
 
 def _roll_to_room(ctx, eid, dest, on_base):
-    from ..core import connection_between
+    from ..core import connection_between, require_gap
     w = ctx.w
     here = w.robot["room"]
     require(dest in w.s["rooms"][here].get("exits", []), "Roll only to an adjacent room", "argument")
@@ -1119,11 +1126,11 @@ def _roll_to_room(ctx, eid, dest, on_base):
     require(cid is not None, "No connection to that room")
     conn = w.s["connections"][cid]
     require(conn.get("kind") != "stairs", "Wheels cannot take stairs; carry it or get help", "safety")
-    door = w.s["entities"].get(conn.get("door") or "")
-    require(door is None or door.get("open"), "Open the {} first".format(C.name_of(ctx, conn.get("door"), (door or {}).get("label", "door"))))
     rec = w.ent(eid)
     require_movable(ctx, eid)
     require(min(C.footprint_wd(rec)) <= C.num(conn.get("width_m"), 0.85) + 1e-9, "It does not fit through", "capability")
+    require_gap(ctx, cid, min(C.footprint_wd(rec)))
+    C.require_way(ctx, cid, dest)
     x0, y0 = C.floor_xy(rec)
     entry = conn["cells"].get(dest) or [0, 0]
     target_cell = ctx.args.get("to_cell")
@@ -1441,12 +1448,32 @@ def rotate(ctx):
         C.set_floor_xy(w, eid, nx, ny)
         update_tuck_state(w, eid)
     else:
-        m = w.mut(eid)
-        m["yaw_deg"] = round(new, 2)
+        turn_where_it_stands(w, eid, new)
         if rec.get("head_end") and delta >= 150:
+            m = w.mut(eid)
             m["head_end"] = "B" if rec.get("head_end") == "A" else "A"
     ctx.data["manip_s"] = 2.0 + delta / 90.0 * (2.0 if C.subtree_mass(w, eid) > 10 else 1.0)
     return "Rotated {} to {:.0f} deg{}".format(eid, new, "; knocked " + ", ".join(C.id_order(ctx, knocked)) if knocked else "")
+
+
+def turn_where_it_stands(w, eid, yaw):
+    """Turn a thing on a table or shelf about its centre: its footprint as turned has to fit there. A stacked one may
+    reach over the one below (the stack rules judge that)."""
+    from .handling import edge_margin
+    before = C.footprint_wd(w.ent(eid))
+    C.set_yaw(w, eid, yaw)
+    rec = w.ent(eid)
+    size = C.footprint_wd(rec)
+    if size == before or rec.get("relation", "on") != "on" or not isinstance(rec.get("spos"), list):
+        return
+    spot = [round(C.num(rec["spos"][k]) + (before[k] - size[k]) / 2.0, 3) for k in (0, 1)]
+    if not rec.get("stack_member"):
+        spot = geometry.surface_spot(w.s, rec["location"], eid, want=spot)
+        require(spot is not None, "No room to turn it here: it would hit something or stick out over the edge",
+                "precondition")
+    m = w.mut(eid)
+    m["spos"] = spot
+    m["edge_margin_m"] = edge_margin(w, eid)
 
 
 def _default_feature(rec):

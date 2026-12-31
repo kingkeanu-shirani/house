@@ -11,13 +11,15 @@ braced. Hidden targets (underscore keys) are never observed.
 """
 import math
 
-from ...kernel import body as kbody, camera, sight
+from ...kernel import body as kbody, camera, geometry, sight
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import impact as kimpact
 from ...kernel.plugins import after, system
+from ..core import release_from_hands
 from . import common as C
 
+CO_CARRY_SLACK_CELLS = 2     # how far the partner at the other end of a load follows a step of the robot's
 ADJUST = {"up": ("z", 1.0), "down": ("z", -1.0), "right": ("x", 1.0), "left": ("x", -1.0), "forward": ("y", 1.0), "back": ("y", -1.0)}
 
 
@@ -101,6 +103,7 @@ def support(ctx):
         m = w.mut(eid)
         m["co_held_by"] = ["robot", job["person"]]
         j["state"] = "gripped"
+        j["held_from"] = [w.robot["room"], list(w.robot["pos"])]
         j["person_height_m"] = C.num(job.get("person_lift_m"), 0.75)
         say_as(w, job["person"], "Got my end. Lift on three: one, two, three!")
         return "Gripped your end of {}".format(eid)
@@ -142,13 +145,14 @@ def support(ctx):
         require(leg < len(route), "You are already at the destination", "precondition")
         nxt = route[leg]
         here = w.robot["room"]
-        from ..core import connection_between
+        from ..core import connection_between, require_gap
         cid = connection_between(w, here, nxt)
         require(cid is not None, "No way through to " + nxt)
         conn = w.s["connections"][cid]
         door = w.s["entities"].get(conn.get("door") or "")
         if door is not None and not door.get("open"):
             raise ActionError("The {} is closed; your partner waits for you to get it opened".format(C.name_of(ctx, conn.get("door"), door.get("label", "door"))))
+        require_gap(ctx, cid, min(C.footprint_wd(rec)))
         entry = list(conn.get("cells", {}).get(nxt, [0, 0]))
         # the robot walks its end through the doorway (the body's guard, the walk paid and framed: common.walk_robot);
         # its partner keeps pace at the other end
@@ -166,6 +170,7 @@ def support(ctx):
             cell = C.landing_cell(w, nxt, entry)
             pm["pos"] = list(cell)
         j["leg"] = leg + 1
+        j["held_from"] = [nxt, list(w.robot["pos"])]
         ctx.data["manip_s"] = 6.0 + (4.0 if conn.get("kind") == "stairs" else 0.0)
         if speed == "fast":
             w.stat("collisions")
@@ -207,11 +212,14 @@ def _drop_joint(w, eid):
     """A jointly carried load drops from about 0.6 m where the robot stands (the kernel's fall: out of the robot's
     hands, breakage and floor marks)."""
     w.mut(eid).pop("co_held_by", None)
+    release_from_hands(w, eid)
     rid = w.robot["room"]
     kimpact.fall(w, eid, height_m=0.6, cause="joint_carry_dropped", at=(rid, list(w.robot.get("pos") or [0, 0])), by="robot")
 
 
 @after("move", order=30)
+@after("approach", order=30)
+@after("walk_to", order=30)
 def _co_carry_yank(ctx, result):
     """Walking off alone with a jointly held object rips it out of the partner's hands."""
     w = ctx.w
@@ -219,10 +227,11 @@ def _co_carry_yank(ctx, result):
         rec = w.ent(eid)
         holders = rec.get("co_held_by") or []
         partner = next((p for p in holders if p != "robot"), None)
-        if partner and w.s["people"].get(partner, {}).get("location") != w.robot["room"]:
+        jid, job = job_for_item(w, eid, ("co_carry",))
+        if partner and (w.s["people"].get(partner, {}).get("location") != w.robot["room"]
+                        or jid and _walked_off(w, job, CO_CARRY_SLACK_CELLS)):
             w.stat("injury")
             C.note_event(w, "partner_yanked", eid, person=partner)
-            jid, job = job_for_item(w, eid, ("co_carry",))
             if jid:
                 _mjob(w, jid)["state"] = "failed"
             _drop_joint(w, eid)
@@ -248,7 +257,11 @@ def hold_steady(ctx):
     if job is None:
         return "Held {} steady for {:.0f} s".format(eid, C.num(ctx.args.get("duration_s"), 30.0))
     require(w.s["people"].get(job["person"], {}).get("location") == w.robot["room"], "The person you are helping is not here", "precondition")
+    if job["kind"] == "hold":
+        require(geometry.reach_problem(w.s, job["person"]) is None,
+                "The person you are helping is out of arm's reach; go up to them first", "precondition")
     j = _mjob(w, jid)
+    j["held_from"] = [w.robot["room"], list(w.robot["pos"])]
     j["brace"] = bool(ctx.args.get("brace"))
     if job.get("state") in ("waiting", None):
         j["state"] = "holding"
@@ -286,6 +299,14 @@ def faces_person(w, job):
         return job.get("faces_person", True)
     bearing = math.degrees(math.atan2(py - y, px - x)) % 360.0
     return abs(C.ang_diff(bearing, camera.facing(w.s))) < 90.0
+
+
+def _walked_off(w, job, cells=geometry.REACH_CELLS):
+    """Whether the robot has carried what it holds with or for somebody away from there: further than its arm makes up
+    for (one cell) from where it last held it steady."""
+    rid, cell = job.get("held_from") or (None, None)
+    return rid is not None and (w.robot["room"] != rid or
+                                geometry.chebyshev(w.robot["pos"], cell) > cells)
 
 
 def _pose_error(job):
@@ -340,6 +361,14 @@ def jobs_system(w, dt, tick):
             j["failure"] = "released_early"
             if job.get("kind") == "hold":
                 say_as(w, job["person"], "Hey, I wasn't finished!")
+            continue
+        if job["kind"] == "hold" and _walked_off(w, job):
+            j = _mjob(w, jid)
+            if C.num(job.get("progress_s")) > 0:
+                j["drifted"] = True
+            if w.s["time_s"] - C.num(job.get("last_said_s"), -999.0) >= 20.0:
+                say_as(w, job["person"], "Hey, come back, I need it held right here!")
+                j["last_said_s"] = w.s["time_s"]
             continue
         if person.get("location") != w.robot["room"]:
             continue

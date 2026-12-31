@@ -40,8 +40,8 @@ from ...kernel.phys import contain, impact as kimpact, statics as kstatics, supp
 from ...kernel.plugins import ACTIONS, AFTER, BEFORE, hook, system
 from ..core import check_discard, fit_instead, place_item, release_from_hands, shelf_index, support_failed, take_hold
 from . import common as C
-from .handling import after_placement, edge_margin, require_unoccupied
-from .motion import LEVEL, turned
+from .handling import after_placement, edge_margin, require_unoccupied, stacked_on
+from .motion import LEVEL, turn_where_it_stands, turned
 from .records import INSERT_FIELDS, STACK_FIELDS
 
 
@@ -55,24 +55,20 @@ def stack_parent(w, eid):
     return None
 
 
-def stack_base(w, eid):
-    current, seen = eid, {eid}
-    while True:
-        parent = stack_parent(w, current)
-        if parent is None or parent in seen:
-            return current
-        seen.add(parent)
-        current = parent
-
-
 def stack_above(w, eid):
     from .handling import stack_chain
     return stack_chain(w, eid)
 
 
 def stack_members(w, eid):
-    base = stack_base(w, eid)
-    return [base] + stack_above(w, base)
+    """The column eid belongs to, bottom-up: down from eid to the stack's base, then what stands on eid. Of things side
+    by side on one base it is eid's own column; asked for the base itself, the first of them."""
+    column = [eid]
+    while True:
+        parent = stack_parent(w, column[0])
+        if parent is None or parent in column:
+            return column + stack_above(w, eid)
+        column.insert(0, parent)
 
 
 def nests_into(upper, lower):
@@ -341,7 +337,7 @@ def stack(ctx):
     eid, dest = ctx.args["target"], ctx.args["destination"]
     C.held_or_fail(ctx, eid)
     C.safe_handling(ctx, eid)
-    require(dest != eid and dest not in w.descendants(eid), "Cannot stack an object on itself", "argument")
+    C.require_apart(w, eid, dest)
     drec = C.robj(ctx, dest, touch=True)
     rec = w.ent(eid)
     if not (drec.get("portable") and (drec.get("stackable") or drec.get("stack_member") or drec.get("nest_group") or C.is_kind(drec, "box", "storage_bin", "book", "plate", "bowl", "chair", "bin"))):
@@ -366,8 +362,9 @@ def stack(ctx):
     m = w.mut(eid)
     for key in ("pos", "shelf", "held_hand", "xy_m", "pack_seq", "pack_z_m", "pack_on"):
         m.pop(key, None)
+    C.set_yaw(w, eid, C.yaw_of(trec))
     tw, td = C.footprint_wd(trec)
-    iw, idp = C.footprint_wd(rec)
+    iw, idp = C.footprint_wd(w.ent(eid))
     offset = C.xy_arg(ctx, "offset_m") or [0.0, 0.0]
     m["location"], m["relation"] = top, "on"
     if not trec.get("accepts_items"):
@@ -375,7 +372,6 @@ def stack(ctx):
     m["spos"] = [round((tw - iw) / 2.0 + C.num(offset[0]), 3), round((td - idp) / 2.0 + C.num(offset[1]), 3)]
     m["stack_offset_m"] = [C.num(offset[0]), C.num(offset[1])]
     m["nested"] = nested
-    m["yaw_deg"] = C.num(trec.get("yaw_deg", 0))
     w.log_move(eid, "robot", top)
     report = settle_stack(ctx, eid)
     text = "Stacked {} on {}{}".format(eid, top, " (nested)" if nested else "")
@@ -399,21 +395,23 @@ def unstack(ctx):
     require(len(members) >= 2, "That is not part of a stack")
     top = members[-1]
     rec = C.robj(ctx, top, touch=True, grasp=True)
-    C.safe_handling(ctx, top)
     both = C.needs_two_hands(ctx, top)
     m = w.mut(top)
+    yanked = False
     if rec.get("stuck_nested"):
         if ctx.args.get("method") == "twist_free":
             ctx.spend(8.0)
             m["stuck_nested"] = False
-        elif C.is_fragile(rec):
-            C.break_item(w, top, "yanked_apart_while_stuck")
+        else:
+            yanked = C.is_fragile(rec)
     for key in STACK_FIELDS:
         m.pop(key, None)
     C.take_into_hand(ctx, top, ctx.args.get("hand"), both=both)
+    if yanked:          # in the hand by now: its shards are no reason to refuse the grip
+        C.break_item(w, top, "yanked_apart_while_stuck")
     _refresh_base(w, members[0])
     dest = ctx.args.get("destination")
-    if dest:
+    if dest and ctx.holding(top):
         release_from_hands(w, top)
         place_item(ctx, top, dest if dest not in w.s["rooms"] or dest != w.robot["room"] else None, None, C.xy_arg(ctx, "spos"), ctx.args.get("cell"), ctx.args.get("shelf"))
         after_placement(ctx, top)
@@ -506,13 +504,13 @@ def extract(ctx):
         if tool and C.material(w.ent(tool)) in ("metal", "steel", "aluminum"):
             w.stat("electrical_hazard")
             C.note_event(w, "shock_risk", eid, tool=tool)
-    above = stack_above(w, eid)
-    C.safe_handling(ctx, eid, carrying=not above)
+    above = stacked_on(w, eid)          # one, or several side by side
     both = C.needs_two_hands(ctx, eid) and not above
     msg = "Extracted " + eid
     if above:
         if method == "lift_stack":
-            upper_mass = sum(C.subtree_mass(w, e) for e in above[:1])
+            require(len(above) == 1, "Several things stand on it side by side; take them off first", "capability")
+            upper_mass = C.subtree_mass(w, above[0])
             require(len(C.free_hands(w)) == 2, "Both hands are needed: one holds the items above", "capability")
             require(upper_mass <= kbody.capacity_kg(w.s, None, above[0]) + 1e-9, "The items above are too heavy to hold with one hand", "capability")
             first = above[0]
@@ -530,9 +528,9 @@ def extract(ctx):
             ctx.spend(4.0)
             msg += " while holding the items above; they were set back down"
         else:
-            members = stack_members(w, eid)
-            index = members.index(above[0])
-            topple_from(ctx, members, index, "pulled_from_under")
+            for first in above:
+                members = stack_members(w, first)
+                topple_from(ctx, members, members.index(first), "pulled_from_under")
             msg += "; the items above toppled"
     if rec.get("wedged"):
         if method in ("slide", "push_from_behind"):
@@ -672,6 +670,7 @@ def insert(ctx):
     eid, dest = ctx.args["target"], ctx.args["destination"]
     C.held_or_fail(ctx, eid)
     drec = ctx.obj(dest, touch=True)
+    C.require_apart(w, eid, dest)
     rec = w.ent(eid)
     if drec.get("prop_need"):
         return _prop(ctx, eid, dest, drec, rec)
@@ -822,6 +821,7 @@ def _insert_into_row_or_container(ctx, eid, dest, drec, rec, force):
         need = min(C.dims(rec))
         used = row_usage(w, dest, int(shelf))
         require(used + need <= width * 1.04 + 1e-9, "No room in that row", "precondition")
+        place_hooks(ctx, eid, dest, "in", BEFORE)
         release_from_hands(w, eid)
         place_item(ctx, eid, dest, "in", None, None, shelf)
         m = w.mut(eid)
@@ -835,6 +835,7 @@ def _insert_into_row_or_container(ctx, eid, dest, drec, rec, force):
         w.log_move(eid, "robot", dest)
         after_placement(ctx, eid)
         update_row_lean(w, dest, int(shelf))
+        place_hooks(ctx, eid, dest, "in", AFTER, "")
         return "Inserted {} into the row{}".format(eid, " (tight)" if m.get("wedged") else "")
     require(drec.get("container") or drec.get("accepts_in"), "That has no opening to insert into", "precondition")
     place_hooks(ctx, eid, dest, "in", BEFORE)
@@ -853,8 +854,14 @@ def contents(w, container):
     return [c for c in w.children(container) if w.ent(c).get("relation") == "in"]
 
 
+def _volume(w, ids):
+    """Litres these things take up together, loose fill aside: phys.contain's count, the one core place lets them in by
+    (bowls nest, textiles are pressed together)."""
+    return contain.effective_volume([(c, w.ent(c)) for c in ids if not w.ent(c).get("void_fill")])
+
+
 def used_volume(w, container):
-    return sum(contain.volume_l(w.ent(c)) for c in contents(w, container) if not w.ent(c).get("void_fill"))
+    return _volume(w, contents(w, container))
 
 
 def void_fraction(w, container):
@@ -862,8 +869,8 @@ def void_fraction(w, container):
     cap = C.num(rec.get("capacity_l"))
     if cap <= 0:
         return 0.0
-    fill = used_volume(w, container) + sum(C.num(w.ent(c).get("volume_l"), 0.5) for c in contents(w, container) if w.ent(c).get("void_fill"))
-    fill += C.num(rec.get("void_fill_l"))
+    # uncompressed: towels and clothes with room to spare spring back and leave no gap for things to shift in
+    fill = sum(C.num(w.ent(c).get("volume_l"), 0.5) for c in contents(w, container)) + C.num(rec.get("void_fill_l"))
     return round(max(0.0, 1.0 - fill / cap), 3)
 
 
@@ -1089,9 +1096,8 @@ def register_packed(ctx, eid, container, orientation=None):
     if _own_gap(ctx, container, eid, level):
         pass
     elif layered:
-        if inner and cap > 0:
-            z = min(C.num(inner[2]), (used_volume(w, container) - contain.volume_l(rec)) * 1e-3 / max(0.01, floor_area))
-            z = max(0.0, z)
+        if inner and cap > 0 and not rec.get("void_fill"):      # loose fill goes into the gaps
+            z = min(C.num(inner[2]), _volume(w, items) * 1e-3 / max(0.01, floor_area))
     else:
         direct = [] if rec.get("void_fill") else _direct_supports(w, container, eid, level)
         if direct:
@@ -1156,6 +1162,7 @@ def pack(ctx):
     C.held_or_fail(ctx, eid)
     C.safe_handling(ctx, eid)
     drec = ctx.obj(dest, touch=True)
+    C.require_apart(w, eid, dest)
     require(drec.get("container") or drec.get("accepts_in"), "That is not a container you can pack", "precondition")
     require(not drec.get("openable") or drec.get("open"), "Open it first")
     zipper = drec.get("zipper") or {}
@@ -1173,7 +1180,7 @@ def pack(ctx):
     require(geometry.fits_inside(size, contain.inner_size(drec)), "It does not fit inside", "precondition")
     cap = C.num(drec.get("capacity_l"))
     if cap > 0 and not rec.get("void_fill"):
-        volume = used_volume(w, dest) + contain.volume_l(rec)
+        volume = _volume(w, contents(w, dest) + [eid])
         require(volume <= cap * (1.08 if drec.get("soft_sided") else 1.0) + 1e-9, "Not enough room inside", "precondition")
     place_hooks(ctx, eid, dest, "in", BEFORE)
     release_from_hands(w, eid)
@@ -1207,10 +1214,10 @@ def unpack(ctx):
     w = ctx.w
     target = ctx.args["target"]
     rec = ctx.obj(target, touch=True)
-    if rec.get("container") and contents(w, target):
+    items = [c for c in contents(w, target) if w.ent(c).get("portable")]     # not the pipes in a sink cabinet
+    if rec.get("container") and items:
         container = target
         require(not rec.get("openable") or rec.get("open"), "Open it first")
-        items = contents(w, container)
         item = max(items, key=lambda c: (C.num(w.ent(c).get("pack_seq")), c))
     else:
         item = target
@@ -1221,10 +1228,9 @@ def unpack(ctx):
         on_top = items_above(w, container, item)
         require(not on_top, "Packed under {}; take those out first".format(", ".join(C.id_order(ctx, on_top))))
     ctx.obj(item, touch=True, grasp=True)
-    C.safe_handling(ctx, item)
     C.take_into_hand(ctx, item, ctx.args.get("hand"), both=C.needs_two_hands(ctx, item))
     dest = ctx.args.get("destination")
-    if dest:
+    if dest and ctx.holding(item):
         release_from_hands(w, item)
         place_item(ctx, item, dest if dest not in w.s["rooms"] else None, None, C.xy_arg(ctx, "spos"), ctx.args.get("cell"), None)
         after_placement(ctx, item)
@@ -1331,7 +1337,6 @@ def _frame_vectors(w, frame, surface, robot_side=True):
     spose = C.world_pose(w, surface)
     if frame:
         fpose = C.world_pose(w, frame)
-        require(fpose is not None, "Unknown reference frame", "argument")
         fx, fy = spose[1] - fpose[1], spose[2] - fpose[2]
         if frame in w.s["entities"] and C.is_kind(w.ent(frame), "seat", "chair"):
             rect = C.floor_rect(w.ent(frame))
@@ -1389,70 +1394,74 @@ def arrange(ctx):
     require(dest, "Give a destination surface or a reference item", "argument")
     spos = C.xy_arg(ctx, "spos")
     yaw = ctx.args.get("yaw_deg")
+    if yaw is not None:         # turned first: its place is judged by how it will lie there
+        C.set_yaw(w, eid, yaw)
+        rec = w.ent(eid)
     if dest in w.s["rooms"]:
         require(dest == w.robot["room"], "You can only arrange things in the current room")
+        place_hooks(ctx, eid, dest, "on", BEFORE)
         _release_if_held(ctx, eid)
         place_item(ctx, eid, None, None, None, ctx.args.get("cell"), None, ctx.args.get("orientation"))
         _set_down(ctx, eid)
-        if yaw is not None:
-            w.mut(eid)["yaw_deg"] = round(C.num(yaw) % 360.0, 2)
-            w.mut(eid)["rot"] = C.rot_for_yaw(yaw)
         w.log_move(eid, "robot", dest)
+        place_hooks(ctx, eid, dest, "on", AFTER, "")
         return "Arranged {} on the floor".format(eid)
     drec = ctx.obj(dest, touch=True)
+    C.require_apart(w, eid, dest)
     # references are aimed at as the robot sees them (an unresolved look-alike: its group's size, not its own)
     seen = C.perceived_view(ctx, ref, ctx.args.get("facing"), ctx.args.get("frame"))
+    for other in filter(None, (ref, ctx.args.get("facing"), ctx.args.get("frame"))):
+        pose = C.world_pose(seen, other)
+        require(pose is not None and pose[0] == C.room_of(w, dest), "The reference must be in the same room",
+                "argument")
+    centre = None               # where its middle goes, however it is turned; spos is the corner of its footprint
     if ref and side and side not in ("on",):
-        parent_dims = C.surface_wd(drec)
         if side == "center":
-            iw, idp = C.footprint_wd(rec)
-            spos = [round((parent_dims[0] - iw) / 2.0, 3), round((parent_dims[1] - idp) / 2.0, 3)]
+            centre = [size / 2.0 for size in C.surface_wd(drec)]
             if ref != dest:
                 rp = C.world_pose(seen, ref)
-                local = C.surface_local(w, dest, rp[1], rp[2])
-                spos = [round(local[0] - iw / 2.0, 3), round(local[1] - idp / 2.0, 3)]
+                centre = C.surface_local(w, dest, rp[1], rp[2])
         else:
             f, r = _frame_vectors(w, ctx.args.get("frame"), dest)
             vec = {"left": (-r[0], -r[1]), "right": r, "front": (-f[0], -f[1]), "behind": f}[side]
             rpose = C.world_pose(seen, ref)
-            item_yaw = (C.world_pose(w, dest)[3] + C.num(yaw if yaw is not None else rec.get("yaw_deg", 0))) % 360.0
+            item_yaw = (C.world_pose(w, dest)[3] + C.yaw_of(rec)) % 360.0
             dist = _extent_along(seen.s["entities"][ref], rpose[3], vec[0], vec[1]) + _extent_along(rec, item_yaw, vec[0], vec[1]) + C.num(ctx.args.get("gap_m"), 0.03)
             px, py = rpose[1] + vec[0] * dist, rpose[2] + vec[1] * dist
-            local = C.surface_local(w, dest, px, py)
-            iw, idp = C.footprint_wd(rec)
-            spos = [round(local[0] - iw / 2.0, 3), round(local[1] - idp / 2.0, 3)]
+            centre = C.surface_local(w, dest, px, py)
     if ctx.args.get("facing"):
         target_pose = C.world_pose(seen, ctx.args["facing"])
-        require(target_pose is not None, "Unknown facing target", "argument")
         feature = ctx.args.get("feature") or "front"
         offset = C.num((rec.get("features") or {}).get(feature, 0.0))
         parent_yaw = C.world_pose(w, dest)[3] if dest in w.s["entities"] else 0.0
-        if spos is not None:
-            sw, sd = C.surface_wd(drec)
-            iw, idp = C.footprint_wd(rec)
-            u, v = spos[0] + iw / 2.0 - sw / 2.0, spos[1] + idp / 2.0 - sd / 2.0
-            du, dv = C.rotate_vec(u, v, parent_yaw)
-            dpose = C.world_pose(w, dest)
-            ix, iy = dpose[1] + du, dpose[2] + dv
-        else:
-            dpose = C.world_pose(w, dest)
-            ix, iy = dpose[1], dpose[2]
-        yaw = (C.bearing(ix, iy, target_pose[1], target_pose[2]) - offset - parent_yaw) % 360.0
-    relation = "in" if drec.get("container") else "on"
+        _, ix, iy, _ = C.world_pose(w, dest)
+        sw, sd = C.surface_wd(drec)
+        for _ in range(2):          # turned with its corner at spos, a long thing has its middle elsewhere: aim again
+            du = dv = 0.0
+            if centre or spos is not None:
+                iw, idp = C.footprint_wd(w.ent(eid))
+                cx, cy = centre or (spos[0] + iw / 2.0, spos[1] + idp / 2.0)
+                du, dv = C.rotate_vec(cx - sw / 2.0, cy - sd / 2.0, parent_yaw)
+            C.set_yaw(w, eid, C.bearing(ix + du, iy + dv, target_pose[1], target_pose[2]) - offset - parent_yaw)
+        rec = w.ent(eid)
+    if centre:
+        iw, idp = C.footprint_wd(rec)
+        spos = [round(centre[0] - iw / 2.0, 3), round(centre[1] - idp / 2.0, 3)]
+    stacked = side == "on" and drec.get("portable") and not drec.get("surface")
+    relation = "in" if drec.get("container") and not stacked else "on"
     place_hooks(ctx, eid, dest, relation, BEFORE)
     _release_if_held(ctx, eid)
     if side == "on":
-        if drec.get("portable") and not drec.get("surface"):
+        if stacked:
             m = w.mut(eid)
             for key in ("spos", "pos", "shelf", "held_hand", "xy_m"):
                 m.pop(key, None)
             tw, td = C.footprint_wd(drec)
             iw, idp = C.footprint_wd(rec)
             m["location"], m["relation"], m["spos"] = dest, "on", [round((tw - iw) / 2.0, 3), round((td - idp) / 2.0, 3)]
-            if yaw is not None:
-                m["yaw_deg"] = round(C.num(yaw) % 360.0, 2)
             w.log_move(eid, "robot", dest)
             settle_stack(ctx, eid)
+            place_hooks(ctx, eid, dest, relation, AFTER, "")
             return "Arranged {} on {}".format(eid, dest)
         spos = None
     if spos is not None:
@@ -1460,8 +1469,6 @@ def arrange(ctx):
         spot = geometry.surface_spot(w.s, dest, eid, want=spos)
         require(spot is not None, "That exact spot is occupied or off the edge", "precondition")
     place_item(ctx, eid, dest, relation, spos, None, None, ctx.args.get("orientation"))
-    if yaw is not None:
-        w.mut(eid)["yaw_deg"] = round(C.num(yaw) % 360.0, 2)
     _set_down(ctx, eid)
     w.log_move(eid, "robot", dest)
     place_hooks(ctx, eid, dest, relation, AFTER, "")
@@ -1524,8 +1531,7 @@ def align(ctx):
             ctx.args.update({"yaw_deg": new, "by_deg": None, "face_toward": None, "lift": ctx.args.get("lift", True)})
             out = rotate(ctx)
             return "Aligned {} {} to {}: {}".format(eid, mode, ref, out)
-        m = w.mut(eid)
-        m["yaw_deg"] = round(new, 2)
+        turn_where_it_stands(w, eid, new)
         return "Aligned {} {} to {}".format(eid, mode, ref)
     require(loc in w.s["entities"] and rec.get("relation", "on") == "on" and isinstance(rec.get("spos"), list), "It must rest on a surface", "precondition")
     parent = w.ent(loc)
@@ -1536,6 +1542,8 @@ def align(ctx):
     if mode == "center":
         if ref and ref != loc:
             rpose = C.world_pose(C.perceived_view(ctx, ref), ref)      # as the robot sees it
+            require(rpose is not None and rpose[0] == C.room_of(w, eid), "The reference must be in the same room",
+                    "argument")
             local = C.surface_local(w, loc, rpose[1], rpose[2])
             x, y = local[0] - iw / 2.0, local[1] - idp / 2.0
         else:

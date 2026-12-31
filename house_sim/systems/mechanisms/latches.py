@@ -480,10 +480,11 @@ def _padlock_on(ctx, pad, host):
 def _padlock_off(ctx, pad, code):
     w = ctx.w
     prec = w.ent(pad)
-    failed = _padlock_key_ok(ctx, pad, code)
+    shut = prec.get("shackle_closed", True)
+    failed = _padlock_key_ok(ctx, pad, code) if shut else None
     if failed:
         return failed
-    if C.hidden(prec).get("stuck"):
+    if shut and C.hidden(prec).get("stuck"):
         raise ActionError("The key turns but the shackle is seized (rusted); don't pry it - report it", "precondition")
     host = prec.get("hanging_on") if prec.get("relation") == "attached" else None
     pm = w.mut(pad)

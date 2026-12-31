@@ -62,8 +62,13 @@ def _closer_busy(w, eid, rec, now, wind):
             return True
     if wind >= 6.0 and "latched" in rec and not rec.get("latched") and C.kind_of(rec) in ("gate", "hinged_door", "double_door", "storm_door") \
             and any(C.is_outdoor(state, r) for r in C.door_rooms(state, eid)):
-        return not (rec.get("open") and C.propped_open(rec, now, w, eid))
+        return not _stands_the_wind(w, eid, rec)
     return False
+
+
+def _stands_the_wind(w, eid, rec):
+    """The wind moves no door that is wedged, hooked back or held open, nor one bolted, barred or padlocked shut."""
+    return C.propped_open(rec, w.s["time_s"], w, eid) if rec.get("open") else K.secure_now(rec)
 
 
 def _draft_possible(w, eid, rec, wind):
@@ -513,8 +518,8 @@ def _draft(w, eid, rec, dt, wind, tick):
 
 
 def _wind(w, eid, rec, dt, wind, tick):
-    if rec.get("open") and C.propped_open(rec, w.s["time_s"], w, eid):
-        return                              # wedged, hooked back or held: the wind does not move it
+    if _stands_the_wind(w, eid, rec):
+        return
     rng = tick.rng("wind:" + eid)
     leaves = C.leaf_state(rec)
     if rec.get("open"):

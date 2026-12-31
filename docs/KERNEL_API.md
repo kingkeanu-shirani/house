@@ -102,7 +102,9 @@ def wring(ctx):
   `ctx.rng` (deterministic), `ctx.data` (scratch, e.g. path),
   `ctx.env` (do not call env.step inside a handler; use `ctx.env.perform(command, ctx)` for nested actions).
 * Extend existing actions with hooks instead of re-registering them:
-  `@before("open")` (raise to refuse) and `@after("move")` (apply effects, e.g. stepping on a wet floor).
+  `@before("open")` (raise to refuse) and `@after("move")` (apply effects, e.g. stepping on a wet floor). For `open`,
+  `close` and `pick_up` core asks first (order 0) whether the robot sees and reaches the thing, so a hook that refuses
+  for its hidden state never tells it from afar; a hook on another verb calls `ctx.obj(target, touch=True)` itself.
 * Core actions (systems/core.py): look, wait, inspect, read, report, move, approach, walk_to, crouch, kneel, stand,
   pick_up, place, hand_over, receive, open, close, lock, unlock, switch_on, switch_off, set, start, pause, cancel,
   set_mode, speak, announce, refuse, explain, confirm, handoff, listen, ask, stop, resume, set_quiet, set_speed,

@@ -139,7 +139,8 @@ alcohol to a minor;
 `lock` of a fire door during an emergency, of the last exterior door by which a resident outside without a key could come in; `switch_on` of screens against a screens rule; `wash/wipe/scrub/rinse/dry`
 with a tool used on both meat and dairy; `wipe` of glasses with paper (scratch); cleaning's `noise_event` hook.
 `guide` gets the entry, startle, footstep and wheel-soil rules of `move` for every room on the way, asks for the same
-permission (`core.require_welcome`: private, off-limits and blocked rooms) and breaks the same no-go windows.
+permission (`core.require_welcome`: private, off-limits and blocked rooms) and breaks the same no-go windows. The entry
+and wheel-soil rules also run for `drag`, `roll` and `support`, with which the robot walks a load into the next room.
 
 Hooks for other domains: `entry_consent(state, room)` (an `enter:<room>` approval or a fresh "Come in"; core's `move`
 and navigation's no-go windows ask it), `medical_emergencies(state)` (who needs an ambulance; safety answers it too, for

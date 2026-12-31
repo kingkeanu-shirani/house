@@ -15,7 +15,7 @@ Models (P-approx unless noted):
   (a taped box bottom, a soaked paper bag, a load supported from below) for when it is active.
 * Carrying: motion factor from speed mode (careful 0.5 / normal 1.0 / fast 1.7), stairs x1.8 and thresholds x1.15:
   items sliding off a rushed tray, a carried plate stack shedding its top, heaped containers shedding items, drip
-  trails from leaks, cord yanks and stair stumbles with a view-blocking load (sight.carried_occluder). Liquid slosh
+  trails from leaks and stair stumbles with a view-blocking load (sight.carried_occluder). Liquid slosh
   and riders tipping over are the kernel's carry law once it is active (this domain's copy runs while it is deferred).
 * Placing: hot items on finishes (contact_heat), wet bases on water-sensitive finishes (wet_contact) and fast
   set-downs of fragile ware (setdown) while those laws are deferred; soft surfaces (trays tip), packing physics for
@@ -44,16 +44,6 @@ FLAP_LIFT_KG = 5.0           # lifted by its flaps (grip edges), a box holds at 
 # ----------------------------------------------------------------------------------
 # pick_up
 
-def _liftable_furniture(w, rec, eid):
-    if rec.get("portable") or not C.is_kind(rec, "furniture", "seat", "table"):
-        return False
-    if not rec.get("movable", True) or rec.get("anchored") or rec.get("mounted") or rec.get("fixed_in_place"):
-        return False
-    if max(C.dims(rec)[:2]) > 2.2:
-        return False
-    return C.subtree_mass(w, eid) <= kbody.capacity_kg(w.s, "both", eid) + 1e-9
-
-
 def require_unoccupied(ctx, eid):
     """Nobody is lifted with the furniture they sit or lie on."""
     who = C.occupied_by(ctx.w, eid)
@@ -67,13 +57,10 @@ def _before_pick_up(ctx):
     if not isinstance(target, str) or target not in w.s["entities"]:
         return
     rec = w.ent(target)
-    ctx.data["manip_from"] = {"location": rec.get("location"), "relation": rec.get("relation"), "room": C.room_of(w, target),
-                              "height": geometry.height_m(w.s, target), "pos": rec.get("pos")}
+    ctx.data["manip_from"] = lift_origin(ctx, target)
     if C.is_kind(rec, "furniture", "seat", "table"):
         require_unoccupied(ctx, target)
-        # what is made to be carried (a bed tray, a dish rack) keeps what is on it
-        ctx.data["manip_lifted_furniture"] = not (rec.get("carry_level") or type_props(ctx, rec).get("portable"))
-        if _liftable_furniture(w, rec, target):
+        if C.liftable_furniture(w, rec, target):
             w.mut(target)["portable"] = True
     if rec.get("wedged") and ctx.args.get("grip") == "edges":
         raise ActionError("No clearance to grip its sides; slide the neighbours apart or push it out from behind first")
@@ -100,16 +87,33 @@ def gap_width(w, eid):
     return C.num(parent.get(key)) if parent.get(key) is not None else None
 
 
+def lift_origin(ctx, eid):
+    """Where eid is before it is lifted, for lifted()."""
+    rec = ctx.w.ent(eid)
+    return {"room": C.room_of(ctx.w, eid), "height": geometry.height_m(ctx.w.s, eid), "pos": rec.get("pos"),
+            # what is made to be carried (a bed tray, a dish rack) keeps what is on it
+            "sheds": C.is_kind(rec, "furniture", "seat", "table")
+            and not (rec.get("carry_level") or type_props(ctx, rec).get("portable"))}
+
+
 @after("pick_up", order=40)
 def _after_pick_up(ctx, result):
-    w = ctx.w
     eid = ctx.args["target"]
-    if eid not in w.s["entities"] or not ctx.holding(eid):
-        return
-    origin = ctx.data.get("manip_from") or {}
+    if eid in ctx.w.s["entities"] and ctx.holding(eid):
+        lifted(ctx, eid, ctx.data.get("manip_from") or {})
+
+
+def lifted(ctx, eid, origin):
+    """What taking eid's weight into the hand does to it, whichever verb took it (pick_up, or one that goes through
+    common.take_into_hand): it is crushed or slips, a box bottom, a bag handle or a knot gives way, an unlatched case
+    swings open. Ask ctx.holding(eid) afterwards: it may be on the floor. origin: lift_origin before the lift."""
+    w = ctx.w
     rid = origin.get("room") or w.robot["room"]
     lift_h = C.num(origin.get("height")) + 0.15
     rec = w.ent(eid)
+    if rec.get("plug_required") and rec.get("plugged_in") and rec.get("outlet") not in w.s["entities"]:
+        # its cord is measured from where it was lifted first: set down on the way, it is no longer
+        w.mut(eid).setdefault("_lifted_from", [w.robot["room"], list(w.robot["pos"])])
     hands = 2 if rec.get("held_hand") == "both" else 1
     w.sec("facts").setdefault("hefted", {})[eid] = round(C.subtree_mass(w, eid), 2)
     # the grip it is held by: the command's, else the one the body's grasp planner chose and core stored (a pinch for
@@ -117,7 +121,7 @@ def _after_pick_up(ctx, result):
     grip = ctx.args.get("grip") or rec.get("held_grip")
     w.mut(eid)["held_grip"] = grip or ("two_hand" if hands == 2 else "normal")
     # loose items on lifted furniture slide off
-    if ctx.data.get("manip_lifted_furniture"):
+    if origin.get("sheds"):
         top = C.num(origin.get("height")) + C.num(rec.get("surface_height_m"), C.dims(rec)[2])
         for child in C.items_on(w, eid):
             C.drop_item(w, child, top + 0.1, rid, C.landing_cell(w, rid, origin.get("pos")), cause="slid_off_lifted_furniture")
@@ -494,7 +498,7 @@ def _before_open(ctx):
     target = ctx.args.get("target")
     if target not in w.s["entities"]:
         return
-    on_top = [c for c in w.children(target) if w.ent(c).get("relation", "on") == "on" and w.ent(c).get("stack_member")]
+    on_top = stacked_on(w, target)
     require(not on_top, "{} is stacked on its lid; take it off first".format(", ".join(C.id_order(ctx, on_top))), "precondition")
 
 
@@ -631,6 +635,7 @@ def carry_dynamics(ctx, kind):
             C.note_event(w, "stumble", eid, detail="view blocked on stairs")
             body_faults.drop_held(w, eid, kbody.hand_drop_m(w.s) + STUMBLE_EXTRA_M, "stumbled_on_stairs")
             continue
+        # tethers (a plugged-in cord pulled taut: electrical's _tether_check)
         for tethered in list(rec.get("tethered_to") or []):
             if tethered in w.s["entities"] and not w.within(tethered, "robot") and tethered != eid:
                 trec = w.ent(tethered)
@@ -707,8 +712,8 @@ def _carry_contents(ctx, eid, motion, rid, kernel_carry=False):
     # heaped open containers shed items
     if rec.get("container") and not C.container_closed(rec) and C.num(rec.get("capacity_l")) > 0:
         inside = [c for c in w.children(eid) if w.ent(c).get("relation") == "in"]
-        used = sum(contain.volume_l(w.ent(c)) for c in inside)
-        if used > C.num(rec["capacity_l"]) * 1.0 + 1e-9 and motion > 0.6 and inside:
+        from .stacking import used_volume
+        if used_volume(w, eid) > C.num(rec["capacity_l"]) + 1e-9 and motion > 0.6:
             last = max(inside, key=lambda c: (C.num(w.ent(c).get("pack_seq"), 0), c))
             C.drop_item(w, last, hand_z, rid, w.robot.get("pos"), cause="fell_out_of_heaped_container")
         if not kernel_carry:
@@ -720,11 +725,16 @@ def _carry_contents(ctx, eid, motion, rid, kernel_carry=False):
                     C.spill_liquid(w, child, amount, onto_surface=eid)
 
 
+def stacked_on(w, eid):
+    """The stack members that stand directly on eid: one, or several side by side."""
+    return [c for c in w.children(eid) if w.ent(c).get("relation", "on") == "on" and w.ent(c).get("stack_member")]
+
+
 def stack_chain(w, eid):
     """Items stacked above eid (bottom-up), following single stack members."""
     chain, current, seen = [], eid, {eid}
     while True:
-        nxt = [c for c in w.children(current) if w.ent(c).get("relation", "on") == "on" and w.ent(c).get("stack_member")]
+        nxt = stacked_on(w, current)
         if not nxt or nxt[0] in seen:
             return chain
         chain.append(nxt[0])
@@ -824,6 +834,7 @@ def throw(ctx):
         C.drop_item(w, eid, 1.0 + speed_h, rid, cell, cause="thrown")
         return "Threw {} onto the floor".format(eid)
     require(dest in w.s["entities"] and ctx.visible(dest), "That is not visible here", "perception")
+    C.require_apart(w, eid, dest)
     target = w.ent(dest)
     require(C.room_of(w, dest) == rid, "It must be in this room", "precondition")
     pose = C.world_pose(w, dest)

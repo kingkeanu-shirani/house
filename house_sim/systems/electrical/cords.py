@@ -653,11 +653,14 @@ def _tied_to(ctx):
     rec = ctx.w.s["entities"].get(ctx.args.get("target")) or {}
     if rec.get("tie_kind") or "cable_tie" in rec.get("tags", []):
         ctx.data["tied_to"] = rec.get("location")
+    ctx.data["off_the_wall"] = bool(rec.get("plugged_in")) and rec.get("plug_in_place") == "wall"
 
 
 @after("detach")
 def _untied(ctx, result):
-    """A cable tie taken off its cord leaves the cord loose again."""
+    """A cable tie taken off its cord leaves the cord loose again; what plugs into the wall by itself is unplugged."""
+    if ctx.data.get("off_the_wall"):
+        _unplug_effects(ctx, ctx.args["target"], "plug_head")
     rec = ctx.w.s["entities"].get(ctx.data.get("tied_to")) or {}
     if rec.get("cord_bundled"):
         m = ctx.w.mut(ctx.data["tied_to"])
@@ -780,11 +783,12 @@ def _tether_check(ctx, result):
         if not rec.get("plugged_in") or rec.get("plug_in_place") == "wall":
             continue
         out, carried = rec.get("outlet"), w.within(dev, "robot")
-        if out not in ents:                 # on its room's circuit, with no receptacle on record
-            gone = carried and (ctx.data.get("from_room") or here) != here
+        reach = C.num(rec.get("cord_length_m"), 1.8)
+        if out not in ents:     # no receptacle on record: where it was lifted, or else in the room it comes from
+            room, cell = rec.get("_lifted_from") or (ctx.data.get("from_room") or here, pos)
+            gone = carried and (room != here or cell is None or C.dist_cells(pos, cell) * geometry.CELL > reach)
         else:                               # a strip or cord carried too goes along: its own cord is what pulls
-            gone = carried != w.within(out, "robot") and past(out if carried else dev,
-                                                              C.num(rec.get("cord_length_m"), 1.8))
+            gone = carried != w.within(out, "robot") and past(out if carried else dev, reach)
         if gone:
             plug_out(w, dev)
             w.mut(dev)["strain_relief_damaged"] = True

@@ -544,10 +544,10 @@ class ContainmentTests(unittest.TestCase):
         self.assertFalse(contain.fits(self.state, thing(type="paper_cup", volume_l=0.5), "cabinet")[0])   # + 0.2
         del entities["cup_0"]
         big = thing(type="mixing_bowl", volume_l=3.0)        # a bigger bowl becomes the outer one
-        self.assertAlmostEqual(contain._effective_volume([("a", big), ("b", entities["bowl_0"]), ("c", entities["bowl_1"])]),
+        self.assertAlmostEqual(contain.effective_volume([("a", big), ("b", entities["bowl_0"]), ("c", entities["bowl_1"])]),
                                3.0 + 0.3 * 2.0 + 0.3 * 2.0)
         towel = thing(material="cotton", volume_l=5.0)       # softness 0.8: counts 60 %
-        self.assertAlmostEqual(contain._effective_volume([("t", towel)]), 3.0)
+        self.assertAlmostEqual(contain.effective_volume([("t", towel)]), 3.0)
         self.assertTrue(contain.fits(self.state, dict(towel, volume_l=8.0), "bin")[0])    # 15 + 4.8 <= 20
         self.assertFalse(contain.fits(self.state, dict(towel, compressible=False, volume_l=8.0), "bin")[0])
 

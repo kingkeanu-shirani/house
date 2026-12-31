@@ -24,6 +24,7 @@ from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook, run_hooks
 from ..core import fit_instead, release_from_hands
 from . import common as C
+from .motion import offers_handle
 from .wrapping import is_label
 
 KNOTS = {   # type -> (holds kg, releasable by tail, slips under cyclic load)
@@ -53,6 +54,7 @@ def attach(ctx):
     eid, dest = ctx.args["target"], ctx.args["destination"]
     C.held_or_fail(ctx, eid)
     drec = ctx.obj(dest, touch=True)
+    C.require_apart(w, eid, dest)
     rec = w.ent(eid)
     if _pad_kind(rec):
         return _attach_pads(ctx, eid, dest, rec, drec)
@@ -176,6 +178,11 @@ def detach(ctx):
     if rec.get("relation") == "part" and rec.get("slot"):
         return ctx.env.perform({"action": "uninstall", "target": base, "slot": rec["slot"], "hand": ctx.args.get("hand") or ""}, ctx)
     require(rec.get("relation") == "attached", "It is not attached to anything")
+    if rec.get("hanging_on"):       # a padlock on a hasp
+        require(not rec.get("shackle_closed", True), "The padlock is shut; unlatch it first", "precondition")
+        require(C.free_hands(w), "No free hand", "capability")
+        ctx.env.perform({"action": "unlatch", "target": eid}, ctx)
+        return "Detached {}".format(eid)
     if rec.get("hung_points"):
         brec = w.ent(base)
         require(len(C.free_hands(w)) >= 1, "Free a hand first", "capability")
@@ -269,6 +276,24 @@ def _fastener(rec, which):
     return name, fasteners[name]
 
 
+STRAP_KINDS = ("strap", "tag", "tie_down", "cable_tie", "leash", "lanyard", "collar", "harness", "belt", "luggage_tag",
+               "price_tag", "bulky_item_tag", "id_badge", "bungee_cord", "heart_rate_strap", "esd_wrist_strap",
+               "dog_collar", "dog_harness")
+
+
+def _is_strap(rec):
+    """Something to strap on by itself: a tag, a leash, a tie, or what has a strap or buckle of its own."""
+    return C.is_kind(rec, *STRAP_KINDS) or is_label(rec) or bool(rec.get("tie_kind")) or \
+        any("strap" in name or "buckle" in name for name in rec.get("fasteners") or ())
+
+
+def _takes_a_strap(rec, where):
+    """Whether rec has the part named to strap something to: one it is known by (motion.offers_handle), or the grip,
+    zip or ring that records do not mention on what opens, luggage, a container one carries, a key or a strap."""
+    return offers_handle(rec, where) or _is_strap(rec) or C.is_kind(rec, "luggage", "key") or \
+        bool(rec.get("openable") or rec.get("portable") and rec.get("container"))
+
+
 @action("fasten", params={"target": "entity", "which": "?str", "start": {"type": "int", "default": 0, "min": 0, "max": 20},
                           "destination": "?entity", "where": "?str:handle|zipper_pull|strap|ring|loop", "force_n": {"type": "number", "default": 25.0, "min": 0, "max": 200}},
         duration=lambda ctx: ctx.data.get("manip_s", 4.0), energy=0.005, category="physical", operates=True,
@@ -283,14 +308,18 @@ def fasten(ctx):
     if dest:
         C.held_or_fail(ctx, eid)
         ctx.obj(dest, touch=True)
+        C.require_apart(w, eid, dest)
         fitted = fit_instead(ctx, eid, dest)
         if fitted is not None:
             return fitted
+        where = ctx.args.get("where") or "handle"
+        require(_is_strap(rec), "It has no strap to fasten it with", "precondition")
+        require(_takes_a_strap(w.ent(dest), where), "That has no {} to strap it to".format(where.replace("_", " ")),
+                "precondition")
         release_from_hands(w, eid)
         m = w.mut(eid)
         m["location"], m["relation"] = dest, "attached"
         m.pop("held_hand", None)
-        where = ctx.args.get("where") or "handle"
         m["fastened_at"] = where
         m["secure"] = where in ("handle", "strap", "ring", "loop")
         w.log_move(eid, "robot", dest)
@@ -423,6 +452,7 @@ def _vent_or_spray(w, container, vent):
 
 def _engage(ctx, part, base, direction, turns, torque_limit, aligned):
     w = ctx.w
+    C.require_apart(w, part, base)
     prec = w.ent(part)
     thread = dict(_thread(prec))
     tighten = "cw" if thread.get("hand", "right") == "right" else "ccw"
@@ -646,6 +676,7 @@ def clip(ctx):
     C.held_or_fail(ctx, eid)
     spec = _clip_spec(w.ent(eid))
     drec = ctx.obj(dest, touch=True)
+    C.require_apart(w, eid, dest)
     jaw = C.num(spec.get("jaw_width_m"), 0.08)
     capacity_mm = C.num(spec.get("max_thickness_mm"), 12.0)
     result = {}
@@ -827,6 +858,7 @@ def snap(ctx):
     if dest:
         C.held_or_fail(ctx, eid)
         drec = ctx.obj(dest, touch=True)
+        C.require_apart(w, eid, dest)
         require(rec.get("snap_cap") or rec.get("lid_fit") or rec.get("fits"), "That is not a snap lid or cap", "precondition")
         matches = rec.get("fits") == dest or (rec.get("lid_fit") is not None and rec.get("lid_fit") == drec.get("lid_fit"))
         corners_needed = int(C.num(rec.get("corners"), 1))
@@ -1012,6 +1044,7 @@ def tie(ctx):
         return "Tied {} with a {} knot".format(eid, knot.replace("_", " "))
     if dest:
         drec = ctx.obj(dest, touch=True)
+        C.require_apart(w, eid, dest)
         m = w.mut(eid)
         m["tied_to"] = dest
         if is_label(rec) and ctx.holding(eid):

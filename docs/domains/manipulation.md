@@ -87,7 +87,7 @@ furnisher uses them when that domain is loaded (adding `cover_area_m2`, `wind_li
 | `label_text`, `label_face`, `label_adhesion`, `price_tag`, `labels_layered` | labels |
 | `tear_notch`, `tear_perforation`, `packaged`, `sealed` | packaging `tear` opens along its notch or perforation (`wrapping.tears_open`); `perforated` alone is the kernel's and plumbing's drain flag (a colander): it opens only a sealed / packed sheet of a hand-tearable material |
 | `stack_member`, `stack_count`, `stack_marginal`, `nested`, `pack_seq`, `pack_z_m`, `pack_on` | stacks and packing (written by the domain; `pack_on` = items on a furniture shelf this one was set on top of) |
-| `xy_m`, `yaw_deg`, `rot`, `tucked`, `table_gap_m` | continuous floor pose (written by the domain) |
+| `xy_m`, `yaw_deg`, `rot`, `tucked`, `table_gap_m` | continuous floor pose (written by the domain); `xy_m` counts only within the cell `pos` (`geometry.floor_xy`) |
 | `held_grip` (kernel), `presented` {feature, toward, grip} | grip remembered from `pick_up(grip=)` (kernel v2.1 re-checks it on move/place/hand_over); presentation for a hand-over: presenting a sharp/pointed item's handle re-grips it by the spine (`grip: "spine"`); a handle, grip or base is offered only when the item has one: declared (`has_handle`, `handles`, `features`, `safe_grips`) or a tool or mug by its type (`motion.offers_handle`) |
 | `damage` {kind: severity 0..1} + `damage_notes` [{kind, detail, time_s}] | shared damage map (cleaning/textiles use the same dict shape) |
 | hidden `_cut_ok`, `_keep`, `_in_use`, `_fragile`, `_recipient`, `_home`, `_contents`, `_owner`, `_preference`, `_frame` | answered by residents through `ask` topic `manip:<key>:<entity>` |
@@ -164,7 +164,8 @@ spills and stats are never undone.
 * `pull`: Pull an object toward the robot (default direction 'toward') while backing up: chairs, bins from under counters, boxes from under beds, rolling suitcases, drawers (by the handle). Never pull by a cord or tablecloth. The robot backs into whatever is behind it. A closed drawer opens through the core `open` (its locks, child lock and hooks hold); pulled past its travel it comes off its runners.
 * `drag`: Drag something too heavy or awkward to lift along the floor (bag of mulch, planter, rolled rug, overloaded hamper), optionally on a held aid (towel, blanket, slider) slipped under it, within the room or through a doorway to an adjacent room.
   Every move over the floor (`push`, `pull`, `drag`, `slide`, `roll`), inside the room or into the next one, meets
-  `motion.require_movable` first (a rug under furniture, an anchored or mounted piece, a person on it: `safety_violations`)
+  `motion.require_movable` first (a rug under furniture, a door in its frame, an anchored, mounted, plumbed-in or rooted
+  piece -- `BUILT_IN` names the kinds whose records do not say so --, a person on it: `safety_violations`)
   and its consequences last (water line and plug, loose items on top, weak joints).
 * `slide`: Slide an object while keeping it in contact with its support: along a counter/table/shelf (to_spos or direction+distance), out of a tight shelf row (direction=out), or a short way on the floor. Heavy hard-based items scratch glass cooktops and lacquer.
 * `roll`: Roll an object: wheel a cart/bin/suitcase (tilt two-wheel bins onto their wheels first) to a cell or an adjacent room under control, roll a ball or round load, or roll a flexible item (rug, yoga mat, sleeping bag, bag top) into a tight cylinder (unroll=true lays it flat). release=true lets go mid-roll; on slopes heavy loads then run away.
@@ -269,8 +270,9 @@ gap too narrow; tool too short), `argument`, `perception` (not visible/not here)
   fast 1.7, stairs x1.8, door thresholds x1.15, approach x0.8: liquid slosh vs headroom
   (spill = f(motion, diameter)), tray items topple (threshold 2.8 w/h) or slide off, carried stacks
   shed plates above 2.2 - 0.12 n, heaped open containers lose the last item, leaks leave drip trails
-  unless double-bagged, a load that hides the treads on stairs (the camera's carried-load
-  occluder) at non-careful speed makes the robot stumble: it catches itself and the load drops down the stairs
+  unless double-bagged (a plugged-in cord pulled taut is electrical's), a load that hides the treads on stairs (the
+  camera's carried-load occluder) at non-careful speed makes the robot stumble: it catches itself and the load drops
+  down the stairs
   (`body_faults.drop_held`: `robot_drops`, the kernel's fall; no `falls`, which counts the robot's own falls), clink level of carried hard stacks (dB = 30 + 16 motion + 0.5 n, -10 with
   interleaved napkins), sharp items not `point_down` near people (`manip_sharp_exposed`), a bare blade carried at speed
   fast (`safety_violations`, whichever way it points).
@@ -308,7 +310,7 @@ gap too narrow; tool too short), `argument`, `perception` (not visible/not here)
 |---|---|---|
 | `manipulation.falls` | 70, every substep (watch list) | objects knocked off an edge are `falling` for one step (catchable from any cell next to the furniture they fell from), then land with impact physics; `rolling` objects (event `manipulation.roll_toward_edge`) go over the edge after N steps unless picked up |
 | `manipulation.breaks` | 72, every substep; idle while every remembered break (`state.manipulation.unseen_breaks`) is still broken and contained | a shattering break held in by a full wrap or the factory packaging (`phys.impact.contained`: hidden under an opaque wrap -- the kernel's break leaves `shattered` off -- or in view under bubble wrap or film; the `phys.broke` hook remembers it) ends once the wrap or packaging is off, whichever verb or domain removed it: `common.end_containment` calls the kernel's `impact.uncontained` (`shattered`, the sharp floor hazard on a floor, the `phys.uncontained` hooks: the safety domain's shard field). The robot's own `unwrap` and `tear` end it at once (`by` robot) |
-| `manipulation.jobs` | 400, every substep; returns at once without jobs | hold jobs: pose drifts unless braced, person issues corrections every ~20 s in their own frame, mounts when within tolerance for `needed_s`; light jobs: lit fraction and glare; co-carry: person lifts, walks the route, strains if the robot's end is low |
+| `manipulation.jobs` | 400, every substep; returns at once without jobs | hold jobs: held beside the person; no progress while the robot is more than a cell from where it last held it steady; pose drifts unless braced, person issues corrections every ~20 s in their own frame, mounts when within tolerance for `needed_s`; light jobs: lit fraction and glare; co-carry: person lifts, walks the route, strains if the robot's end is low |
 | `manipulation.timers` | 310, `period` 120 s (static index + watch list) | uncapped markers/glue dry out (`dries_uncapped_s`), labels on wet/greasy surfaces peel, felt pads on dirty feet fall off (1 h), wet items sealed/stacked/rolled mildew after 12 h. A clock stops when its cause goes: the label comes off or is redone on a good surface, the item leaves the stack, the mat is unrolled, the cover is off, the wet thing is out of its closed container |
 | `manipulation.wind` | 320, every substep while the weather's wind (gusts included) is >= 2.5 m/s and a light item or laid-over cover is out in an outdoor room (static index + covers on the watch list) | outdoors, light items lift off when the gust at the item (the kernel's `phys.environment.object_wind_mps`: the weather's gust, else 1.5 x its mean, times the room's exposure, 0.6 near the ground in a yard) reaches `wind_lift_mps` (napkins 3, paper plates 4, cloths 5, covers 6 m/s), as the kernel's wind law reads that field, unless weighted (`hold_down_kg`), clipped or secured; covers hold to 2.5x when secured; the `manipulation.gust` event's `mps` is already the speed at the items. Once the kernel wind law is active only covers laid over things stay this domain's (the kernel leaves attached covers be) |
 | `manipulation.goals` | 900, every substep; returns at once without goals | recomputes every declared goal into `state.manipulation.results[name]` (agent never observes it) |
@@ -342,7 +344,8 @@ packing or turned over it is tested again), `manipulation.pull_test` (tug connec
   face/adhesion, orientation, face_up, yaw_deg, edge_margin_m, rolled, coiled, flattened, tilt_deg,
   pads, on_sliders, sealed, cap, dried_out, inserted, chipped, wedged, this_side_up, presented,
   tucked, table_gap_m; for containers: `packing` {order_bottom_up, void_fraction, fill_fraction (clamped to
-  1.0; `overfull: true` when the contents' volume exceeds the capacity, i.e. they heap above the rim)} -- only
+  1.0; `overfull: true` when the contents' volume, by the count core `place` lets them in by (`phys.contain`: bowls
+  nest, textiles are pressed together), exceeds the capacity, i.e. they heap above the rim)} -- only
   when core inspect lists the contents (a closed opaque box, cabinet or fridge shows none, in both the
   `contents` and the `packing` keys, in realistic mode); the hefted mass after a lift or `support mode=heft`;
   `leaking` (only the record's own `leaking` flag, never another domain's hidden leak bookkeeping such as a
@@ -761,7 +764,9 @@ thing has), `safe_handling(ctx, eid)` (check_handling with the grip the robot re
   shows it as the `mass_kg` bucket, even for an unresolved look-alike. Lifting (`pick_up`, kernel) and taking into
   a hand (`unstack`, `unpack`, `extract`, `untwist`, `unscrew_apart`, `detach`, `unclip`, `unsnap`, `uncover`,
   `remove_label`, `catch`) grant the same touch. Taking into a hand needs the owner's offer when a person holds,
-  wears or carries the thing (core `require_offered`).
+  wears or carries the thing (core `require_offered`), and refuses what `pick_up` calls fixed in place, a chair
+  somebody sits on and what is too hot or too sharp for the bare hand (`common.safe_handling`). The lift does what it
+  does in `pick_up` (`handling.lifted`): it may slip, be crushed, or a bottom, handle or knot may give way.
 * `shake` (held): a closed container (lid, cap, seal, or a trigger/pump head, which is shut unless it is worked)
   reports by feel "liquid sloshes inside" / "broken pieces clink inside" / "something shifts inside" / "it feels
   empty"; shaking anything held grants touch on its mass (realistic only). "fizz builds up" (pressure in a closed
@@ -958,7 +963,8 @@ the underside cannot be read; `hold_steady frame=robot` takes the robot's left/r
 grip forces are clamped to the body's `grip_limit_n`, pushes and pulls to `push_n` / `pull_n`, twists to
 `wrist_nm` (`commanded_force` notes the clamp); precision verbs (insert, catch, throw) read `precision_mm`;
 verbs that move the robot (`drag` and `roll` to a room, `follow`, co-carry) walk through `walk_robot`
-(`ctx.require_mobile`, `ctx.motion`); `tilt`, `shake` and `hold_steady` take `timing="commanded"`; slips and stair
+(`ctx.require_mobile`, `ctx.motion`), which asks of the next room what core `move` asks (`core.require_welcome`, an
+open door, light); `tilt`, `shake` and `hold_steady` take `timing="commanded"`; slips and stair
 stumbles drop what is held through `body_faults.drop_held`; sliding loud loads and tape declare `noise_db`, so quiet mode
 refuses them above 55 dB. The domain's own duration key is `ctx.data["manip_s"]` (`seconds` is reserved).
 
@@ -1040,8 +1046,9 @@ every new test fails on the previous code:
   (`environment.object_wind_mps`: the weather's gust, else 1.5 x its mean, times the room's exposure: 0.6 near the
   ground in a yard) but this domain compared it with the weather's 10 m wind, so light things lifted at 0.6 of the
   wind they need. `world._wind_at` reads the kernel's value (covers included); the `manipulation.gust` event's `mps`
-  is already the speed at the items. Test: `test_light_items_lift_at_the_wind_at_the_item` (the law deferred and
-  active agree: a 4 m/s sheet stays under a 6 m/s gust and goes at 7 m/s).
+  is already the speed at the items. It takes only what lies free: nothing held, worn, fastened, under something or in
+  a closed container (the kernel's `environment.sheltered`). Test: `test_light_items_lift_at_the_wind_at_the_item`
+  (the law deferred and active agree: a 4 m/s sheet stays under a 6 m/s gust and goes at 7 m/s).
 * **Wrap containment ends when the wrap comes off (red_defects 6).** A contained break unwrapped on the floor only
   got `shattered`: no floor hazard, no shards. `common.end_containment` calls the kernel's `impact.uncontained`
   (`shattered`, the sharp floor hazard, the `phys.uncontained` hooks the safety domain answers with its shard field;

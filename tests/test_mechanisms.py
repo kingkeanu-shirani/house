@@ -1940,6 +1940,30 @@ class AuditMechanicsTests(unittest.TestCase):
         ok(self, e.step("close", "win_living"))
         self.assertTrue(mech(e, "win_living")["evidence_disturbed"])
 
+    def test_detach_takes_an_open_padlock_off_its_hasp_and_leaves_a_shut_one(self):
+        def shed(**pad):
+            h = House()
+            hasp = {"closed": True, "padlock": "lock_1", "through_staple": True}
+            h.mech("shed_door", {"kind": "hinged_door", "hasp": hasp}, locked=True)
+            h.add("lock_1", "padlock", "back", pos=[15, 0], relation="attached", hanging_on="shed_door", mounted=True,
+                  key="shed_key", **pad)
+            h.add("shed_key", "key", "back", pos=[14, 1])
+            return h
+
+        def state(e):
+            door = ent(e, "shed_door")
+            return (ent(e, "lock_1")["location"], door["locked"], door["mech"]["hasp"]["padlock"])
+        e = shed().env(room="back", pos=(14, 1), hold={"right": "shed_key"})
+        no(self, e.step("detach", "lock_1"), "unlatch it first")
+        self.assertEqual(state(e), ("back", True, "lock_1"))
+        ok(self, e.step("unlatch", "lock_1"))
+        self.assertEqual(state(e), ("robot", False, None))
+        e = shed(shackle_closed=False).env(room="back", pos=(14, 1))
+        ok(self, e.step("detach", "lock_1"))
+        self.assertEqual(state(e), ("robot", False, None))
+        ok(self, e.step("latch", "lock_1", destination="shed_door"))
+        self.assertEqual(state(e), ("back", True, "lock_1"))
+
     def test_seized_padlock_and_wrenching_it(self):
         h = House()
         h.mech("shed_door", {"kind": "hinged_door", "hasp": {"closed": True, "padlock": "lock_1", "through_staple": True}}, lockable=False, locked=True)

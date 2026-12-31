@@ -109,7 +109,7 @@ def _entries(ctx):
     if legs is not None:
         return [(a[0], b[0], a[2], b[1]) for a, b in zip(legs, legs[1:])]
     here, left = ctx.w.robot["room"], ctx.data.get("from_room")
-    return [(left, here, ctx.data.get("path") or [], ctx.w.robot.get("pos") or ())] if left != here else []
+    return [(left, here, ctx.data.get("path") or [], ctx.w.robot.get("pos") or ())] if left not in (None, here) else []
 
 
 def _guided(ctx):
@@ -119,6 +119,9 @@ def _guided(ctx):
 
 @after("move", order=120)
 @after("guide", order=120)
+@after("drag", order=120)       # with a load, or at one end of a couch, the robot walks in as well
+@after("roll", order=120)
+@after("support", order=120)
 def _entering(ctx, result):
     for _, rid, _, _ in _entries(ctx):
         _entered(ctx.w, rid, _guided(ctx))
@@ -350,6 +353,9 @@ def _wheel_soil(w, add):
 
 @after("move", order=126)
 @after("guide", order=126)
+@after("drag", order=126)
+@after("roll", order=126)
+@after("support", order=126)
 def _shoes_off(ctx, result):
     for entry in _entries(ctx):
         _track_in(ctx.w, *entry)

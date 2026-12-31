@@ -440,6 +440,10 @@ Approximations to know about:
 * A stack member is judged against the top of the one below it (its declared surface, else its footprint) by the part
   that bears on it (its footprint or its foot); the centre of mass of the members above is not summed, so a stack is
   judged member by member. Folding furniture has its in-use size only through `open` and `open_size_m`.
+* Of things that stand side by side on one base, `stack_count` counts the first column only (the base and what stands
+  above each other on it); the kernel judges no stack there at all, as for a tray with several cups.
+* A thing moved by its cell alone (a pet, the wind, another domain) may still show its old `xy_m` beside the new `pos`
+  in an observation; the cell is right, and the camera and every rule go by it (`geometry.floor_xy`).
 
 Laws that duplicate a domain's own rules are deferred until the domain adopts them (`data/physics/laws.json`; stage D1
 flips them): active today are only orphan (an item whose support vanished falls), overflow, drips and staged creep.
@@ -640,6 +644,8 @@ Approximations to know about:
 * An interrupted non-motion action is all or nothing: a shortfall within the pack's hidden buffer completes it, a
   larger one refuses it, and a refusal in a nested non-motion leaf rolls the whole parent step back (a power-down
   partway through a chain commits what already happened).
+* `guide` takes the robot and the person through a door that stands open only a crack: `move`, `roll`, `drag` and
+  `support mode=follow` ask how wide the gap is (`core.require_gap`), it asks only whether the door is open.
 * A domain verb that moves the robot without recording its route (a guide, a mow) is charged a straight-line walk
   from where it started to where it ends, through the doorway, on top of its own activity power, until the domain
   records the route (`ctx.motion`); a body that could not walk is refused.

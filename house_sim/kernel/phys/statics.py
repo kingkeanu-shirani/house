@@ -249,13 +249,10 @@ def room_point(state, eid, _depth=0):
         return None
     loc = rec.get("location")
     if loc in state["rooms"]:
-        pos = rec.get("pos")
-        if not pos:
+        if not rec.get("pos"):
             return None
         w, d = footprint_wd(state, eid)
-        xy = rec.get("xy_m")
-        x0, y0 = (support.num(xy[0]), support.num(xy[1])) if isinstance(xy, list) and len(xy) == 2 else \
-            (pos[0] * geometry.CELL, pos[1] * geometry.CELL)
+        x0, y0 = geometry.floor_xy(rec)
         return x0 + w / 2.0, y0 + d / 2.0
     holder = state["robot"] if loc == "robot" else state.get("people", {}).get(loc) or state.get("pets", {}).get(loc)
     if holder is not None:

@@ -204,15 +204,16 @@ def secured_n(rec):
 
 # ----- exposure -----------------------------------------------------------------------------------------------------
 
-def _sheltered_by(state, eid):
+def sheltered(state, eid, cover=None):
     """Something between eid and the sky: a closed or covered container it is in, a cover on it or on what holds it,
-    or a relation that puts it under or inside something."""
+    or a relation that puts it under or inside something. cover: the one that does not count (a laid cover does not
+    shelter itself: ask for what it lies on)."""
     entities = state["entities"]
     current, seen = eid, set()
     while current in entities and current not in seen:
         seen.add(current)
         rec = entities[current]
-        if rec.get("covered") or rec.get("covered_by"):
+        if (rec.get("covered") or rec.get("covered_by")) and (cover is None or rec.get("covered_by") != cover):
             return True
         relation = rec.get("relation", "on")
         if relation in SHELTER_RELATIONS:
@@ -231,7 +232,7 @@ def exposed(state, eid):
     room = state["rooms"].get(rid)
     if not room or not room.get("outdoor") or room.get("roofed") or room.get("type") in ROOFED_ROOM_TYPES:
         return False
-    if _sheltered_by(state, eid):
+    if sheltered(state, eid):
         return False
     return not any(verdict is False for verdict in run_hooks("phys.exposed", state, eid))
 
