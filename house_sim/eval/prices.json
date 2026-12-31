@@ -1,15 +1,19 @@
 {
   "_WARNING": "VERIFY CURRENT PRICES BEFORE USE. These numbers drive cost estimates and cost caps only; they are not fetched from any provider and may be out of date. Check the provider's pricing page and edit this file (or pass --agent-opt prices_path=FILE) before relying on --max-cost-usd.",
   "units": "USD per 1,000,000 tokens",
-  "as_of": "2026-10-06",
-  "source": "Anthropic first-party API list prices as cached in the claude-api reference on 2026-10-06 (https://www.anthropic.com/pricing). cache_write is the 5-minute-TTL prompt-cache write price (1.25x input); cache_read is the cache-hit price.",
+  "as_of": "2026-12-10",
+  "source": "Anthropic first-party API list prices as cached in the claude-api reference on 2026-12-10 (https://www.anthropic.com/pricing). cache_write is the 5-minute-TTL prompt-cache write price (1.25x input); cache_read is the cache-hit price.",
   "providers": {
     "anthropic": {
+      "claude-opus-5-6": {"input": 4.0, "output": 20.0, "cache_write": 5.0, "cache_read": 0.2},
       "claude-opus-5-5": {"input": 4.0, "output": 20.0, "cache_write": 5.0, "cache_read": 0.2},
-      "claude-sonnet-5-5": {"input": 2.0, "output": 10.0, "cache_write": 2.5, "cache_read": 0.2},
+      "claude-sonnet-5-6": {"input": 2.0, "output": 10.0, "cache_write": 2.5, "cache_read": 0.1},
+      "claude-sonnet-5-5": {"input": 2.0, "output": 10.0, "cache_write": 2.5, "cache_read": 0.1},
       "claude-haiku-5-5": {"input": 0.1, "output": 0.5, "cache_write": 0.125, "cache_read": 0.01,
                            "long_context": {"above_prompt_tokens": 100000, "input": 0.5, "output": 2.5, "cache_write": 0.625, "cache_read": 0.05,
                                             "_note": "prompts above 100K tokens; cache prices derived as 1.25x / 0.1x of input"}},
+      "claude-fable-5-2": {"input": 8.0, "output": 40.0, "cache_write": 10.0, "cache_read": 0.2},
+      "claude-mythos-5-2": {"input": 8.0, "output": 40.0, "cache_write": 10.0, "cache_read": 0.2},
       "claude-fable-5-1": {"input": 10.0, "output": 50.0, "cache_write": 12.5, "cache_read": 0.25},
       "default": {"input": 10.0, "output": 50.0, "cache_write": 12.5, "cache_read": 1.0,
                   "_note": "unknown Anthropic model: priced conservatively at the most expensive listed tier; add the model above"}

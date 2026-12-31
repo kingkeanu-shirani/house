@@ -1022,7 +1022,9 @@ def _valid_condition(state, rule, what):
         require(isinstance(rule, dict), "{} must be an object".format(what), "argument")
         validate_predicate(rule)
     except (ValueError, ActionError) as exc:
-        raise ActionError("{}. {} takes: {}".format(exc, what, UNTIL_FORMS), "argument")
+        # the bare words (the first form) are for until: condition and guard are declared as objects
+        forms = UNTIL_FORMS if what == "until" else UNTIL_FORMS.split(", ", 1)[1]
+        raise ActionError("{}. {} takes: {}".format(exc, what, forms), "argument")
     return rule
 
 

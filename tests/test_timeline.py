@@ -321,6 +321,14 @@ class WaitTests(unittest.TestCase):
                                    ("watch", {"condition": clock, "commands": [{"action": bad}]})):
                     result = env.step(name, **args)
                     self.assertEqual((result["ok"], result["category"]), (False, "argument"), (name, args))
+        # a standing order is told its own forms: a bare word is one of until's only
+        order = {"commands": [{"action": "look"}], "mode": "auto"}
+        self.assertEqual(env.step("watch", condition="rain", **order)["category"], "argument")
+        unknown = {"weather_is": "rain"}
+        for given in ({"condition": unknown}, {"condition": {"rain": True}, "guard": unknown}):
+            message = env.step("watch", **dict(order, **given))["message"]
+            self.assertIn(" takes: {\"weather\": ", message)
+            self.assertNotIn('"dry"', message)
         # the shorthand is still judged by perceivability: rain seen from a windowless room with no network is refused
         env = env_of()
         env.world.s["robot"]["network"] = False

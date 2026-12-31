@@ -47,7 +47,8 @@ usage so far), `transcript()` (LLM requests/responses, never keys) and `info()` 
    same spec and seed shows other handles. A dev/train episode draws a fresh random nonce and records it in its log
    (`episode_nonce`; `replay_log` and the leaderboard re-inject it) -- unless the agent has a persistent response cache,
    whose secret `episode_nonce.key` (kept in the cache directory, scoped by the agent's cache namespace) derives it, so
-   a rerun against the same cache sees the same handles and makes no calls. A test-split episode's nonce is an HMAC of
+   a rerun against the same cache sees the same handles and makes no calls. When a run plays an episode more than once
+   (`--seeds 0 0 0`), each further trial has a nonce of its own. A test-split episode's nonce is an HMAC of
    the episode under a subkey of the split key (`episode_nonce_scheme`, never the nonce, is logged); the key holder
    recomputes it to re-score (`run.log_nonce`). A privileged agent's shadow episode gets the same nonce. The nonce
    covers handles and fixed draws only: the world of a public (spec, seed) is a pure function of public data, so an
@@ -110,7 +111,7 @@ watch `obs.robot.battery` (an integer gauge in realistic perception), `battery_s
 | `search` | `SearchAgentAdapter`: wraps `house_sim.agent.SearchAgent` for simple "put/bring X to/in/on Y" instructions (parsed from the instruction text only); otherwise declares done at once. Done after a successful place, a handoff, or the same command refused `give_up_after` (3) times |
 | `oracle` | `ScriptedOracle` (**privileged**): runs the spec's reference plan through the task runner in a shadow environment (same config, task, seed and perception, with trace), takes the shadow's command history (handles as issued; skills expanded into primitive commands) and replays it through a normal harness episode, then declares done. `info()` records plan errors, refusals and any divergence |
 | `mock` | `MockLLMAgent`: `LLMAgent` driven by canned responses (`responses=[...]` of command dicts / text / full Anthropic responses, or a callable) through `MockTransport`; FICTIONAL "mock" prices from prices.json. For offline tests |
-| `llm:anthropic:<model>` | `LLMAgent`, Anthropic Messages API (default model `claude-opus-5-5`; also `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-1`) |
+| `llm:anthropic:<model>` | `LLMAgent`, Anthropic Messages API (default model `claude-opus-5-5`; priced by name in prices.json: Opus and Sonnet 5.6 and 5.5, Haiku 5.5, Fable 5.2 and 5.1, Mythos 5.2) |
 | `llm:openai-compatible:<model>@<base_url>` | `LLMAgent` against `{base_url}/chat/completions` (Ollama `http://localhost:11434/v1`, vLLM, LM Studio...). Without `@<base_url>`, `HOUSE_AI_LLM_BASE_URL` |
 
 Options a constructor does not accept are ignored, so one option dict (CLI `--agent-opt KEY=VALUE`, JSON values)
@@ -147,8 +148,11 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
 * **Answer**: `{"action", "target", "destination", "params": {...}, "note"}`. `params` (and any other top-level
   keys) become named parameters; the top-level `note` replaces the running memory note (`max_note_chars` 1500), while a
   `note` inside `params` is the action's own (`add_to_list`, `cross_off`, `record_inventory`; dropped for any other
-  action). On a parse failure there is `parse_retries` (1) retry with the problem quoted back; still unusable -> an
+  action). A command inside a reply that does not decode (cut, a stray comma), in a list of a reply without an action,
+  or in written thinking (`<think>...</think>`) is not the reply. On a parse failure, a command nested deeper than 50
+  lists and objects included, there is `parse_retries` (1) retry with the problem quoted back; still unusable -> an
   invalid step. A `refusal` stop reason is not retried.
+  An answer is booked before it is read, so an unusable one costs what it cost.
 
 ### What the agent is shown when it does not fit (compact.py)
 
@@ -209,10 +213,11 @@ the recorded Claude runs of December 2026 (13,363 prompts):
 * **anthropic**: `POST {base_url or https://api.anthropic.com}/v1/messages`, headers `x-api-key`
   (`ANTHROPIC_API_KEY`), `anthropic-version: 2023-06-01`, `content-type: application/json`. Body: `model`,
   `max_tokens` (`max_output_tokens`, 8000), `system` = one text block with `"cache_control": {"type": "ephemeral"}`,
-  `messages`, `tools` = one tool `act` with an `input_schema`, `tool_choice`. Claude Opus 5.5, Sonnet 5.5, Fable 5.1
-  and Mythos 5.1 reject forced tool use, so they get `{"type": "auto", "disable_parallel_tool_use": true}` plus the
-  prompt instruction to always call `act`; other models get `{"type": "tool", "name": "act"}` (override with
-  `tool_choice=auto|tool`). A text answer containing a JSON command is accepted too. Current Claude models reject
+  `messages`, `tools` = one tool `act` with an `input_schema`, `tool_choice`. Claude Opus, Sonnet, Fable
+  and Mythos from 5.1 on answer forced tool use with a 400, so only the models known to accept it
+  (`llm.FORCED_TOOL_CHOICE_ACCEPTED`: Haiku 5.5, the 5 and the 4.x models) get `{"type": "tool", "name": "act"}`; any
+  other name gets `{"type": "auto", "disable_parallel_tool_use": true}` plus the prompt instruction to always call `act`
+  (override with `tool_choice=auto|tool`). A text answer containing a JSON command is accepted too. Current Claude models reject
   non-default sampling parameters, so `temperature` is sent only with `send_temperature=true`; there is no seed.
   Thinking is left at the model default (adaptive); `effort=low|medium|high|xhigh|max` sets `output_config.effort`.
   `fallbacks` (server-side refusal fallback, `"default"` or `[{"model": ...}]`) is **off by default** because a
@@ -360,16 +365,20 @@ environment, and replaces the secret values it knows wherever it writes or print
   (`--max-episode-cost-usd`) and the per-run cost cap (`--max-cost-usd`, one ledger shared by all episodes and
   worker processes, with reservations so parallel workers cannot overshoot together) against a worst case (prompt
   estimated at 3 characters per token at the higher of the input and cache-write prices, plus `max_output_tokens` of
-  output). After each step the harness also checks the recorded totals. When the run ledger is exhausted, remaining
-  episodes are skipped (`run.json`: `episodes_skipped`, `skipped_reason`). A run that skipped episodes, or whose cap cut
-  a running one short (`end_reason` `run_cost_cap`), has `status` `incomplete`.
+  output). A request that fits the money spent, but not beside what the other workers reserved, waits for their answers
+  (the wait does not count towards `--max-wall-s`). After each step the harness also checks the recorded totals. Once the run's
+  cap is reached, or refused one request, no further episode starts, although a cheaper one might still have fitted:
+  the remaining episodes, and one cut before its agent's first answer, are skipped, without a record or a log
+  (`run.json`: `episodes_skipped`, `skipped_reason`). A run that skipped episodes, or whose cap cut a running one short
+  (`end_reason` `run_cost_cap`), has `status` `incomplete`.
 * **Response cache**: on disk (`--cache-dir`, `--no-cache`), so a rerun makes no calls (`usage.cache_hits`): the
   cache directory also keeps the secret `episode_nonce.key` from which a rerun's episodes get the same nonces and so
   the same handles (deleting it, or a fresh cache, gives new ones); it is written like the split key
   (`splits._write_private`: the file 0600 where the platform supports it, and the directory 0700 only when HOUSE
   creates it; an existing directory, such as a shared `--cache-dir`, keeps its mode), and a key file found with
   a wider mode (written before this, or by hand) is set back to 0600 when it is read. The key
-  is the SHA-256 of (namespace, source, URL, request body): the namespace is the provider name
+  is the SHA-256 of (namespace, source, URL, request body, and from an episode's second trial in a run on the trial's
+  number, so repeated trials are asked anew and only a rerun is served): the namespace is the provider name
   for `LLMAgent` and `mock` for `MockLLMAgent`; the source is where answers come from (`llm.cache_source`:
   `network` for the real `UrllibTransport`, also read by a network-disabled agent; `mock`, `fake` or `custom:<class>`
   for canned or injected transports). The stored record's meta repeats namespace, source and transport and a hit
@@ -388,9 +397,11 @@ environment, and replaces the secret values it knows wherever it writes or print
   directory is refused before anything is written; pass a private directory outside the repository to share a cache
   between test runs. `run.json` then records `"llm_cache_dir": null` and `"llm_cache_private": true`.
 * **Retries**: 408, 409, 425, 429, 500, 502, 503, 504 and 529, connection errors and a 200 answer that is not a JSON
-  object, up to `max_retries` (4) with exponential backoff (`backoff_base` 1 s doubling, jitter, `backoff_max` 30 s;
-  `retry-after` is followed up to `backoff_max`). Every other status is fatal: the episode ends with `agent_error` and
-  the run stops scheduling new episodes (`status: aborted`).
+  object or holds no reply (no `choices`, for Anthropic no `content`: a gateway passing on an upstream's error), up to
+  `max_retries` (4) with exponential backoff (`backoff_base` 1 s doubling, jitter, `backoff_max` 30 s; `retry-after` is
+  followed up to `backoff_max`). None of these is booked or cached; when the retries are used up the episode ends with
+  `agent_error`. Every other status is fatal: the episode ends with `agent_error` and the run stops scheduling new
+  episodes (`status: aborted`). An error a gateway puts inside a choice still counts as an unusable reply of the model.
 * **Rate limit**: `--rpm N` request starts per minute shared by all workers.
 * **Parallel episodes**: `--workers N` runs N episodes at once, each worker a separate process (spawned, cap 61),
   with one fresh agent per episode; `episodes.jsonl` is written in episode order. The simulator keeps per-episode
@@ -428,11 +439,13 @@ python -m house_sim --run-agent "llm:openai-compatible:llama3.1:8b@http://localh
 * `--dry-run` prints the episode list with estimated input/output tokens and expected and worst-case cost per
   episode (from the actual system prompt and a compacted first observation per spec, the step budgets, ~400 output
   tokens per step (`--agent-opt expected_output_tokens=N`), a warm prompt cache, prices.json) and makes no calls and
-  writes nothing. With `--max-cost-usd` the totals are capped (uncapped figures shown too). With
-  `--verify-on-the-fly` the dry run first verifies the selected specs (offline simulator work, no LLM call; a schema-4
-  spec adds a line to the check log) and estimates only the ones that pass, i.e. exactly the episodes the real run would
-  execute; without it, every selected spec is estimated (with a warning when evidence is stale). Example, the whole dev
-  split: `python -m house_sim --run-agent llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
+  writes nothing. The worst case is every step and every `done` asked twice (`parse_retries`), each answer as long as
+  `max_output_tokens`; the size of the prompts stays an estimate from the first observation. With `--max-cost-usd` the
+  totals are capped (uncapped figures shown too). With `--verify-on-the-fly` the dry run first verifies the selected
+  specs (offline simulator work, no LLM call; a schema-4 spec adds a line to the check log) and estimates only the
+  ones that pass, i.e. exactly the episodes the real run would execute; without it, every selected spec is estimated
+  (with a warning when evidence is stale). Example, the whole dev split: `python -m house_sim --run-agent
+  llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
 * Real LLM runs require `--allow-network` and the provider's key in the environment. Exit codes: 0 run complete
   (or cut by the cost cap), 1 aborted, 2 configuration error.
 * `--limit` and `--max-steps` must be at least 1: leave them out for no limit. Explicit `--seeds` must belong to the
@@ -648,6 +661,12 @@ checks each on seed 41 (G1 and G2, above).
 
 ## Results (`results/<run_id>/`)
 
+The default `run_id` is `<agent>-<split>-<UTC time>-<random>`, so runs started in the same second do not share a folder.
+`run()` never writes over an earlier run: a folder (`--out`, or `results/<--run-id>`) that already holds a `run.json` is
+refused (exit code 2, no episode played). To go on after a run that was cut off, start a new one: the response cache
+answers what was already asked (for the test split pass the old private directory's `cache` as `--cache-dir`). An
+explicit `private_dir`, or one `--run-id` with two `--out` folders, is not checked: give each test run its own.
+
 * `run.json`: `format`, `harness_version` (`"5"`), `run_id`, `status` (running / complete / incomplete / aborted),
   `agent`, `agent_spec`, `privileged`, `split`, `filters`, `seeds` (never for test), `caps` (including
   `require_done` and `max_steps`: the done protocol and step cap every log must repeat), `workers`, `perception`,
@@ -736,7 +755,13 @@ recovered phrasing. Env replays, transcripts and the LLM response cache (which e
 usable command is logged as exactly what was sent, an unusable one as `{"action": null, "_redacted": true,
 "_invalid": "<problem code>"}`, a done as `{"action": "done"}`. Re-scoring replays `sent`, so it is unchanged. Text
 the agent puts into the arguments it actually sends (for example an `ask`) is logged in `sent` by design, because
-re-scoring needs it. Dev/train logs keep the command verbatim. `run.json` `commitment_root`
+re-scoring needs it. An error is published by its type and HTTP status only (`LLMFatalError: HTTP 422`, in the log, in
+`run.json` `aborted` and on the console), because its text can quote the request; the whole text is the last line of the
+private transcript (`"kind": "error"`), or `harness_error.txt` in the private directory when the harness itself failed.
+Of an agent's own details (`agent_info`) a test log keeps the model, its price and the numbers; any other one that holds
+something reads `"<private>"` (the goal `search` cuts out of the instruction, the oracle's `plan_error`) and is whole in
+the private transcript (`"kind": "info"`).
+Dev/train logs keep the command, the error text and the details. `run.json` `commitment_root`
 is `splits.commitment_root()` (the published `reports/test_commitment.json`, or `HOUSE_AI_COMMITMENT_FILE` in a
 sandbox, see docs/SPLITS.md).
 
@@ -813,7 +838,8 @@ kinds, domains, limit, seeds, seeds_per_entry, verify ("evidence" | "fly" | "non
 verify_perception, verify_workers, perception, camera ("room" | "geometric" | None), save_replays, agent_options,
 allow_network, transport (inject a fake;
 it never uses the default cache), cache_dir, use_cache, rpm, run_id, private_dir, emit`. caps: `max_steps, max_sim_s,
-max_wall_s, max_tokens, max_cost_usd_episode, max_cost_usd, require_done, max_consecutive_invalid`. LLM agent
+max_wall_s, max_tokens, max_cost_usd_episode, max_cost_usd, require_done, max_consecutive_invalid`. Any other name of a
+filter or a cap is a `TypeError` before anything runs (a misspelt money cap would cap nothing). LLM agent
 options include `prices_path`, `price_provider` and `price_free` (declare an unlisted model free). With `workers`
 above 1, call `run()` under `if __name__ == "__main__":`: each worker process is spawned and imports the main script
 again, so a script without the guard would start runs in its workers. `run()` first tries one worker and raises
