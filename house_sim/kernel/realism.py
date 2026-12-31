@@ -79,7 +79,7 @@ LEVELS = {"glance": GLANCE, "inspect": INSPECT, "inspected": INSPECT, "touch": T
           "read": READ, "measure": MEASURE, "measured": MEASURE}
 TIER_NEED = {"glance": GLANCE, "inspect": INSPECT, "read": READ, "measure": MEASURE}
 MISSING = object()
-HANDLE_RE = re.compile(r"^obj_[0-9a-f]{8,16}$")
+HANDLE_RE = re.compile(r"^obj_[0-9a-f]{8,16}\Z")
 VISITOR_ROLES = {"visitor", "stranger", "solicitor", "contractor", "delivery", "guest", "worker", "gardener", "plumber",
                  "electrician", "technician", "courier", "neighbor_unknown"}
 TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
@@ -2754,6 +2754,8 @@ class Realism:
             own_words = text_param or memory or written
             refused = unaddressed if entity_param else unnamed
             if isinstance(value, str):
+                if entity_param:
+                    value = value.strip()       # as the action reads it: the act log and the part names go by the id
                 low_value = value.strip().lower()
                 if HANDLE_RE.match(value.lower()):
                     return self._resolve_handle(value.lower(), state, dark, entity_param, own_words, written)

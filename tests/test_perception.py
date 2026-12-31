@@ -132,6 +132,15 @@ class RealisticPerceptionTests(unittest.TestCase):
         good = env.step("approach", self.handle(env, "counter_1"))
         self.assertTrue(good["ok"], good["message"])
 
+    def test_white_space_around_a_handle_changes_nothing(self):
+        for text in ("{}", " {} ", "{}\n", "\t{}\r\n"):
+            env = self.env()
+            done = env.step("approach", text.format(self.handle(env, "counter_1")))
+            self.assertTrue(done["ok"], (text, done["message"]))
+            self.assertEqual(env.realism.acts[-1]["ids"], ["counter_1"], text)         # and the act is told by it
+            said = env.step("remember", "spot", value=text.format(self.handle(env, "counter_1")))
+            self.assertTrue(said["ok"], (text, said["message"]))
+
     def test_messages_use_handles(self):
         env = self.env()
         env.step("approach", self.handle(env, "counter_1"))
