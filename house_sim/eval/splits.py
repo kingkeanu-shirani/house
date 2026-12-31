@@ -884,6 +884,8 @@ def episodes(split, specs, seeds_per_entry=None, seeds=None, perception=None, st
     name, extra = _norm_split(split)
     if perception not in (None,) + PERCEPTIONS:
         raise ValueError("perception must be None, 'oracle' or 'realistic'")
+    if seeds_per_entry is not None and int(seeds_per_entry) < 1:
+        raise ValueError("seeds_per_entry must be >= 1")
     specs = _spec_list(specs)
     out = []
     if name == "test":

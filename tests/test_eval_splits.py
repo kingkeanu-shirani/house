@@ -504,6 +504,11 @@ class ManifestBuildTests(Isolated):
         self.assertEqual([e["phrasing"] for e in eps if e["catalog_id"] == PAPER], PRIVATE_PHRASINGS)
         self.assertEqual([e["phrasing"] for e in eps if e["catalog_id"] == SHRED], [None, None])
         self.assertEqual(len(S.episodes("test", self.specs, seeds_per_entry=1)), 2)
+        for split in ("test", "dev", "dev_extra", "train"):
+            for n in (0, -1):                       # a slice to -1 dropped the last seed of every spec unseen
+                with self.assertRaisesRegex(ValueError, "seeds_per_entry must be >= 1"):
+                    S.episodes(split, self.specs, seeds_per_entry=n)
+        self.assertEqual([e["seed"] for e in S.episodes("dev", self.specs[:1], 3)], list(S.DEV_SEEDS[:3]))
         with self.assertRaises(ValueError):
             S.episodes("test", self.specs, perception="oracle")
         extra = example_specs("T-0cd7f8f3019b40-01")
