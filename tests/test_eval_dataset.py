@@ -963,6 +963,32 @@ class CliTests(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_an_output_that_cannot_be_written_is_an_error_before_the_work(self):
+        with tempfile.TemporaryDirectory(prefix="house_ds_cli_") as tmp:
+            tmp = Path(tmp)
+            (tmp / "file").write_text("x", encoding="utf-8")
+            validate = ["--validate-dataset", str(SAMPLE), "--json"]
+            export = ["--export-dataset", str(tmp / "o"), "--catalog-ids", CANDIDATES[0], "--json"]
+            work = AssertionError("the work began")
+            for argv in (validate + [str(tmp / "file" / "x.json")], validate + [str(tmp)], export + [str(tmp)],
+                         ["--export-dataset", str(tmp / "file" / "o")], ["--export-dataset", str(tmp / "file")]):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), mock.patch.object(dataset, "validate", side_effect=work), \
+                        mock.patch.object(dataset, "export", side_effect=work):
+                    self.assertEqual(dataset.main(argv), 2, argv)
+                self.assertTrue(err.getvalue().startswith("error: cannot write to "), err.getvalue())
+            self.assertEqual(sorted(p.name for p in tmp.iterdir()), ["file"])
+            # what the first look cannot see: the disk refuses the write itself
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()), \
+                    mock.patch.object(Path, "write_text", side_effect=PermissionError(13, "Permission denied", "x.json")):
+                self.assertEqual(dataset.main(validate + [str(tmp / "x.json"), "--no-deep"]), 2)
+            self.assertIn("error: [Errno 13] Permission denied", err.getvalue())
+            # honest: the report goes into a folder that does not exist yet
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(dataset.main(validate + [str(tmp / "new" / "x.json"), "--no-deep"]), 0)
+            self.assertTrue(json.loads((tmp / "new" / "x.json").read_text(encoding="utf-8"))["ok"])
+
     def test_cli_dispatch_and_wrapper_validate_sample(self):
         from house_sim.eval import cli as eval_cli
         self.assertTrue(eval_cli.wants(["--validate-dataset", str(SAMPLE)]))

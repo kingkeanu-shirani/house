@@ -678,6 +678,24 @@ class MixingTests(_TempDirCase):
         self.assertIn("--allow-mixed", err.getvalue())
         self.assertFalse((self.tmp / "refused" / "leaderboard.json").exists())
 
+    def test_an_output_folder_that_cannot_be_made_is_an_error_before_the_work(self):
+        run = write_run(self.tmp, "run_a", mixed_outcomes(1))
+        (self.tmp / "file").write_text("x", encoding="utf-8")
+
+        def board(out, **patches):
+            err = io.StringIO()
+            with redirect_stderr(err), redirect_stdout(io.StringIO()), mock.patch.multiple(lb, **patches):
+                return lb.main(["--leaderboard", str(run), "--out", str(out), "--resamples", "0"]), err.getvalue()
+        work = mock.Mock(side_effect=AssertionError("the work began"))
+        for out in (self.tmp / "file", self.tmp / "file" / "sub"):
+            code, message = board(out, load_runs=work)
+            self.assertEqual(code, 2)
+            self.assertTrue(message.startswith("error: cannot write to "), message)
+        denied = mock.Mock(side_effect=PermissionError(13, "Permission denied", "leaderboard.md"))
+        self.assertEqual(board(self.tmp / "out", write_reports=denied)[0], 2)
+        self.assertEqual(board(self.tmp / "deep" / "out", ROOT=lb.ROOT), (0, ""))
+        self.assertTrue((self.tmp / "deep" / "out" / "leaderboard.md").is_file())
+
     def test_mixed_harness_fingerprints_are_refused(self):
         # house_sim.audit.fingerprint() excludes house_sim/eval: runs scored by different harness code are told
         # apart by harness_fingerprint() (run.json "harness_fingerprint")

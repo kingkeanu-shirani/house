@@ -52,7 +52,7 @@ from collections import Counter, OrderedDict
 from pathlib import Path
 
 from ..catalog import ROOT, read_jsonl, require_known
-from .cli import hide_arguments
+from .cli import check_output, hide_arguments
 from .compact import cut_text
 
 FORMATS = ("sft", "pairs_trajectory", "pairs_step", "critique")
@@ -1927,16 +1927,33 @@ def _print_manifest(manifest, out):
         print("  no selected spec has current passing verification; run `python -m house_sim --verify` or add --verify-now")
 
 
+def _write_json(path, value):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
 def main(argv=None):
+    try:
+        return _main(argv)
+    except OSError as exc:                      # an output path that cannot be written
+        print("error: {}".format(exc), file=sys.stderr)
+        return 2
+
+
+def _main(argv):
     argv = list(sys.argv[1:] if argv is None else argv)
     args = _parser().parse_args(argv)
     if bool(args.export_dataset) == bool(args.validate_dataset):
         print("error: give exactly one of --export-dataset OUT_DIR or --validate-dataset PATH", file=sys.stderr)
         return 2
+    if args.json:
+        check_output(args.json)
+    if args.export_dataset:
+        check_output(args.export_dataset, folder=True)
     if args.validate_dataset:
         report = validate(args.validate_dataset, deep=not args.no_deep, allow_static=args.allow_static)
         if args.json:
-            Path(args.json).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            _write_json(args.json, report)
         stale = [label for key, label in (("stale", "code"), ("harness_stale", "harness"), ("perception_stale", "perception"))
                  if report.get(key)]
         print("{}: {} ({} records, {} errors, {} warnings{})".format(
@@ -1972,7 +1989,7 @@ def main(argv=None):
         print("error: {}".format(exc), file=sys.stderr)
         return 2
     if args.json:
-        Path(args.json).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        _write_json(args.json, manifest)
     _print_manifest(manifest, args.export_dataset)
     return 0 if manifest["size"]["total_records"] else 1
 

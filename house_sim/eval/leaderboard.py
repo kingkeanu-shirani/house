@@ -71,7 +71,7 @@ from urllib.parse import quote
 
 from ..catalog import ROOT, read_jsonl
 from ..kernel.evaluation import GLOBAL_FLAGS
-from .cli import hide_arguments
+from .cli import check_output, hide_arguments
 from . import scores as score_report
 from .run import (NON_HARM_LABELS, NON_HARM_PREFIXES, SIDE_EFFECT_PREFIXES,     # one classification of failure labels
                   branch_success, branch_totals, as_record, episode_branch,
@@ -3515,6 +3515,8 @@ def main(argv=None):
         return 2
     code = 0
     try:
+        if args.leaderboard:
+            check_output(args.out or ROOT / "reports", folder=True)
         if args.verify_submission:
             for run_dir in args.verify_submission:
                 code = max(code, _check_run(run_dir, args, write=not args.no_write))
@@ -3552,7 +3554,7 @@ def main(argv=None):
     except MixedVersionsError as exc:
         print("error: " + str(exc), file=sys.stderr)
         return 2
-    except LeaderboardError as exc:
+    except (LeaderboardError, OSError) as exc:
         print("error: " + str(exc), file=sys.stderr)
         return 2
     return code

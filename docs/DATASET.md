@@ -43,7 +43,7 @@ python -m house_sim --validate-dataset PATH [--no-deep | --allow-static]   # or:
 | `--overwrite` | off | export: replace a previous export in OUT_DIR (below); without it a non-empty OUT_DIR is refused |
 | `--no-deep` | off | validate: static checks only (no environment is rebuilt) |
 | `--allow-static` | off | validate: accept records whose environment cannot be rebuilt with static checks only (warning instead of error) |
-| `--json OUT` | | also write the manifest (export) or the validation report (validate) as JSON |
+| `--json OUT` | | also write the manifest (export) or the validation report (validate) as JSON; its folder is made |
 
 Python API: `export(out_dir, formats=..., split="train", seeds_per_entry=2, max_pairs=None, kinds=None, domains=None,
 sections=None, obs="compact", workers=None, catalog_ids=None, seeds=None, verify_now=False, overwrite=False) ->

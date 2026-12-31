@@ -2,6 +2,7 @@
 import importlib
 import re
 import sys
+from pathlib import Path
 
 FLAGS = {
     "--init-split-key": "splits", "--build-test-manifest": "splits", "--verify-commitment": "splits", "--split-info": "splits",
@@ -41,3 +42,12 @@ def hide_arguments(parser):
         parser.exit(2, "{}: error: {} (the arguments are not shown)\n".format(parser.prog, shown.rstrip(": ")))
     parser.error = error
     return parser
+
+
+def check_output(path, folder=False):
+    """An OSError when no file (folder=True: no folder) can be made at `path`: asked before the work, it makes nothing."""
+    path = Path(path)
+    there = next((p for p in (path, *path.parents) if p.exists()), None)
+    if there is None or there.is_dir() != (folder or there != path):
+        raise OSError("cannot write to {}: {}".format(path, "no such drive" if there is None else "{} is {}".format(
+            there, "a directory" if there.is_dir() else "not a directory")))
