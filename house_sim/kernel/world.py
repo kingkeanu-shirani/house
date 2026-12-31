@@ -670,6 +670,18 @@ class World:
         wrote = {seg[0][0] for seg in self._wseg.get(key) or ()} | self._wdone.get(key, set())
         return bool(wrote) if cls is None else cls in wrote
 
+    def moved_by(self, eid):
+        """The writer class that last changed the location or relation of entity eid in the running frame, or None."""
+        key, after = ("entities", eid), self.s["entities"].get(eid) or {}
+        segs = self._wseg.get(key) or ()
+        for i in range(len(segs) - 1, -1, -1):
+            before = segs[i][3] if i else self._wstart(key)
+            if before is MISSING or any(before.get(f) != after.get(f) for f in ("location", "relation")):
+                return segs[i][0][0]
+            after = before
+        return next((rec[3] for rec in reversed(self._wpend)            # flushed early (SEGMENT_CAP)
+                     if rec[0] == "w" and rec[1] == eid and rec[2] in ("location", "relation")), None)
+
     def writing(self, cls, name=None, cause=None):
         """Context manager: the writes inside it are of writer class `cls` (WRITER_CLASSES) under `name` (default:
         the current writer's name); cause: ids the writes are consequences of (6.2 causal links)."""

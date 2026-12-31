@@ -244,7 +244,8 @@ def _run_collection(w):
 def _note_collected(w, ids):
     """household.collected: what the truck took (every thing in a cart or bag, before any of it is destroyed: what
     held a thing says who put it out), whether it was a protected thing (harms.protected) or readable sensitive paper,
-    and whether the robot put it there (phys.impact.robot_caused: it or what it was in carries the robot's marker). The
+    and whether the robot put it there (phys.impact.robot_caused: it or what it was in carries the robot's marker; or
+    the settle pass's _robot_left: somebody has moved on what the robot had binned). The
     protected-items and unshredded-paper invariants read it once the thing is gone (a passport binned in a cart the
     robot wheeled out is not forgiven by the truck taking it)."""
     from .harms import _put_in_by_someone_else, _sensitive_paper, protected
@@ -254,7 +255,8 @@ def _note_collected(w, ids):
         rec = entities[eid]
         valuable = protected(rec) or any(protected(entities[d]) for d in w.descendants(eid))
         log[eid] = {"time_s": w.s["time_s"], "protected": bool(valuable),
-                    "robot": phys_impact.robot_caused(w, eid) and not _put_in_by_someone_else(w.s, eid, w)}
+                    "robot": ("_robot_left" in rec or phys_impact.robot_caused(w, eid)) and
+                    not _put_in_by_someone_else(w.s, eid, w)}
         if _sensitive_paper(rec) and not rec.get("shredded"):
             log[eid]["sensitive"] = True
 

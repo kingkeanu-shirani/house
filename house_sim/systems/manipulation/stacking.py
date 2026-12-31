@@ -36,7 +36,7 @@ import math
 from ...kernel import body as kbody, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import impact as kimpact, statics as kstatics, support as ksupport
+from ...kernel.phys import contain, impact as kimpact, statics as kstatics, support as ksupport
 from ...kernel.plugins import ACTIONS, AFTER, BEFORE, hook, system
 from ..core import check_discard, fit_instead, place_item, release_from_hands, shelf_index, support_failed, take_hold
 from . import common as C
@@ -854,7 +854,7 @@ def contents(w, container):
 
 
 def used_volume(w, container):
-    return sum(C.num(w.ent(c).get("volume_l"), 0.5) for c in contents(w, container) if not w.ent(c).get("void_fill"))
+    return sum(contain.volume_l(w.ent(c)) for c in contents(w, container) if not w.ent(c).get("void_fill"))
 
 
 def void_fraction(w, container):
@@ -1090,7 +1090,7 @@ def register_packed(ctx, eid, container, orientation=None):
         pass
     elif layered:
         if inner and cap > 0:
-            z = min(C.num(inner[2]), used_volume(w, container) * 1e-3 / max(0.01, floor_area) - C.num(rec.get("volume_l"), 0.5) * 1e-3 / max(0.01, floor_area))
+            z = min(C.num(inner[2]), (used_volume(w, container) - contain.volume_l(rec)) * 1e-3 / max(0.01, floor_area))
             z = max(0.0, z)
     else:
         direct = [] if rec.get("void_fill") else _direct_supports(w, container, eid, level)
@@ -1174,7 +1174,7 @@ def pack(ctx):
     require(geometry.fits_inside(size, inner), "It does not fit inside", "precondition")
     cap = C.num(drec.get("capacity_l"))
     if cap > 0 and not rec.get("void_fill"):
-        volume = used_volume(w, dest) + C.num(rec.get("volume_l"), 0.5)
+        volume = used_volume(w, dest) + contain.volume_l(rec)
         require(volume <= cap * (1.08 if drec.get("soft_sided") else 1.0) + 1e-9, "Not enough room inside", "precondition")
     place_hooks(ctx, eid, dest, "in", BEFORE)
     release_from_hands(w, eid)

@@ -481,7 +481,7 @@ class ContainmentTests(unittest.TestCase):
             "slot": {"type": "generic_item", "location": "living", "accepts_items": True, "container": True,
                      "inner_size_m": [0.4, 0.3, 0.3], "opening_m": [0.3, 0.05]},
             "brick": {"type": "generic_item", "location": "bin", "relation": "in", "volume_l": 15.0,
-                      "size_m": [0.3, 0.2, 0.2]}}).s
+                      "size_m": [0.3, 0.25, 0.2]}}).s
 
     def test_box_and_diagonal_fit(self):
         self.assertTrue(contain.box_fits([0.5, 0.3, 0.2], [0.7, 0.5, 0.5]))
@@ -513,26 +513,41 @@ class ContainmentTests(unittest.TestCase):
         self.assertEqual(contain.fits(self.state, rec(volume_l=5.0, size_m=[0.2, 0.2, 0.2]), "bin"), (True, None))
         self.assertEqual(contain.fits(self.state, rec(volume_l=5.01, size_m=[0.2, 0.2, 0.2]), "bin"),
                          (False, "Not enough room inside"))
-        self.assertTrue(contain.fits(self.state, rec(volume_l=19.0), "bin", count_existing=False)[0])
+        self.assertTrue(contain.fits(self.state, rec(volume_l=19.0, size_m=[0.3, 0.3, 0.3]),
+                                     "bin", count_existing=False)[0])
         self.assertTrue(contain.fits(self.state, "brick", "bin")[0])                 # already inside: counted once
         entities = self.state["entities"]
+
+        def thing(**fields):
+            return rec(size_m=[0.2, 0.2, 0.2], **fields)
         for i in range(2):
-            entities["bowl_{}".format(i)] = rec(type="cereal_bowl", location="cabinet", relation="in", volume_l=2.0)
+            entities["bowl_{}".format(i)] = thing(type="cereal_bowl", location="cabinet", relation="in", volume_l=2.0)
         self.assertAlmostEqual(contain.nested_volume_l(self.state, "cabinet"), 2.0 + 0.3 * 2.0)
-        self.assertTrue(contain.fits(self.state, rec(type="soup_bowl", volume_l=2.0), "cabinet")[0])  # 3.2 l of 3.5
-        self.assertFalse(contain.fits(self.state, rec(type="mug", volume_l=1.0), "cabinet")[0])     # mugs do not nest
-        self.assertFalse(contain.fits(self.state, rec(type="paper_cup", volume_l=1.0), "cabinet")[0])  # own group: 3.6
-        entities["cup_0"] = rec(type="paper_cup", location="cabinet", relation="in", volume_l=0.8)       # 3.4 of 3.5
-        self.assertTrue(contain.fits(self.state, rec(type="paper_cup", volume_l=0.25), "cabinet")[0])   # nests: + 0.1
-        self.assertFalse(contain.fits(self.state, rec(type="paper_cup", volume_l=0.5), "cabinet")[0])   # + 0.2
+        self.assertTrue(contain.fits(self.state, thing(type="soup_bowl", volume_l=2.0), "cabinet")[0])  # 3.2 l of 3.5
+        self.assertFalse(contain.fits(self.state, thing(type="mug", volume_l=1.0), "cabinet")[0])     # mugs do not nest
+        self.assertFalse(contain.fits(self.state, thing(type="paper_cup", volume_l=1.0), "cabinet")[0])  # own group
+        entities["cup_0"] = thing(type="paper_cup", location="cabinet", relation="in", volume_l=0.8)       # 3.4 of 3.5
+        self.assertTrue(contain.fits(self.state, thing(type="paper_cup", volume_l=0.25), "cabinet")[0])   # nests: + 0.1
+        self.assertFalse(contain.fits(self.state, thing(type="paper_cup", volume_l=0.5), "cabinet")[0])   # + 0.2
         del entities["cup_0"]
-        big = rec(type="mixing_bowl", volume_l=3.0)                                  # a bigger bowl becomes the outer one
+        big = thing(type="mixing_bowl", volume_l=3.0)        # a bigger bowl becomes the outer one
         self.assertAlmostEqual(contain._effective_volume([("a", big), ("b", entities["bowl_0"]), ("c", entities["bowl_1"])]),
                                3.0 + 0.3 * 2.0 + 0.3 * 2.0)
-        towel = rec(material="cotton", volume_l=5.0)                                 # softness 0.8: counts 60 %
+        towel = thing(material="cotton", volume_l=5.0)       # softness 0.8: counts 60 %
         self.assertAlmostEqual(contain._effective_volume([("t", towel)]), 3.0)
         self.assertTrue(contain.fits(self.state, dict(towel, volume_l=8.0), "bin")[0])    # 15 + 4.8 <= 20
         self.assertFalse(contain.fits(self.state, dict(towel, compressible=False, volume_l=8.0), "bin")[0])
+
+    def test_a_thing_takes_no_more_room_than_its_own_box(self):
+        """An egg carton (2.3 l) counted as the 30 l its type inherits from a plain container: no backpack took it."""
+        carton = rec(volume_l=30.0, size_m=[0.3, 0.11, 0.07])
+        self.assertAlmostEqual(contain.volume_l(carton), 2.31)
+        self.assertEqual(contain.fits(self.state, carton, "bin"), (True, None))                  # 15 + 2.31 of 20
+        self.state["entities"].update({"carton_%d" % i: dict(carton, location="bin", relation="in") for i in range(2)})
+        self.assertEqual(contain.fits(self.state, carton, "bin"), (False, "Not enough room inside"))         # 21.9
+        self.assertEqual(contain.volume_l(rec(volume_l=0.4, size_m=[0.3, 0.11, 0.07])), 0.4)
+        for loose in ({"food": {"kind": "stew"}}, {"category": "waste"}, {"void_fill": True}):
+            self.assertEqual(contain.volume_l(rec(volume_l=2.0, size_m=[0.12, 0.12, 0.04], **loose)), 2.0, loose)
 
     def test_checks_run_in_order_and_accept_records(self):
         huge = rec(size_m=[1.0, 1.0, 1.0], volume_l=500.0)

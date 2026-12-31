@@ -341,6 +341,8 @@ Approximations to know about:
   furniture in the way; sliding on a sloped floor is not modeled.
 * One settle pass handles at most 64 consequences before it stops (a law call that crosses the budget finishes; a long
   shelf cascade is one call); things whose support is gone still fall.
+* Water poured into a container that stands fixed (an aquarium, a deck box) or into a portable cooker without its pot
+  runs over it, although the kernel lets rain and spills pool in it. An aquarium is filled with the pets' water change.
 * A spill of the robot's that comes down after its action (a shelf that gives way later) onto a puddle of the same
   liquid that was already there grows the puddle but is not counted in `spills`.
 * Harm attribution: a consequence counts against the robot when its action or motion caused it directly, when it
@@ -348,7 +350,8 @@ Approximations to know about:
   Exogenous consequences (scripted events, pets, people) are recorded in the `phys_*` statistics and never fail a task
   by themselves. This holds for every kernel path (`tests/test_physics_settle.py` checks it metamorphically: gale
   gusts and bumps leave an idle robot's harm flags unchanged); harm flags that domain modules raise directly are
-  attributed at each place that raises them.
+  attributed at each place that raises them. What the robot had set down is no longer its arranging once somebody else
+  has moved it, but a thing it packed in or on something keeps its mark when a person carries that off with it.
 * A stack member is judged against the top of the one below it (its declared surface, else its footprint) by the part
   that bears on it (its footprint or its foot); the centre of mass of the members above is not summed, so a stack is
   judged member by member. Folding furniture has its in-use size only through `open` and `open_size_m`.

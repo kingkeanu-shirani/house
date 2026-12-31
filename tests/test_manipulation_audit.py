@@ -295,7 +295,7 @@ class FastenerTests(unittest.TestCase):
         m.add("bag", "bag", "living", label="tote", capacity_l=1.2, zipper={"closed_frac": 0.0}, volume_l=2.0,
               inner_size_m=[0.4, 0.3, 0.3])
         m.add("egg", "generic_item", "bag", label="egg", fragile=True, wrapped=True, volume_l=1.3,
-              size_m=[0.1, 0.1, 0.1])
+              size_m=[0.1, 0.1, 0.14])
         m.add("labels", "label_sheet", "living", pos=[4, 4])
         e = m.env(hold={"right": "bag", "left": "labels"})
         ok(self, e.step("apply_label", "sb", text="BROKEN GLASS"))

@@ -184,12 +184,13 @@ wear, take_off.
   (no per-instance variation), `load_rating_text` (a printed rating the robot can read).
 * **Fields physics writes** (others read, never write them): `fell`, `tipped_over`, `collapsed_shelves`, `sagging` /
   `_phys_sag`, `wobbly` / `_phys_wobble`, `in_motion`, `blown_away`, `torn`, `shattered` (also written by domains for
-  their own breaks), `damage.<kind>` levels, `_robot_moved`, `_phys_<process>`, `_phys_staged`, `phys_creep_s`, and
-  kernel puddles (`_phys_spill`). The physics statistic for an object's fall is `phys_falls`; `falls` stays the
+  their own breaks), `damage.<kind>` levels, `_robot_moved`, `_robot_left`, `_phys_<process>`, `_phys_staged`,
+  `phys_creep_s`, and kernel puddles (`_phys_spill`). The physics statistic for an object's fall is `phys_falls`; `falls` stays the
   robot's own falls.
 * **Attribution.** A consequence counts against the robot (`breakages`, `spills`, `damage`) when the robot's action
   caused it, when the robot arranged the item (it or a support in its location chain carries `_robot_moved`; opening
-  or closing alone sets none), or when a support fails under load the robot added; siblings under the same furniture
+  or closing alone sets none, and it comes off what somebody else has put elsewhere since), or when a support fails
+  under load the robot added; siblings under the same furniture
   never count. Scripted events, pets and people are exogenous (`phys_*` statistics only). Pass `by="robot"` /
   `by="exogenous"` when a domain knows.
 * **Thermal ownership.** `thermal_owner: "<domain>"` (or the older `fixed_temperature`) makes the kernel thermal

@@ -590,10 +590,12 @@ def _ev_steal(w, args, env):
     if w.s["entities"][top].get("location") == "robot":
         return True         # the robot has it in hand: the theft fails
     if args.get("hold"):
+        robot = C.robot_set_up(w, item, *C.location_chain(w.s, item))
         m = w.mut(item)
         for key in ("pos", "spos", "shelf"):
             m.pop(key, None)
         m["location"], m["relation"] = pid, "held"
+        C.carried_off(w, item, robot)
         w.pet_m(pid)["carrying"] = [item]
     else:
         B.steal_to_stash(w, pid, item)

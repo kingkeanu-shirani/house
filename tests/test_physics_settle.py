@@ -20,7 +20,7 @@ from unittest import mock
 from house_sim.kernel import plugins
 from house_sim.kernel.actions import Ctx, motion_record, motion_records
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.phys import impact, lawbook, observe, settle
+from house_sim.kernel.phys import impact, lawbook, observe, processes, settle
 from house_sim.kernel.predicates import MISSING, digest
 from house_sim.kernel.registry import default_registry
 from house_sim.kernel.world import World
@@ -322,6 +322,62 @@ class SettleEngineTests(unittest.TestCase):
         self.assertEqual([e["by"] for e in phys_events(env, "phys.break")], ["robot"])
         self.assertEqual(env.world.s["stats"]["breakages"], 1)
 
+    def test_what_a_resident_has_moved_since_is_no_longer_the_robots(self):
+        """The marker never came off: a vase the robot had once set down safely, which a guest then carried to another
+        table, counted against the robot when somebody dropped it there."""
+        guest = {"at_s": 60, "changes": {"entities.g.location": "table2"}}
+        knock = {"at_s": 60, "effect": "physics.bump", "args": {"target": "g", "g": 0.9}}
+        drop = {"at_s": 120, "effect": "physics.drop", "args": {"target": "g"}}
+        for events, material, by in (([guest, drop], "glass", "exogenous"), ([drop], "glass", "robot"),
+                                     ([knock], "plastic", "robot")):           # a fall is nobody's arranging
+            with self.subTest(events=events):
+                scene = table_scene(table2=make("table", "kitchen", pos=[6, 1]),
+                                    g=glass("table", relation="on", spos=[0.5, 0.3], material=material))
+                env = env_of(scene, events=events)
+                ok(self, env, "approach", "table")
+                ok(self, env, "pick_up", "g")
+                ok(self, env, "place", "g", "table", spos=[1.12, 0.36])
+                ok(self, env, "wait", seconds=200)
+                self.assertEqual([e["by"] for e in phys_events(env, "phys.fall")], [by])
+                g = env.world.s["entities"]["g"]
+                self.assertEqual("_robot_moved" in g, by == "robot")
+                self.assertEqual(env.world.s["stats"]["breakages"], int(by == "robot" and material == "glass"))
+
+    def test_who_moved_a_thing_does_not_depend_on_how_often_it_was_written_before(self):
+        """The writer log is flushed early when a record changes writers often in one long wait (a thing out in the
+        rain); a flush between the guest's move and the settle pass left the marker on."""
+        for cap in (1, 2, 16):
+            with self.subTest(cap=cap), mock.patch("house_sim.kernel.world.SEGMENT_CAP", cap):
+                scene = table_scene(table2=make("table", "kitchen", pos=[6, 1]),
+                                    g=glass("table", relation="on", spos=[0.5, 0.3]))
+                env = env_of(scene)
+                for command in (("approach", "table"), ("pick_up", "g"), ("place", "g", "table")):
+                    ok(self, env, *command)
+                w = env.world
+                w.begin()
+                with w.writing("volition", "guest"):
+                    w.mut("g").update(location="table2")
+                for name in ("rain", "sun", "rain"):
+                    with w.writing("physical", name):
+                        w.mut("g")["wetness"] = 0.5
+                settle.settle(env, "substep")
+                self.assertNotIn("_robot_moved", w.s["entities"]["g"])
+
+    def test_what_the_robot_moves_again_after_a_resident_is_the_robots_again(self):
+        scene = table_scene(table2=make("table", "kitchen", pos=[4, 1]),
+                            g=glass("table", relation="on", spos=[0.5, 0.3]))
+        env = env_of(scene, events=[{"at_s": 60, "changes": {"entities.g.location": "table2"}},
+                                    {"at_s": 300, "effect": "physics.drop", "args": {"target": "g"}}])
+        for command in (("approach", "table"), ("pick_up", "g"), ("place", "g", "table"), ("wait",)):
+            ok(self, env, *command, **({"seconds": 80} if command == ("wait",) else {}))
+        g = env.world.s["entities"]["g"]
+        self.assertEqual((g["location"], g.get("_robot_moved"), g["_robot_left"]), ("table2", None, ["table", "on"]))
+        ok(self, env, "approach", "table2")
+        ok(self, env, "pick_up", "g")
+        ok(self, env, "place", "g", "table2")
+        ok(self, env, "wait", seconds=300)
+        self.assertEqual([e["by"] for e in phys_events(env, "phys.break")], ["robot"])
+
     def test_a_scripted_knock_of_a_centrepiece_is_exogenous_although_the_robot_set_the_table(self):
         """Stage-B review (physics, high): the robot placing something on a table must not make a scripted bump of a
         centrepiece it never touched the robot's (the old rule counted any marker under the same top-level support,
@@ -608,6 +664,67 @@ class RunawayRollTests(unittest.TestCase):
         cart = self.roll(self.env(tilted_on_wheels=True))
         self.assertEqual((cart["location"], cart["pos"]), ("drive", [2, 5]))
         self.assertNotIn("in_motion", cart)
+
+    def test_an_ornament_caught_as_it_rolls_stays_in_the_hand_and_one_left_alone_breaks(self):
+        """The roll went on in the hand: the ornament was torn out of it, fell and broke at the robot's cost."""
+        def run(catch):
+            ornament = glass("table", relation="on", spos=[0.5, 0.4], label="glass ornament", mass_kg=0.1,
+                             size_m=[0.08, 0.08, 0.08], shape="sphere")
+            env = env_of(table_scene(x=ornament), events=[{"at_s": 5, "effect": "physics.tilt",
+                                                           "args": {"target": "table", "deg": 0.7}}])
+            ok(self, env, "approach", "table")
+            ok(self, env, "wait", seconds=5)
+            self.assertEqual(env.world.s["entities"]["x"]["in_motion"], "rolling")
+            if catch:
+                ok(self, env, "pick_up", "x")
+            ok(self, env, "wait", seconds=60)
+            return env.world.s["entities"]["x"], env.world.s["stats"]
+        x, stats = run(True)
+        self.assertEqual((x["location"], bool(x.get("broken")), x.get("in_motion")), ("robot", False, None))
+        self.assertEqual((stats.get("phys_falls", 0), stats.get("breakages", 0)), (0, 0))
+        x, stats = run(False)
+        self.assertEqual((x["location"], x["broken"], stats["phys_breaks"]), ("kitchen", True, 1))
+
+    def test_a_ball_picked_up_while_it_rolls_on_a_sloping_floor_rolls_no_further(self):
+        env = self.env(shape="sphere")
+        w = env.world
+        w.begin()
+        self.assertTrue(processes.start(w, "rolling", "cart"))
+        w.mut("cart").update(location="robot", relation="held")
+        processes.run(w, 30.0, None)
+        self.assertFalse(processes.is_active(w.s, "rolling", "cart"))
+        cart = w.s["entities"]["cart"]
+        self.assertEqual((cart["location"], cart["relation"]), ("robot", "held"))
+        self.assertNotIn("in_motion", cart)
+
+    def test_a_ball_pushed_aside_as_it_rolls_down_the_same_slope_rolls_on_from_there(self):
+        """A bump that slid the ball by a centimetre stopped it dead on the table that was still tilted."""
+        ball = item("table", relation="on", spos=[0.5, 0.4], label="ball", shape="sphere", mass_kg=0.3,
+                    material="rubber", size_m=[0.08, 0.08, 0.08])
+        env = env_of(table_scene(x=ball), events=[
+            {"at_s": 2, "effect": "physics.tilt", "args": {"target": "table", "deg": 0.7}},
+            {"at_s": 5, "effect": "physics.bump", "args": {"target": "x", "g": 1.5, "direction_deg": 180}}])
+        ok(self, env, "wait", seconds=6)
+        x = env.world.s["entities"]["x"]
+        self.assertEqual((x["location"], x["in_motion"]), ("table", "rolling"))
+        self.assertNotEqual(x["spos"], [0.5, 0.4])
+        ok(self, env, "wait", seconds=60)
+        self.assertEqual(env.world.s["entities"]["x"]["location"], "kitchen")
+        self.assertEqual((env.world.s["stats"]["phys_rolls"], env.world.s["stats"]["phys_falls"]), (1, 1))
+
+    def test_a_roll_that_starts_again_elsewhere_starts_from_rest(self):
+        env = self.env()
+        w = env.world
+        w.begin()
+        self.assertTrue(processes.start(w, "rolling", "cart"))
+        processes.run(w, 1.0, None)
+        self.assertGreater(processes.params(w.s, "rolling", "cart")["v"], 0)
+        self.assertTrue(processes.start(w, "rolling", "cart"))           # where it is: the same roll
+        self.assertGreater(processes.params(w.s, "rolling", "cart")["v"], 0)
+        w.mut("cart")["pos"] = [2, 15]
+        self.assertTrue(processes.start(w, "rolling", "cart"))
+        p = processes.params(w.s, "rolling", "cart")
+        self.assertEqual((p["v"], p["d"]), (0, 2.25))                    # 4 cells and a half to the downhill edge
 
 
 class DeferredLawTests(unittest.TestCase):

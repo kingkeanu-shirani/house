@@ -26,6 +26,7 @@ a liquid (ice_frac, the kernel's phase law) pours, and taking liquid out of a pa
 """
 from ...kernel.phys import liquids as PL
 from ...kernel.phys import thermal as PT
+from ...kernel.phys.props import props_of
 from . import common as C
 
 MATERIAL_DENSITY = {"ceramic": 2.4, "porcelain": 2.4, "stoneware": 2.3, "glass": 2.5, "crystal": 2.9,
@@ -37,41 +38,10 @@ LIQUID_CATEGORIES = ("dish", "cookware", "food_container", "bucket", "liquid_con
                      "watering_can")
 # a dispenser holds liquid when it dispenses one (soap, lotion, a drink): a napkin holder is a dispenser too
 LIQUID_DISPENSER_KEYS = ("product", "product_tag", "liquid", "foaming", "dispenser_spigot")
-SIDE_OPENINGS = ("front", "side", "back", "bottom")
 
 
-def _opening(rec):
-    """Where a container opens: the record's own view block, else its type's (registry metadata, never copied into
-    records): "front" for a roll-top bread box; None when neither declares one."""
-    own = rec.get("view")
-    if isinstance(own, dict) and own.get("opening"):
-        return own["opening"]
-    name = rec.get("type")
-    if not name:
-        return None
-    from ...kernel.registry import default_registry
-    reg = default_registry()
-    if not reg.known(name):
-        return None
-    return reg.view_props(name).get("opening")
-
-
-def liquid_tight(rec):
-    """Whether a container's walls and floor keep liquid in (independent review L3: a bread box, a colander and a napkin
-    holder held poured mop water): not perforated (a colander's holes, `perforated`), not porous or soft-sided, and
-    opening at the top (what is poured into a roll-top bread box, which opens at the front, runs straight out). An
-    explicit `watertight` decides."""
-    if "watertight" in rec:
-        return bool(rec.get("watertight"))
-    if rec.get("perforated") or C.num(rec.get("holes_mm")) > 0:
-        return False
-    if rec.get("porous") or rec.get("soft_sided"):
-        return False
-    return _opening(rec) not in SIDE_OPENINGS
-
-
-def holds_liquid(rec):
-    """Whether liquid poured into rec stays in it: a liquid container or basin, or a solid portable vessel of a
+def made_for_liquid(rec):
+    """Whether rec is a thing liquid is kept in: a liquid container or basin, or a solid portable vessel of a
     liquid-holding category (a cup, pot, bowl, bucket, pitcher, bottle, food tub) whose walls are liquid-tight."""
     if not rec:
         return False
@@ -85,9 +55,20 @@ def holds_liquid(rec):
         if rec.get("material", "plastic") not in SOLID_CONTAINER_MATS:
             return False
         liquid_dispenser = rec.get("category") == "dispenser" and any(rec.get(k) for k in LIQUID_DISPENSER_KEYS)
-        if (rec.get("category") in LIQUID_CATEGORIES or liquid_dispenser) and liquid_tight(rec):
+        if (rec.get("category") in LIQUID_CATEGORIES or liquid_dispenser) and PL.liquid_tight(rec):
             return True
     return False
+
+
+def holds_liquid(rec):
+    """Whether liquid poured into rec stays in it: a thing made for liquid, or any other portable container that the
+    kernel's rule (phys.liquids.holds_liquid: waterproof and liquid-tight) takes for a holder: a cake pan, a storage
+    tote. Not what water gets into and harms (a rice cooker), nor a holder of dry goods (a napkin dispenser)."""
+    if made_for_liquid(rec):
+        return True
+    return bool(rec and rec.get("container") and rec.get("portable") and C.num(rec.get("capacity_l")) > 0
+                and rec.get("pool_l") is None and rec.get("category") != "dispenser" and PL.liquid_tight(rec)
+                and props_of(rec).waterproof and not C.water_sensitive(rec))
 
 
 def catches(rec):
@@ -116,7 +97,7 @@ def holder_candidate(rec):
     if holder_excluded(rec):
         return False
     return ("liquid_l" in rec or "ice_g" in rec or "reservoir_l" in rec or bool(rec.get("liquid_container"))
-            or rec.get("category") in HOLDER_CATEGORIES or holds_liquid(rec))
+            or rec.get("category") in HOLDER_CATEGORIES or made_for_liquid(rec))
 
 
 def holding(rec):

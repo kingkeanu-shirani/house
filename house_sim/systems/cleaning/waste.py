@@ -14,7 +14,7 @@ import itertools
 from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import lawbook
+from ...kernel.phys import contain, lawbook
 from ...kernel.plugins import ACTIONS, after, before, hook
 from . import model as M
 from . import state as S
@@ -300,7 +300,7 @@ def contents_volume(w, container):
         if rec.get("liner") or S.is_a(rec, "trash_liner"):
             total += max(contents_volume(w, child), 0.5)
         else:
-            total += float(rec.get("volume_l", 0.5) or 0.5)
+            total += contain.volume_l(rec) or 0.5
     return total
 
 

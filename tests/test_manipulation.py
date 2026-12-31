@@ -315,7 +315,8 @@ class KnotClosureTests(unittest.TestCase):
         m.add("can", "storage_bin", "kitchen", pos=[2, 2], open=True, capacity_l=50.0, label="kitchen trash can", inner_size_m=[0.4, 0.35, 0.6])
         m.add("liner", "bag", "can", label="trash bag", material="plastic", capacity_l=50.0, inner_size_m=[0.4, 0.35, 0.65], tie_kind="flaps",
               over_rim=False, mass_kg=0.03)
-        m.add("trash", "generic_item", "liner", label="kitchen trash", mass_kg=3.0, volume_l=fill_l, size_m=[0.3, 0.3, 0.3], tags=["trash"])
+        m.add("trash", "generic_item", "liner", label="kitchen trash", mass_kg=3.0, volume_l=fill_l,
+              size_m=[0.38, 0.33, 0.4], tags=["trash"])
         return m.env(room="kitchen", pos=(1, 2))
 
     def test_twisted_neck_opens_when_lifted(self):
@@ -469,13 +470,20 @@ class PlacementTests(unittest.TestCase):
     def test_overfilled_bin_lid_will_not_close(self):
         m = Mini()
         m.add("bin", "storage_bin", "living", open=True, capacity_l=50.0)
-        m.add("quilt", "generic_item", "bin", label="quilt", volume_l=40.0, size_m=[0.4, 0.3, 0.2])
-        m.add("pillow", "generic_item", "bin", label="pillow", volume_l=18.0, size_m=[0.4, 0.3, 0.1])
+        m.add("quilt", "generic_item", "bin", label="quilt", volume_l=40.0, size_m=[0.5, 0.33, 0.25])
+        m.add("pillow", "generic_item", "bin", label="pillow", volume_l=18.0, size_m=[0.5, 0.33, 0.11])
         e = m.env(pos=(1, 2))
         self.assertFalse(e.step("close", "bin")["ok"])
         m.c["entities"].pop("pillow")
         e = m.env(pos=(1, 2))
         ok(self, e.step("close", "bin"))
+
+    def test_small_things_with_an_inherited_volume_do_not_overfill_a_bin(self):
+        m = Mini()
+        m.add("bin", "storage_bin", "living", open=True, capacity_l=50.0)
+        for i in range(3):
+            m.add("carton_%d" % i, "generic_item", "bin", label="egg carton", volume_l=30.0, size_m=[0.3, 0.11, 0.07])
+        ok(self, m.env(pos=(1, 2)).step("close", "bin"))
 
 
 class HandOverTests(unittest.TestCase):
@@ -1510,8 +1518,9 @@ class ClipZipSnapVelcroTests(unittest.TestCase):
         m = Mini()
         m.add("case", "generic_item", "living", label="suitcase", container=True, accepts_items=True, openable=True, open=True, capacity_l=40.0,
               inner_size_m=[0.5, 0.3, 0.25], size_m=[0.55, 0.35, 0.27], zipper={"closed_frac": 0.0}, soft_sided=True)
-        m.add("clothes", "generic_item", "case", label="clothes", volume_l=36.0, size_m=[0.45, 0.3, 0.2], soft=True)
-        m.add("bottle", "generic_item", "case", label="perfume", material="glass", fragile=True, volume_l=7.0, size_m=[0.06, 0.06, 0.12])
+        m.add("clothes", "generic_item", "case", label="clothes", volume_l=36.0, size_m=[0.5, 0.3, 0.24], soft=True)
+        m.add("bottle", "generic_item", "case", label="perfume", material="glass", fragile=True, volume_l=7.0,
+              size_m=[0.2, 0.2, 0.18])
         e = m.env(pos=(1, 2))
         self.assertFalse(e.step("zip", "case")["ok"])
         ok(self, e.step("zip", "case", compress=True))
@@ -3336,7 +3345,8 @@ class PerceptionHardeningTests(unittest.TestCase):
         m.add("jar_1", "generic_item", "cab", label="jar", size_m=[0.1, 0.1, 0.12], mass_kg=0.4, volume_l=1.0)
         m.add("box_1", "generic_item", "kitchen", pos=[2, 3], label="small box", container=True, accepts_items=True, capacity_l=1.0,
               portable=True, size_m=[0.15, 0.15, 0.1], mass_kg=0.1)
-        m.add("brick", "generic_item", "box_1", label="foam brick", size_m=[0.1, 0.1, 0.1], mass_kg=0.05, volume_l=3.0)
+        m.add("brick", "generic_item", "box_1", label="foam brick", size_m=[0.15, 0.15, 0.14], mass_kg=0.05,
+              volume_l=3.0)
         e = m.env(room="kitchen", pos=(1, 2), perception="realistic")
         h = e.realism.handles.handle
         details = json.loads(ok(self, e.step("inspect", h("cab")))["message"])

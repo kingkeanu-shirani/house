@@ -978,6 +978,7 @@ def steal_to_stash(w, pid, eid):
     if not stashes or C.behavior(pet, "steals_items") <= 0.0:
         return None
     stash = stashes[0]
+    robot = C.robot_set_up(w, eid, *C.location_chain(state, eid))
     m = w.mut(eid)
     for key in ("pos", "spos", "shelf"):
         m.pop(key, None)
@@ -996,6 +997,7 @@ def steal_to_stash(w, pid, eid):
                 spot = geometry.surface_spot(state, stash, eid)
                 if spot is not None:
                     m["spos"] = spot
+    C.carried_off(w, eid, robot)
     C.log(w, "stashed", pet=pid, item=eid, stash=stash)
     return stash
 

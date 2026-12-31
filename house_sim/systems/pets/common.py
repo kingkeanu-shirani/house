@@ -683,13 +683,23 @@ MECH_MARKS = ("open", "release", "unlatch", "screen", "run")     # mechanisms' m
 
 def robot_arranged(w, eid):
     """The robot arranged eid or a support in its location chain (kernel phys.impact.robot_caused: its action is running,
-    or the _robot_moved settle marker). False for an id that is gone."""
+    or the _robot_moved settle marker), or a pet took it from there to where it lies (carried_off). False for an id that
+    is gone."""
     if robot_acting(w):
         return True
     if not isinstance(eid, str) or eid not in w.s["entities"]:
         return False
     from ...kernel.phys import impact
-    return bool(impact.robot_caused(w, eid))
+    rec = w.s["entities"][eid]
+    return rec.get("_robot_bait", "") == rec.get("location") or bool(impact.robot_caused(w, eid))
+
+
+def carried_off(w, eid, robot):
+    """A pet has carried eid off. When the robot had set it up for that (robot_set_up, judged before the move), what
+    comes of it is still the robot's while it lies where the pet took it (_robot_bait): the settle pass takes
+    _robot_moved off what somebody else has moved."""
+    if robot:
+        w.mut(eid)["_robot_bait"] = w.s["entities"][eid]["location"]
 
 
 def _mark_holds(rec, mark):

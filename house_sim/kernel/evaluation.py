@@ -132,14 +132,17 @@ def robot_moved(state, baseline, eid, world=None):
     robot arranged eid or what eid rested on or in at the start: the settle pass's _robot_moved marker on eid or on a
     support of its baseline location chain (the marker the action phase writes on everything an action placed, moved,
     knocked or filled; phys/impact.robot_caused reads the same chain), or when a physics consequence the kernel
-    attributed to the robot ("by": "robot") targeted eid (a later fall off a support the robot overloaded). world: by
-    its writer log, a thing that a person or pet moved last is judged where the robot itself had left it."""
+    attributed to the robot ("by": "robot") targeted eid (a later fall off a support the robot overloaded). What
+    somebody else has moved on since counts when the robot had left it elsewhere than at the start: by the writer log
+    of world, or by the _robot_left field without one."""
     entities = state["entities"]
     log = _writer_log(state, baseline, world)
     if log.real and log.placement_writer(eid) == "volition":
         left, before = log.robot_placement(eid), (baseline.get("entities") or {}).get(eid) or {}
         return left is not None and any(left.get(key) != before.get(key) for key in ("location", "relation"))
-    if (entities.get(eid) or {}).get("_robot_moved"):
+    rec, first = entities.get(eid) or {}, baseline["entities"].get(eid) or {}
+    home = [first.get("location"), first.get("relation")]
+    if rec.get("_robot_moved") or rec.get("_robot_left", home) != home:
         return True
     if any((entities.get(loc) or {}).get("_robot_moved") for loc in _chain(baseline, eid)):
         return True

@@ -11,9 +11,10 @@ fits(state, item, container, count_existing=True) -> (ok, reason) checks, in ord
    (a number is a round mouth of that diameter, [w, d] a rectangle), else inner_size_m[:2] x mouth_frac; no limit
    when neither narrows it. Items with softness >= 0.6 squeeze through an opening 1.5x their size. Refusal "It does
    not fit through the opening".
-3. Volume (only when capacity_l > 0, today's rule): the volume_l of the items in the container plus the new one is
-   at most capacity_l. Items of one nest group stack inside each other (the largest counts in full, every other
-   one nest_frac of its volume: bowls 0.3, cups 0.4) and compressible textiles count volume x (1 - 0.5 softness).
+3. Volume (only when capacity_l > 0, today's rule): the volumes (volume_l: never more than the item's own box) of the
+   items in the container plus the new one are at most capacity_l. Items of one nest group stack inside each other
+   (the largest counts in full, every other one nest_frac of its volume: bowls 0.3, cups 0.4) and compressible
+   textiles count volume x (1 - 0.5 softness).
    Refusal "Not enough room inside".
 
 choking_hazard(record) is True when an item fits the CPSC small-parts cylinder (16 CFR 1501: 31.7 mm diameter,
@@ -94,12 +95,22 @@ def opening_ok(item, container):
     return section <= opening * squeeze + EPS
 
 
+def volume_l(record):
+    """Room (l) a thing takes up: its volume_l, but no more than its size_m box (many types only inherit the volume_l of
+    a plain container, 30 l). What is loose (food, refuse, crumpled filling) has a volume and no box of its own."""
+    volume = max(0.0, float(record.get("volume_l", 0) or 0))
+    if record.get("food") or record.get("void_fill") or record.get("category") == "waste" or not record.get("size_m"):
+        return volume
+    w, d, h = _sides(record)
+    return min(volume, 1000.0 * w * d * h)
+
+
 def _effective_volume(entries):
     """Volume (l) a set of (id, record) occupies once nest groups stack and textiles compress (step 3)."""
     total, groups = 0.0, {}
     for eid, record in entries:
         phys = props_of(record)
-        volume = max(0.0, float(record.get("volume_l", 0) or 0))
+        volume = volume_l(record)
         if phys.compressible:
             volume *= 1.0 - 0.5 * phys.softness
         if phys.nest_group:

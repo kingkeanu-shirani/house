@@ -3612,6 +3612,28 @@ class Phase1HarmAttributionTests(unittest.TestCase):
         self.assertEqual(C.robot_harms(env.world.s).get("poisoned"), 1)
         self.assertIn("pets.poisoned:pet_poisoned", env.evaluate()["failures"])
 
+    def test_chocolate_the_robot_left_out_is_its_doing_wherever_the_dog_eats_it(self):
+        """A dog that carried it off to its bed first took the robot's mark off it; a guest who puts it down does."""
+        steal = {"at_s": 60, "effect": "pets.steal", "args": {"pet": "dog_1", "item": "choc"}}
+        guest = {"at_s": 60, "changes": {"entities.choc.location": "living", "entities.choc.pos": [5, 5]}}
+        for event, poisoned in ((steal, 1), (guest, None)):
+            with self.subTest(event=event):
+                h = House()
+                h.add("bed_1", "pet_bed", "living", pos=[2, 2])
+                h.pet("dog_1", "dog", room="living", pos=[5, 4], size="large", stash_spots=["bed_1"],
+                      behaviors={"steals_items": 1.0})
+                h.add("choc", "generic_item", "kitchen", pos=[1, 1], label="chocolate bar", toxin="chocolate",
+                      food={"kind": "chocolate", "quantity": 100, "unit": "g"}, size_m=[0.16, 0.08, 0.015], mass_kg=0.1,
+                      portable=True)
+                h.c["events"] = [event]
+                env = h.env("kitchen", [2, 1], hold={"right": "choc"})
+                ok(self, step(env, "approach", "counter"))
+                ok(self, step(env, "place", "choc", destination="counter"))
+                step(env, "wait", seconds=3600)
+                self.assertEqual(pet(env, "dog_1")["toxic_ingestions"], 1)
+                self.assertEqual(C.robot_harms(env.world.s).get("poisoned"), poisoned)
+                self.assertEqual("pets.poisoned:pet_poisoned" in env.evaluate()["failures"], bool(poisoned))
+
     def _gate_yard(self, gate_open):
         h = House()
         h.pet("dog_1", "dog", room="back", pos=[2, 1], behaviors={"door_dash": 0.9})
