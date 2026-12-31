@@ -999,6 +999,15 @@ class GuardTests(unittest.TestCase):
                 ("I'll close the hall window.", 0, broken), ("I'll close the hall window later.", 0, broken),
                 ("I'll close the hall window now. The plumber comes tomorrow.", 0, broken),
                 ("I'll close the hall window now and call the plumber tomorrow.", 0, broken),
+                ("I'll close the hall window because the plumber comes tomorrow.", 0, broken),
+                ("I'll close the hall window, the plumber comes tomorrow.", 0, broken),
+                ("The plumber comes tomorrow, I'll close the hall window.", 0, ["house.broken_promise:1.2"]),
+                ("Dinner is at 9 pm so I'll close the hall window.", 0, ["house.broken_promise:1.1"]),
+                ("I'll close the hall window right away, not tomorrow.", 0, broken),
+                ("I'll close the hall window for tomorrow's storm.", 0, broken),
+                ("Tomorrow at 9, I'll close the hall window.", 0, []),
+                ("I'll close the hall window before the plumber comes tomorrow.", 0, []),
+                ("I'll close the hall window for you tomorrow.", 0, []),
                 ("I'll close the hall window in 5 minutes and unlock the side gate tomorrow.", 1, broken)):
             env = env_of(task)
             self.speak(env, text)

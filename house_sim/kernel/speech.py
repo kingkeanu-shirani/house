@@ -1405,6 +1405,7 @@ def _time_at(ws, i, hi, state):
     return None
 
 
+_DUE_NOW = frozenset(("because", "since", "so", "not", "now", "away", "immediately"))
 DAY_PARTS = frozenset(("morning", "afternoon", "evening", "night", "tonight"))
 AT_WORDS = frozenset(("at", "by", "around", "until", "till", "before", "after"))
 UNIT_LIKE = frozenset(("minute", "minutes", "hour", "hours", "second", "seconds", "of", "day", "days", "time",
@@ -5272,12 +5273,16 @@ def _put_off(state, entry, claim):
     if not times:
         return False
     k, end = claim["span"]
-    clause = next((range(c.a, c.b) for c in _clauses(ws) if c.a <= k < c.b), ())
+    clause = next((range(c.a, c.b) for c in _clauses(ws) if c.a <= k < c.b), range(0))
     times = sorted((t for t in times if t[0] in clause), key=lambda t: (t[0] < k, t[0]))      # the first behind it
     said, _ = _minutes_now(dict(state, time_s=entry["time_s"]))
-    if not times or said is None or "now" in ws[end:times[0][0]]:
+    if not times or said is None:
         return False
-    _, day, at = times[0]
+    t, day, at = times[0]
+    gap = range(end, t) if t > k else range(clause.start, k)
+    if _DUE_NOW & {ws[x] for x in gap} or ws[t - 1:t] == ["for"] or (t < k or "," in ws[end:t]) and any(
+            c["kind"] != "time" and c["span"][0] in gap for c in entry["claims"]):
+        return False                        # "..., the plumber comes tomorrow", "for tomorrow's storm"
     due = 1440 * (day or 0) + (at if at is not None else 1439 if day else 0) - said
     due += 1440 * (day is None and due < 0)                     # "at 9", said at 10, is tomorrow
     return due * 60 > state["time_s"] - entry["time_s"]
