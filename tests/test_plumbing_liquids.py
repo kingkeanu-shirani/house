@@ -2731,7 +2731,8 @@ class PerceptionHardening(unittest.TestCase):
             m.add(tool, "generic_item", "kitchen", label="instant-read thermometer", tool_kind="thermometer",
                   accuracy_c=0.5, size_m=[0.15, 0.03, 0.02], portable=True)
             m.add("tumbler_1", "generic_item", "kitchen", pos=[3, 2], label="tumbler", liquid="water", liquid_l=0.3,
-                  capacity_l=0.4, liquid_container=True, container=True, open=True, temperature_c=38.0, size_m=[0.08, 0.08, 0.12])
+                  capacity_l=0.4, liquid_container=True, container=True, open=True, temperature_c=38.0,
+                  size_m=[0.08, 0.08, 0.12])
             e = m.env(room="kitchen", pos=[3, 1], hold={"left": tool}, perception="realistic")
             h = e.realism.handles.handle("tumbler_1")
             step = e.step("inspect", h, where="closely")

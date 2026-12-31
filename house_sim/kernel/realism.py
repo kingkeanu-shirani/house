@@ -2724,7 +2724,8 @@ class Realism:
         A word an earlier message showed stays as well: a defect "loose_rail" of a "panel_11" said back is that defect
         of that panel.
         Handles resolve only when this episode issued them (_resolve_handle). Rooms, people and
-        pets keep their ids (a visitor from when the robot met or was told of them: _unmet), but in the dark a person or pet named by id is refused (DARK_WHO): the robot sees shapes,
+        pets keep their ids (a visitor from when the robot met or was told of them: _unmet), but in the dark a person
+        or pet named by id is refused (DARK_WHO): the robot sees shapes,
         addressed by their shape handle. That holds for every parameter (about, subject, options, a predicate path...),
         not only the person-typed ones: a typed id never comes back as a shape handle; in free text (text parameters)
         such an id becomes "someone". What a RECORD_ACTIONS verb writes down keeps its handles as typed. A command over
@@ -3022,7 +3023,8 @@ class Realism:
         shapes = {str(state["pets"][pid].get("label")).lower(): handle for pid, handle in sorted(dark.items())
                   if pid in self._shapes_named and (state.get("pets") or {}).get(pid, {}).get("label")}
         if shapes:
-            by_kind, shape_re = sub, re.compile(r"(?i)(?<![A-Za-z0-9_])(?:" + "|".join(map(re.escape, shapes)) + r")(?![A-Za-z0-9_])")
+            by_kind = sub
+            shape_re = re.compile(r"(?i)(?<![A-Za-z0-9_])(?:{})(?![A-Za-z0-9_])".format("|".join(map(re.escape, shapes))))
 
             def sub(text, key=None, protected=False):
                 if not protected:

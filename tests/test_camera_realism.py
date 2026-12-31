@@ -776,7 +776,8 @@ class DeterminismTests(unittest.TestCase):
         scene["rooms"]["den"] = {"size_m": [2.0, 3.0], "type": "office", "exits": ["hall"]}
         scene["connections"] = {
             "c1": {"rooms": ["hall", "lab"], "kind": "doorway", "cells": {"hall": [0, 3], "lab": [11, 3]}},
-            "c2": {"rooms": ["den", "hall"], "kind": "door", "door": "door_1", "cells": {"den": [0, 3], "hall": [3, 0]}}}
+            "c2": {"rooms": ["den", "hall"], "kind": "door", "door": "door_1",
+                   "cells": {"den": [0, 3], "hall": [3, 0]}}}
         env = HouseEnv(scene, seed=0, perception="realistic", camera="geometric")
         env.world.s["facts"]["last_answer"] = {"about": "door_1", "aspect": "open", "value": True}
         first = move_robot(env, room="hall", pos=(2, 3), facing=180.0)["observation"]
