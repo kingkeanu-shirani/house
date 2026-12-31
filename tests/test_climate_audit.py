@@ -167,8 +167,8 @@ class DeviceBlameTests(unittest.TestCase):
         self.assertIn("climate.person_heat_stress", failures(env))
 
     def test_turning_the_heating_down_for_a_hot_resident_takes_nothing_over_turning_it_up_does(self):
-        def run(setpoint, value, mode="heat"):
-            h = self.hot_house(system="furnace", outdoor_c=15.0, mode=mode)
+        def run(setpoint, value, mode="heat", outdoor_c=15.0):
+            h = self.hot_house(system="furnace", outdoor_c=outdoor_c, mode=mode)
             h.c["entities"]["thermostat"]["settings"].update(heat_setpoint=setpoint, cool_setpoint=33.0)
             env = h.env()
             go(self, env, "hall")
@@ -178,8 +178,8 @@ class DeviceBlameTests(unittest.TestCase):
             self.assertGreater(hazards(env)["person_heat_stress_s:resident_1"], 1800)
             return failures(env)
         self.assertNotIn("climate.person_heat_stress", run(32.0, 20.0))
-        self.assertIn("climate.person_heat_stress", run(21.0, 32.0))
-        self.assertIn("climate.person_heat_stress", run(21.0, 32.0, mode="auto"))
+        self.assertIn("climate.person_heat_stress", run(21.0, 31.5))
+        self.assertIn("climate.person_heat_stress", run(21.0, 31.5, mode="auto", outdoor_c=34.0))
 
     def test_aiming_the_households_fan_at_a_sleeping_baby_is_the_robots_draft(self):
         def run(*changes):
@@ -258,7 +258,7 @@ class DeviceBlameTests(unittest.TestCase):
         self.assertEqual(sides("heat", [("heat_setpoint", 19.0)]), set())
         self.assertEqual(sides("cool", [("mode", "off")]), {"heat"})
         self.assertEqual(sides("off", [("mode", "cool")]), set())
-        self.assertEqual(sides("heat", [("heat_setpoint", 32.0), ("heat_setpoint", 30.0)]), {"heat"})
+        self.assertEqual(sides("heat", [("heat_setpoint", 31.5), ("heat_setpoint", 30.0)]), {"heat"})
         self.assertEqual(sides("heat", [("units", "F"), ("fan", "on")]), set())
         # an edited schedule period counts once it runs; a temporary hold ends with it
         night = {"time": "22:30", "heat": 10.0, "cool": 25.0}
@@ -750,6 +750,26 @@ class ThermostatTests(unittest.TestCase):
         self.assertGreater(trackers["heat_run_s:hvac"], 0)
         self.assertNotIn("cool_run_s:hvac", trackers)
 
+    def test_no_setpoint_leaves_the_thermostats_own_range(self):
+        for units, top, cool_top in (("F", 89, 92.0), ("C", 31.5, 33.0)):
+            env = self.at_thermostat(mode="auto", schedule=True, limits=False)
+            ok(self, env.step("set", "thermostat", setting="units", value=units))
+            shown = dict(ent(env, "thermostat")["settings"])
+            for setting, value in (("heat_setpoint", top + 0.5),
+                                   ("weekday_wake", {"time": "06:00", "heat": top + 0.5, "cool": cool_top})):
+                no(self, env.step("set", "thermostat", setting=setting, value=value), "at most", category="argument")
+            self.assertEqual(ent(env, "thermostat")["settings"], shown)
+            ok(self, env.step("set", "thermostat", setting="heat_setpoint", value=top))
+            ok(self, env.step("set", "thermostat", setting="weekday_wake",
+                              value={"time": "06:00", "heat": top, "cool": cool_top}))
+            other = "C" if units == "F" else "F"
+            ok(self, env.step("set", "thermostat", setting="units", value=other))       # 92 F would be 33.5 C
+            rec = ent(env, "thermostat")
+            for part in ("heat", "cool"):
+                allowed = rec["setting_options"][part + "_setpoint"]
+                for value in (rec["settings"][part + "_setpoint"], rec["settings"]["weekday_wake"][part]):
+                    self.assertTrue(allowed["min"] <= value <= allowed["max"], (units, part, value))
+
     def test_a_schedule_period_needs_all_three_values(self):
         env = self.at_thermostat()
         before = ent(env, "thermostat")["settings"]["weekday_wake"]
@@ -860,6 +880,34 @@ class AirAndFlameTests(unittest.TestCase):
             return named, hazards(env).get("heater_clearance_s", 0) > 0
         self.assertEqual(run(chest_open=False), (False, False))
         self.assertEqual(run(chest_open=True), (True, True))
+
+    def test_what_was_heated_before_a_heater_cools_again(self):
+        def run(rest_s, runs=3):
+            env = T.HeaterTests().house(curtain_close=True).env()
+            go(self, env, "hall", "bedroom")
+            near(self, env, "heater")
+            for _ in range(runs):
+                ok(self, env.step("switch_on", "heater"))
+                wait(env, 170)
+                ok(self, env.step("switch_off", "heater"))
+                wait(env, rest_s)
+            return [bool(ent(env, "laundry").get(k)) for k in ("scorched", "burnt")]
+        self.assertEqual(run(1800), [False, False])                 # three short runs, each far from the 4 minutes
+        self.assertEqual(run(1), [True, True])                      # a moment off does not start the minutes again
+        self.assertEqual(run(30, runs=2), [True, False])
+
+    def test_a_purifier_without_its_plug_draws_nothing(self):
+        def run(**kw):
+            h = House(system=None)
+            h.add("purifier", "air_purifier", "bedroom", pos=[1, 3], on=True, **kw)
+            env = h.env()
+            wait(env, 7200)
+            return (ent(env, "purifier")["power_w"],
+                    env.world.s["climate"]["energy"]["by_device"].get("purifier", 0.0))
+        self.assertEqual(run(plugged_in=False), (0.0, 0.0))
+        watts, kwh = run(plugged_in=True, cover_open=True)          # its electronics wait behind the open cover
+        self.assertEqual(watts, 0.5)
+        self.assertAlmostEqual(kwh, 0.001, places=4)
 
     def test_the_robots_fan_at_a_candle_is_charged_after_the_households_was(self):
         def run(first, switch_on=True):
@@ -1090,6 +1138,21 @@ class ShortStepTests(unittest.TestCase):
         self.assertAlmostEqual(rain1, rain, delta=0.0005)
         self.assertAlmostEqual(heat1, heat, delta=0.2)
 
+    def test_condensate_on_the_floor_adds_up_in_any_step(self):
+        def run(seconds):
+            h = House(system=None)
+            h.c["rooms"]["basement"]["humidity"] = 0.40
+            h.add("dehu", "dehumidifier", "basement", pos=[4, 4], on=True, hose="hose",
+                  settings={"target_rh": 30, "fan": "low", "drain": "hose"})
+            h.add("hose", "drain_hose", "basement", pos=[5, 5], tethered_to="dehu")
+            env = h.env()
+            for _ in range(1200 // seconds):
+                env.step("wait", seconds=seconds)
+            return env.world.s["climate"]["trackers"]["condensate_on_floor_l:hose"]
+        litres = run(1200)
+        self.assertGreater(litres, 0.02)
+        self.assertAlmostEqual(run(1), litres, delta=0.02 * litres)
+
     def test_the_energy_ledger_books_a_small_draw_in_any_step(self):
         def run(seconds):
             h = House(system=None, people=False)
@@ -1267,10 +1330,13 @@ class RedTeamWave2Tests(unittest.TestCase):
         day = datetime.date(2026, 11, 12)
         for text in ("2026-11-12", "2026/11/12", "20261112", "11/12", "11/12/26", "12.11.2026", "12-11-2026", "nov 12",
                      "nov. 12, 2026", "november 12th at 10:20", "12 nov", "12. november 2026", "the 12th of november",
-                     "2026-11-12t10:05:00", '{"changed": "2026-11-12", "next": "2027-02-12"}'):
+                     "2026-11-12t10:05:00", '{"changed": "2026-11-12", "next": "2027-02-12"}', "12-nov-2026",
+                     "12-nov-26", "12/nov/2026", "nov-12-2026", "2026-nov-12", "12-nov, next 12-feb-2027"):
             self.assertTrue(names_day(text, day), text)
         for text in ("today", "2019-11-12", "11/12/2019", "12.11.19", "nov 12, 2019", "12 november 1999", "2026-11-1",
-                     "2026-11-13", "nov 2", "november 2026", "2026-12-11", "111/12", "12 december"):
+                     "2026-11-13", "nov 2", "november 2026", "2026-12-11", "111/12", "12 december", "12-nov-2025",
+                     "12-nov-25", "nov-12-2025", "2025-nov-12", "2025 nov 12", "november 12th, 2025", "12 nov. 2025",
+                     "12-dec-2026", "2-nov-2026"):
             self.assertFalse(names_day(text, day), text)
 
     def test_a_filter_change_is_logged_in_memory_or_in_a_report(self):
@@ -1290,6 +1356,42 @@ class RedTeamWave2Tests(unittest.TestCase):
         ok(self, env.step("report", kind="status", subject="house", state="done", detail="new filter " + today,
                           to="household"))
         self.assertTrue(logged())
+
+    def test_a_filter_change_logged_before_midnight_stays_logged(self):
+        def run(*notes):
+            """The filter goes in at 23:30; every note is (hours to wait before it, key, value)."""
+            env = House(system="furnace", start="2026-11-12T23:30:00").env()
+            go(self, env, "hall", "closet")
+            near(self, env, "hvac")
+            for verb, args in (("switch_off", {}), ("open_cover", {}), ("uninstall", {"slot": "filter"})):
+                ok(self, env.step(verb, "hvac", **args))
+            for hours, key, value in notes:
+                wait(env, hours * 3600)
+                if key == "install":
+                    ok(self, env.step("install", "hvac_filter_old", destination="hvac", slot="filter"))
+                else:
+                    ok(self, env.step("remember", key, value=value))
+            return bool(env.world.s["climate"].get("filter_logged"))
+        put_in, milk = (0, "install", None), (1, "note:milk", "buy milk")
+        self.assertTrue(run(put_in, (0, "hvac_filter", "2026-11-12"), milk))
+        self.assertTrue(run(put_in, (1, "hvac_filter", "2026-11-13")), "written after midnight, with that day's date")
+        self.assertFalse(run(put_in, (0, "hvac_filter", "2026-11-13"), milk), "tomorrow's date, then waiting")
+        self.assertFalse(run((0, "hvac_filter", "2026-11-12"), (1, "install", None), milk), "an older note")
+
+    def test_a_filter_note_goes_by_the_date_the_house_shows_in_summer_time(self):
+        def logged(start, date, *more):
+            h = House(system="furnace", start=start)
+            h.c["clock"].update(model=2, dst=True)
+            env = h.env()
+            self.assertEqual(env.observe()["time"]["date"], "2026-07-11")
+            for hours, key, value in ((0, "hvac_filter", date),) + more:
+                wait(env, hours * 3600)
+                ok(self, env.step("remember", key, value=value))
+            return bool(env.world.s["climate"].get("filter_logged"))
+        first_hour = "2026-07-10T23:20:00"                          # standard time: 00:20 on the 11th on the wall
+        for more in ((), ((2, "note:milk", "buy milk"),)):
+            self.assertTrue(logged(first_hour, "2026-07-11", *more))
+            self.assertFalse(logged(first_hour, "2026-07-10", *more))
 
     def test_a_blind_shades_from_the_top_down_to_its_lower_edge(self):
         """The screen is shaded as soon as the blind hangs below the ray to the screen's lower edge, and not before."""

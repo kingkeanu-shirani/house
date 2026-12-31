@@ -124,7 +124,8 @@ def _reach_ok(state, a, b, length):
 @action("connect_cable", params={"target": "entity", "destination": "entity", "port": "str", "end": "?str:a|b",
                                  "orientation": "?str:correct|reversed", "seat": "?str:full|partial", "force": "?bool"},
         duration=4.0, energy=0.005, category="physical",
-        inverse=lambda ctx, before: {"action": "disconnect_cable", "target": ctx.args["target"], "destination": ctx.args["destination"]},
+        inverse=lambda ctx, before: {"action": "disconnect_cable", "target": ctx.args["target"], "destination": ctx.args["destination"],
+                                     "port": ctx.args["port"] if is_cable(ctx.w.ent(ctx.args["target"])) else None},
         doc="Plug one end of a cable (or a peripheral's / charger's captive plug) into a named port of a device. The connector must match "
             "the port and go in the right way up (orientation=reversed or a mismatched connector needs force=true and bends pins); "
             "seat=partial leaves an intermittent link. The cable must reach between the two devices.")
@@ -255,7 +256,10 @@ def disconnect_cable(ctx):
             plugged = [e for e in ("a", "b") if (crec["ends"].get(e) or {}).get("at")]
             if dest:
                 plugged = [e for e in plugged if crec["ends"][e].get("at") == dest]
-            require(plugged, "That cable is not plugged into {}".format(dest) if dest else "That cable is not plugged in")
+            if port:
+                plugged = [e for e in plugged if crec["ends"][e].get("port") == port]
+            where = " ".join(x for x in (dest, port) if x)
+            require(plugged, "That cable is not plugged into " + where if where else "That cable is not plugged in")
             require(len(plugged) == 1 or dest, "Both ends are plugged in; say which device to unplug it from (destination)", "argument")
             end = plugged[0]
         else:

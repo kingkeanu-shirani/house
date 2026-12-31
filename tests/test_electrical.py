@@ -535,6 +535,20 @@ class LightingTests(unittest.TestCase):
         ok(self, env, "wait", seconds=600)
         ok(self, env, "uninstall", b["lamp"], slot="bulb")
 
+    def test_a_lamp_that_is_off_but_plugged_in_asks_for_its_plug(self):
+        env, b, r = build(LAMP_SCENE + [
+            {"op": "helper", "name": "electrical.plug", "args": {"device": "{lamp}", "outlet": "{outlet}"}},
+            {"op": "helper", "name": "electrical.settle"}])
+        r.skill("approach", target=b["lamp"])
+        if ent(env, b["lamp"])["on"]:
+            ok(self, env, "switch_off", b["lamp"])
+        res = refused(self, env, "uninstall", b["lamp"], slot="bulb", category="precondition")
+        self.assertIn("unplug it", res["message"])
+        self.assertNotIn("switch off", res["message"])              # that is done already and changes nothing
+        r.skill("electrical.unplug", device=b["lamp"])
+        r.skill("approach", target=b["lamp"])
+        ok(self, env, "uninstall", b["lamp"], slot="bulb")
+
     def test_replace_bulb_skill_restores_light_and_overwattage_is_flagged(self):
         ops = LAMP_SCENE + [{"op": "helper", "name": "electrical.plug", "args": {"device": "{lamp}", "outlet": "{outlet}"}},
                             {"op": "set", "target": "{lamp_bulb}", "props": {"burnt_out": True}},

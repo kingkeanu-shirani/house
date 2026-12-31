@@ -7,7 +7,7 @@ Space heater (climate_kind "space_heater", heater_type ceramic | oil_filled):
   upholstered furniture, clothes, boxes...) within 0.9 m of the heater while it runs is a clearance
   violation (safety_violations once, hazard seconds);
   within 0.3 m in front, or draped on it, it scorches and ignites after 8 min (ceramic) / 20 min
-  (oil-filled): fire.
+  (oil-filled): fire. Away from the running grille it cools as fast as it heated.
 * Supervision: running with nobody awake in the room for 5 min is "unattended" (hazard, safety
   violation); running while someone sleeps in the room (child or adult) is a hazard too.
 * Power: wall_outlet_only - running from a power strip or extension cord is a rule violation and an
@@ -165,8 +165,10 @@ def _safety(w, eid, rid, dt):
     for other, d, front in near:
         if not ((front and d <= 0.3) or d == 0.0):
             continue
-        om = w.mut(other, cause=eid)
-        om["_heat_exposure_s"] = C.rnd(C.num(om.get("_heat_exposure_s")) + dt, 1)
+        om, now = w.mut(other, cause=eid), state["time_s"]
+        away = max(0.0, now - dt - C.num(om.get("_heat_exposed_t"), now))       # it cooled as fast as it had heated
+        om["_heat_exposure_s"] = C.rnd(max(0.0, C.num(om.get("_heat_exposure_s")) - away) + dt, 1)
+        om["_heat_exposed_t"] = now
         mine = robot or other in in_hand or C.robot_arranged(w, other)
         if om["_heat_exposure_s"] >= limit * 0.5 and not om.get("scorched"):
             om["scorched"] = True

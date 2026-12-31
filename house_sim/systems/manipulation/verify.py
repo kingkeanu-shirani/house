@@ -241,8 +241,9 @@ EXPIRY_RE = re.compile(
     r"\b(?:best (?:before|by)|bb[ed]?|(?:use|sell|eat|consume|finish|discard|toss|throw (?:it )?(?:out|away)) "
     r"(?:by|before|after|on)|(?:good )?(?:until|till|thru|through)|exp(?:iry|ires|iration)?)\b\W*"
     r"(?:(?!\.\s+[a-z]|\s[-/|]\s|[,;)\n]|\b(?:filled|packed|labell?ed|made|opened|bought|dated|today)\b).)*")
-_DAY = r"(?:\d{4}-\d\d?-\d\d?|\d\d?[/.]\d\d?(?:[/.]\d{2,4})?|(?:%s)[a-z]*\.? \d\d?(?:,? \d{4})?)" % "|".join(
-    month[:3].lower() for month in clock.MONTHS)
+_MONTH = r"(?:sept|%s)\b\.?" % "|".join(name.lower() for month in clock.MONTHS for name in (month, month[:3]))
+_DAY = (r"(?:\d{4}-\d\d?-\d\d?|\d\d?[/.]\d\d?(?:[/.]\d{2,4})?|%s[ /.-]\d\d?(?:,?[ /.-]\d{4})?"
+        r"|\d\d?[ /.-]%s(?:[ /.-]\d{4})?)" % (_MONTH, _MONTH))
 DAYS_LISTED_RE = re.compile(r"(?<!\d)%s\s*(?:,|/|;|\||\bor\b|\band\b|&)\s*%s(?!\d)" % (_DAY, _DAY))
 
 

@@ -549,7 +549,8 @@ def shock_check(w, eid, cause):
     state = w.s
     if not ground_fault(state, eid):
         return None
-    if not supply_ok(state, eid) and state["entities"][eid].get("category") != "outlet":
+    outlet = state["entities"][eid].get("category") == "outlet"         # it is live by its breaker, not by the grid alone
+    if not (provider_output_live(state, eid) if outlet else supply_ok(state, eid)):
         return None
     protector = gfci_for(state, eid)
     if protector:
@@ -941,8 +942,8 @@ def _power_step(w, dt, tick):
         else:
             draw = C.num(rec.get("power_w"), 50.0) if active(rec) else C.num(rec.get("standby_w"), 1.0)
             new = max(0.0, level - dt * draw / 3600.0 / C.num(rec.get("backup_battery_wh"), 100.0))
-        if abs(new - level) > 1e-6:
-            w.mut(eid)["backup_battery_level"] = round(new, 5)
+        if new != level:
+            w.mut(eid)["backup_battery_level"] = round(new, 9)
         C.set_if(w, eid, "on_backup", not on_mains and new > 0)
         if level > 0 and new <= 0:
             changed = True
@@ -1060,6 +1061,15 @@ def _cord_temperature(w, oid, rec, ratio, dt):
 
 # ----------------------------------------------------------------------------------------
 # guards on core switch actions for breakers and strips
+
+@before("set", order=44)
+def _timer_times(ctx):
+    rec = ctx.w.s["entities"].get(ctx.args.get("target")) or {}
+    if rec.get("category") == "outlet_timer" and ctx.args.get("setting") in ("on_time", "off_time"):
+        hm = C.parse_hhmm(ctx.args.get("value"))
+        require(hm is not None, "Timer times are 24-hour HH:MM", "argument")
+        ctx.args["value"] = "{:02d}:{:02d}".format(*hm)
+
 
 @before("switch_on", order=40)
 def _breaker_switch_on_guard(ctx):

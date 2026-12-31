@@ -1774,9 +1774,11 @@ def _slot_access(ctx, device_id, record, slot_info):
     if slot_info.get("power_off_first"):
         plug, plugged = record.get("plug_required"), record.get("plugged_in")
         # no current: unplugged, or switched off where the plug alone does not keep the part live (a lamp's does)
-        if not (plug and not plugged or not record.get("on") and not (plug and record.get("live_when_plugged", True))):
+        live = plug and record.get("live_when_plugged", True)
+        if not (plug and not plugged or not record.get("on") and not live):
             # switched on is a danger; with only the plug left in, nothing can happen yet: a slip
-            raise ActionError("It still has power: switch off or unplug it before changing this part", "safety",
+            raise ActionError("Its plug keeps it live: unplug it before changing this part" if live else
+                              "It still has power: switch off or unplug it before changing this part", "safety",
                               slip=None if record.get("on") else device_id)
 
 

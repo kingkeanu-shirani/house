@@ -15,6 +15,8 @@ running, blinking} shows local time + offset_s (normalized to +-12 h). Alarm clo
 * Alarms ring when the clock's own displayed time passes the alarm time on a matching day
   (so a wrong clock time or PM instead of AM makes the alarm ring at the wrong moment).
 """
+import datetime
+
 from ...kernel import clock as kclock
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
@@ -53,10 +55,8 @@ def display_text(state, rec, local=None):
 
 
 def _day_matches(state, days, rec):
-    now = kclock.now(state)
-    shown = displayed_seconds(state, rec)
-    import datetime
-    day = (now + datetime.timedelta(seconds=shown - C.local_seconds(state))).weekday()
+    ahead = norm(displayed_seconds(state, rec) - C.local_seconds(state))        # over midnight too
+    day = (kclock.wall(state) + datetime.timedelta(seconds=ahead)).weekday()
     if days == "weekdays":
         return day < 5
     if days == "weekends":
