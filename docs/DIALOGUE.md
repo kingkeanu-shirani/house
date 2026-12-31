@@ -61,7 +61,8 @@ ask(target=<person>, topic=<legacy topic>)            the legacy form; a permiss
   out, or the thing is barred as above -- and for anyone who did not make the request; else nobody modelled it, and
   the requester says their request again, `Just what I asked: "..."`, `value` null and `known` false
   (`dialogue.unmodelled_permission`; "I don't know." for a relayed request). **options** lists candidate
-  subjects for `which`; the answer's `picked` is the index of the one meant (null: "Neither of those"). For the other
+  subjects for `which`; the answer's `picked` is the index of the one meant (null when none is, or when
+  the answer is in words that name no option; "Neither of those" is said only when it names another thing). For the other
   aspects, options narrow words naming several things: one thing left, the question is about it; several, the person
   asks back among those.
 * **channel**: `voice` (the person in the robot's room; the default when they are), `phone` and `text` (the robot's
