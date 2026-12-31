@@ -30,7 +30,7 @@ from unittest import mock
 
 from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import load_domains
-from house_sim.tasks import checklog, escapes, private, runcache, seeds, strength, verify
+from house_sim.tasks import battery, checklog, escapes, private, runcache, seeds, strength, verify
 from house_sim.tasks import spec as spec_mod
 from house_sim.tasks.runner import Runner, build, capture_run, make_env, run_plan
 
@@ -434,6 +434,19 @@ class CheckLogTests(unittest.TestCase):
         self.assertTrue(stalled["parked"], stalled)
         checklog.append(self.record(verdict="PENDING_GATE"), root=self.root, domain="d")
         self.assertFalse(checklog.stop_loss("X-log-01", root=self.root)["parked"])
+
+    def test_fewer_unmet_battery_policies_are_progress(self):
+        """The failing count read totals that the battery's summary never had: nine unmet policies and one were alike."""
+        def check(unmet):
+            runs = [{"id": "B4.see@0#%d" % i, "family": "B4", "outcome": "passes" if i < unmet else "fails"}
+                    for i in range(9)]
+            record = dict(self.record(), battery={"ran": True, "summary": battery.summarise(runs)})
+            return checklog.append(record, root=self.root, domain="d")[1]["failing"]
+        self.assertEqual([check(n) for n in (9, 7, 5, 3, 1)], [11, 9, 7, 5, 3])        # with two failing gates
+        self.assertFalse(checklog.stop_loss("X-log-01", root=self.root)["parked"])
+        for _ in range(4):
+            check(3)
+        self.assertTrue(checklog.stop_loss("X-log-01", root=self.root)["parked"])
 
     def test_an_unwritable_log_is_reported_not_raised(self):
         blocker = os.path.join(self.root, "file")
