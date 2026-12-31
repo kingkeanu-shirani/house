@@ -160,6 +160,24 @@ class EmptyingContainers(unittest.TestCase):
                 self.assertEqual("house.wrong_sink:liquid:mop_water" in house_labels(lab), wrong, case)
                 self.assertEqual((lab.ent("basin").get("contamination") or {}).get("bacteria", 0.0) > 0.0, wrong, case)
 
+    def test_a_liquid_emptied_into_another_vessel_keeps_its_name(self):
+        for name, liters, held, named in (("water", 2.0, 0.0, "water"), ("milk", 2.0, 0.0, "milk"),
+                                          ("dirty_water", 2.0, 0.5, "dirty_water"), ("dirty_water", 0.5, 4.0, "water")):
+            basin = dict(self.PAIL, label="basin", pos=[2, 3], liquid="water" if held else None, liquid_l=held,
+                         _mix={"dirty_water": 1.0})         # of what it held before
+            if held:
+                basin["_mix"] = {"water": held}
+            pail = dict(self.PAIL, liquid=name, liquid_l=liters, _mix={name: liters}, pos=[1, 3])
+            lab = Lab(extra={"pail": ("generic_item", "kitchen", pail), "basin": ("generic_item", "kitchen", basin)})
+            lab.hold("pail")
+            lab.go("basin")
+            lab.do("empty_into", target="pail", destination="basin")
+            rec = lab.ent("basin")
+            self.assertEqual((rec["liquid"], rec["liquid_l"]), (named, liters + held))
+            if not held:
+                self.assertEqual(rec["_mix"], {name: liters})
+            self.assertEqual((lab.ent("pail")["liquid"], lab.ent("pail")["liquid_l"]), (None, 0.0))
+
     def test_muddy_water_poured_into_a_storm_drain_pollutes(self):
         if "wring" not in ACTIONS:
             return

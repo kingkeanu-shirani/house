@@ -2451,8 +2451,13 @@ def dump_liquid(ctx, container, dest):
         hazard = M.incompatibility(S.reacting_classes(rec), S.reacting_classes(drec))
         if hazard:
             S.gas_event(w, w.root_room(dest), hazard, dest)
+        had = float(drec.get("liquid_l", 0.0) or 0.0)
         dm = w.mut(dest)
-        dm["liquid_l"] = S.rnd(float(drec.get("liquid_l", 0.0) or 0.0) + liters, 4)
+        dm["liquid_l"] = S.rnd(had + liters, 4)
+        if had <= 0:            # plumbing_liquids' composition is that of what was in it before
+            dm["_mix"] = dict(rec.get("_mix") or {})
+        if had < liters or not drec.get("liquid"):          # the larger volume names the mixture, as in the kernel
+            dm["liquid"] = rec.get("liquid") or "water"
         chem = dm.setdefault("cl_chem", {})
         for product, ml in sorted((rec.get("cl_chem") or {}).items()):
             chem[product] = S.rnd(float(chem.get(product, 0.0)) + float(ml), 2)
