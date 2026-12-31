@@ -1087,6 +1087,8 @@ class SetupOpTests(unittest.TestCase):
                  "every_s": 5}, "every_s"),
                ({"op": "view_watch", "name": "", "viewer": {"room": start, "cell": [0, 0]}, "targets": ["robot"]},
                 "name must")]
+        bad += [({"op": "view_watch", "name": "a", "targets": ["robot"],
+                  "viewer": {"room": start, "cell": [0, 0], "hfov": hfov}}, "hfov") for hfov in (0, -60, 180)]
         for op, words in bad:
             with self.assertRaises(SpecError) as caught:
                 self.build([op])

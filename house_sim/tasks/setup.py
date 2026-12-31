@@ -1817,6 +1817,8 @@ def _check_viewer(ctx, viewer):
         for key in ("z", "yaw", "tilt", "hfov", "range_m"):
             if key in viewer and not _is_number(viewer[key]):
                 raise SpecError("view_watch: {} must be a number".format(key))
+        if not 0 < viewer.get("hfov", 1) < 180:
+            raise SpecError("view_watch: hfov must be above 0 and below 180 degrees")
 
 
 def op_view_watch(ctx, op):
