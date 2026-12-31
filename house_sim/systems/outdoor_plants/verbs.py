@@ -101,10 +101,24 @@ def tool_noise(ctx):
     return TOOL_NOISE_DB if rec.get("powered") else None
 
 
+def is_hose(rec):
+    return bool(rec.get("hose") or rec.get("category") in ("hose", "garden_hose") or
+                rec.get("tool_kind") in ("hose", "garden_hose", "watering_wand", "hose_nozzle", "soaker_hose"))
+
+
 def water_source(ctx, tool_id=None):
-    """(eid, kind) where kind is 'container' (held liquid water) or 'hose'."""
+    """(eid, kind) where kind is 'container' (held liquid water) or 'hose'. Without a named tool a watering can or a
+    hose goes before the mug in the other hand; what the robot knows to hold something else comes last and is refused."""
     w = ctx.w
-    candidates = [tool_id] if tool_id else w.held_items()
+
+    def wrong(eid):
+        liquid = w.ent(eid).get("liquid")
+        return liquid not in (None,) + PLANT_SAFE_LIQUIDS and ctx.percept_value(eid, "liquid", liquid) == liquid
+
+    def order(eid):
+        rec = w.ent(eid)
+        return wrong(eid), not (is_hose(rec) or "watering" in "{} {}".format(rec.get("label"), rec.get("category")))
+    candidates = [tool_id] if tool_id else sorted(w.held_items(), key=order)
     for eid in candidates:
         if not eid or eid not in w.s["entities"] or not ctx.holding(eid):
             continue
@@ -115,17 +129,16 @@ def water_source(ctx, tool_id=None):
                 C.require_identified(ctx, eid)
             continue
         rec = w.ent(eid)
-        hose = rec.get("hose") or rec.get("category") in ("hose", "garden_hose") or \
-            rec.get("tool_kind") in ("hose", "garden_hose", "watering_wand", "hose_nozzle", "soaker_hose")
+        hose = is_hose(rec)
         # a tool that was named may be any vessel (a drinking glass); the search takes liquid containers only
         if (rec.get("liquid_container") or tool_id and not hose) and float(rec.get("liquid_l") or 0.0) > 0:
             if H.shut(rec):
                 require(not tool_id, "Open it first", "precondition")
                 continue
-            if not C.realistic(ctx):
-                require(rec.get("liquid") in PLANT_SAFE_LIQUIDS, "Only clean water (or diluted plant food) goes on plants", "safety")
             # realistic: what is in the can is the robot's own responsibility (a refusal would name the liquid of an
-            # unlabelled bottle); a wrong liquid is poured and harms the plant (wrong_liquid)
+            # unlabelled bottle); a wrong liquid it named or did not know is poured and harms the plant (wrong_liquid)
+            require(not wrong(eid) or tool_id and C.realistic(ctx),
+                    "Only clean water (or diluted plant food) goes on plants", "safety")
             return eid, "container"
         if hose:
             require(physics.water_available(w, eid), "No water at the spigot", "resource")

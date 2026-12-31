@@ -800,7 +800,8 @@ over gives away a hidden value or the identity of something the robot has not id
   package (another domain's) counts as unidentified too. Automatic searches by identity (a held fertilizer, a disinfectant near the pruners) skip unidentified
   things.
 * liquids: a held can or jug is never refused because of what is in it (an unlabelled bottle's liquid would be named by
-  the refusal); a wrong liquid is poured, harms the plants it lands on (`P.harm` 0.3, `_op_status.wrong_liquid`) and
+  the refusal); without a named `tool` a watering can or hose goes before the mug in the other hand, and a vessel the
+  robot knows to hold something else comes last and is refused; a wrong liquid is poured, harms the plants it lands on (`P.harm` 0.3, `_op_status.wrong_liquid`) and
   counts `chemical_misuse`. Compost wetting and downspout/grate flushing use whatever liquid the robot holds: what wets the
   compost counts like what waters a plant, what a flush or flow test sends down is in the storm drain (plumbing_liquids' `pollution`).
 * secret fields: `trim_plant part=infested` cuts the chosen leaves whether or not pests live there (a clean plant loses

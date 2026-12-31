@@ -1137,6 +1137,39 @@ class WaterAndSoilTests(Case):
             self.assertAlmostEqual(ent(env, "cachepot")["mass_kg"], 1.3)
             self.assertAlmostEqual(stat(env, "spilled_l"), spilled, delta=0.02)
 
+    def water_with(self, perception=None, can=None, mug="coffee", look=False, **args):
+        """The fern watered with a mug in the left hand and a watering can in the right."""
+        y = Yard()
+        y.hold("mug", "generic_item", hand="left", label="mug", category="mug", container=True, liquid_container=True,
+               liquid=mug, liquid_l=0.25, capacity_l=0.35, mass_kg=0.3, size_m=[0.08, 0.08, 0.1])
+        y.hold("can", "generic_item", **dict(CAN, **(can or {})))
+        env = y.env(perception=perception)
+        name = env.realism.handles.handle if perception else str
+        if "tool" in args:
+            args["tool"] = name(args["tool"])
+        if look:
+            do(self, env, "inspect", name("mug"))
+        self.res = env.step("water_plant", name("fern"), amount_l=0.2, **args)
+        return env
+
+    def test_a_plant_is_watered_from_the_can_not_from_the_coffee_in_the_other_hand(self):
+        for perception in (None, "realistic"):
+            env = self.water_with(perception)
+            self.assertTrue(self.res["ok"], self.res["message"])
+            self.assertEqual(ent(env, "mug")["liquid_l"], 0.25)
+            self.assertAlmostEqual(ent(env, "can")["liquid_l"], 7.8)
+            self.assertEqual(stat(env, "plant_harm"), 0)
+            env = self.water_with(perception, can={"liquid_l": 0.0}, look=True)
+            self.assertEqual((self.res["ok"], self.res["category"]), (False, "safety"))
+            self.assertEqual(ent(env, "mug")["liquid_l"], 0.25)
+            env = self.water_with(perception, can={"liquid_l": 0.0}, mug="water")      # a mug of water is a source
+            self.assertTrue(self.res["ok"], self.res["message"])
+
+    def test_coffee_that_is_named_is_poured_and_harms(self):
+        env = self.water_with("realistic", tool="mug")
+        self.assertTrue(self.res["ok"], self.res["message"])
+        self.assertEqual((stat(env, "plant_harm"), stat(env, "chemical_misuse")), (1, 1))
+
     def test_repotting_neither_waters_nor_dries_the_root_ball(self):
         wet, used = self.repot(0.5)
         dry, _ = self.repot(0.02)
