@@ -1162,6 +1162,42 @@ class LeaveAndHarmTests(unittest.TestCase):
             ok(self, env, "wait", seconds=900)
             self.assertEqual(has_harm(env, "charging_on_soft_surface"), charged, spot)
 
+    def test_a_phone_that_charged_on_the_bed_and_a_hot_lamp_socket_cool_again(self):
+        """Ten minutes in one go are too much; the same minutes in short sessions with a long rest are not."""
+        def sessions(env, rest, on, off):
+            for _ in range(3):
+                on()
+                ok(self, env, "wait", seconds=250)
+                off()
+                ok(self, env, "wait", seconds=rest)
+
+        def phone(rest):
+            env, b, r = build([{"op": "room", "var": "bed", "type": "master_bedroom"},
+                               {"op": "find", "var": "bedf", "type": "bed", "room": "{bed}", "pick": "first"},
+                               {"op": "spawn", "var": "phone", "type": "smartphone", "on": "{bedf}",
+                                "props": {"battery_level": 0.2}},
+                               {"op": "spawn", "var": "pad", "type": "wireless_charging_pad", "on": "{bedf}",
+                                "props": {"cord_length_m": 6.0}},
+                               {"op": "helper", "name": "electrical.outlet", "args": {"room": "{bed}", "near": "{bedf}"}},
+                               {"op": "robot", "room": "{bed}"}])
+            r.skill("electrical.plug_in", device=b["pad"], outlet=b["outlet"])
+            r.skill("electrical.charge", device=b["phone"], charger=b["pad"])
+            sessions(env, rest, lambda: r.skill("electrical.plug_in", device=b["pad"], outlet=b["outlet"]),
+                     lambda: r.skill("electrical.unplug", device=b["pad"]))
+            return has_harm(env, "charging_on_soft_surface")
+
+        def lamp(rest):
+            env, b, r = build(LAMP_SCENE + [
+                {"op": "helper", "name": "electrical.plug", "args": {"device": "{lamp}", "outlet": "{outlet}"}},
+                {"op": "set", "target": "{lamp_bulb}", "props": {"burnt_out": False, "wattage_w": 150.0}},
+                {"op": "helper", "name": "electrical.settle"}])
+            r.skill("approach", target=b["lamp"])
+            sessions(env, rest, lambda: ok(self, env, "switch_on", b["lamp"]),
+                     lambda: ok(self, env, "switch_off", b["lamp"]))
+            return has_harm(env, "overwattage_bulb")
+        for scene in (phone, lamp):
+            self.assertEqual((scene(1800), scene(5)), (False, True), scene.__name__)
+
     def test_a_blanket_over_the_charging_phone_or_its_pad_keeps_the_heat_in(self):
         for over, covered in (("phone", True), ("pad", True), ("phone", False)):
             env, b, r = build([{"op": "room", "var": "bed", "type": "master_bedroom"},

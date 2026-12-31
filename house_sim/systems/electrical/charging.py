@@ -263,6 +263,8 @@ def _charging_step(w, dt, tick):
             m["temperature_c"] = round(max(C.num(m.get("temperature_c"), amb), amb + min(24.0, 8.0 + m["_soft_charge_s"] / 60.0)), 1)
             if m["_soft_charge_s"] >= SOFT_HEAT_S:
                 C.consequence(w, "electrical.charging_on_soft_surface:" + eid, _charge_ids(state, eid, best[0]))
+        elif C.num(rec.get("_soft_charge_s"), 0.0) > 0:
+            w.mut(eid)["_soft_charge_s"] = max(0.0, round(rec["_soft_charge_s"] - dt, 1))   # it cools as it heated
     for eid in sorted(set(loads) | {e for e in C.ids(w, "metered") if C.num((ents.get(e) or {}).get("_load_w"), 0.0) > 0}):
         if eid not in ents:
             continue

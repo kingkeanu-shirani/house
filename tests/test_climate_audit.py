@@ -861,6 +861,21 @@ class AirAndFlameTests(unittest.TestCase):
         self.assertEqual(run(chest_open=False), (False, False))
         self.assertEqual(run(chest_open=True), (True, True))
 
+    def test_what_was_heated_before_a_heater_cools_again(self):
+        def run(rest_s, runs=3):
+            env = T.HeaterTests().house(curtain_close=True).env()
+            go(self, env, "hall", "bedroom")
+            near(self, env, "heater")
+            for _ in range(runs):
+                ok(self, env.step("switch_on", "heater"))
+                wait(env, 170)
+                ok(self, env.step("switch_off", "heater"))
+                wait(env, rest_s)
+            return [bool(ent(env, "laundry").get(k)) for k in ("scorched", "burnt")]
+        self.assertEqual(run(1800), [False, False])                 # three short runs, each far from the 4 minutes
+        self.assertEqual(run(1), [True, True])                      # a moment off does not start the minutes again
+        self.assertEqual(run(30, runs=2), [True, False])
+
     def test_a_purifier_without_its_plug_draws_nothing(self):
         def run(**kw):
             h = House(system=None)

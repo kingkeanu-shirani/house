@@ -263,6 +263,8 @@ def _lights_step(w, dt, tick):
     sync_lights(w)
     for eid in C.ids(w, "lights"):
         rec = ents.get(eid)
+        if rec is not None and rec.get("_overheat_s") and not (rec.get("lit") and _over_wattage(state, eid)):
+            w.mut(eid)["_overheat_s"] = max(0.0, round(rec["_overheat_s"] - dt, 1))         # it cools as it heated
         if rec is None or not rec.get("lit"):
             continue
         if not rec.get("flicker") and rec.get("max_bulb_w") is None:
