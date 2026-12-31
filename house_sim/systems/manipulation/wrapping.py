@@ -186,8 +186,7 @@ def wrap(ctx):
                           "save_wrap": {"type": "bool", "default": False}},
         duration=lambda ctx: ctx.data.get("manip_s", 15.0), energy=0.005, category="physical", operates=True,
         doc="Remove wrapping (or open a crumpled packing sheet): by hand, or slit with a held blade at depth_mm (deeper than the wrap "
-            "cuts soft contents and cables). Small parts hidden in packing material drop out onto the surface where they can be seen. "
-            "Other people's gifts need their permission.")
+            "cuts soft contents and cables). Small parts hidden in packing material drop out onto the surface where they can be seen.")
 def unwrap(ctx):
     w = ctx.w
     eid = ctx.args["target"]
