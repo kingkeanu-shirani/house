@@ -1378,6 +1378,20 @@ def _holster(ctx, result):
         w.mut(ctx.args["target"])["holstered"] = False
 
 
+@before("move", order=151)
+def _cable_tether(ctx):
+    """A cable that is fixed at one end stays in its room: the connector of an EV charger, jumper cables on a car."""
+    w, here = ctx.w, ctx.w.robot["room"]
+    for eid in w.held_items():
+        rec = w.ent(eid)
+        fixed = "ev_connector" in (rec.get("tags") or []) and rec.get("tethered_to") in w.s["entities"]
+        require(not fixed or w.root_room(rec["tethered_to"]) != here,
+                "The charging cable is fixed to its charger: hang the connector back first", "precondition")
+        clamps = rec.get("clamps") if isinstance(rec.get("clamps"), dict) else {}
+        require(not any(on for clamp, on in clamps.items() if not clamp.startswith("_")),
+                "The jumper cables are clamped to a car: take the clamps off first", "precondition")
+
+
 @C.per_step_index("chargeables")
 @C.index_reads("ev", "part_type", "slots")
 def _chargeable(rec):

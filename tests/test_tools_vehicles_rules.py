@@ -490,6 +490,22 @@ class DriveTests(unittest.TestCase):
             self.assertEqual(r["ok"], drives, r["message"])
             self.assertEqual(ent(env, "c")["location"], "shop" if drives else "drive")
 
+    def test_a_cable_fixed_at_one_end_stays_in_its_room(self):
+        m = self.trip()
+        m.add("wall", "ev_charger", "garage", pos=[0, 3], mounted=True)
+        m.add("conn", "ev_connector", "garage", pos=[1, 3], tethered_to="wall")
+        m.add("cables", "jumper_cables", "drive", pos=[0, 0], clamps={"_dead": "c", "_donor": "c", "red_dead": True})
+        env = m.env(room="garage", pos=(1, 3), hold={"right": "conn"})
+        refused(self, env.step("move", "drive"), "precondition")
+        refused(self, env.step("go_to", "drive"), "precondition")
+        ok(self, env.step("place", "conn", destination="wall"))
+        ok(self, env.step("move", "drive"))
+        env = m.env(room="drive", pos=(0, 3), hold={"right": "cables"})
+        refused(self, env.step("move", "garage"), "precondition")
+        m.c["entities"]["cables"]["clamps"]["red_dead"] = False
+        env = m.env(room="drive", pos=(0, 3), hold={"right": "cables"})
+        ok(self, env.step("move", "garage"))
+
     def test_an_electric_car_is_unplugged_first(self):
         env, r = self.ride(self.trip(ev=True, charging=True))
         refused(self, r, "precondition")
