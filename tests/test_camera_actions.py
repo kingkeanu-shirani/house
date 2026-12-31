@@ -605,6 +605,17 @@ class PeekTests(unittest.TestCase):
                 self.assertIn(thing, seen(env), (where, below))
                 self.assertEqual("tub_1" in env.world.s["camera_log"]["looked_in"], where == "inside")
 
+    def test_a_look_into_a_box_in_the_other_hand_shows_its_inside_beside_furniture_too(self):
+        """The box is held out over the cupboard in front of the robot: the wrist went through that to the floor."""
+        scene = {"carton_1": {"type": "box", "location": "robot", "relation": "held", "held_hand": "left", "open": True,
+                              "accepts_items": True, "size_m": [0.3, 0.11, 0.07], "view": {"opening": "top"}}}
+        tall = item("lab", size=(1.0, 1.0, 1.9), pos=[4, 3], label="cupboard", portable=False)
+        for things in (scene, dict(scene, tall_1=tall)):
+            env = env_of(things, pos=(3, 4), facing=0.0, robot={"hands": {"left": "carton_1", "right": None}})
+            result = env.step("peek", "carton_1", where="inside")
+            self.assertTrue(result["ok"], result["message"])
+            self.assertIn("carton_1", env.world.s["camera_log"]["looked_in"], sorted(things))
+
     def test_a_peek_that_does_not_show_the_inside_is_not_a_look_inside(self):
         cabinet = {"type": "cabinet", "location": "lab", "pos": [4, 0], "open": True, "accepts_items": True}
         for depth, row, looked in ((0.6, 2, True), (1.6, 4, False)):    # the wrist sees 0.8 m in, not to the back

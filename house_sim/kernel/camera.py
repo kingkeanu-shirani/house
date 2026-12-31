@@ -3603,7 +3603,8 @@ def peek_poses(state, eid, where, lift=False):
     A pose inside the box of something else standing in the way (a trash can in front of a sink base), or with
     something solid between it and the opening it looks into (a drawer over a trash can), moves forward along its line
     of sight out of it, PEEK_CLEAR_M past its far face: the wrist cannot be inside furniture and reaches round it (the
-    target's own box and those of what holds it do not count: the wrist reaches into an open cabinet).
+    target's own box and those of what holds it do not count: the wrist reaches into an open cabinet). A thing that the
+    robot holds has nothing in the way, wherever the robot stands.
     [] when the target is not placed in the robot's room."""
     poses = _peek_poses(state, eid, where, lift)
     if not poses:
@@ -3613,6 +3614,8 @@ def peek_poses(state, eid, where, lift=False):
     while location in entities and location not in skip:
         skip.add(location)
         location = entities[location].get("location")
+    if location == "robot":     # in its other hand: it holds both where there is room
+        return poses
     boxes = [b for b in sight.room_geom(state, state["robot"]["room"]).boxes if b[7] not in skip]
     ahead = 0.0
     if where == "inside":
