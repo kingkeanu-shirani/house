@@ -158,10 +158,8 @@ def draw_water(ctx, src, kind, liters):
         if m["liquid_l"] <= 1e-6:
             m["liquid_l"] = 0.0
         return use, rec.get("liquid", "water")
-    sec = w.sec("utilities")
-    sec["water_l"] = round(max(0.0, float(sec.get("water_l", 1e5)) - liters), 2)
     C.stat(w, "hose_water_l", round(liters, 2))
-    H.meter_water(w, liters)
+    H.hose_water(w, src, liters)
     return liters, "water"
 
 

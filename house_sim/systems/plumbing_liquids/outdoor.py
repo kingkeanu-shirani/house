@@ -90,6 +90,14 @@ def end_flow_lpm(w, hose):
     return PATTERNS.get(pattern, (8.0, 0.7))[0]
 
 
+def running_lpm(w, hose):
+    """What runs out of a hose's open end now: 0 behind a shut nozzle or spigot."""
+    spigot = w.ent(hose).get("attached_to")
+    if spigot not in w.s["entities"] or not end_open(w, hose):
+        return 0.0
+    return min(_spigot_potential(w, spigot)[0], end_flow_lpm(w, hose))
+
+
 def joint_leaky(w, hose):
     rec = w.ent(hose)
     if not rec.get("coupling_washer", True) or rec.get("cross_threaded"):

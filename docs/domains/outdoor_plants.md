@@ -279,7 +279,7 @@ arrived. A fallen branch and plant debris carry `mess_kind` / `mess_amount`, so 
 lists it under `envelope.consume` until cleaning skips records with a `mess_kind` of their own (request).
 
 `water_plant` from a can of anything but clean water or plant food logs a flow into `entity:<what it poured on>` (a wrong sink) by plumbing_liquids' classes when
-that domain is loaded. The hose's litres, the 5 l of a flush or flow test and a controller zone's run count on the house water meter (`plumbing.meter.l`, `hardening.meter_water`).
+that domain is loaded. The hose's litres, the 5 l of a flush or flow test and a controller zone's run count on the house water meter (`plumbing.meter.l`, `hardening.hose_water`, `meter_water`).
 
 ### 0e.3 Writers and causes (6.2)
 
@@ -317,7 +317,8 @@ An order-1 before hook on all 30 verbs (`hardening.unfamiliar_first`): an unfami
 * `rake` of a bed heaps its leaves beside it, `rake` onto a bed leaves them on the bed (`debris_kg`), a surface raked into a full bag keeps what did not fit, a cover lifted with debris on it drops it on the ground, `dig` turns a bed's leaves in (`_turned_in_kg`): each used to make the mass vanish.
 * Lifting a staked, pinned, weighted or stacked thing ends what held it. The cord of `tie_down` and the stake of `stake`
   leave the hand and are attached to what they hold: one holds one thing, `detach` takes it back.
-* Water drawn through the hose counts on the house meter.
+* Water drawn through the hose counts on the house meter, once: out of a running open end a plant gets part of the flow,
+  the rest runs onto the ground.
 
 ## 0f. Audit fixes (2026-12-22)
 

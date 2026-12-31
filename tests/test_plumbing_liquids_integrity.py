@@ -791,6 +791,33 @@ class Hoses(unittest.TestCase):
         ok(self, e.step("spray", "yard", seconds=20))
         self.assertLess(psec(e)["ground_soak_l"]["yard"] - soaked, 1.0)      # what the open end lets go afterwards
 
+    def test_what_a_plant_gets_from_a_running_hose_is_drawn_once(self):
+        for end in ("open", "trigger"):
+            for verb, target, args, given in (("water_plant", "pot", {"amount_l": 3.0}, 3.0),
+                                              ("clear_grate", "grate", {"method": "flow_test"}, 5.0)):
+                with self.subTest(end=end, verb=verb):
+                    m = hose_house("yard")
+                    if end == "open":
+                        del m.c["entities"]["end"], m.c["entities"]["hose"]["nozzle"]
+                    m.add("pot", "plant_pot", "yard", pos=[6, 5], capacity_l=40.0,
+                          medium={"kind": "potting_mix", "soil_l": 30.0, "moisture": 0.1, "moisture_top": 0.1,
+                                  "fill_frac": 0.8, "compaction": 0.3})
+                    m.add("grate", "drain_grate", "yard", pos=[5, 6])
+                    e = m.env(room="yard", pos=(5, 5), hold={"right": "hose"})
+                    wait(self, e, 60)
+
+                    def books():
+                        s = e.world.s
+                        return (s["time_s"], C.house_meter_l(s), -s["utilities"]["water_l"],
+                                psec(e).get("ground_soak_l", {}).get("yard", 0.0))
+                    before = books()
+                    ok(self, e.step(verb, target, **args))
+                    seconds, metered, supplied, soaked = [new - old for new, old in zip(books(), before)]
+                    ran = 16.0 * seconds / 60.0 if end == "open" else given
+                    self.assertAlmostEqual(metered, ran, delta=0.2)
+                    self.assertAlmostEqual(supplied, ran, delta=0.2)
+                    self.assertAlmostEqual(soaked, ran - given, delta=0.2)
+
     def test_what_a_can_takes_from_a_running_spigot_does_not_reach_the_ground_too(self):
         for hose in (False, True):
             for amount in (0.5, 4.0):

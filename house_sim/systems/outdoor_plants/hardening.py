@@ -267,6 +267,20 @@ def meter_water(w, liters):
     node["l"] = round(_num(node.get("l")) + float(liters), 3)
 
 
+def hose_water(w, hose, liters):
+    """Take `liters` from a held hose. What runs out of an open end anyway is drawn and metered by plumbing_liquids'
+    hose_step: those litres are taken off what it lets run onto the ground, not drawn a second time."""
+    P = sys.modules.get(PLUMBING.rsplit(".", 1)[0] + ".outdoor")
+    lpm = P.running_lpm(w, hose) if P is not None else 0.0
+    if lpm > 0:
+        m = w.mut(hose)
+        m["_spraying_until_s"] = max(_num(m.get("_spraying_until_s")), _num(w.s.get("time_s"))) + 60.0 * liters / lpm
+        return
+    sec = w.sec("utilities")
+    sec["water_l"] = round(max(0.0, float(sec.get("water_l", 1e5)) - liters), 2)
+    meter_water(w, liters)
+
+
 # ---------------------------------------------------------------------------
 # unfamiliar things and unresolved look-alikes
 

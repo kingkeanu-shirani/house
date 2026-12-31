@@ -566,7 +566,7 @@ def clear_downspout(ctx, did, method, flush):
         if liters is not None:
             hardening.down_the_drain(w, src, 5.0, did)
         else:
-            hardening.meter_water(w, 5.0)           # the hose's flush
+            hardening.hose_water(w, src, 5.0)
         clog = float(rec.get("clog", 0.0))
         if clog <= 0.5:
             m["clog"] = 0.0
@@ -614,7 +614,7 @@ def clear_grate(ctx, gid, method, destination):
         if liters is not None:
             hardening.down_the_drain(w, src, 5.0, gid)
         else:
-            hardening.meter_water(w, 5.0)
+            hardening.hose_water(w, src, 5.0)
         flows = float(m.get("blockage", 0.0)) < 0.3 and float(m.get("pipe_debris_kg", 0.0)) < 1.0
         m["flow_tested"] = True
         m["flows"] = flows
