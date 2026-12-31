@@ -431,12 +431,12 @@ def run_emitters(w, dt):
         if emitter_active(rec):
             due_s += dt
             flow_l = float(rec.get("flow_lpm", 12.0)) * dt / 60.0
-            sec = w.sec("utilities")
-            sec["water_l"] = round(max(0.0, float(sec.get("water_l", 1e5)) - flow_l), 2)
             C.stat(w, "irrigation_l", round(flow_l, 2))
             holder = ents.get(rec.get("location")) or {}
             if not (holder.get("hose") or holder.get("category") in ("hose", "garden_hose")):
                 from . import hardening     # a head on a hose draws through the hose (plumbing_liquids counts it)
+                sec = w.sec("utilities")
+                sec["water_l"] = round(max(0.0, float(sec.get("water_l", 1e5)) - flow_l), 2)
                 hardening.meter_water(w, flow_l)
             m = w.mut(eid)
             m["run_s"] = round(float(m.get("run_s", 0.0)) + dt, 1)

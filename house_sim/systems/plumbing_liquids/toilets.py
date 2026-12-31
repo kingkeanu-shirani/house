@@ -164,7 +164,7 @@ def _sewer_backflow(w, toilet, liters_):
 
 
 @action("flush", params={"target": "entity", "hold_s": {"type": "number", "default": 1.0, "min": 0.1, "max": 10.0}},
-        duration=lambda ctx: 4.0 + ctx.args.get("hold_s", 1.0), energy=0.003, noise=0.25, category="physical",
+        duration=lambda ctx: ctx.data.get("seconds", 4.0 + ctx.args.get("hold_s", 1.0)), energy=0.003, noise=0.25, category="physical",
         timing="commanded",
         doc="Flush a toilet (hold the handle ~1 s for a full flush). With a clogged trap the bowl rises instead and can "
             "overflow - do not flush again. Also flushes grit out of a garden hose (target=hose, nozzle off, water on).")

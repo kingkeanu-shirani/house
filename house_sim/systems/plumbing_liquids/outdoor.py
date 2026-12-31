@@ -189,11 +189,11 @@ def hose_step(w, hose, potential, dt):
     rec = w.ent(hose)
     vol = C.num(rec.get("volume_l"), 3.0)
     inside = L.liters(rec)
-    flow = 0.0
-    m = None
+    flow = fill_s = 0.0
     if potential > 0:
         if inside < vol - 1e-6:
             add = min(vol - inside, potential * dt / 60.0)
+            fill_s = add * 60.0 / potential
             m = w.mut(hose)
             m["liquid_l"] = C.rnd(inside + add, 4)
             m["liquid"] = "hose_water"
@@ -201,10 +201,12 @@ def hose_step(w, hose, potential, dt):
             flow += add * 60.0 / dt
         if end_open(w, hose):
             out = min(potential, end_flow_lpm(w, hose))
-            flow = max(flow, out)
             taken = max(C.num(rec.get("_spraying_until_s"), -1.0),
                         C.num((w.s["entities"].get(rec.get("attached_to")) or {}).get("_intercept_until_s"), -1.0))
-            liters = out * C.rest_of_substep(w, taken, dt) / 60.0       # until then a spray or a can had it
+            rest_s = C.rest_of_substep(w, taken, dt)                    # until then a spray or a can had it
+            run_s = min(rest_s, dt - fill_s)                            # and nothing runs out of a hose still filling
+            liters = out * run_s / 60.0
+            flow += out * (dt - rest_s + run_s) / dt
             if liters > 1e-9:
                 rid, cell, container = hose_end_location(w, hose)
                 nid = nozzle_of(w, hose)
@@ -323,14 +325,8 @@ def flush_hose(ctx, hose):
     require(nozzle_of(w, hose) is None, "Take the nozzle off to flush grit out of the hose", "precondition")
     spigot = rec.get("attached_to")
     require(spigot and spigot_open(w, spigot), "Connect it and turn the spigot on to flush it", "precondition")
-    m = w.mut(hose)
-    m["grit"] = 0.0
-    rid, cell, _ = hose_end_location(w, hose)
-    if rid and C.is_outdoor(w, rid):
-        C.outdoor_water(w, rid, cell, "hose_water", 8.0, source=hose)
-    elif rid:
-        C.add_floor_water(w, rid, cell, "hose_water", 8.0, source=hose)
-    C.use_water(w, 8.0)
+    w.mut(hose)["grit"] = 0.0
+    ctx.data["seconds"] = 30.0                  # the open end runs meanwhile (hose_step)
     return "Ran water through the hose for 30 s: grit flushed out"
 
 

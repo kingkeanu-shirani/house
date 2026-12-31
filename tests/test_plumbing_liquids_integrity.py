@@ -825,6 +825,37 @@ class Hoses(unittest.TestCase):
         ok(self, e.step("spray", "yard", seconds=20))
         self.assertLess(psec(e)["ground_soak_l"]["yard"] - soaked, 1.0)      # what the open end lets go afterwards
 
+    def test_a_hose_fills_before_anything_runs_out_of_it(self):
+        for waits, valve in (([30], 1.0), ([1] * 30, 1.0), ([5], 1.0), ([30], 0.3)):
+            with self.subTest(waits=len(waits), valve=valve):
+                m = hose_house("living", valve=valve)
+                del m.c["entities"]["end"], m.c["entities"]["hose"]["nozzle"]
+                m.c["entities"]["hose"].update(liquid_l=0.0, _mix={})
+                e = m.env(room="living", pos=(1, 5))
+                for seconds in waits:
+                    wait(self, e, seconds)
+                inside, arrived = L.liters(ent(e, "hose")), psec(e).get("floor_water", {}).get("hose", 0.0)
+                self.assertGreater(inside, 1.0)
+                self.assertAlmostEqual(inside + arrived, psec(e)["meter_l"], delta=0.02)
+                self.assertLessEqual(inside + arrived, 18.0 * valve * sum(waits) / 60.0 + 0.02)
+
+    def test_flushing_a_hose_runs_its_water_for_half_a_minute(self):
+        e = self.open_hose("yard")
+        e.world.mut("hose")["grit"] = 0.5
+        before, metered, soaked = e.world.s["time_s"], psec(e)["meter_l"], psec(e)["ground_soak_l"]["yard"]
+        ok(self, e.step("flush", "hose"))
+        self.assertEqual(ent(e, "hose")["grit"], 0.0)
+        self.assertAlmostEqual(e.world.s["time_s"] - before, 30.0, delta=0.5)
+        self.assertAlmostEqual(psec(e)["meter_l"] - metered, 8.0, delta=0.1)          # 16 L/min out of the open end
+        self.assertAlmostEqual(psec(e)["ground_soak_l"]["yard"] - soaked, 8.0, delta=0.1)
+
+    def test_a_sprinkler_on_a_hose_draws_its_water_once(self):
+        e = hose_house("yard", end="sprinkler_head").env(room="yard", pos=(5, 5))
+        supply = e.world.s["utilities"]["water_l"]
+        wait(self, e, 60)
+        self.assertGreater(psec(e)["meter_l"], 5.0)
+        self.assertAlmostEqual(supply - e.world.s["utilities"]["water_l"], psec(e)["meter_l"], delta=0.05)
+
     def test_what_a_plant_gets_from_a_running_hose_is_drawn_once(self):
         for end in ("open", "trigger"):
             for verb, target, args, given in (("water_plant", "pot", {"amount_l": 3.0}, 3.0),
