@@ -722,7 +722,7 @@ def to_drain(w, basin, parcel):
     if dirty:
         m["_dirty_drain"] = True
     m["_draining_until_s"] = C.now(w) + 31.0
-    m["drained_l"] = C.rnd(C.num(m.get("drained_l")) + parcel.get("liters", 0.0), 3)
+    m["drained_l"] = C.rnd(C.num(m.get("drained_l")) + parcel.get("liters", 0.0), 6)
 
 
 def _grow_clog(w, eid, kind, amount):
