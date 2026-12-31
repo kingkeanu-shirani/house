@@ -333,6 +333,7 @@ def fasten(ctx):
     count = int(C.num(info.get("count"), 1))
     if count > 1:
         start = int(ctx.args.get("start") or 0)
+        require(start < count, "It has no {} that far along".format(name), "argument")
         fasteners[name] = dict(info, engaged=True, offset=start, closed_count=count - start)
         ctx.data["manip_s"] = 3.0 + 3.0 * count
         if start:

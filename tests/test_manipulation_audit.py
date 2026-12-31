@@ -391,6 +391,17 @@ class FastenerTests(unittest.TestCase):
         ok(self, e.step("unzip", "case", to_frac=0.5))
         self.assertEqual((ent(e, "case")["zipper"]["closed_frac"], ent(e, "case")["open"]), (0.5, True))
 
+    def test_buttons_start_at_a_hole_the_shirt_has(self):
+        m = table_house()
+        m.add("shirt", "generic_item", "table", label="shirt", spos=[0.1, 0.1], fasteners={"buttons": {"count": 5}})
+        e = m.env()
+        for start in (5, 10):
+            refused(self, e.step("fasten", "shirt", start=start), "no buttons that far along")
+        self.assertNotIn("engaged", ent(e, "shirt")["fasteners"]["buttons"])
+        for start, closed in ((4, 1), (0, 5)):
+            ok(self, e.step("fasten", "shirt", start=start))
+            self.assertEqual(ent(e, "shirt")["fasteners"]["buttons"]["closed_count"], closed)
+
     def test_one_set_of_pads_protects_one_chair(self):
         sets = (("felt", {"pad_kind": "felt"}, "pads"), ("slider", {"category": "furniture_slider"}, "on_sliders"))
         for kind, props, shield in sets:
