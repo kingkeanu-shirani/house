@@ -139,7 +139,7 @@ class WrongPlanRecordTests(unittest.TestCase):
     def test_a_long_label_list_is_kept_sorted_and_says_how_many_were_cut(self):
         env = make_env(*build(spec(), 0)[:2], 0)
         many = {"success": False, "failures": ["x{:03d}".format(i) for i in range(50, 0, -1)], "goal_fraction": 1.0}
-        with mock.patch.object(env, "evaluate", lambda: many):
+        with mock.patch.object(env, "evaluate", lambda passed=None: many):
             record = verify.wrong_plan_record(env, {"name": "n", "plan": []}, {})
         self.assertEqual(len(record["labels"]), verify.WRONG_LABELS_MAX)
         self.assertEqual(record["labels"][0], "x001")
