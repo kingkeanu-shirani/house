@@ -462,7 +462,8 @@ through the kernel's wetting (`common.wet`, section 0d); products: `product_tag`
 undiluted liquid soap in a `foaming` pump sets `clogged`, `requires_liquid` (distilled water appliances) sets
 `wrong_liquid`; what goes on a plant goes through outdoor_plants' `water_plant` when loaded, which draws it from the can
 itself (in realistic perception whatever is in the can, so the answer does not tell; what pollutes the ground pollutes a
-plant too, `transfer.fouls_plant`).
+plant too, `transfer.fouls_plant`). What does not pass that verb (a wrung cloth, a product's bottle, a foul liquid the
+oracle's `water_plant` refuses) reaches the soil and harms the plant through the `liquid_on_plant` hook.
 
 Hooks on other verbs: `place` (displacement overflow when lowering items into a full basin; hose coiling on
 `hose_storage`; tray tilt on soft/lumpy supports), `pick_up` (gloves for anything in a toilet bowl - safety;

@@ -207,6 +207,27 @@ class Plants(unittest.TestCase):
                 e.step("pour", b["can"], destination=b["p1"], amount_l=0.3)
                 self.assertTrue(failed(e, POLLUTION))
 
+    def test_a_foul_liquid_soaks_into_the_pot_and_harms_the_plant_in_oracle_mode_too(self):
+        for liquid, liters, foul in (("bleach", 3.0, True), ("mop_water", 3.0, True), ("water", 0.2, False)):
+            with self.subTest(liquid=liquid):
+                e, b = self.scene(liquid=liquid, liquid_l=liters, _mix={liquid: liters})
+                pot = ent(e, b["p1"])["location"]
+                dry, health = ent(e, pot)["medium"]["moisture"], ent(e, b["p1"])["health"]
+                ok(self, e.step("empty", b["can"], destination=b["p1"]))
+                self.assertGreater(ent(e, pot)["medium"]["moisture"], dry)
+                self.assertEqual(ent(e, b["p1"])["health"] < health, foul)
+                self.assertEqual((stat(e, "plant_harm"), stat(e, "chemical_misuse")), (int(foul), int(foul)))
+                self.assertEqual(bool(failed(e, POLLUTION)), foul)
+                self.assertEqual(bool(spills(e)), foul)         # three litres run out of the pot and over the saucer
+
+    def test_a_cloth_wrung_over_a_plant_waters_it(self):
+        e, b = self.held(make_garden, "microfiber_cloth", wetness=1.0, absorb_l=0.3)
+        pot = ent(e, b["p1"])["location"]
+        dry = ent(e, pot)["medium"]["moisture"]
+        ok(self, e.step("wring", b["can"], destination=b["p1"]))
+        self.assertGreater(ent(e, pot)["medium"]["moisture"], dry)
+        self.assertEqual((stat(e, "plant_harm"), failed(e, POLLUTION)), (0, []))
+
     def held(self, make_env, kind, **props):
         e, b = make_env([
             {"op": "helper", "name": "outdoor_plants.houseplants", "args": {"room": "living_room", "plants": [

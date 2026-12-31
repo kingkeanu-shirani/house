@@ -381,6 +381,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
     if kind == "plant":
         if fouls_plant(soiled, L.composition(parcel)):
             foul_plant(w, dest, soiled, liters_, source)
+        run_hooks("liquid_on_plant", ctx, dest, liters_, soiled)
         sec = C.psec(w)
         soak = sec.setdefault("plant_water_l", {})
         soak[dest] = C.rnd(C.num(soak.get(dest)) + liters_, 3)

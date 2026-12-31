@@ -372,6 +372,30 @@ def wrong_liquid(ctx, liquid, plants, host):
             C.set_status(w, pid, wrong_liquid=liquid)
 
 
+@hook("liquid_on_plant")
+def liquid_on_plant(ctx, target, liters, liquid):
+    """What plumbing_liquids lets go over a plant without water_plant (a wrung cloth, a product's bottle, a foul liquid in
+    oracle mode): the soil takes it and sheds the rest as with water, and a wrong liquid harms what grows there."""
+    w = ctx.w
+    host = P.container_of(w, target) if P.is_plant(w.s["entities"][target]) else target
+    rec = w.s["entities"].get(host) or {}
+    plants = [host]
+    if C.is_type(rec, "garden_bed"):
+        Gd.add_water_to_bed(w, host, liters)
+        plants = Gd.plants_on(w, host)
+    elif C.is_type(rec, "plant_pot"):
+        P.add_water_to_pot(w, host, liters)
+        plants = [P.plant_in(w, host)]
+    elif C.is_type(rec, "seed_tray"):
+        Gd.add_bottom_water(w, host, liters)
+    elif host is not None and P.is_plant(rec):
+        Gd.add_water_to_ground(w, host, liters)
+    else:
+        return
+    wrong_liquid(ctx, liquid, plants, host)
+    P.refresh_plants_near(w, host)
+
+
 def smear_labels(w, host_id):
     changed = False
     for child in w.children(host_id):
