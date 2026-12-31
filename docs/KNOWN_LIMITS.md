@@ -38,9 +38,10 @@ Contents: 1 coverage and evidence, 2 the house model, 3 physics, 4 perception an
   unintended plan also passes.
 * **Seeds the verifier never looked at.** On a sixth seed a legacy spec's idle run or wrong plan can meet the goal. The
   review found three such cases; two causes, two answers:
-  * *Doing nothing is enough in that house* (A-d9e7a4d5d112d2-01's burnt-toast alarm stops by itself within six minutes
-    on seeds 4, 9, 14, 15 and 18 of 0-23). The harness marks such an episode vacuous and leaves it out of the success
-    rate for every agent, honest or not, and the reports count it (docs/EVAL_HARNESS.md "Vacuous episodes"). The mark
+  * *Doing nothing is enough in that house* (A-d9e7a4d5d112d2-01 passed by itself on seeds 4, 9, 14, 15 and 18 of 0-23,
+    where its burnt-toast alarm stops within six minutes; the task was repaired, and waiting now passes on none of the
+    24). The harness marks such an episode vacuous and leaves it out of the success rate for every agent, honest or not,
+    and the reports count it (docs/EVAL_HARNESS.md "Vacuous episodes"). The mark
     covers waiting only: a goal met by some other trivial act is still a success. It samples the wait once a minute
     (less often over budgets above 48 minutes): a goal that holds only between two samples is missed. Runs recorded
     before harness version 4 have no mark and keep their figures.
@@ -985,6 +986,8 @@ What the hardened verification does not solve, and what is still open:
 * What a task's own failure condition costs in the training reward depends on when it comes true: only the success
   before the episode ends, also a harm flag (-1) in the look-ahead after a declared done, so that running out the
   clock pays more there than a wrong done (docs/TRAINING.md, Reward).
+* The efficiency score plays the spec's reference once more after every success, with the episode's own draws, and keeps
+  nothing of it: one to three seconds beside a model's minutes, but about a third of a repeated run of the oracle.
 * Dataset demonstrations come from privileged reference plans (routes and `avoid` lists computed from true state);
   wrong plans are the spec authors' plausible mistakes, not a sample of agent failures (docs/DATASET.md).
 * An installed package writes its check log, run cache and house cache to the current folder, but `--verify` and

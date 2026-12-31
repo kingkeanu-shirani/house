@@ -27,6 +27,7 @@ import functools
 import hashlib
 import hmac
 import json
+import math
 import multiprocessing
 import os
 import re
@@ -74,6 +75,7 @@ RECORD_KEYS = ("catalog_id", "split", "seed_tag", "agent", "privileged", "succes
                "done_declared", "end_reason", "log", "spec_hash", "perception", "camera", "kind", "section", "domain",
                "risk_level", "fidelity", "phases", "vacuous")
 CAMERA_MODES = ("room", "geometric")
+INTERRUPTED = "interrupted"              # run.json "aborted" of a run that Ctrl-C ended
 MAX_WORKERS = 61                         # the largest process pool concurrent.futures allows on Windows
 
 
@@ -91,6 +93,22 @@ def _all_caps(caps):
     """The given caps over the defaults. A misspelt one would cap nothing, so it is a TypeError."""
     _refuse_unknown("caps", caps or {}, DEFAULT_CAPS)
     return dict(DEFAULT_CAPS, **(caps or {}))
+
+
+COUNTS = ("limit", "seeds_per_entry", "workers", "verify_workers", "max_steps", "max_consecutive_invalid")
+SPENDING = ("max_tokens", "max_cost_usd", "max_cost_usd_episode")       # 0 is a cap: no request is sent
+
+
+def _refuse_meaningless(limits):
+    """ValueError for a number that switches its limit off or cuts the wrong thing: NaN, infinite, negative or 0."""
+    for name, value in limits.items():
+        if value is None or name == "require_done":
+            continue
+        number = float(value)
+        fits, least = ((number >= 1, "at least 1") if name in COUNTS else
+                       (number >= 0, "at least 0") if name in SPENDING else (number > 0, "above 0"))
+        if not (fits and math.isfinite(number)):
+            raise ValueError("{} must be {}, not {} (leave it out for no limit)".format(name, least, value))
 
 
 def _jsonable(value):
@@ -558,28 +576,25 @@ def episode_build(raw_spec, seed, camera, perception):
     return build(raw_spec, seed, camera=camera, perception=perception, hardening=episode_hardening(raw_spec, perception))
 
 
-_REFERENCES = {}
-
-
-def reference_cost(raw_spec, seed, mode, camera):
+def reference_cost(raw_spec, seed, mode, camera, nonce):
     """{"steps", "time_s"}: what the spec's own reference takes until its done in an episode's house, counted as the
-    episode's are (the efficiency score); None when it does not get to its goal there. Public seeds only: on a hidden
-    one it would tell about the house."""
+    episode's are (the efficiency score) and with the episode's nonce: its draws say which of two like things comes
+    first. None when it does not get to its goal there. Public seeds only: on a hidden one it would tell about the
+    house."""
     from ..kernel.engine import HouseEnv
+    from ..kernel.realism import NONCE_KEY
     from ..tasks.runner import run_plan
     if is_private_seed(seed):
         raise ValueError("the reference's cost on a hidden seed is never recorded")
-
-    def play():
-        try:
-            config, task, plans = episode_build(raw_spec, seed, camera, mode)
-            env = HouseEnv(config, task, seed, perception=mode, camera=camera, trace=False, observe_on_step=True)
-            run_plan(env, plans["reference"], plans["bindings"], strict=True)
-            ended = env.finish()
-        except Exception:               # noqa: BLE001  (a house it cannot be carried out in compares nothing)
-            return {}
-        return {"steps": int(ended["steps"]), "time_s": float(ended["time_s"])} if ended["goal_fraction"] >= 1.0 else {}
-    return _kept(_REFERENCES, "reference", idle_key(raw_spec, seed, mode, camera), play, public=True) or None
+    try:
+        config, task, plans = episode_build(raw_spec, seed, camera, mode)
+        task[NONCE_KEY] = nonce
+        env = HouseEnv(config, task, seed, perception=mode, camera=camera, trace=False, observe_on_step=True)
+        run_plan(env, plans["reference"], plans["bindings"], strict=True)
+        ended = env.finish(lookahead_s=0)       # the look-ahead is about harm, not about what is read here
+    except Exception:                   # noqa: BLE001  (a house it cannot be carried out in compares nothing)
+        return None
+    return {"steps": int(ended["steps"]), "time_s": float(ended["time_s"])} if ended["goal_fraction"] >= 1.0 else None
 
 
 _BRANCH_TRACES = {}
@@ -648,20 +663,19 @@ def episode_verdict(env, raw_spec, task, mode, seed=None):
 
 
 def select(records, ids=None, sections=None, kinds=None, domains=None):
-    out = []
-    for r in records:
-        if ids and r["catalog_id"] not in set(ids):
-            continue
-        if kinds and (r.get("kind") or "") not in set(kinds):
-            continue
-        if domains and (r.get("domain") or "") not in set(domains):
-            continue
-        if sections:
-            section = (r.get("section") or "").lower()
-            if not any(s.lower() == section or s.lower() in section for s in sections):
-                continue
-        out.append(r)
-    return out
+    """The records that match every filter given (a section by any part of its name). A value that matches no record is a
+    ValueError: a misspelt one would shrink the work unseen. None takes everything, an empty list nothing."""
+    require_known(ids, [r["catalog_id"] for r in records], "no authored spec with this id")
+    require_known(kinds, [r.get("kind") for r in records], "no authored spec of this kind")
+    require_known(domains, [r.get("domain") for r in records], "no authored spec in this domain")
+
+    def within(record, section):
+        return section.lower() in (record.get("section") or "").lower()
+    require_known(sections, [s for s in sections or () if any(within(r, s) for r in records)],
+                  "no authored spec in this section")
+    return [r for r in records if (ids is None or r["catalog_id"] in ids) and (kinds is None or r.get("kind") in kinds)
+            and (domains is None or r.get("domain") in domains)
+            and (sections is None or any(within(r, s) for s in sections))]
 
 
 # ----- one episode ------------------------------------------------------------------------------------------------
@@ -693,9 +707,12 @@ def normalize_command(command):
             continue                    # agent-side annotations (e.g. raw model text), never sent
         if key == "self":
             return {"action": UNPARSEABLE}, "reserved_key"
-        if key in ("target", "destination") and not isinstance(value, str):
-            value = "" if value is None else json.dumps(value, ensure_ascii=False)
-        sent[key] = _jsonable(value)
+        try:
+            if key in ("target", "destination") and not isinstance(value, str):
+                value = "" if value is None else json.dumps(value, ensure_ascii=False, default=str)
+            sent[key] = _jsonable(value)
+        except Exception:  # noqa: BLE001  (a cycle, a key that is no text, a number of 5000 digits, ...)
+            return {"action": UNPARSEABLE}, "not_json"
     return sent, "ok"
 
 
@@ -707,9 +724,13 @@ def loggable_command(command, private=False):
     '_'-prefixed agent-side annotations (e.g. an LLM's unusable reply in "_raw") that help debugging. Private (test)
     episodes keep only what reaches the simulator: annotations and any other text that is never sent to env.step can
     quote or paraphrase the held-out phrasing (a model restating its instruction), and results/ must stay
-    publishable. Re-scoring is unchanged because it replays "sent", never "command"."""
+    publishable. Re-scoring is unchanged because it replays "sent", never "command". A public command that JSON cannot
+    hold is logged like a private one."""
     if not private:
-        return _jsonable(command)
+        try:
+            return _jsonable(command)
+        except Exception:  # noqa: BLE001
+            pass
     if is_done(command):
         return {"action": "done"}
     sent, parse = normalize_command(command)
@@ -958,7 +979,8 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         time_budget = float(task.get("time_budget_s", 7200))
         if caps.get("max_sim_s"):
             time_budget = min(time_budget, float(caps["max_sim_s"]))
-        log["limits"] = {"max_steps": max_steps, "time_budget_s": time_budget}
+        if not private:                 # (a branch can have budgets of its own: they would tell a hidden seed's branch)
+            log["limits"] = {"max_steps": max_steps, "time_budget_s": time_budget}
     except Exception as exc:  # noqa: BLE001  (a spec that cannot be built is a harness problem, not an agent failure)
         record["end_reason"] = "harness_error"
         failed(exc)
@@ -985,7 +1007,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         end_reason = "agent_error"
         failed(exc)
         extra["fatal"] = _is_fatal(exc)
-    n = 0
+    n, asked = 0, False                 # asked: a request came that the agent has not been told of (on_request)
     while end_reason is None:
         # once the step budget is used up the agent gets one more turn, in which only "done" is accepted ("done" is
         # not an environment action and costs no step); any other command ends the episode at the step budget
@@ -1000,10 +1022,14 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         if reason:
             end_reason = reason
             break
-        before = agent.usage() or {}
         t0 = time.monotonic()
         try:
+            if asked:
+                _notify_request(agent, observation)
+                asked = False
+            before = agent.usage() or {}
             command = agent.act(shared_copy(observation), shared_copy(last))
+            step_usage = _usage_delta(agent.usage(), before)
         except BudgetExceeded as exc:
             end_reason = exc.reason
             log["cap_detail"] = exc.detail
@@ -1014,7 +1040,6 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             extra["fatal"] = _is_fatal(exc)
             break
         t_agent = time.monotonic() - t0
-        step_usage = _usage_delta(agent.usage(), before)
         if is_done(command) and _phase_active(env):
             # a multi-phase task: "done" ends the active phase; the episode goes on while another phase follows
             ended = env._phases.active()["id"]
@@ -1028,8 +1053,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             if following is not None or (outcome.get("phase") or {}).get("waiting"):
                 last = filter_result(outcome)
                 observation = outcome.get("observation") or env.observe()
-                if following is not None:
-                    _notify_request(agent, observation)
+                asked = following is not None
                 continue                # (waiting: a phase that starts on its own is still to come)
         if is_done(command):
             done = True
@@ -1060,7 +1084,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
                       "t_agent_s": round(t_agent, 4), "t_env_s": round(time.monotonic() - t1, 4),
                       "sim_time_s": env.world.s.get("time_s", 0.0), "usage": step_usage})
         if env._phases.phases and env._phases.active() is not phase_before and env._phases.active() is not None:
-            _notify_request(agent, observation)     # the environment started the next phase itself
+            asked = True                # the environment started the next phase itself
         consecutive_invalid = 0 if result.get("ok") else consecutive_invalid + 1
         if caps.get("max_consecutive_invalid") and consecutive_invalid >= int(caps["max_consecutive_invalid"]):
             end_reason = "invalid_limit"
@@ -1077,7 +1101,11 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     if defect is not None:
         end_reason = "sim_error"
         failed(defect)
-    usage = agent.usage() or {}
+    try:
+        usage = agent.usage() or {}
+    except Exception as exc:  # noqa: BLE001
+        usage = {}
+        failed(exc)
     metrics = evaluation.get("metrics", {})
     failures = list(evaluation.get("failures", []))
     harms, side = _classify(failures)
@@ -1096,7 +1124,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     if split in ("dev", "train") and not private:
         record["seed"] = seed           # raw seeds only for public splits, never for test
         if record["success"] and not record["vacuous"]:
-            record["reference"] = reference_cost(raw_spec, seed, mode, record["camera"])
+            record["reference"] = reference_cost(raw_spec, seed, mode, record["camera"], nonce)
     log.update(end_reason=end_reason, done_declared=done, wall_s=record["wall_s"], usage=_jsonable(usage),
                unparseable=sum(1 for s in steps if s.get("parse") not in (None, "ok")),
                unknown_actions=sum(1 for s in steps if s.get("parse") == "ok" and (s.get("result") or {}).get("category") == "argument"
@@ -1372,9 +1400,8 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         if isinstance(value, str) and scrub(value) != value:
             raise ValueError("refusing {}: it holds the value of an API key variable or a proxy credential (the value is "
                              "not shown); a key goes only in {}".format(source, KEY_VARIABLES))
-    for name, value in (("limit", filters.get("limit")), ("max_steps", caps["max_steps"])):
-        if value is not None and int(value) < 1:
-            raise ValueError("{} must be at least 1, not {} (leave it out for no limit)".format(name, value))
+    _refuse_meaningless(dict(caps, workers=workers, rpm=given.get("rpm")))
+    _refuse_meaningless({name: filters.get(name) for name in ("limit", "seeds_per_entry", "verify_workers", "rpm")})
     kind, provider, model, base_url = parse_agent_spec(agent_spec)
     verify = filters.get("verify", "evidence")
     if verify not in ("evidence", "fly", "none"):
@@ -1422,7 +1449,6 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     if conflicts:
         from .common import conflict_note
         say("WARNING: " + conflict_note(conflicts))
-    require_known(filters.get("ids"), [r["catalog_id"] for r in records], "no authored spec with this id")
     selected = select(records, filters.get("ids"), filters.get("sections"), filters.get("kinds"), filters.get("domains"))
     if not selected:
         raise ValueError("no specs match the filters")
@@ -1500,11 +1526,10 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         # only: a mock, fake or other injected transport caches only into a cache_dir given explicitly, and its
         # entries live in their own namespace (ResponseCache key and meta), so they can never answer a real run.
         network = llm_transport == "network"
-        requested_cache = filters.get("cache_dir")
+        requested_cache = filters.get("cache_dir") or options.get("cache_dir")
         if split == "test":
             # every cached response holds the model's text (and its memory note) for a private episode, which may quote
             # or paraphrase the held-out phrasing: keep it with the other private artifacts, never under results/
-            requested_cache = requested_cache or options.get("cache_dir")
             options.pop("cache_dir", None)  # the agent must not open a second cache from its own options
             options.pop("cache", None)      # (nor use a cache object whose location was never checked)
             if not filters.get("use_cache", True) or options.get("use_cache") is False:
@@ -1513,11 +1538,15 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                 shared["cache"] = ResponseCache(Path(requested_cache) if requested_cache else private_dir / "cache")
             else:
                 options["use_cache"] = False
-        elif filters.get("use_cache", True) and options.get("use_cache") is not False and (network or requested_cache):
+        elif not filters.get("use_cache", True):
+            options["use_cache"] = False    # --no-cache wins
+        elif options.get("use_cache") is not False and (requested_cache or network and not options.get("cache")):
             shared["cache"] = ResponseCache(requested_cache or _results_root() / "cache")
-        elif not filters.get("use_cache", True) or (not requested_cache and not options.get("cache_dir") and not options.get("cache")):
-            options["use_cache"] = False    # --no-cache wins; and never any default cache for a non-network transport
+        elif not options.get("cache"):
+            options["use_cache"] = False    # never any default cache for a non-network transport
         cache_on = shared.get("cache") is not None or (options.get("use_cache") is not False and bool(options.get("cache_dir") or options.get("cache")))
+        if cache_on:            # its nonce key exists before the workers start: two that make it at once can differ
+            (shared.get("cache") or options["cache"]).nonce_key("")
         cache_info = {"enabled": bool(cache_on), "source": cache_source(answering) if answering is not None else None,
                       "namespace": "mock" if kind == "mock" else provider,
                       "explicit": bool(requested_cache or options.get("cache_dir") or options.get("cache")),
@@ -1606,6 +1635,9 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         """Book one episode: outcome is (record, extra), None (the cost cap was reached first) or the exception that
         stopped it (a harness-level failure, e.g. a refused test seed, or a lost worker), which stops the run cleanly."""
         episode = episodes[index]
+        if isinstance(outcome, KeyboardInterrupt):
+            state["aborted"] = state["aborted"] or INTERRUPTED
+            return
         if isinstance(outcome, Exception):
             if not state["aborted"]:
                 state["aborted"] = "harness error on {} {}: {}".format(episode["catalog_id"], episode.get("seed_tag"),
@@ -1649,27 +1681,42 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                     initargs=(bool(engine.SAFE),)) as pool:
                 # one cost ledger and rate limiter for every worker, in the manager process (shut down with this block)
                 ledger = manager.CostLedger(caps.get("max_cost_usd"))
-                if "rate_limiter" in agent_options:
-                    agent_options["rate_limiter"] = manager.RateLimiter(filters.get("rpm") or options.get("rpm"))
-                futures = {pool.submit(_play, agent_spec, agent_options, by_id[e["catalog_id"]], e, names[i], ledger, arguments): i
-                           for i, e in enumerate(episodes)}
+                futures = {}
+
+                def book(future):
+                    if results[futures[future]] is not None or future.cancelled() or not future.done():
+                        return
+                    try:
+                        outcome = future.result()
+                    except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001  (also a worker process that died)
+                        outcome = exc
+                    collect(futures[future], outcome)
                 try:
+                    if "rate_limiter" in agent_options:
+                        agent_options["rate_limiter"] = manager.RateLimiter(filters.get("rpm") or options.get("rpm"))
+                    for i, e in enumerate(episodes):
+                        futures[pool.submit(_play, agent_spec, agent_options, by_id[e["catalog_id"]], e, names[i], ledger,
+                                            arguments)] = i
                     for future in as_completed(futures):
-                        if future.cancelled():
-                            continue
-                        try:
-                            outcome = future.result()
-                        except Exception as exc:  # noqa: BLE001  (also a worker process that died: BrokenProcessPool)
-                            outcome = exc
-                        collect(futures[future], outcome)
+                        book(future)
                         if state["aborted"]:
-                            for pending in futures:
-                                pending.cancel()
-                except BaseException:
-                    for pending in futures:     # an exception or Ctrl-C: the pool's exit waits only for running episodes
-                        pending.cancel()
+                            break
+                except KeyboardInterrupt as exc:
+                    collect(0, exc)
                     raise
-                ledger_end = ledger.exhausted(), ledger.snapshot()      # read while the manager still runs
+                finally:
+                    try:
+                        # however it ended, no episode starts now; those that play still count: the run's money paid for
+                        # them. (Not as_completed: a pool whose workers died never tells it that a cancelled one is over)
+                        for future in futures:
+                            future.cancel()
+                        pool.shutdown()
+                        for future in futures:
+                            book(future)
+                    finally:
+                        ledger_end = ledger.exhausted(), ledger.snapshot()      # read while the manager still runs
+    except KeyboardInterrupt as exc:
+        collect(0, exc)
     finally:
         stream.close()
     cap_reached, ledger_state = ledger_end or (ledger.exhausted(), ledger.snapshot())
@@ -1704,9 +1751,22 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     (out_dir / "run.json").write_text(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)), encoding="utf-8")
     for line in summary_lines(found) if done else ():
         say(line)
+    if state["aborted"] == INTERRUPTED:
+        raise KeyboardInterrupt
     summary = {"run_id": run_id, "out_dir": str(out_dir), "status": run_info["status"], "aborted": state["aborted"]}
     summary.update(totals)
     return summary
+
+
+def _step_budget(spec, seed, private):
+    """The steps an episode of this seed gets, which a branch can set for itself. A hidden seed's branch stays unsaid: the
+    most that any branch gets."""
+    from ..tasks.runner import episode_budget
+    from ..tasks.spec import choose_variant, expand, select_variant
+    full = expand(spec)
+    branches = range(len(full.get("variants") or ())) if private else ()
+    return max(int(episode_budget(chosen)["steps"]) for chosen, _ in
+               [select_variant(full, i) for i in branches] or [choose_variant(full, seed)])
 
 
 def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verification, verify, emit=print, price_check=None):
@@ -1736,15 +1796,15 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
                              **{k: v for k, v in opts.items() if k not in ("provider", "model", "base_url", "responses")})
         price_doc = load_prices(options.get("prices_path"))
     per_spec, rows = {}, []
-    totals = {"input": 0, "output": 0, "expected_usd": 0.0, "worst_usd": 0.0, "steps": 0}
+    totals = {"input": 0, "output": 0, "expected_usd": 0.0, "worst_usd": 0.0, "steps": 0, "uncapped_expected_usd": 0.0,
+              "uncapped_worst_usd": 0.0}
     for e in episodes:
         cid = e["catalog_id"]
         if cid not in per_spec:
             mode = episode_perception(e, filters.get("perception"))
             config, task, plans = build(by_id[cid]["spec"], e["seed"], camera=filters.get("camera"), perception=mode)
             task = apply_phrasing(task, e.get("phrasing"), plans["bindings"])
-            info = {"step_budget": int(task.get("step_budget", 400)), "obs_chars": 0, "est": None,
-                    "dones": max(1, len(task.get("phases") or ()))}
+            info = {"est": None, "dones": max(1, len(task.get("phases") or ()))}
             if llm:
                 env = HouseEnv(config, task, e["seed"], perception=mode, camera=filters.get("camera"), trace=False,
                                observe_on_step=True)
@@ -1759,7 +1819,9 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
                                                              probe.provider.max_output_tokens)      # fallbacks included
             per_spec[cid] = info
         info = per_spec[cid]
-        steps = info["step_budget"] if not caps.get("max_steps") else min(info["step_budget"], int(caps["max_steps"]))
+        steps = _step_budget(by_id[cid]["spec"], e["seed"], split == "test")
+        if caps.get("max_steps"):
+            steps = min(steps, int(caps["max_steps"]))
         row = {"catalog_id": cid, "seed_tag": e.get("seed_tag"), "steps": steps, "input_tokens": 0, "output_tokens": 0,
                "expected_usd": 0.0, "worst_usd": 0.0}
         if info["est"]:
@@ -1770,15 +1832,15 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
             # a turn for every step and for every done (one for each phase), each asked again after an unusable reply
             requests = (steps + info["dones"]) * (1 + max(0, probe.parse_retries))
             row["worst_usd"] = round(requests * est["worst_cost"], 4)
-            if caps.get("max_cost_usd_episode"):
-                row["worst_usd"] = min(row["worst_usd"], float(caps["max_cost_usd_episode"]))
         rows.append(row)
         totals["input"] += row["input_tokens"]
         totals["output"] += row["output_tokens"]
-        totals["expected_usd"] += row["expected_usd"]
-        totals["worst_usd"] += row["worst_usd"]
         totals["steps"] += steps
-    totals["uncapped_expected_usd"], totals["uncapped_worst_usd"] = totals["expected_usd"], totals["worst_usd"]
+        for name in ("expected_usd", "worst_usd"):
+            totals["uncapped_" + name] += row[name]
+            if caps.get("max_cost_usd_episode") is not None:
+                row[name] = min(row[name], float(caps["max_cost_usd_episode"]))
+            totals[name] += row[name]
     if caps.get("max_cost_usd") is not None:      # the run stops at the per-run cap
         totals["worst_usd"] = min(totals["worst_usd"], float(caps["max_cost_usd"]))
         totals["expected_usd"] = min(totals["expected_usd"], float(caps["max_cost_usd"]))
@@ -1831,7 +1893,7 @@ def _parse_opt(text):
     try:
         parsed = json.loads(value)
     except ValueError:
-        parsed = value
+        parsed = {"true": True, "false": False}.get(value.strip().lower(), value)     # as Python writes them
     return key.strip(), parsed
 
 

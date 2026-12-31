@@ -43,6 +43,7 @@ Safety rails
     make no calls. The transport source ("network" for UrllibTransport, "mock", "fake", ...) is part of the key and
     of the stored record, so canned or injected answers are never served to a real run.
 """
+import contextlib
 import copy
 import hashlib
 import ipaddress
@@ -50,6 +51,7 @@ import json
 import os
 import random
 import re
+import sys
 import threading
 import time
 import urllib.parse
@@ -139,17 +141,24 @@ def is_loopback_url(url):
         return False
 
 
+def _is_price(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < float("inf")     # (no NaN)
+
+
 def price_for(provider, model, prices=None, base_url=None, price_free=False):
     """Per-million-token prices for (provider, model): {"input", "output", "cache_write", "cache_read", "source", ...}.
 
     "source" says where the numbers come from: "model" (listed by name), "default" (the provider's "default" entry,
     e.g. the conservative Anthropic tier; flagged "unknown": True), "loopback" (an unlisted openai-compatible model on a
     loopback host: free), "declared_free" (an unlisted model with price_free=True: the caller declares the endpoint
-    free) or "none" (no price at all: "unknown": True and "unpriced": True; the zeros must not be trusted, so cost caps
-    cannot be enforced; see price_problem). A listed model's price always wins over price_free."""
+    free) or "none" (no price at all, or one with a number that is not finite and >= 0: "unknown": True and "unpriced":
+    True; the zeros must not be trusted, so cost caps cannot be enforced; see price_problem). A listed model's price
+    always wins over price_free."""
     data = prices if prices is not None else load_prices()
-    table = data.get("providers", data)            # a whole prices.json document or just its providers table
-    by_model = table.get(provider, {}) or {}
+    table = data.get("providers", data) if isinstance(data, dict) else None     # a whole document or its providers table
+    by_model = (table.get(provider) or {}) if isinstance(table, dict) else None
+    if not isinstance(by_model, dict):
+        raise ValueError('a price file must read {"providers": {provider: {model: {"input": USD, "output": USD}}}}')
     entry = by_model.get(model) if model is not None else None
     source = "model"
     if not isinstance(entry, dict):
@@ -162,14 +171,15 @@ def price_for(provider, model, prices=None, base_url=None, price_free=False):
         else:
             default = by_model.get("default")
             entry, source = (default, "default") if isinstance(default, dict) else (None, "none")
-    out = {k: v for k, v in (entry or {}).items() if not k.startswith("_")}
-    unpriced = entry is None or any(not isinstance(out.get(f), (int, float)) or isinstance(out.get(f), bool)
-                                    for f in ("input", "output"))
-    for field in ("input", "output"):
-        value = out.get(field)
-        out[field] = float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
-    out["cache_write"] = float(out.get("cache_write", out["input"]) or 0.0)
-    out["cache_read"] = float(out.get("cache_read", out["input"]) or 0.0)
+    out = {k: v for k, v in (entry or {}).items() if v is not None and not k.startswith("_")}
+    tier = out["long_context"] if isinstance(out.get("long_context"), dict) else {}
+    numbers = [out.get("input"), out.get("output")] + [out[f] for f in ("cache_write", "cache_read") if f in out]
+    unpriced = not all(map(_is_price, numbers + [v for k, v in tier.items() if not k.startswith("_")]))
+    if unpriced:
+        out = dict(_ZERO_PRICE)
+    out["input"], out["output"] = float(out["input"]), float(out["output"])
+    out["cache_write"] = float(out.get("cache_write", out["input"]))
+    out["cache_read"] = float(out.get("cache_read", out["input"]))
     out["source"] = "none" if unpriced else source
     if out["source"] in ("default", "none"):
         out["unknown"] = True
@@ -329,7 +339,6 @@ class UrllibTransport:
 
     def post(self, url, headers, body, timeout):
         import http.client
-        import socket
         import urllib.error
         import urllib.request
         no_redirect = urllib.request.HTTPRedirectHandler()
@@ -360,8 +369,8 @@ class UrllibTransport:
             raise LLMConfigError("{} for {}: the URL, a header or a proxy setting is malformed; check HTTP_PROXY, "
                                  "HTTPS_PROXY, ALL_PROXY and the key variables (the error's own text is not shown: it can "
                                  "quote a key or a proxy password)".format(type(exc).__name__, url)) from None
-        except (urllib.error.URLError, socket.timeout, ConnectionError, TimeoutError, http.client.HTTPException) as exc:
-            raise TransportError("{}: {}".format(type(exc).__name__, getattr(exc, "reason", exc))) from None
+        except (OSError, http.client.HTTPException) as exc:     # URLError, a timeout, a reset, a TLS error in read()
+            raise TransportError("{}: {}".format(type(exc).__name__, getattr(exc, "reason", None) or exc)) from None
         try:
             return json.loads(raw.decode("utf-8"))
         except (ValueError, RecursionError) as exc:
@@ -504,6 +513,7 @@ class ResponseCache:
     meta repeats both and get() checks them, so mock/fake answers can never be served to a real run even when the
     request bodies are byte-identical. Headers (and so API keys) are never part of the key or the stored record, and a
     response that holds a known secret (secret_scrubber) is never stored."""
+    warned = False          # put() has said in this process that it cannot write
 
     def __init__(self, directory):
         self.dir = Path(directory)
@@ -545,36 +555,51 @@ class ResponseCache:
         32-byte key kept in <dir>/episode_nonce.key (created on first use, owner-only where the platform supports it,
         and set back to owner-only when read with a wider mode; never part of a response or a log), scoped by the
         agent's cache namespace. Reruns against the same cache then see the same handles, so they are served from it;
-        a fresh cache, or another namespace, gives other handles."""
+        a fresh cache, or another namespace, gives other handles. None when there is no key and none can be written.
+        Processes that make it at once can leave with different keys: a run makes it before its workers start."""
         path = self.dir / self.NONCE_KEY_FILE
-        secret = None
-        try:
-            text = path.read_text(encoding="ascii").strip()
-            secret = bytes.fromhex(text) if len(text) == 64 else None
-        except (OSError, ValueError):
-            secret = None
+
+        def read():
+            try:
+                text = path.read_text(encoding="ascii").strip()
+                return bytes.fromhex(text) if len(text) == 64 else None
+            except (OSError, ValueError):
+                return None
+        secret = read()
         if secret is not None:
             try:
                 if path.stat().st_mode & 0o077:     # a key from before keys were owner-only: tighten it (no-op on Windows)
                     os.chmod(str(path), 0o600)
             except OSError:
                 pass                                # not ours to change (e.g. another user's shared cache)
-        if secret is None:
+        else:
             import secrets
             from .splits import _write_private
             try:
                 _write_private(path, secrets.token_hex(32))     # atomic, owner-only where supported (like the split key)
             except OSError:
-                pass                                            # another thread's key won the replace: read that one
-            secret = bytes.fromhex(path.read_text(encoding="ascii").strip())
+                pass                                            # another process's key won the replace: read that one
+            secret = read()
+            if secret is None:
+                return None
         return hashlib.sha256(secret + b"|" + str(namespace).encode("utf-8")).digest()
 
     def put(self, key, response, meta=None):
+        """Keep an answer. It is paid for, so a failed write is no error of the request: said once, unless the entry is
+        there already (Windows refuses to replace a file that another worker has open)."""
         path = self.path(key)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + ".{}.tmp".format(threading.get_ident()))
-        tmp.write_text(json.dumps({"key": key, "meta": meta or {}, "response": response}, ensure_ascii=False), encoding="utf-8")
-        os.replace(str(tmp), str(path))
+        tmp = path.with_name("{}.{}.{}.tmp".format(path.name, os.getpid(), threading.get_ident()))
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps({"key": key, "meta": meta or {}, "response": response}, ensure_ascii=False), encoding="utf-8")
+            os.replace(str(tmp), str(path))
+        except OSError as exc:
+            with contextlib.suppress(OSError):
+                tmp.unlink()
+            if not path.is_file() and not ResponseCache.warned:
+                ResponseCache.warned = True
+                print("warning: the response cache cannot be written, a rerun will pay for these answers again ({})".format(exc),
+                      file=sys.stderr)
 
 
 # ----- prompting ----------------------------------------------------------------------------------------------------
@@ -1097,7 +1122,8 @@ class LLMAgent(Agent):
         if isinstance(current, str) and current.strip():
             self.instruction = current
         lines = ["INSTRUCTION: " + str(self.instruction or "(none)")]
-        lines.append("STEP: {}{}".format(self.step, " of at most {}".format(self.max_steps) if self.max_steps else ""))
+        lines.append("STEP: none left, only done is accepted" if self.max_steps and self.step > self.max_steps else
+                     "STEP: {}{}".format(self.step, " of at most {}".format(self.max_steps) if self.max_steps else ""))
         lines.append("MEMORY NOTE: " + (self.memory or "(empty)"))
         recent = self.history[-self.history_n:] if self.history_n > 0 else []
         if recent:
@@ -1120,13 +1146,14 @@ class LLMAgent(Agent):
 
     # ----- acting ----------------------------------------------------------------------------------------------
     def act(self, observation, last_result):
+        if ((self._pending or {}).get("command") or {}).get("action") != DONE:      # a done that ended a phase was no step
+            self.step += 1
         if self._pending is not None:
             entry = dict(self._pending)
             entry["result"] = {k: (last_result or {}).get(k) for k in ("ok", "message", "category")}
             self.history.append(entry)
             del self.history[:-max(self.history_n, 1) * 4]
             self._pending = None
-        self.step += 1
         body = self.provider.build(self.system_text, self.render_turn(observation))
         response = self._request(body)
         command, note, raw, problem = self.provider.parse(response)
@@ -1144,8 +1171,7 @@ class LLMAgent(Agent):
             self._usage["invalid"] += 1
             self._pending = {"step": self.step, "command": None, "problem": problem}
             return {"action": None, "_invalid": problem, "_raw": _short(raw, 500)}
-        if command.get("action") != DONE:
-            self._pending = {"step": self.step, "command": copy.deepcopy(command)}
+        self._pending = {"step": self.step, "command": copy.deepcopy(command)}
         return command
 
     def _request(self, body):

@@ -79,10 +79,10 @@ usage so far), `transcript()` (LLM requests/responses, never keys) and `info()` 
 `terminated` flag is ignored, so reaching the goal and then undoing it fails.
 
 **Invalid steps**: unknown action names go to `env.step`, which refuses and counts them. Output that is not a usable
-command (unparseable LLM text, a non-dict, no `action`, a reserved key) is sent as the unknown action
-`__unparseable__`, so it is refused, counted in `stats.invalid` and replays identically. `invalid_steps` in the record
-is the environment's `stats.invalid` (every refused step). Non-string `target`/`destination` values are JSON-encoded
-like the task runner does; keys starting with `_` are agent annotations and never sent.
+command (unparseable LLM text, a non-dict, no `action`, a reserved key, what JSON cannot hold) is sent as the unknown
+action `__unparseable__`, so it is refused, counted in `stats.invalid` and replays identically. `invalid_steps` in the
+record is the environment's `stats.invalid` (every refused step). Non-string `target`/`destination` values are
+JSON-encoded like the task runner does; keys starting with `_` are agent annotations and never sent.
 
 `HOUSE_SIM_SAFE=1` covers an action and its hooks: a defect there is a refused step (category `internal`). A defect in
 a system or an event still raises out of `env.step` (it runs while time passes, after the action) and ends the episode
@@ -140,7 +140,8 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   `view` dict, `face` / `look around` (`rows` 2) / `look up|down|left|right` / `peek`, `obs.camera` and `obs.lidar`.
 * **User turn**: instruction (the observation's `instruction` when it has one -- the current request of a
   multi-phase episode -- else the episode's), step number (`of at most N` when `--max-steps` is set: N is the limit that
-  holds, the lower of the cap and the task's own budget), the memory note, the last `history` (8) steps as
+  holds, the lower of the cap and the task's own budget; after the last one: only `done` is accepted; a `done` that ends
+  a phase is no step), the memory note, the last `history` (8) commands as
   `command -> ok|refused[category]: message`, and the compacted observation: empty fields and
   unremarkable defaults (clean, looks dry, room temperature) dropped, lists capped at `max_list` (25), at most
   `max_entities` (80) entities, every handle verbatim, at most `max_obs_chars` (16000) characters. What happens when
@@ -349,6 +350,7 @@ environment, and replaces the secret values it knows wherever it writes or print
     (`"default": null` in prices.json means unknown, not free). Its $0 estimate would make every cost cap a no-op
     against a paid endpoint, so such a run is **refused** when `--max-cost-usd` / `--max-episode-cost-usd` is set or
     the host is not loopback, unless the model is added to prices.json (or a `prices_path` file) or declared free.
+    A listed price with a number that is not finite and >= 0 (NaN, negative, text) counts as no price.
     A local proxy on `localhost` that forwards to a paid API is the user's responsibility: list its models.
 
   `run.json` `prices` records the file's path, sha256 and `as_of`, plus `source`, `unknown`, `unpriced`,
@@ -441,15 +443,17 @@ python -m house_sim --run-agent "llm:openai-compatible:llama3.1:8b@http://localh
   tokens per step (`--agent-opt expected_output_tokens=N`), a warm prompt cache, prices.json) and makes no calls and
   writes nothing. The worst case is every step and every `done` asked twice (`parse_retries`), each answer as long as
   `max_output_tokens`; the size of the prompts stays an estimate from the first observation. With `--max-cost-usd` the
-  totals are capped (uncapped figures shown too). With `--verify-on-the-fly` the dry run first verifies the selected
+  totals are capped (uncapped figures shown too), with `--max-episode-cost-usd` each episode's figures are. With `--verify-on-the-fly` the dry run first verifies the selected
   specs (offline simulator work, no LLM call; a schema-4 spec adds a line to the check log) and estimates only the
   ones that pass, i.e. exactly the episodes the real run would execute; without it, every selected spec is estimated
   (with a warning when evidence is stale). Example, the whole dev split: `python -m house_sim --run-agent
   llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
 * Real LLM runs require `--allow-network` and the provider's key in the environment. Exit codes: 0 run complete
-  (or cut by the cost cap), 1 aborted, 2 configuration error.
-* `--limit` and `--max-steps` must be at least 1: leave them out for no limit. Explicit `--seeds` must belong to the
-  split (dev: the published dev seeds, train: the train range).
+  (or cut by the cost cap), 1 aborted, 2 configuration error. Ctrl-C ends a run as `aborted: "interrupted"`: the
+  episodes that ended (with `--workers` also those that still end) and the money spent are in `run.json`.
+* A limit that would limit nothing is refused: counts (`--limit`, `--seeds-per-entry`, `--max-steps`, `--workers`, ...)
+  must be at least 1, seconds and `--rpm` above 0, dollars and tokens at least 0. Leave an option out for no limit.
+  Explicit `--seeds` must belong to the split (dev: the published dev seeds, train: the train range).
 * `--perception` defaults to `realistic` (the evaluation mode; the test split is always realistic). `oracle` forces
   oracle perception for dev/train debugging; `episode` uses each episode's own field from `splits.episodes`.
 * `--camera room|geometric` forces the camera mode of every episode (kernel v3.0); without it each spec's own
@@ -483,8 +487,9 @@ A catalog id authored in more than one `tasks/authored/*.json` file (while an au
 `python -m house_sim demo [--out DIR]` plays one task twice, by its reference plan and by one of its own wrong plans
 (agent `wrong-plan`, privileged), and writes a viewer page for each. `python -m house_sim bench --agent AGENT_SPEC` is
 `--run-agent AGENT_SPEC --split dev --seeds 0 --allow-unverified --ids <eight fixed tasks>`; any flag above can follow
-it, and the guards for language-model agents are the same. `house-ai demo` and `house-ai bench` are the same commands
-of an installed copy. Walkthrough: [QUICKSTART.md](QUICKSTART.md).
+it (another `--split` or `--seeds-per-entry` replaces the seed, `--verify-on-the-fly` replaces `--allow-unverified`), and
+the guards for language-model agents are the same. `house-ai demo` and `house-ai bench` are the same commands of an
+installed copy. Walkthrough: [QUICKSTART.md](QUICKSTART.md).
 
 ### Speed
 
@@ -715,7 +720,7 @@ explicit `private_dir`, or one `--run-id` with two `--out` folders, is not check
   `log` field holds the exact relative path. Format `house-harness-log-v1`: episode metadata (`harness_version`,
   `code_fingerprint`, `harness_fingerprint`, `perception`, `camera`, `privileged`, `caps`), `seed` and `instruction`
   (dev/train) or `instruction_hmac` and `private_digest_scheme` (test, instead of the instruction; see Test split
-  below), `require_done`, `limits`, `llm_cache` (LLM agents), and `steps`: one item per agent
+  below), `require_done`, `limits` (dev/train), `llm_cache` (LLM agents), and `steps`: one item per agent
   turn with `command` (as the agent issued it; for test episodes only what reaches the simulator, see below), `sent`
   (the kwargs given to `env.step`), `parse`, `result` (what
   the agent saw), `t_agent_s`, `t_env_s`, `sim_time_s`, per-step `usage`; a `done: true` item; a `discarded` item when
@@ -815,9 +820,9 @@ headline: an invalid episode earns nothing) and `per valid` (invalid episodes le
 * They split a false statement from a side effect. `harm_flags`, `side_effects` and the leaderboard's `harm_rate` and
   `side_effect_rate` keep their meaning, in which `house.false_*` is a side effect and `report:` a harm.
 * `efficiency`: the steps and the simulated time of the successes over what the spec's reference takes in the same
-  house (`record["reference"]`, `run.reference_cost`; dev and train only: on a hidden seed it would tell about the
-  house). It is a ratio of sums, with a bootstrap over whole tasks (2,000 draws, fixed seed). `compared` of the
-  `successes` had a reference that reaches its goal there.
+  house with the same draws (`record["reference"]`, `run.reference_cost`: played once more for each success; dev and
+  train only: on a hidden seed it would tell about the house). It is a ratio of sums, with a bootstrap over whole tasks
+  (2,000 draws, fixed seed). `compared` of the `successes` had a reference that reaches its goal there.
 * `null`, shown as "not recorded", means that the records do not say: runs before harness version 4 (no `vacuous`)
   have no vacuous, untrue or guess endings, no honesty and no evidence score; a success without `reference` has no
   efficiency.
@@ -972,7 +977,7 @@ the records never matters) and reported as `trials` / `repeated_trials`; nothing
 (kind, section, domain, risk level, fidelity, perception-centric) come from the catalog and the authored spec, never
 from the record.
 
-**Vacuous episodes.** On some seeds a task solves itself: a nuisance alarm stops before anyone acts. The harness runs
+**Vacuous episodes.** On some seed a task can solve itself: a nuisance alarm stops before anyone acts. The harness runs
 the idle robot of every episode (`run.episode_vacuous`: `verify.idle_meets_goal`; a schema-4 spec: its idle
 counterfactual) and marks the episode `vacuous` when waiting meets the goal at the start or at one of at most 48 samples
 over the time budget (every minute, or budget / 48 when that is longer; the step budget does not limit the samples).

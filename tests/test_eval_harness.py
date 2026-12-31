@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import socket
+import ssl
 import stat
 import subprocess
 import sys
@@ -23,6 +24,7 @@ import traceback
 import unittest
 import urllib.parse
 import urllib.request
+from concurrent.futures import as_completed
 from contextlib import contextmanager, redirect_stdout, redirect_stderr
 from datetime import datetime
 from pathlib import Path
@@ -329,6 +331,43 @@ class TestEpisodeNonce(Temp):
         self.assertEqual(path.read_text(encoding="ascii"), "ab" * 32)       # the same key, read as before
         self.assertEqual(key, hashlib.sha256(bytes.fromhex("ab" * 32) + b"|anthropic|network").digest())
 
+    def test_the_nonce_key_is_there_before_the_workers_start(self):
+        """Each worker made it: two at once crashed, or left with different keys, and a rerun missed the cache."""
+        path, seen = self.tmp / "cache" / L.ResponseCache.NONCE_KEY_FILE, []
+        play = R._play
+
+        def look_then_play(*args):
+            seen.append(path.read_text(encoding="ascii") if path.exists() else None)
+            return play(*args)
+        for options in ({"cache_dir": self.tmp / "cache"}, {"agent_options": {"cache_dir": str(self.tmp / "cache")}}):
+            shutil.rmtree(self.tmp / "cache", ignore_errors=True)
+            with mock.patch.object(R, "_play", look_then_play):
+                R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], self.tmp / "run{}".format(len(seen)),
+                      verify="none", seeds=[0], emit=None, transport=L.FakeTransport(
+                          lambda u, h, b: L.anthropic_response({"action": "done"})), **options)
+            self.assertEqual(seen[-1], path.read_text(encoding="ascii"))
+
+    def test_a_cache_that_cannot_be_written_ends_no_episode(self):
+        """The write raised after the answer was paid (on Windows also when another worker has the entry open): the
+        episode ended as agent_error and the answer was neither booked nor kept."""
+        blocked = self.tmp / "file"
+        blocked.write_text("not a folder", encoding="utf-8")
+        err = io.StringIO()
+        with mock.patch.object(L.ResponseCache, "warned", False), redirect_stderr(err):
+            summary = R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], self.tmp / "run", verify="none",
+                            seeds=[0, 1], emit=None, cache_dir=blocked, transport=L.FakeTransport(
+                                lambda u, h, b: L.anthropic_response({"action": "done"})))
+        self.assertEqual((summary["end_reasons"], summary["llm_responses"]), ({"done": 2}, 2))
+        self.assertGreater(summary["cost_usd"], 0)
+        self.assertEqual(err.getvalue().count("cannot be written"), 1)
+        cache, key = L.ResponseCache(self.tmp / "cache"), "ab" * 32
+        cache.put(key, {"n": 1})
+        with mock.patch("os.replace", side_effect=PermissionError("open elsewhere")), redirect_stderr(err):
+            cache.put(key, {"n": 2})
+        self.assertEqual(cache.get(key), {"n": 1})
+        self.assertEqual([p.name for p in (self.tmp / "cache" / "ab").iterdir()], [key + ".json"])  # no temporary file
+        self.assertEqual(err.getvalue().count("cannot be written"), 1)          # the entry is there: nothing to say
+
     def test_a_shared_cache_folder_keeps_its_mode_and_one_house_makes_is_owner_only(self):
         # owner decision: the folder of the nonce key (or the split key) is set to 0700 only when HOUSE made it; an
         # existing folder (a shared --cache-dir, "--cache-dir .") keeps its mode; the key file is always 0600
@@ -411,6 +450,23 @@ class TestDoneProtocol(Temp):
         self.assertEqual((rec2["steps"], rec2["end_reason"]), (1, "step_budget"))
 
 
+class TestSelection(unittest.TestCase):
+    def test_a_filter_value_that_matches_nothing_is_named_and_an_empty_list_takes_nothing(self):
+        """--sections kitchen kitchn ran the kitchen without a word, and run(ids=[]) planned every task there is."""
+        records = [record(WET), record(GLASSES)]
+        kind, domain, section = (records[0][k] for k in ("kind", "domain", "section"))
+        for name, good in (("ids", WET), ("kinds", kind), ("domains", domain), ("sections", section[:6].upper())):
+            with self.subTest(name):
+                self.assertIn(records[0], R.select(records, **{name: [good]}))
+                with self.assertRaisesRegex(ValueError, "no authored spec .*: nonesuch$"):
+                    R.select(records, **{name: [good, "nonesuch"]})
+                self.assertEqual(R.select(records, **{name: []}), [])
+                with self.assertRaisesRegex(ValueError, "no specs match"):
+                    R.run("random", "dev", records, None, dry_run=True, verify="none", emit=None, **{name: []})
+        self.assertEqual(R.select(records), records)
+        self.assertEqual(R.select(records, ids=[GLASSES], kinds=[records[1]["kind"]]), [records[1]])
+
+
 class TestInvalidSteps(Temp):
     def test_invalid_json_is_an_invalid_step(self):
         agent = L.MockLLMAgent(responses=["this is not json {", "still {not json", {"action": "done"}])
@@ -436,6 +492,22 @@ class TestInvalidSteps(Temp):
         self.assertEqual([s["parse"] for s in log["steps"][:5]], ["ok", "not_a_dict", "no_action", "reserved_key", "ok"])
         self.assertEqual(log["unknown_actions"], 1)
         self.assertEqual(log["steps"][4]["sent"]["target"], '["a", "b"]')
+
+    def test_a_command_that_json_cannot_hold_is_a_refused_step(self):
+        """A set or bytes as target, a cycle, a key that is no text or a number of 5001 digits left run_episode: no
+        record, and run() dropped every other episode."""
+        cycle = {"action": "wait", "seconds": 5}
+        cycle["value"] = cycle
+        odd = [cycle, {"action": "wait", "value": {(1, 2): 3}}, {"action": "wait", "seconds": 10 ** 5000},
+               {"action": "inspect", "target": {1}}, {"action": "inspect", "target": b"x"},
+               {"action": "look", "_raw": cycle}]
+        rec = R.run_episode(record(WET), episode(WET), ScriptAgent(odd), out_dir=self.tmp)
+        self.assertEqual((rec["end_reason"], rec["steps"], rec["invalid_steps"]), ("done", 6, 5))
+        log = json.loads((self.tmp / rec["log"]).read_text(encoding="utf-8"))
+        self.assertEqual([s.get("parse") for s in log["steps"][:6]], ["not_json"] * 3 + ["ok"] * 3)
+        self.assertEqual([s["sent"] for s in log["steps"][2:6]],
+                         [{"action": R.UNPARSEABLE}, {"action": "inspect", "target": '"{1}"'},
+                          {"action": "inspect", "target": '"b\'x\'"'}, {"action": "look"}])
 
     def test_a_deeply_nested_argument_does_not_void_the_episode(self):
         script = ScriptAgent([])
@@ -539,6 +611,49 @@ class TestCaps(Temp):
         self.assertFalse((self.tmp / "run").exists())
         self.assertEqual(R.run_episode(record(WET), episode(WET), ScriptAgent([{"action": "look"}]),
                                        caps={"max_steps": 0})["steps"], 0)
+
+    def test_a_limit_that_means_nothing_is_refused(self):
+        """NaN, 0 seconds and a negative rate switched the limit off, and --seeds-per-entry -1 dropped the last seed."""
+        nan, inf = float("nan"), float("inf")
+        wrong = [{name: value} for name in ("max_sim_s", "max_wall_s") for value in (0, -1, nan, inf)]
+        wrong += [{name: value} for name in ("max_cost_usd", "max_cost_usd_episode", "max_tokens") for value in (-1, nan)]
+        wrong += [{"max_consecutive_invalid": 0}, {"max_consecutive_invalid": -1}]
+        given = [({}, caps) for caps in wrong] + [
+            ({"seeds_per_entry": 0}, None), ({"seeds_per_entry": -1}, None), ({"rpm": -5}, None), ({"rpm": nan}, None),
+            ({"agent_options": {"rpm": 0}}, None), ({"workers": -3}, None)]
+        for filters, caps in given:
+            for dry in (False, True):
+                with self.subTest(filters=filters, caps=caps, dry=dry), self.assertRaisesRegex(ValueError, "must be"):
+                    R.run("mock", "dev", [record(WET)], self.tmp / "run", caps=caps, verify="none", emit=None,
+                          dry_run=dry, **filters)
+        self.assertFalse((self.tmp / "run").exists())
+        spend_nothing = R.run("mock", "dev", [record(WET)], self.tmp / "zero", verify="none", seeds=[0], emit=None,
+                              caps={"max_cost_usd_episode": 0, "max_tokens": 0, "max_wall_s": 0.5, "max_sim_s": 0.5},
+                              rpm=0.5, seeds_per_entry=1, agent_options={"responses": [{"action": "done"}]})
+        self.assertEqual(spend_nothing["end_reasons"], {"token_cap": 1})
+
+    def test_a_model_is_told_the_steps_the_harness_counts_and_that_its_request_ended(self):
+        """A phase's done counted as a step, the last turn was "STEP: 3 of at most 2", and the done and its answer (a later
+        request is still to come) were missing from RECENT STEPS: the model said done again and lost that request."""
+        from tests.test_phases import SPEC
+        later = copy.deepcopy(SPEC)
+        later["phases"][1]["start"] = {"at_s": 300}
+        say = [{"action": "announce", "params": {"text": text}} for text in ("one", "two")]
+        wait, done = {"action": "wait", "params": {"seconds": 400}}, {"action": "done"}
+
+        def turns(spec, answers, steps):
+            agent = L.MockLLMAgent(answers, max_steps=steps)
+            rec = R.run_episode({"catalog_id": SPEC["catalog_id"], "spec": spec}, episode(SPEC["catalog_id"]), agent,
+                                caps={"max_steps": steps}, out_dir=self.tmp)
+            self.assertEqual((rec["success"], rec["steps"], rec["end_reason"]), (True, steps, "done"))
+            texts = [c["request"]["messages"][0]["content"] for c in agent.transcript() if c["kind"] == "call"]
+            return [re.search(r"^STEP: (.*)", t, re.M).group(1) for t in texts], texts
+        last = "none left, only done is accepted"
+        self.assertEqual(turns(SPEC, [say[0], done, say[1], done], 2)[0],
+                         ["1 of at most 2", "2 of at most 2", "2 of at most 2", last])
+        steps, texts = turns(later, [say[0], done, wait, say[1], done], 3)
+        self.assertEqual(steps, ["1 of at most 3", "2 of at most 3", "2 of at most 3", "3 of at most 3", last])
+        self.assertIn('{"action": "done"} -> ok: Phase p1 done; the next request comes later', texts[2])
 
     def test_the_prompt_states_the_step_limit_that_holds(self):
         """--max-steps above the task's own budget never raises it, so the prompt names the budget."""
@@ -660,6 +775,78 @@ class TestParallelStart(Temp):
         self.assertIn('could not start a worker process', proc.stderr)
         self.assertIn('if __name__ == "__main__":', proc.stderr)
         self.assertFalse((self.tmp / "out").exists())
+
+
+class TestInterruptedRun(Temp):
+    def check(self, out, planned):
+        info = json.loads((out / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual((info["status"], info["aborted"]), ("aborted", "interrupted"))
+        self.assertEqual(info["skipped_reason"], "interrupted" if info["episodes_skipped"] else None)
+        self.assertEqual(info["episodes_run"] + info["episodes_skipped"], planned)
+        records = (out / "episodes.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(records), info["episodes_run"])
+        self.assertEqual(len(list(out.glob("logs/*.json"))), info["episodes_run"])
+        self.assertEqual(info["totals"]["episodes"], info["episodes_run"])
+        self.assertEqual([row["track"] for row in LB.aggregate(LB.load_runs([out]), resamples=0)["rows"]],
+                         ["non-standard"] if records else [])
+        return info
+
+    def test_ctrl_c_leaves_a_run_that_says_what_ended_and_what_it_cost(self):
+        """run.json said "running" for ever, without counts or money, and no finished episode could be checked."""
+        calls = []
+
+        def answer(body, i):
+            calls.append(i)
+            if len(calls) == 4:
+                raise KeyboardInterrupt
+            return {"action": "look"} if len(calls) % 2 else {"action": "done"}
+        settings = dict(verify="none", seeds=[0, 1, 2], emit=None)
+        with self.assertRaises(KeyboardInterrupt):
+            R.run("mock", "dev", [record(WET)], self.tmp / "one", agent_options={"responses": answer}, **settings)
+        info = self.check(self.tmp / "one", 3)
+        self.assertEqual(info["episodes_run"], 1)
+        self.assertGreater(info["ledger"]["spent_usd"], info["totals"]["cost_usd"])     # the cut episode's answer
+        self.assertGreater(info["totals"]["cost_usd"], 0)
+
+    def test_ctrl_c_while_the_workers_play_books_what_still_ends(self):
+        waits = []
+
+        def first_wait_is_cut(futures):
+            waits.append(1)
+            for future in as_completed(futures):
+                yield future
+                if len(waits) == 1:
+                    raise KeyboardInterrupt
+        with mock.patch.object(R, "as_completed", first_wait_is_cut), self.assertRaises(KeyboardInterrupt):
+            R.run("mock", "dev", [record(WET)], self.tmp / "two", workers=2, verify="none", seeds=[0, 1, 2, 41, 97],
+                  emit=None, agent_options={"responses": [{"action": "done"}]})
+        info = self.check(self.tmp / "two", 5)
+        self.assertGreater(info["episodes_run"], 0)
+        self.assertAlmostEqual(info["ledger"]["spent_usd"], info["totals"]["cost_usd"], places=4)
+        self.assertEqual(info["ledger"]["reserved_usd"], 0)
+
+    def test_ctrl_c_while_the_workers_start_neither_hangs_nor_loses_the_run(self):
+        """It reaches the workers too: a pool whose workers died never tells that a cancelled episode is over, and the run
+        waited for ever. While the episodes were handed out, the ledger was read after its process had ended."""
+        class CutShort(R.ProcessPoolExecutor):
+            def submit(self, *args, **kwargs):
+                if self._queue_count == 2:
+                    raise KeyboardInterrupt
+                return super().submit(*args, **kwargs)
+        waits = []
+
+        def cut_at_once(futures):
+            waits.append(1)
+            if len(waits) == 1:
+                raise KeyboardInterrupt
+            return as_completed(futures, timeout=30)
+        for name, patches in (("submit", {"ProcessPoolExecutor": CutShort}),
+                              ("dead", {"as_completed": cut_at_once, "_worker_init": os._exit})):
+            with self.subTest(name):
+                with mock.patch.multiple(R, **patches), self.assertRaises(KeyboardInterrupt):
+                    R.run("mock", "dev", [record(WET)], self.tmp / name, workers=2, verify="none", emit=None,
+                          seeds=[0, 1, 2, 41, 97, 0, 1], agent_options={"responses": [{"action": "done"}]})
+                self.check(self.tmp / name, 7)
 
 
 def anthropic_handler(script):
@@ -1002,6 +1189,16 @@ class TestNetworkSafety(Temp):
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_an_error_while_the_answer_is_read_is_a_transport_error(self):
+        """urllib wraps an OSError only while it connects: a TLS record error in read() ended the episode at once."""
+        class Answer(io.BytesIO):
+            def read(self, *args):
+                raise ssl.SSLError(1, "record layer failure")
+        with mock.patch.dict(os.environ, {"HOUSE_AI_FORBID_NETWORK": "0"}), \
+                mock.patch("urllib.request.build_opener", return_value=mock.Mock(open=lambda *a, **k: Answer())), \
+                self.assertRaisesRegex(L.TransportError, "SSLError"):
+            L.UrllibTransport(allow_network=True).post("http://127.0.0.1:9/v1/messages", {}, {}, 1)
 
     def test_a_loopback_request_never_goes_through_a_proxy(self):
         # regression: with HTTP_PROXY set, a keyed plain-http request to a loopback gateway went in clear to the proxy;
@@ -1621,6 +1818,7 @@ class TestTestSplitPrivacy(Temp):
         log = json.loads((self.tmp / "res" / rec["log"]).read_text(encoding="utf-8"))
         self.assertNotIn("seed", log)
         self.assertNotIn("instruction", log)
+        self.assertNotIn("limits", log, "a branch can have a step budget of its own: it would tell the hidden seed's branch")
         self.assertNotIn("instruction_sha256", log, "an unkeyed digest of the held-out instruction is an offline oracle")
         self.assertIsNone(log["instruction_hmac"], "no split key in this environment: no digest at all")
         self.assertIsNone(log["replay"])
@@ -1940,6 +2138,36 @@ class TestEndToEnd(Temp):
         self.assertIn("VERIFY CURRENT PRICES", out.getvalue())
         self.assertFalse((self.tmp / "dry").exists())
 
+    def test_the_dry_run_gives_each_seed_its_own_branchs_step_budget(self):
+        """Every seed got the budget of the spec's first one: 150 steps for the 160 that were played."""
+        from house_sim.tasks.runner import build
+        spec = record("T-35efe739c7c779-01")            # one branch gets 40 steps, the other 30
+        report = R.run("random", "dev", [spec], None, dry_run=True, verify="none", emit=None)
+        real = [build(spec["spec"], seed)[1]["step_budget"] for seed in (0, 1, 2, 41, 97)]
+        self.assertEqual([row["steps"] for row in report["episodes"]], real)
+        self.assertEqual(set(real), {30, 40})
+        capped = R.run("random", "dev", [spec], None, dry_run=True, verify="none", emit=None, caps={"max_steps": 35})
+        self.assertEqual([row["steps"] for row in capped["episodes"]], [min(35, steps) for steps in real])
+        # a hidden seed's budget would tell its branch
+        self.assertEqual({R._step_budget(spec["spec"], seed, True) for seed in range(8)}, {40})
+
+    def test_an_episode_cost_cap_limits_the_expected_cost_too(self):
+        """Capped was only the worst case: expected $1.45, worst $0.50, and an "uncapped" worst case of $0.50."""
+        free, capped = (R.run("llm:anthropic:claude-opus-5-5", "dev", self.specs, None, dry_run=True, verify="none",
+                              seeds=[0], emit=None, caps={"max_steps": 30, "max_cost_usd_episode": cap})["totals"]
+                        for cap in (None, 0.5))
+        self.assertGreater(free["expected_usd"], 1.0)
+        self.assertEqual((capped["expected_usd"], capped["worst_usd"]), (1.0, 1.0))
+        for name in ("expected_usd", "worst_usd"):
+            self.assertAlmostEqual(capped["uncapped_" + name], free[name], places=3)
+
+    def test_true_and_false_of_an_agent_option_are_read_in_any_case(self):
+        """use_cache=False was the text "False", which is true: it switched the cache on."""
+        for text, value in (("False", False), ("TRUE", True), ("false", False), ("0.2", 0.2), ("low", "low"),
+                            ('"False"', "False")):
+            self.assertIs(type(R._parse_opt("x=" + text)[1]), type(value))
+            self.assertEqual(R._parse_opt("x=" + text), ("x", value))
+
     def test_the_dry_runs_worst_case_covers_the_worst_model(self):
         """Every reply unusable once and as long as allowed: the run cost 2.4 times the "worst case" it was promised."""
         from tests.test_phases import SPEC
@@ -2089,6 +2317,32 @@ class TestUnpricedModels(Temp):
         self.assertIn("not a loopback host", L.price_problem(hosted, "openai-compatible", "gpt-5", "https://api.openai.example/v1"))
         self.assertIsNone(L.price_problem(conservative, "anthropic", "claude-unknown-9", None, cost_capped=True))
 
+    def test_a_price_that_is_no_amount_of_money_is_no_price(self):
+        """NaN never reached --max-cost-usd and a negative price lowered the bill: the run went on, its cap ignored."""
+        good = {"input": 1, "output": 5, "cache_write": 1.25, "cache_read": 0.1}
+        tier = dict(good, above_prompt_tokens=100000)
+        for bad in (dict(good, input=float("nan")), dict(good, output=float("inf")), dict(good, input=-1),
+                    dict(good, cache_read=-0.1), dict(good, cache_write="1"),
+                    dict(good, long_context=dict(tier, input=float("nan")))):
+            price = L.price_for("mock", "mock-model", {"providers": {"mock": {"mock-model": bad}}})
+            self.assertTrue(price.get("unpriced"), bad)
+            self.assertEqual(L.cost_of({"input_tokens": 200000, "output_tokens": 9}, price), 0.0, bad)
+        unknown = L.price_for("mock", "m", {"providers": {"mock": {"m": dict(good, cache_read=None, cache_write=None)}}})
+        self.assertEqual((unknown["cache_read"], unknown["cache_write"]), (1.0, 1.0))      # as if left out, never free
+
+        def play(doc):
+            path = Path(tempfile.mkdtemp(dir=str(self.tmp))) / "prices.json"
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            return R.run("mock", "dev", [record(WET)], self.tmp / "r", caps={"max_cost_usd": 3.0}, verify="none", seeds=[0],
+                         emit=None, agent_options={"responses": [{"action": "done"}], "prices_path": str(path)})
+        with self.assertRaisesRegex(ValueError, "no price for model"):
+            play({"providers": {"mock": {"mock-model": dict(good, input=float("nan"))}}})
+        for doc in ([], {"providers": []}, {"providers": {"mock": [1]}}):
+            with self.assertRaisesRegex(ValueError, "price file", msg=doc):
+                play(doc)
+        self.assertFalse((self.tmp / "r").exists())
+        self.assertEqual(play({"providers": {"mock": {"mock-model": dict(good, long_context=tier)}}})["status"], "complete")
+
     def test_run_refuses_an_unpriced_hosted_model_before_any_call_or_file(self):
         for caps in ({"max_cost_usd": 0.01, "max_cost_usd_episode": 0.01}, {"max_cost_usd": 0.01}, None):
             fake = L.FakeTransport(openai_handler())
@@ -2196,6 +2450,21 @@ class TestCacheProvenance(Temp):
             self.assertFalse(os.path.isabs(value), value)
             self.assertEqual((run_dir / value).resolve(), target.resolve())
         self.assertNotIn(self.tmp.name, text)
+
+    def test_a_cache_given_as_an_agent_option_is_the_one_a_real_run_uses(self):
+        """The answers went to results/cache, and run.json called that the explicit choice."""
+        mine, held = self.tmp / "mine", self.tmp / "held"
+        with mock.patch.object(R, "_results_root", lambda: self.tmp / "results"):
+            for name, options, folder in (("dir", {"cache_dir": str(mine)}, mine),
+                                          ("object", {"cache": L.ResponseCache(held)}, held)):
+                R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], self.tmp / name, verify="none", seeds=[0],
+                      emit=None, transport=NetworkStandIn(L.FakeTransport(anthropic_handler([]))), agent_options=options)
+                info = json.loads((self.tmp / name / "run.json").read_text(encoding="utf-8"))
+                self.assertEqual(len(list(folder.glob("??/*.json"))), 1, name)
+                self.assertTrue(info["llm_cache"]["explicit"] and info["llm_cache"]["enabled"], name)
+            self.assertEqual((self.tmp / "dir" / json.loads((self.tmp / "dir" / "run.json").read_text(
+                encoding="utf-8"))["llm_cache_dir"]).resolve(), mine.resolve())
+            self.assertFalse((self.tmp / "results" / "cache").exists())
 
     def test_identical_bodies_get_different_cache_keys(self):
         catalog = [{"name": "look", "category": "", "doc": "Look around.", "params": {}, "duration_s": 1}]

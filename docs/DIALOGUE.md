@@ -56,11 +56,12 @@ ask(target=<person>, topic=<legacy topic>)            the legacy form; a permiss
   from the box", "just tell me, leave them where they are"), nor about one that is private, off limits, behind an
   approval rule (`requires_approval`, risk >= 3) or anyone else's (`owner`, `_owner` or `_addressee` other than them and
   `household`, whether or not that person lives there).
-  An ungranted question is answered in one of two ways (`granted` is false in both, no approval is stored):
-  "No." when somebody modelled a refusal -- the person does not consent, their authored permissions list leaves this
-  out, or the thing is barred as above -- and for anyone who did not make the request; else nobody modelled it, and
-  the requester says their request again, `Just what I asked: "..."`, `value` null and `known` false
-  (`dialogue.unmodelled_permission`; "I don't know." for a relayed request). **options** lists candidate
+  An ungranted question is answered in one of two ways (no approval is stored in either):
+  "No." (`granted` false) when somebody modelled a refusal -- the person does not consent, their authored permissions
+  list leaves this out, or the thing is barred as above -- and for anyone who did not make the request; else nobody
+  modelled it, and the requester says their request again, `Just what I asked: "..."`, `value` null and `known` false
+  (`dialogue.unmodelled_permission`; "I don't know." for a relayed request). `granted` is then null, neither a yes nor
+  a no, but false about a thing the request says to leave alone. **options** lists candidate
   subjects for `which`; the answer's `picked` is the index of the one meant (null when none is, or when
   the answer is in words that name no option; "Neither of those" is said only when it names another thing). For the other
   aspects, options narrow words naming several things: one thing left, the question is about it; several, the person

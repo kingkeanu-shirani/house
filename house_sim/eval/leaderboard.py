@@ -2404,7 +2404,8 @@ def _verify_one(job):
         return {"reason": "score mismatch", "mismatches": mismatches}
     if "reference" in rec and "vacuous" in rec:     # what the efficiency score divides by; an older run has neither
         due = rec["success"] and not rec["vacuous"] and not _is_private_seed(seed)
-        cost = reference_cost(as_record(spec)["spec"], seed, perception, camera or rec.get("camera")) if due else None
+        cost = reference_cost(as_record(spec)["spec"], seed, perception, camera or rec.get("camera"),
+                              log_nonce(log)) if due else None
         if rec["reference"] != cost:
             return {"reason": "score mismatch",
                     "mismatches": [{"field": "reference", "claimed": rec["reference"], "recomputed": cost}]}
