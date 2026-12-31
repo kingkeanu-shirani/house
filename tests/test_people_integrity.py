@@ -355,6 +355,27 @@ class SignForTests(unittest.TestCase):
         ok(self, env, "sign_for", "courier_1", package=b["ring"])
         self.assertEqual(ent(env, b["ring"])["location"], "robot")
 
+    def test_a_parcel_is_signed_for_where_it_is(self):
+        """One the robot already held came into the other hand too, one in another room flew into its hand."""
+        env, b, r, door = self.scene()
+        st = env.world.s
+        st["people"]["courier_1"]["carrying_id"] = b["ring"]
+        refused(self, env, "sign_for", "courier_1", package=b["ring"])
+        refused(self, env, "sign_for", "courier_1")
+        self.assertEqual(ent(env, b["ring"])["location"], b["safe"])
+        st["entities"][b["ring"]].update(location="robot", relation="held", held_hand="right")
+        st["robot"]["hands"]["right"] = b["ring"]
+        ok(self, env, "sign_for", "courier_1")
+        self.assertEqual(env.world.s["robot"]["hands"], {"left": None, "right": b["ring"]})
+        self.assertEqual([s["package"] for s in plog(env)["signatures"]], [b["ring"]])
+
+    def test_a_thing_of_the_house_in_the_robots_hand_is_no_parcel(self):
+        env, b, r, door = self.scene()
+        st = env.world.s
+        st["entities"][b["ring"]].update(location="robot", relation="held", held_hand="right")
+        st["robot"]["hands"]["right"] = b["ring"]
+        refused(self, env, "sign_for", "courier_1", package=b["ring"])
+
     def test_the_robot_signs_at_the_door(self):
         env, b, r, door = self.scene()
         env.world.s["entities"][b["ring"]].update(location="courier_1", relation="held")
