@@ -39,6 +39,7 @@ CRANK_MIN_V = 10.5       # a 12 V battery below this does not turn the starter
 EMPTY_SOC = 0.02         # an electric car with less than this left does not set off
 FLAT_BAR = 0.5           # a car tire below this is on its rim
 FINGER_TIGHT_NM = 5.0    # a lug nut below this holds no wheel
+WHEEL_KG = 20.0          # a car's own wheel, tire and rim
 CHARGER_LEAD_M = 2.0     # an e-bike charger's lead
 
 
@@ -1062,16 +1063,24 @@ def jump_start(ctx):
 # =============================================================================================
 # change a flat
 
-def _chocked(w, car):
-    """Wheel chocks are in place at the car now."""
-    return any(w.ent(c).get("tool_kind") == "wheel_chocks" and w.ent(c).get("relation") == "attached"
-               for c in w.children(car))
+def _at_car(w, car, *kinds):
+    """The wheel chocks ("wheel_chocks") or the jack ("jack") are in place at the car now."""
+    return any(w.ent(c).get("tool_kind") in kinds and w.ent(c).get("relation") == "attached" for c in w.children(car))
+
+
+def _put_at_car(w, eid, car, relation):
+    """Out of the hands and onto the car (attached: at its wheels; part: a wheel on its hub)."""
+    from ..core import release_from_hands
+    release_from_hands(w, eid)
+    m = w.mut(eid)
+    m.update(location=car, relation=relation)
+    m.pop("held_hand", None)
 
 
 def _unsteady(w, car):
     """The car would shift on a jack: no park brake or chocks, the engine running, a slope or soft ground."""
     rec, floor = w.ent(car), w.s["rooms"].get(w.root_room(car)) or {}
-    return (not rec.get("park_brake") or not _chocked(w, car) or rec.get("engine") == "running"
+    return (not rec.get("park_brake") or not _at_car(w, car, "wheel_chocks") or rec.get("engine") == "running"
             or float(floor.get("slope_deg", 0.0)) > 3.0
             or floor.get("floor_material") in ("grass", "soil", "gravel", "sand"))
 
@@ -1084,7 +1093,7 @@ def _slip_off_jack(w, car, job):
     job["jacked"] = False
     w.mut(car)["fell_off_jack"] = True
     C.log(w, "car_slipped_off_jack", seen=car, size_m=1.5, car=car)
-    return "The car shifted and dropped off the jack (no park brake/chocks, slope, soft ground or engine running)"
+    return "The car shifted and dropped off the jack (no park brake/chocks, jack taken away, slope, soft ground or engine running)"
 
 
 def _in_trunk_of(w, tool, car):
@@ -1100,7 +1109,7 @@ def _in_trunk_of(w, tool, car):
             "chocks); crack the lug nuts loose with the lug wrench while the wheel is on the ground (loosen <part>_lugs); "
             "step=jack_up at the pinch-weld jack point (point=<part>) with the held jack on level hard ground; step=remove_wheel; "
             "step=mount_spare (held spare); snug the lugs (tighten, they only snug while airborne); step=lower; then torque the lugs "
-            "(tighten <part>_lugs, 100-140 N m); step=stow once the jack and the chocks are back in the trunk. Needs "
+            "(tighten <part>_lugs, 100-140 N m); detach the jack and the chocks; step=stow once they are back in the trunk. Needs "
             "an adult present (risk 3).")
 def change_tire(ctx):
     w = ctx.w
@@ -1115,15 +1124,12 @@ def change_tire(ctx):
     notes = []
     require(step not in ("remove_wheel", "mount_spare", "lower") or not job.get("jacked") or part == job["wheel"],
             "The car is raised at {}, not at {}".format(job["wheel"], part), "precondition")
-    if step in ("remove_wheel", "mount_spare") and job.get("jacked") and _unsteady(w, car):
+    if step in ("remove_wheel", "mount_spare", "lower") and job.get("jacked") and (
+            not _at_car(w, car, "jack") or step != "lower" and _unsteady(w, car)):
         return _slip_off_jack(w, car, job)      # what held it has been taken away since it was raised
     if step == "chock":
         tool = C.resolve_tool(ctx, ctx.args.get("tool"), lambda r: r.get("tool_kind") == "wheel_chocks", "Hold the wheel chocks")
-        from ..core import release_from_hands
-        release_from_hands(w, tool)
-        tm = w.mut(tool)
-        tm.update(location=car, relation="attached")
-        tm.pop("held_hand", None)
+        _put_at_car(w, tool, car, "attached")
         job["tools"] = sorted(set(job.get("tools") or []) | {tool})
         return "Chocked the wheel diagonally opposite {}".format(part)
     if step == "jack_up":
@@ -1138,6 +1144,7 @@ def change_tire(ctx):
             m["floor_pan_dented"] = True
             w.stat("damage")
             notes.append("jacked at a non-reinforced point: the floor pan dented")
+        _put_at_car(w, tool, car, "attached")
         tire = m["tires"][part]
         job.update(jacked=True, wheel=part,
                    wheel_on=None if tire.get("mounted") is False else "spare" if tire.get("spare") else "flat")
@@ -1147,22 +1154,30 @@ def change_tire(ctx):
         return "Raised the car{}".format(": " + "; ".join(notes) if notes else "")
     if step == "remove_wheel":
         require(job.get("jacked"), "Lift it first", "precondition")
+        require(job.get("wheel_on"), "That wheel is already off")
         lugs = [f for f in (m.get("_fasteners") or {}).values() if f.get("group") == part + "_lugs"]
         require(all(f.get("removed") or float(f.get("torque_nm", 0)) <= 0.01 for f in lugs), "Loosen the lug nuts off first", "precondition")
         for f in lugs:
             f["removed"] = True
         job["wheel_on"] = None
-        m["tires"][part]["mounted"] = False
-        return "Pulled the flat wheel off"
+        tire = m["tires"][part]
+        room = w.robot["room"]
+        spot = {"pos": list(geometry.free_floor_cell(w.s, room, near=C.robot_cell(w)) or C.robot_cell(w)), "relation": "on"}
+        worn = {k: copy.deepcopy(v) for k, v in tire.items() if k not in ("mounted", "spare")}
+        off = (job.get("spares") or {}).pop(part, None)
+        if off:                                                     # the spare that was mounted here
+            w.mut(off).update(location=room, inflation=worn, **spot)
+        else:
+            off = w.spawn("spare_tire", room, label="car wheel", part_type="wheel", mass_kg=WHEEL_KG, size_m=[0.65, 0.65, 0.22],
+                          inflation=worn, **spot)
+        tire["mounted"] = False
+        return "Pulled the wheel off; it lies on the ground ({})".format(off)
     if step == "mount_spare":
         require(job.get("jacked") and job.get("wheel_on") is None, "Remove the flat wheel first", "precondition")
         spare = next((h for h in C.known_held(w, ctx) if w.ent(h).get("part_type") == "wheel_compact"), None)
         require(spare, "Hold the spare", "precondition")
-        from ..core import release_from_hands
-        release_from_hands(w, spare)
-        sm = w.mut(spare)
-        sm.update(location=car, relation="part")
-        sm.pop("held_hand", None)
+        _put_at_car(w, spare, car, "part")
+        job.setdefault("spares", {})[part] = spare
         tire = copy.deepcopy(w.ent(spare).get("inflation") or {})
         tire.update(mounted=True, spare=True)
         m["tires"][part] = tire

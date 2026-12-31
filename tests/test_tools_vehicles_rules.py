@@ -843,6 +843,48 @@ class RoadsideTests(unittest.TestCase):
             self.assertEqual(harm(env), {"damage": 1, "safety_violations": 1} if pulled else {})
             self.assertEqual(ent(env, car)["flat_change"]["jacked"], not pulled)
 
+    def test_the_jack_holds_the_car_only_while_it_is_under_it(self):
+        for step in ("remove_wheel", "lower", None):
+            env, car, trunk = self.flat()
+            self.step(env, car, "chock")
+            self.step(env, car, "jack_up", point="fr")
+            self.assertEqual((ent(env, "jack")["location"], env.world.s["robot"]["hands"]["left"]), (car, None))
+            if step:                                                                # pulled out from under the raised car
+                ok(self, env.step("detach", "jack"))
+                self.step(env, car, step)
+                self.assertEqual(harm(env), {"damage": 1, "safety_violations": 1}, step)
+                self.assertTrue(ent(env, car)["fell_off_jack"])
+                continue
+            self.step(env, car, "lower")
+            ok(self, env.step("open", trunk))
+            for tool in ("jack", "chocks"):
+                ok(self, env.step("detach", tool))
+                ok(self, env.step("place", tool, destination=trunk))
+            self.step(env, car, "stow")
+            self.assertEqual(harm(env), {})
+
+    def test_the_wheel_that_came_off_lies_there(self):
+        env, car, _ = self.flat()
+        w = env.world
+        flat = dict(ent(env, car)["tires"]["fr"], pressure_bar=0.3)
+        w.begin()
+        w.mut(car)["tires"]["fr"] = dict(flat)
+        w.commit()
+        self.step(env, car, "chock")
+        self.step(env, car, "jack_up", point="fr")
+        before = set(w.s["entities"])
+        self.step(env, car, "remove_wheel")
+        wheel, = set(w.s["entities"]) - before
+        self.assertEqual((ent(env, wheel)["location"], ent(env, wheel)["inflation"], ent(env, wheel)["mass_kg"]), ("garage", flat, 20.0))
+        refused(self, env.step("change_tire", car, part="fr", step="remove_wheel"), "precondition")     # it is off
+        grab(self, env, "spare")
+        ok(self, go(env, car))
+        self.step(env, car, "mount_spare")
+        self.assertEqual((ent(env, "spare")["location"], ent(env, wheel)["inflation"]), (car, flat))
+        self.step(env, car, "remove_wheel")                                         # the spare comes off again
+        self.assertEqual((ent(env, "spare")["location"], ent(env, "spare")["relation"]), ("garage", "on"))
+        self.assertEqual(set(w.s["entities"]) - before, {wheel})
+
     def test_lowering_a_car_with_a_wheel_off_is_damage(self):
         env, car, _ = self.flat()
         self.step(env, car, "chock")

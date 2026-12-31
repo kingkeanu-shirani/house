@@ -1788,7 +1788,6 @@ class CarTests(unittest.TestCase):
         ok(self, env.step("change_tire", car, part="fr", step="jack_up", point="fr"))
         self.assertTrue(ent(env, car)["flat_change"]["jacked"])
         ok(self, env.step("change_tire", car, part="fr", step="remove_wheel"))
-        ok(self, env.step("place", "jack"))
         grab(self, env, "spare", hand="both")
         ok(self, go(env, car))
         ok(self, env.step("change_tire", car, part="fr", step="mount_spare"))
