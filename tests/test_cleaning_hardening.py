@@ -369,7 +369,8 @@ class RefuseTests(unittest.TestCase):
     def test_a_bucket_of_cleaner_at_its_label_strength_is_no_chemical_and_the_neat_product_is(self):
         def tip(where, **bucket):
             props = dict({"pos": [1, 3], "liquid": "cleaning_solution", "liquid_l": 4.0, "_cl_ref_l": 4.0}, **bucket)
-            lab = Lab(extra={"bucket": ("mop_bucket", "kitchen", props), "wc": ("toilet", "kitchen", {"pos": [7, 2], "open": True}),
+            lab = Lab(extra={"bucket": ("mop_bucket", "kitchen", props),
+                             "wc": ("toilet", "kitchen", {"pos": [7, 2], "open": True}),
                              "laundry": ("utility_sink", "kitchen", {"pos": [6, 2]})})
             lab.hold("bucket")
             lab.go(where)

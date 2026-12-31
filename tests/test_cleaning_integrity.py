@@ -756,8 +756,8 @@ class ProductsAreLoggedAndMeet(unittest.TestCase):
     def test_a_refill_reacts_like_a_pour(self):
         def vessel(at, liquid, **props):
             return ("generic_item", at, dict(dict(NEAR if at == "kitchen" else {}, label=liquid, container=True,
-                                                  liquid_container=True, open=True, capacity_l=1.0, neck_mm=60, mass_kg=0.3,
-                                                  size_m=[0.1, 0.1, 0.2], liquid=liquid, liquid_l=0.4), **props))
+                                                  liquid_container=True, open=True, capacity_l=1.0, neck_mm=60,
+                                                  mass_kg=0.3, size_m=[0.1, 0.1, 0.2], liquid=liquid, liquid_l=0.4), **props))
         solution = {"cl_chem": {"vinegar": 100.0}, "_cl_ref_l": 0.4}
         for inside, props, events in (("vinegar", {}, 1), ("ammonia", {}, 1), ("cleaning_solution", solution, 1),
                                       ("water", {}, 0), ("bleach", {}, 0)):

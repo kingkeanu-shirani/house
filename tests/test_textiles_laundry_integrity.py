@@ -825,7 +825,7 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
         rec = ent(env, white)
         self.assertGreater(rec["dye_damage"], 0.1)
         self.assertAlmostEqual(rec["damage"]["dye_transfer"], rec["dye_damage"], 3)
-        self.assertEqual((stat(env, "damage"), ent(env, red).get("damage") or {}), (0, {}))     # nobody's but the setup's
+        self.assertEqual((stat(env, "damage"), ent(env, red).get("damage") or {}), (0, {}))     # the setup's doing
 
     def test_a_wash_stopped_early_does_not_make_blotting_lift_again(self):
         config, p, s = build()
@@ -1490,7 +1490,8 @@ class GarmentCareIntegrityTests(unittest.TestCase):
         for own in (True, False):
             config, p, s = build()
             s.update(H.station(Ctx(config, p), need=["iron", "board"], iron_on_board=True))
-            config["entities"][s["iron"]].update(plugged_in=True, on=True, temperature_c=175.0, settings={"temp": "high"})
+            config["entities"][s["iron"]].update(plugged_in=True, on=True, temperature_c=175.0,
+                                                 settings={"temp": "high"})
             shirt = p.on(s["board"], "dress_shirt", fabric="wool", wrinkled=0.7)
             cloth = p.on(s["board"], "press_cloth")
             env = env_of(config)

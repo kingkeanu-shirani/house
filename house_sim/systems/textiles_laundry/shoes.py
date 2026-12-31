@@ -47,7 +47,8 @@ def _cloth(rec):
 
 
 STAGE_TOOLS = {     # stage: (what fits it, the refusal without one)
-    "brush": (lambda r: r.get("tool_kind") in ("shoe_brush", "suede_brush", "clothes_brush"), "Hold a shoe or suede brush"),
+    "brush": (lambda r: r.get("tool_kind") in ("shoe_brush", "suede_brush", "clothes_brush"),
+              "Hold a shoe or suede brush"),
     "apply": (lambda r: r.get("shoe_polish"), "Hold a tin or bottle of shoe polish"),
     "buff": (lambda r: r.get("tool_kind") in ("shoe_brush", "buffing_cloth") or _cloth(r),
              "Hold a horsehair brush or buffing cloth"),
