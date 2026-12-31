@@ -91,7 +91,7 @@ identify-first refusal first (`perceive.unfamiliar_first`, section 20).
 | `rotate_stock` | target shelf container, shelf, what? | open | `depth_rank` 0 = oldest date in front (with `what`: those first, the rest behind them) | 5 + 3 s/item |
 | `wheel_cart` | target cart | `wheeled_cart`, both hands free [capability]; the handle's share (15 %) within the body's two-hand lift, about 130 kg of cart [safety] | cart held in both hands (`towed`); core `move`/`place` carry it; stairs refused [safety] | 3 s |
 | `weigh_luggage` | target bag, scale?, lift | held luggage scale; lift: within the body's lift, about 20 kg with both hands [safety] | reading = bag + contents (resting on the floor reads 35%); facts.admin.last_weigh | 8 s |
-| `tag_luggage` | target bag, tag held, text | pen unless the tag is pre-filled | tag attached, `tagged`, `tag_text` | 20 s |
+| `tag_luggage` | target bag, tag held, text | pen unless the tag already says text | tag attached, `tagged`, `tag_text` | 20 s |
 
 Hooks on core actions: `open` (sealed envelopes, taped packages, others' `private_contents`, neighbor's mailbox [privacy]); `close`
 (seals envelopes; traps moisture in folded umbrellas/zipped bags); `read` (private/confidential documents [privacy]);

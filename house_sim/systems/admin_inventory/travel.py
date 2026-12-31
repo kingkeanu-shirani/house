@@ -69,7 +69,7 @@ def weigh_luggage(ctx):
 
 @action("tag_luggage", params={"target": "entity", "tag": "entity", "text": "text"}, duration=20.0, energy=0.002,
         category="physical",
-        doc="Write owner details on a held luggage tag (needs a held pen, or a pre-filled tag) and loop it through the bag's handle.")
+        doc="Write owner details on a held luggage tag (needs a held pen, or a tag that already says text) and loop it through the bag's handle.")
 def tag_luggage(ctx):
     w = ctx.w
     target, tag = ctx.args["target"], ctx.args["tag"]
@@ -79,8 +79,8 @@ def tag_luggage(ctx):
     t = w.ent(tag)
     require(t.get("type") == "luggage_tag" or "luggage_tag" in t.get("is_a", []), "That is not a luggage tag", "argument")
     text = ctx.args["text"].strip()
-    if not t.get("tag_text"):
-        need_tool(ctx, "write", None, "Hold a pen to fill in the tag")
+    if not t.get("tag_text") or text != t["tag_text"].strip():
+        need_tool(ctx, "write", None, "Hold a pen to write that on the tag")
     release_from_hands(w, tag)
     tm = w.mut(tag)
     tm["location"], tm["relation"] = target, "attached"

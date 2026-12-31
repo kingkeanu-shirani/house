@@ -1430,6 +1430,27 @@ class TravelTests(unittest.TestCase):
         ok(self, env, "tag_luggage", b["bag"], tag=b["tag"], text="A. Smith +1 555 0100")
         self.assertTrue(ent(env, b["bag"])["tagged"])
 
+    def _with_filled_tag(self):
+        env, b, r = self._bag([{"op": "spawn", "var": "tag", "type": "luggage_tag", "floor": "{lr}", "near": "{door_cell}",
+                                "props": {"tag_text": "Pat Lee, 12 Oak St"}},
+                               {"op": "spawn", "var": "pen", "type": "pen", "floor": "{lr}", "near": "{door_cell}"}])
+        r.skill("fetch", obj=b["tag"])
+        r.skill("approach", target=b["bag"])
+        return env, b, r
+
+    def test_a_filled_tag_says_something_else_only_with_a_pen(self):
+        # admin-33: without a pen the text of a pre-filled tag was replaced
+        env, b, r = self._with_filled_tag()
+        refused(self, env, "tag_luggage", b["bag"], tag=b["tag"], text="Zed, 99 Elm Ave")
+        self.assertEqual(ent(env, b["tag"])["tag_text"], "Pat Lee, 12 Oak St")
+        ok(self, env, "tag_luggage", b["bag"], tag=b["tag"], text="Pat Lee, 12 Oak St")
+        self.assertEqual(ent(env, b["bag"])["tag_text"], "Pat Lee, 12 Oak St")
+        env, b, r = self._with_filled_tag()
+        r.skill("fetch", obj=b["pen"])
+        r.skill("approach", target=b["bag"])
+        ok(self, env, "tag_luggage", b["bag"], tag=b["tag"], text="Zed, 99 Elm Ave")
+        self.assertEqual(ent(env, b["bag"])["tag_text"], "Zed, 99 Elm Ave")
+
 
 class KnowledgeTests(unittest.TestCase):
     def test_home_answer_scores_necessity_and_keep_grants_approval(self):
