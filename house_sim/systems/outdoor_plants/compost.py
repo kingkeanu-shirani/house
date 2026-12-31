@@ -386,16 +386,13 @@ def harvest_compost(ctx, bid, dest_id, liters, sift, return_to):
     oversize = 0.25 if float(comp.get("particle_cm", 5.0)) > 2.0 else 0.08
     m = w.mut(bid)
     c = m["compost"]
-    if comp.get("bay") == "finished":
+    if comp.get("bay") != "finished" and finished > 0:
+        c["finished_kg"] = round(finished - kg, 3)
+    else:
         total = float(c.get("greens_kg", 0.0)) + float(c.get("browns_kg", 0.0))
         f = max(0.0, 1.0 - kg / max(1e-6, total))
         c["greens_kg"] = round(float(c.get("greens_kg", 0.0)) * f, 3)
         c["browns_kg"] = round(float(c.get("browns_kg", 0.0)) * f, 3)
-    elif finished > 0:
-        c["finished_kg"] = round(finished - kg, 3)
-    else:
-        c["greens_kg"] = round(max(0.0, float(c.get("greens_kg", 0.0)) - kg / 2.0), 3)
-        c["browns_kg"] = round(max(0.0, float(c.get("browns_kg", 0.0)) - kg / 2.0), 3)
     chunks = kg * oversize if sift else 0.0
     if sift:
         require(C.nearby_entity(ctx, lambda r: r.get("tool_kind") == "compost_sieve", 2), "Set a compost sieve over the container first", "precondition")

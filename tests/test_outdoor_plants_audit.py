@@ -485,6 +485,19 @@ class CompostTests(Case):
             self.assertEqual(ent(env, y.bin)["compost"]["exposed_greens_kg"], 0.0, order)
             self.assertFalse(status(env, y.bin)["pest_attraction"])
 
+    def test_the_pile_loses_what_the_shovel_takes(self):
+        for browns in (20.0, 2.0):
+            y = self.bin_with(greens=10.0, browns=browns)
+            y.hold("shovel", "shovel")
+            y.add("barrow", "wheelbarrow", "yard", pos=[4, 5])
+            env = y.env()
+            for liters in (5.0, 20.0, 50.0):
+                env.step("shovel", y.bin, destination="barrow", liters=liters)
+                pile = ent(env, y.bin)["compost"]
+                taken = sum(ent(env, e)["mass_kg"] for e in env.world.children("barrow"))
+                self.assertAlmostEqual(pile["greens_kg"] + pile["browns_kg"] + taken, 10.0 + browns, places=2)
+            self.assertGreater(taken, 10.0)
+
 
 class CollectorRoomTests(Case):
     """What a garden verb gathers into a container has to fit there, as for core's place."""
