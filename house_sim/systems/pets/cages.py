@@ -192,9 +192,7 @@ def _bird_cage(w, cage, rec, dt):
         seed = sum(C.num(v) for v in (drec.get("food_g") or {}).values())
         hull = C.num(drec.get("hull_g"))
         if seed <= 0.01:
-            m = w.pet_m(bird)
-            m["hunger"] = round(min(1.0, C.num(pet.get("hunger")) + dt / 86400.0), 8)
-            break
+            break                   # (behavior._needs makes it hungry)
         access = 1.0 if hull < 2.0 * seed else 0.5
         eat = min(seed, need * access)
         from .behavior import take_food

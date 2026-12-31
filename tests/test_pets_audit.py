@@ -1028,6 +1028,16 @@ class Rates(unittest.TestCase):
             for left in seen[1:]:
                 self.assertAlmostEqual(left, seen[0], delta=0.01, msg=species)
 
+    def test_a_bird_without_seed_is_empty_after_a_day(self):
+        # admin-16: the empty cup made it hungry a second time
+        h = House()
+        h.add("cage", "bird_cage", "living", pos=[5, 3], occupant="p")
+        h.pet("p", "bird", room="living", pos=[5, 3], enclosure="cage", hunger=0.0)
+        h.add("cup", "bird_seed_dish", "cage", owner="p", food_g={})
+        env = h.env("kitchen", [4, 5])
+        step(env, "wait", seconds=DAY // 4)
+        self.assertAlmostEqual(pet(env, "p")["hunger"], 0.25, delta=0.01)
+
     def test_a_bird_eats_and_leaves_hulls(self):
         h = House()
         h.add("cage", "bird_cage", "living", pos=[5, 3], occupant="p")
