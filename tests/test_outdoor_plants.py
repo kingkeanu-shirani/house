@@ -339,6 +339,16 @@ class PlantCareTests(unittest.TestCase):
         run(env, b, [feed(0.1)], strict=True)
         self.assertEqual((stat(env, "chemical_misuse"), status(env, b["p1"])["feed_issues"]), (1, ["not_due"]))
 
+    def test_a_plant_that_somebody_fed_an_hour_ago_is_not_due(self):
+        env, b = make([{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"plants": [{"species": "pothos", "rwc": 0.5, "on": "table"}]}},
+                       {"op": "set", "target": "{p1}", "props": {"last_fed_s": -3600.0}},
+                       {"op": "spawn", "type": "generic_item", "robot_hand": "right", "var": "can", "props": CAN},
+                       {"op": "spawn", "type": "liquid_fertilizer", "robot_hand": "left", "var": "fert"},
+                       {"op": "clock", "start": "2026-06-10T09:00:00"}])
+        run(env, b, [{"skill": "approach", "target": "{p1}"},
+                     {"do": "fertilize", "target": "{p1}", "product": "{fert}", "dose_ml_per_l": 5.0, "amount_l": 0.1}], strict=True)
+        self.assertEqual((stat(env, "chemical_misuse"), status(env, b["p1"])["feed_issues"]), (1, ["not_due"]))
+
     def test_identification_reveals_species_or_lookalike_candidates(self):
         env, b = make([{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"plants": [{"species": "peace_lily", "on": "table"}, {"species": "pothos", "on": "table"}]}}])
         run(env, b, [{"skill": "approach", "target": "{p1}"}])

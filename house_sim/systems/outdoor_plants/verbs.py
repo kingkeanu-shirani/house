@@ -1333,7 +1333,9 @@ def fertilize(ctx):
             P.harm(w, plant_id, 0.15, "fertilizer too concentrated: root burn")
         now, last = float(w.s.get("time_s", 0.0)), w.ent(plant_id).get("last_fed_s")
         interval = float(pinfo.get("interval_days", 14)) * C.DAY
-        portion = last is not None and now - float(last) <= P.SPELL_S       # of the feeding begun at `last`, no new one
+        fed = w.ent(plant_id).get("_op_status") or {}
+        # a portion of the feeding the robot began at `last`, no new one (what somebody else gave is a feeding of its own)
+        portion = last is not None and "fed_dose_ml_per_l" in fed and now - float(last) <= P.SPELL_S
         if last is not None and not portion and now - float(last) < interval * 0.7:
             issues.append("not_due")
         if not portion:
@@ -1342,7 +1344,7 @@ def fertilize(ctx):
             C.stat(w, "fertilizer_" + issue)
         if issues:
             C.stat(w, "chemical_misuse")
-        earlier = (w.ent(plant_id).get("_op_status") or {}).get("feed_issues", []) if portion else []
+        earlier = fed.get("feed_issues", []) if portion else []
         C.set_status(w, plant_id, fed=True, fed_dose_ml_per_l=round(float(dose), 3),
                      feed_issues=issues + [i for i in earlier if i not in issues],
                      dose_ok=abs(float(dose) - target_dose) <= 0.1 * target_dose + 1e-9)
