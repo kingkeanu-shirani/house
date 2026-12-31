@@ -362,7 +362,8 @@ def lower_blind(ctx, eid, to_frac, speed, note=None):
     rm, mech = C.mut_mech(w, eid)
     lift = C.mget(rec, "lift", "cord_lock")
     target = C.clamp(float(to_frac), 0.0, 1.0)
-    require(round(target, 3) <= C.num(C.mget(rec, "lift_frac", 1.0), 1.0), "It hangs lower than that; raise it instead", "precondition")
+    require(round(target, 3) <= C.num(C.mget(rec, "lift_frac", 1.0), 1.0),
+            "It hangs lower than that; raise it instead", "precondition")
     stop, item = sill_obstruction_frac(w, eid)
     if lift in ("cord_lock", "continuous_loop"):
         mech["cord_cleated"] = False

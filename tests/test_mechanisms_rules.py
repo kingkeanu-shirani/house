@@ -5,6 +5,7 @@ Run isolated:   HOUSE_SIM_DOMAINS=core,mechanisms python -m unittest tests/test_
 Strict journal: HOUSE_SIM_STRICT=1 python -m unittest tests/test_mechanisms_rules.py
 """
 import os
+import copy
 import random
 import sys
 import unittest
@@ -423,7 +424,8 @@ class ExtentTests(unittest.TestCase):
         h.c["entities"]["win_living"].update(locked=False, open=False)
         h.mech("win_living", {"kind": "sash_window"})
         h.add("jar", "screw_lid_jar", "living", pos=[3, 1])
-        h.add("crank", "generic_item", "living", pos=[1, 1], open=False, openable=True, mech={"kind": "casement_window"})
+        h.add("crank", "generic_item", "living", pos=[1, 1], open=False, openable=True,
+              mech={"kind": "casement_window"})
         e = h.env(room="living", pos=(2, 1))
         no(self, e.step("raise", "win_living", to_frac=-1.0), "at least")
         self.assertIn("already down", ok(self, e.step("raise", "win_living", to_frac=0.0))["message"])
@@ -433,9 +435,9 @@ class ExtentTests(unittest.TestCase):
         self.assertFalse(ent(e, "win_living")["open"])
         for turns in (-3.0, 0.0):
             for target, way in (("jar", "ccw"), ("jar", "cw"), ("crank", "cw"), ("crank", "ccw")):
-                before = (ent(e, target).get("open"), ent(e, target).get("sealed"), dict(mech(e, target)))
+                before = copy.deepcopy(ent(e, target))
                 no(self, e.step("turn", target, direction=way, turns=turns), "at least")
-                self.assertEqual(before, (ent(e, target).get("open"), ent(e, target).get("sealed"), dict(mech(e, target))))
+                self.assertEqual(before, ent(e, target))
         ok(self, e.step("turn", "jar", direction="ccw", turns=0.5))
         self.assertEqual(0.75, mech(e, "jar")["turns_engaged"])
         ok(self, e.step("turn", "crank", direction="ccw", turns=3.0))
@@ -825,7 +827,8 @@ class CoveringRuleTests(unittest.TestCase):
             ok(self, e.step(verb, target))
             return e.step("undo"), ent(e, target)
         in_living, at_gate = dict(room="living", pos=(2, 1)), dict(room="front", pos=(1, 6))
-        for args, where in ((("close", "door_bed", 0.4), {}), (("close", "curtain", 0.4), in_living), (("open", "curtain", 0.4), in_living)):
+        for args, where in ((("close", "door_bed", 0.4), {}), (("close", "curtain", 0.4), in_living),
+                            (("open", "curtain", 0.4), in_living)):
             no(self, undone(*args, **where)[0], "No reversible action")
         for verb, latched in (("latch", True), ("unlatch", False)):         # it was so already
             result, gate = undone(verb, "side_gate", latched=latched, **at_gate)

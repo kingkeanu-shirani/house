@@ -10,9 +10,10 @@ startled). The target's ``applied`` {liquid: ml} and wetness record the dose; > 
 pools (``pooled``). It hits only what is within distance_m of arm's reach.
 
 pump: a pump dispenser (``pump`` {"ml_per_stroke": 1.2, "locked": bool, "primed": bool, "prime_strokes":
-3} (strokes still needed)) delivers ml per stroke from liquid_l to a receptacle (a person's hand, a sponge/cloth, a sink, an
-open vessel, which then holds it); with no receptacle the dose drips on the surface below (soil sticky). A locked head does nothing unless
-forced (it breaks). Twist to unlock: turn part=pump_head value=unlocked. Inflation: a floor pump
+3} (strokes still needed)) delivers ml per stroke from liquid_l to a receptacle (a person's hand, a
+sponge/cloth, a sink, an open vessel, which then holds it); with no receptacle the dose drips on the
+surface below (soil sticky). A locked head does nothing unless forced (it breaks).
+Twist to unlock: turn part=pump_head value=unlocked. Inflation: a floor pump
 (``pump`` {"kind": "air", "stroke_l": 0.5, "heads": ["presta","schrader"]}) into an ``inflatable``
 {"volume_l", "pressure_kpa" (gauge), "rec_kpa": [lo, hi], "max_kpa", "valve": "presta"|"schrader",
 "valve_open": bool} by Boyle's law: P_abs += P_atm * stroke_l / volume_l * efficiency; past max_kpa
@@ -306,9 +307,9 @@ def _wiped_off(ctx, result):
                         "force": {"type": "str", "default": "normal", "choices": list(C.FORCES)}},
         duration=lambda ctx: 1.0 * ctx.args["strokes"] + 0.5, energy=0.004, category="physical", operates=True,
         doc="Work a pump: a soap/lotion/sanitizer dispenser into a receptacle (destination = a person holding out a hand, a "
-            "sponge, cloth, sink or open vessel; none = it drips on the counter); a locked head must be twisted up first (turn part=pump_head "
-            "value=unlocked) - forcing it breaks it; an unprimed pump gives air for its first strokes. A floor pump inflates a "
-            "destination with an inflatable (watch the gauge; past its max it bursts).")
+            "sponge, cloth, sink or open vessel; none = it drips on the counter); a locked head must be twisted up "
+            "first (turn part=pump_head value=unlocked) - forcing it breaks it; an unprimed pump gives air for "
+            "its first strokes. A floor pump inflates a destination with an inflatable (watch the gauge; past its max it bursts).")
 def pump(ctx):
     w = ctx.w
     state = w.s
@@ -367,7 +368,8 @@ def pump(ctx):
         elif liquids.holds_liquid(state, dest):
             rm["liquid_l"] = round(have / 1000.0, 5)
             liquids.transfer(w, eid, dest, ml / 1000.0, by="robot")         # an open vessel: as poured
-            where = ("into the " if C.identified(ctx, dest) else "onto the ") + C.ref(ctx, dest, drec.get("label", dest))
+            where = "into the " if C.identified(ctx, dest) else "onto the "
+            where += C.ref(ctx, dest, drec.get("label", dest))
         else:
             add_soil(w, dest, "sticky", min(1.0, ml / 10.0))
             # what happens is what the thing is; a member not yet told from its look-alikes gets the same words either way

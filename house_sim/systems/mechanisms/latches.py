@@ -279,7 +279,8 @@ def _undo_by(verb, unless):
     part as it leaves it (only this domain's own marks changed)."""
     def inverse(ctx, before):
         own = "entities.{}.".format(ctx.args["target"])
-        if ctx.args.get(unless) or not any(d["path"].startswith(own) and d["path"][len(own)] != "_" for d in ctx.w.changes()):
+        acted = any(d["path"].startswith(own) and d["path"][len(own)] != "_" for d in ctx.w.changes())
+        if ctx.args.get(unless) or not acted:
             return None
         return {"action": verb, "target": ctx.args["target"], "part": ctx.args.get("part")}
     return inverse

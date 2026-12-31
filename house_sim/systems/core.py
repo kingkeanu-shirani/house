@@ -1903,7 +1903,8 @@ def take_off(ctx):
 def _toggle_inverse(name):
     def inverse(ctx, before):
         mech = before["entity"].get("mech") or {}
-        if name in ("open", "close") and any(0.01 < float(mech.get(k) or 0.0) < 0.99 for k in ("open_frac", "exposed_frac", "lift_frac")):
+        extents = [float(mech.get(k) or 0.0) for k in ("open_frac", "exposed_frac", "lift_frac")]
+        if name in ("open", "close") and any(0.01 < frac < 0.99 for frac in extents):
             return None                 # it stood half open: neither verb puts that back
         return {"action": name, "target": ctx.args["target"]}
     return inverse

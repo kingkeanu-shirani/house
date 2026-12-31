@@ -2025,15 +2025,17 @@ class AuditMechanicsTests(unittest.TestCase):
 
     def test_a_padlock_goes_where_its_suitcase_goes(self):
         h = House()
-        h.add("case", "generic_item", "counter", label="suitcase", spos=[0.1, 0.1], portable=True, openable=True, open=False,
-              container=True, accepts_items=True, size_m=[0.4, 0.3, 0.2], mass_kg=3.0, mech={"hasp": {"closed": True}})
+        h.add("case", "generic_item", "counter", label="suitcase", spos=[0.1, 0.1], portable=True, openable=True,
+              open=False, container=True, accepts_items=True, size_m=[0.4, 0.3, 0.2], mass_kg=3.0,
+              mech={"hasp": {"closed": True}})
         h.add("lock_1", "padlock", "counter", spos=[0.6, 0.1], key="key_1")
-        h.add("key_1", "generic_item", "counter", label="key", spos=[0.7, 0.1], size_m=[0.05, 0.02, 0.005], mass_kg=0.02)
+        h.add("key_1", "generic_item", "counter", label="key", spos=[0.7, 0.1], size_m=[0.05, 0.02, 0.005],
+              mass_kg=0.02)
         e = h.env(room="kitchen", pos=(1, 1), hold={"left": "lock_1"})
         ok(self, e.step("latch", "lock_1", destination="case"))
         self.assertEqual((ent(e, "lock_1")["location"], ent(e, "case")["locked"]), ("case", True))
-        for verb, args in (("pick_up", {"target": "case"}), ("pick_up", {"target": "key_1"}), ("move", {"target": "living"}),
-                           ("place", {"target": "case", "destination": "living"})):
+        for verb, args in (("pick_up", {"target": "case"}), ("pick_up", {"target": "key_1"}),
+                           ("move", {"target": "living"}), ("place", {"target": "case", "destination": "living"})):
             ok(self, e.step(verb, **args))
         no(self, e.step("open", "case"))
         ok(self, e.step("unlatch", "lock_1"))
