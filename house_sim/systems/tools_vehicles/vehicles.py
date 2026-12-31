@@ -1093,7 +1093,8 @@ def _slip_off_jack(w, car, job):
     job["jacked"] = False
     w.mut(car)["fell_off_jack"] = True
     C.log(w, "car_slipped_off_jack", seen=car, size_m=1.5, car=car)
-    return "The car shifted and dropped off the jack (no park brake/chocks, jack taken away, slope, soft ground or engine running)"
+    return "The car shifted and dropped off the jack (no park brake/chocks, jack taken away, slope, soft ground or " \
+           "engine running)"
 
 
 def _in_trunk_of(w, tool, car):
@@ -1109,8 +1110,8 @@ def _in_trunk_of(w, tool, car):
             "chocks); crack the lug nuts loose with the lug wrench while the wheel is on the ground (loosen <part>_lugs); "
             "step=jack_up at the pinch-weld jack point (point=<part>) with the held jack on level hard ground; step=remove_wheel; "
             "step=mount_spare (held spare); snug the lugs (tighten, they only snug while airborne); step=lower; then torque the lugs "
-            "(tighten <part>_lugs, 100-140 N m); detach the jack and the chocks; step=stow once they are back in the trunk. Needs "
-            "an adult present (risk 3).")
+            "(tighten <part>_lugs, 100-140 N m); detach the jack and the chocks; step=stow once they are back in the "
+            "trunk. Needs an adult present (risk 3).")
 def change_tire(ctx):
     w = ctx.w
     car = ctx.args["target"]
@@ -1161,15 +1162,15 @@ def change_tire(ctx):
             f["removed"] = True
         job["wheel_on"] = None
         tire = m["tires"][part]
-        room = w.robot["room"]
-        spot = {"pos": list(geometry.free_floor_cell(w.s, room, near=C.robot_cell(w)) or C.robot_cell(w)), "relation": "on"}
+        room, here = w.robot["room"], C.robot_cell(w)
+        spot = {"pos": list(geometry.free_floor_cell(w.s, room, near=here) or here), "relation": "on"}
         worn = {k: copy.deepcopy(v) for k, v in tire.items() if k not in ("mounted", "spare")}
         off = (job.get("spares") or {}).pop(part, None)
         if off:                                                     # the spare that was mounted here
             w.mut(off).update(location=room, inflation=worn, **spot)
         else:
-            off = w.spawn("spare_tire", room, label="car wheel", part_type="wheel", mass_kg=WHEEL_KG, size_m=[0.65, 0.65, 0.22],
-                          inflation=worn, **spot)
+            off = w.spawn("spare_tire", room, label="car wheel", part_type="wheel", mass_kg=WHEEL_KG,
+                          size_m=[0.65, 0.65, 0.22], inflation=worn, **spot)
         tire["mounted"] = False
         return "Pulled the wheel off; it lies on the ground ({})".format(off)
     if step == "mount_spare":
@@ -1309,7 +1310,8 @@ def connect_charger(ctx):
         return "Connector latched; charging{}".format(": " + "; ".join(notes) if notes else "")
     battery = _pack_of(eid, rec)
     require(battery and battery in w.s["entities"], "No e-bike battery there", "precondition")
-    on = [(e, w.ent(e)) for e in C.index(w, "chargeables", _chargeable) if (w.s["entities"].get(e) or {}).get("charging")]
+    ents = w.s["entities"]
+    on = [(e, ents[e]) for e in C.index(w, "chargeables", _chargeable) if (ents.get(e) or {}).get("charging")]
     charger = ctx.args.get("destination") or next((h for h in C.known_held(w, ctx) if "charger" in (w.ent(h).get("tags") or [])), None)
     require(charger and charger in w.s["entities"], "Name the charger (destination)", "argument")
     chg = w.ent(charger)
@@ -1317,8 +1319,10 @@ def connect_charger(ctx):
     if not ctx.holding(charger):
         ctx.obj(charger, touch=True)
     require(chg.get("plugged_in"), "Plug the charger into an outlet first", "precondition")
-    require(not any(r.get("charger") == charger for _, r in on), "That charger is already in use: disconnect it first", "precondition")
-    require(not any(_pack_of(e, r) == battery for e, r in on), "That battery is already charging: disconnect it first", "precondition")
+    require(not any(r.get("charger") == charger for _, r in on), "That charger is already in use: disconnect it first",
+            "precondition")
+    require(not any(_pack_of(e, r) == battery for e, r in on), "That battery is already charging: disconnect it first",
+            "precondition")
     notes = []
     brec = w.ent(battery)
     if brec.get("battery_swollen"):
@@ -1351,7 +1355,9 @@ def connect_charger(ctx):
 
 def _pack_of(eid, rec):
     """The e-bike pack a charger on eid charges: eid itself, or the one in its battery slot (None: there is none)."""
-    return eid if rec.get("part_type") == "ebike_battery_500wh" else ((rec.get("slots") or {}).get("battery") or {}).get("item")
+    if rec.get("part_type") == "ebike_battery_500wh":
+        return eid
+    return ((rec.get("slots") or {}).get("battery") or {}).get("item")
 
 
 def _disconnect(ctx, eid, rec):
@@ -1571,9 +1577,10 @@ def _undrivable(w, car):
     flat = battery.get("cranks") is False or float(battery.get("voltage", 12.6)) < CRANK_MIN_V
     if flat and rec.get("engine") != "running":
         return "It does not start: the battery is flat"
-    ways = [w.ent(conn["door"]) for conn in w.s["connections"].values() if w.root_room(car) in conn["rooms"] and conn.get("door")]
+    room = w.root_room(car)
+    ways = [w.ent(conn["door"]) for conn in w.s["connections"].values() if room in conn["rooms"] and conn.get("door")]
     ways = [door for door in ways if geometry.is_overhead_door(door)]
-    if ways and not w.s["rooms"][w.root_room(car)].get("outdoor") and not any(door.get("open") for door in ways):
+    if ways and not w.s["rooms"][room].get("outdoor") and not any(door.get("open") for door in ways):
         return "The garage door is shut: open it first"
     return None
 

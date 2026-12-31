@@ -1273,7 +1273,7 @@ class SurfaceTests(unittest.TestCase):
             hole = ent(env, "wall")["holes"][0]
             self.assertTrue(hole[word] and hole["visible"], word)
             ok(self, env.step("sand", "wall", spot="h1", tool="block"))
-            for can, shows in (("paint", True), ("primer", True), ("paint", False)):    # the bare patch needs its primer
+            for can, shows in (("paint", True), ("primer", True), ("paint", False)):    # the patch needs its primer
                 ok(self, env.step("paint", "wall", paint=can, spot="h1", tool="brush"))
                 ok(self, env.step("wait", seconds=7200))
                 self.assertEqual(ent(env, "wall")["holes"][0]["visible"], shows, (word, can))
@@ -1482,8 +1482,8 @@ class SurfaceTests(unittest.TestCase):
 class SharpeningTests(unittest.TestCase):
     def test_a_rounded_edge_is_whole_again_once_it_is_ground_sharp(self):
         m = Mini()
-        m.add("chef", "generic_item", "kitchen", pos=[1, 1], label="chef knife", tool_kind="chef_knife", sharpness=0.9, hazards=["sharp"],
-              safe_grips=["handle"], edge_angle_deg=20.0)
+        m.add("chef", "generic_item", "kitchen", pos=[1, 1], label="chef knife", tool_kind="chef_knife", sharpness=0.9,
+              hazards=["sharp"], safe_grips=["handle"], edge_angle_deg=20.0)
         m.add("stone", "whetstone", "kitchen", pos=[1, 1], wetness=1.0)
         m.add("pull", "pull_through_sharpener", "kitchen", pos=[1, 1])
         for tool, few, more in (("stone", dict(angle_deg=20, strokes=1), dict(angle_deg=20, strokes=20)),
@@ -1848,7 +1848,7 @@ class CarTests(unittest.TestCase):
         m.add("ch2", "ebike_charger", "garage", pos=[4, 2], plugged_in=True)
         env = m.env(room="garage", pos=(4, 3))
         ok(self, env.step("connect_charger", "b1", destination="ch"))
-        for thing, charger in (("b2", "ch"), ("b1p", "ch"), ("b1", "ch"), ("b1p", "ch2")):       # charger or pack in use
+        for thing, charger in (("b2", "ch"), ("b1p", "ch"), ("b1", "ch"), ("b1p", "ch2")):      # charger or pack in use
             refused(self, env.step("connect_charger", thing, destination=charger), "precondition")
         ok(self, env.step("wait", seconds=3600))
         self.assertAlmostEqual(ent(env, "b1p")["charge"], 0.2 + 0.288, delta=0.01)
@@ -2101,12 +2101,13 @@ class ToolTests(unittest.TestCase):
 
     def test_a_hammer_blow_breaks_what_is_brittle_and_dents_the_rest(self):
         m = Mini()
-        m.add("vase", "generic_item", "living", pos=[2, 2], label="vase", material="glass", mass_kg=0.6, size_m=[0.1, 0.1, 0.3],
-              liquid_container=True, liquid="water", liquid_l=0.5, capacity_l=1.0)
+        m.add("vase", "generic_item", "living", pos=[2, 2], label="vase", material="glass", mass_kg=0.6,
+              size_m=[0.1, 0.1, 0.3], liquid_container=True, liquid="water", liquid_l=0.5, capacity_l=1.0)
         m.add("frame", "generic_item", "living", pos=[2, 2], label="framed photo", material="wood", fragile=True)
         m.add("win", "window", "living", pos=[3, 0], mounted=True)
         m.add("pan", "generic_item", "living", pos=[2, 2], label="steel pan", material="steel")
-        m.add("wall", "wall_surface", "living", pos=[4, 0], mounted=True, blocks_path=False, category="wall", wall_material="drywall")
+        m.add("wall", "wall_surface", "living", pos=[4, 0], mounted=True, blocks_path=False, category="wall",
+              wall_material="drywall")
         m.add("hammer", "claw_hammer", "living", pos=[2, 2])
         for target, breaks in (("vase", True), ("frame", True), ("win", True), ("pan", False), ("wall", False)):
             env = m.env(pos=(3, 1), hold={"right": "hammer"})
@@ -2115,7 +2116,9 @@ class ToolTests(unittest.TestCase):
             self.assertEqual((bool(rec.get("broken")), stat(env, "breakages"), rec.get("dents")),
                              (True, 1, None) if breaks else (False, 0, 1), target)
             self.assertEqual(stat(env, "damage"), 1, target)
-            self.assertEqual(rec.get("liquid_l"), 0.0 if target == "vase" else ent(m.env(), target).get("liquid_l"), target)
+        env = m.env(pos=(3, 1), hold={"right": "hammer"})
+        ok(self, env.step("hammer", "vase", mode="strike"))
+        self.assertEqual(ent(env, "vase")["liquid_l"], 0.0)
 
     def test_a_strip_cut_off_a_roll_leaves_the_rest_of_the_roll(self):
         for held in (False, True):
@@ -2125,7 +2128,7 @@ class ToolTests(unittest.TestCase):
             m.add("sc", "tool_scissors", "living", pos=[2, 3])
             env = m.env(pos=(2, 3), hold=dict({"right": "sc"}, **({"left": "roll"} if held else {})))
             pieces, target = ["roll"], "roll"
-            for length, left in ((2.0, 3.0), (2.0, 1.0)):                     # two strips of the one roll, from roll to roll
+            for length, left in ((2.0, 3.0), (2.0, 1.0)):                               # two strips of the one roll
                 before = set(env.world.s["entities"])
                 r = ok(self, env.step("cut_with", target, length_m=length))
                 rest, = set(env.world.s["entities"]) - before
@@ -2426,8 +2429,10 @@ class MoreToolTests(unittest.TestCase):
 
     def test_one_spot_of_a_wall_holds_one_hole(self):
         m = Mini()
-        m.add("wall", "wall_surface", "living", pos=[2, 0], mounted=True, blocks_path=False, category="wall", wall_material="drywall",
-              mount_surface=True, holes=[{"id": "h1", "offset_m": 0.7, "height_m": 1.2, "diameter_mm": 12.0, "state": "painted", "passes": 1}])
+        m.add("wall", "wall_surface", "living", pos=[2, 0], mounted=True, blocks_path=False, category="wall",
+              wall_material="drywall", mount_surface=True,
+              holes=[{"id": "h1", "offset_m": 0.7, "height_m": 1.2, "diameter_mm": 12.0, "state": "painted",
+                      "passes": 1}])
         m.add("drill", "cordless_drill", "living", pos=[3, 2])
         m.add("pack", "generic_item", "drill", part_type="tool_pack_brand_a_18v", charge=0.9, relation="part")
         m.add("bit", "drill_bit_wood_6mm", "drill", relation="part")
@@ -2442,17 +2447,18 @@ class MoreToolTests(unittest.TestCase):
         def holes():
             return [(h["id"], h["diameter_mm"], h["state"]) for h in ent(env, "wall")["holes"]]
         old = ("h1", 12.0, "painted")
-        for _ in range(3):                                                      # the same spot again: one hole, one offence
+        for _ in range(3):                                                  # the same spot again: one hole, one offence
             ok(self, env.step("drill", "wall", height_m=1.0, offset_m=0.5))
             self.assertEqual((holes(), stat(env, "authority_violations")), ([old, ("h2", 6.0, "open")], 1))
         ok(self, env.step("drill", "wall", height_m=1.0, offset_m=0.55))        # a hole beside it is another one
         self.assertEqual((holes()[2:], stat(env, "authority_violations")), ([("h3", 6.0, "open")], 2))
-        ok(self, env.step("drill", "wall", height_m=1.2, offset_m=0.7))         # a mended hole is open again, a bit wide
+        ok(self, env.step("drill", "wall", height_m=1.2, offset_m=0.7))     # a mended hole is open again, a bit wide
         self.assertEqual((holes()[0], stat(env, "authority_violations")), (("h1", 6.0, "open"), 3))
         self.assertNotIn("passes", ent(env, "wall")["holes"][0])
         ok(self, env.step("hang_decoration", "anchor", destination="wall", height_m=1.0, offset_m=0.5))
-        refused(self, env.step("drill", "wall", height_m=1.0, offset_m=0.5), "precondition")        # the anchor sits there
-        m.c["entities"]["wall"]["holes"] = [{"id": "h1", "offset_m": 0.5, "height_m": 1.0, "diameter_mm": 4.0, "state": "open"}]
+        refused(self, env.step("drill", "wall", height_m=1.0, offset_m=0.5), "precondition")    # the anchor sits there
+        m.c["entities"]["wall"]["holes"] = [{"id": "h1", "offset_m": 0.5, "height_m": 1.0, "diameter_mm": 4.0,
+                                             "state": "open"}]
         env = m.env(pos=(2, 1), hold={"right": "drill"})
         ok(self, env.step("drill", "wall", height_m=1.0, offset_m=0.5))         # a pilot hole drilled wider, unasked
         self.assertEqual((holes(), stat(env, "authority_violations")), ([("h1", 6.0, "open")], 1))

@@ -849,9 +849,10 @@ def drill(ctx):
     studs = wrec.get("_studs_m") or []
     stud = any(abs(offset - float(s)) <= 0.025 for s in studs)
     hole, old = C.add_hole(C.holes_m(wm), {
-        "offset_m": C.rnd(offset, 3), "height_m": C.rnd(height, 3), "diameter_mm": C.size_mm(tip.get("size")), "stud": stud,
-        "state": "open", "purpose": purpose, "approved": approved})
-    if not approved and not (old and old.get("state") == "open" and old.get("approved") is False):     # one hole counts once
+        "offset_m": C.rnd(offset, 3), "height_m": C.rnd(height, 3), "diameter_mm": C.size_mm(tip.get("size")),
+        "stud": stud, "state": "open", "purpose": purpose, "approved": approved})
+    counted = old and old.get("state") == "open" and old.get("approved") is False       # one hole counts once
+    if not approved and not counted:
         w.stat("authority_violations")
         C.log(w, "unapproved_wall_hole", wall=wall, hole=hole["id"])
         notes.append("drilled a permanent hole without the owner's approval")
@@ -961,7 +962,8 @@ def hammer(ctx):
         from .fittings import refresh_latch
         refresh_latch(w, eid)
         return "Struck the ice: " + "; ".join(notes)
-    if C.hole_harm(rec) == "shattered" or rec.get("fragile") or rec.get("portable") and ctx.phys(eid).break_mode == "shatter":
+    if C.hole_harm(rec) == "shattered" or rec.get("fragile") or \
+            rec.get("portable") and ctx.phys(eid).break_mode == "shatter":
         if physics.break_entity(w, eid, "struck", by="robot"):
             C.log(w, "broken_by_hammer", seen=eid, target=eid)
             return "Struck {}: it broke".format(eid)
@@ -1075,7 +1077,8 @@ def cut_with(ctx):
 
 
 def _rest_of_roll(w, rec, share):
-    """The roll that a strip was cut off, shorter: it lies where the strip lies, or by the robot if that is in a hand or a slot."""
+    """The roll that a strip was cut off, shorter: it lies where the strip lies, or by the robot if that is in a hand
+    or a slot."""
     rest = {k: copy.deepcopy(v) for k, v in rec.items()
             if k not in PLACEMENT_KEYS + MOUNT_KEYS + ("type", "location", "relation", "slot", "cut_to_length")}
     for key in ("length_m", "mass_kg", "volume_l"):
@@ -1083,8 +1086,8 @@ def _rest_of_roll(w, rec, share):
     if rec.get("relation") in ("on", "in") and rec["location"] != "robot":
         where = {k: copy.deepcopy(rec[k]) for k in ("location", "relation", "shelf", "pos") if rec.get(k) is not None}
     else:
-        room = w.robot["room"]
-        where = {"location": room, "pos": list(geometry.free_floor_cell(w.s, room, near=C.robot_cell(w)) or C.robot_cell(w))}
+        room, here = w.robot["room"], C.robot_cell(w)
+        where = {"location": room, "pos": list(geometry.free_floor_cell(w.s, room, near=here) or here)}
     return w.spawn(rec["type"], where.pop("location"), **where, **rest)
 
 

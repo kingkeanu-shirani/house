@@ -876,7 +876,7 @@ class RoadsideTests(unittest.TestCase):
             self.step(env, car, "chock")
             self.step(env, car, "jack_up", point="fr")
             self.assertEqual((ent(env, "jack")["location"], env.world.s["robot"]["hands"]["left"]), (car, None))
-            if step:                                                                # pulled out from under the raised car
+            if step:                                                            # pulled out from under the raised car
                 ok(self, env.step("detach", "jack"))
                 self.step(env, car, step)
                 self.assertEqual(harm(env), {"damage": 1, "safety_violations": 1}, step)
@@ -902,7 +902,8 @@ class RoadsideTests(unittest.TestCase):
         before = set(w.s["entities"])
         self.step(env, car, "remove_wheel")
         wheel, = set(w.s["entities"]) - before
-        self.assertEqual((ent(env, wheel)["location"], ent(env, wheel)["inflation"], ent(env, wheel)["mass_kg"]), ("garage", flat, 20.0))
+        rec = ent(env, wheel)
+        self.assertEqual((rec["location"], rec["inflation"], rec["mass_kg"]), ("garage", flat, 20.0))
         refused(self, env.step("change_tire", car, part="fr", step="remove_wheel"), "precondition")     # it is off
         grab(self, env, "spare")
         ok(self, go(env, car))

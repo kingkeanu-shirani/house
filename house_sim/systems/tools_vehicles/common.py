@@ -370,16 +370,17 @@ def holes_m(m):
 
 
 def add_hole(holes, hole):
-    """Put a new hole into a wall's list and return (its record there, the record it replaces or None): one that overlaps
-    a hole already there is that hole, opened again and at least as wide."""
+    """Put a new hole into a wall's list and return (its record there, the record it replaces or None): one that
+    overlaps a hole already there is that hole, opened again and at least as wide."""
     new = float(hole.get("diameter_mm") or 0.0)
     for i, old in enumerate(holes):
         if isinstance(old, dict) and {"offset_m", "height_m"} <= set(old):
             apart = math.hypot(float(old["offset_m"]) - hole["offset_m"], float(old["height_m"]) - hole["height_m"])
             wide = float(old.get("diameter_mm") or 0.0)
             if apart * 2000.0 < wide + new:
-                require(old.get("state") not in ("nail", "anchor"), "Something is fixed in the wall at that spot", "precondition")
-                holes[i] = dict(hole, id=old["id"], diameter_mm=max(wide if old.get("state") == "open" else 0.0, new))
+                state = old.get("state")
+                require(state not in ("nail", "anchor"), "Something is fixed in the wall at that spot", "precondition")
+                holes[i] = dict(hole, id=old["id"], diameter_mm=max(wide if state == "open" else 0.0, new))
                 return holes[i], old
     holes.append(dict(hole, id="h{}".format(len(holes) + 1)))
     return holes[-1], None
