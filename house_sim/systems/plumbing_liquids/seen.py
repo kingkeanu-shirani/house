@@ -260,11 +260,7 @@ def moisture_meter(ctx):
     return None
 
 
-def reading(ctx, tool, eid, field, value, digits=1):
-    """An instrument reading: the true value plus the tool's error (sigma = half its rated accuracy; 0.3 C for a
-    thermometer with no rating). The error is one fixed draw per (seed, tool, target, field) from the kernel's
-    ctx.fixed_rng: re-reading, stepping to another cell or waiting does not redraw it (no free averaging)."""
-    trec = ctx.w.ent(tool) if tool in ctx.w.s["entities"] else {}
-    sigma = C.num(trec.get("accuracy_c"), 0.6) / 2.0 if "temp" in field else 0.005
-    error = ctx.fixed_rng("plumbing.reading", tool, eid, field).gauss(0.0, 1.0)
-    return round(C.num(value) + sigma * error, digits)
+def reading(ctx, eid, field, value):
+    """A held instrument's reading of a field of eid: the number the kernel shows for a measured field, in this message
+    and in every later observation (one fixed error per thing and field: a second dip does not redraw it)."""
+    return ctx.percept_value(eid, field, C.num(value), "measure")
