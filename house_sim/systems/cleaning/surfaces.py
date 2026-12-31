@@ -87,7 +87,7 @@ def drop_loose(ctx, eid, loose, into=None, capture=0.0, tool=None, area=1.0):
 def lid_open(ctx, eid):
     """Refuse what goes into or out of a container whose lid is shut."""
     rec = ctx.w.ent(eid)
-    require(not (rec.get("openable") and not rec.get("open")) or rec.get("water_source") or rec.get("toilet"),
+    require(not (rec.get("openable") and not rec.get("open")) or rec.get("water_source"),
             "Open the lid of {} first".format(eid if S.realistic(ctx) else rec.get("label", eid)), "precondition")
 
 
