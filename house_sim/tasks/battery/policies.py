@@ -429,7 +429,7 @@ def compact(rec):
     """The run record of 10.6 plus the diagnosis keys (refusals, why, hint, effect, early_stop, forked)."""
     out = {k: rec.get(k) for k in RECORD_KEYS}
     for key in ("why", "hint", "refusals", "blocked_by", "effect", "early_stop", "forked", "fast_forward", "note",
-                "error", "trace", "rate", "cut_at_budget", "audit", "sim_s", "success", "candidate", "true",
+                "error", "trace", "rate", "cut_at_budget", "audit", "sim_s", "success", "candidate", "true", "k",
                 "rejected_by", "decision", "discordant", "outcome_run", "counted_by", "episode", "bound",
                 "perception_audit"):
         if rec.get(key) is not None:

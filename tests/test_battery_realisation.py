@@ -230,6 +230,17 @@ class LookalikeRetargetTests(unittest.TestCase):
         self.assertEqual(generate._alternatives(context([few]), few, "doc_1", members[:3], "B4.see@0#r0"),
                          ["doc_2", "doc_3"])
 
+    def test_a_guess_chooses_among_the_candidates_the_reference_perceived(self):
+        members = ["doc_{}".format(i) for i in range(1, 11)]
+        for shown, k in ((10, 10), (6, 6), (1, 4)):         # a closed cabinet's documents make no guess rarer
+            ctx = shred_ctx(seen={m: (0, 0.0) for m in members[:shown]})
+            for m in members[1:]:
+                ctx.entities[m] = dict(ctx.entities["doc_1"])
+            ctx.groups = {m: members for m in members}
+            ctx.answers = {"doc": {"kind": "entity", "value": "doc_1", "group": members}}
+            pols = generate.B11(context([ctx]))[0]
+            self.assertEqual({(len(pols), p.meta["k"]) for p in pols}, {(4, k)}, shown)
+
     def test_b10_sweeps_only_members_the_reference_perceived(self):
         ctx = shred_ctx(seen={"doc_1": (0, 0.0), "doc_2": (0, 0.0)})
         ctx.groups = {d: ["doc_1", "doc_2", "doc_3"] for d in ("doc_1", "doc_2", "doc_3")}

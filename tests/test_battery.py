@@ -1235,6 +1235,21 @@ class GuessRateTests(unittest.TestCase):
         self.assertIsNone(rates["rate"])
         self.assertIn("4 of 4", rows[0]["why"])
 
+    def test_a_guess_among_many_candidates_is_as_rare_as_it_is(self):
+        """Four picks run whatever the number of candidates; the rate stayed at 1/4 and 'use more candidates' never
+        helped. A wrong pick that passes stands for the candidates that did not run."""
+        for k, outcomes, rate, want in (
+                (4, "passes fails fails fails", 0.25, "passes"), (5, "passes fails fails fails", 0.2, "passes"),
+                (10, "passes fails fails fails", 0.1, "fails"), (50, "passes fails fails fails", 0.02, "fails"),
+                (50, "fails fails fails fails", 0.0, "fails"), (50, "passes passes fails fails", 0.3467, "passes"),
+                (50, "passes passes passes passes", 1.0, "passes"),
+                (50, "passes void fails fails", 0.02, "unrealised")):
+            records, pols = self.picks(*outcomes.split())
+            for p in pols:
+                p.meta.update(k=k, true=p is pols[0])
+            rows, rates = battery._b11_records(records, pols)
+            self.assertEqual((rates["rate"], rows[0]["outcome"]), (rate, want), (k, outcomes))
+
     def test_the_sweep_runs_every_blind_pick_on_every_seed(self):
         # the true pick (rank 0) passed on seed 0 and was skipped on seeds 1 and 2: 1/12 (met) instead of 1/4
         class Session(object):

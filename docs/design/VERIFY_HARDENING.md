@@ -1345,12 +1345,13 @@ the brute force by what it does at each place (taking or reporting the wrong ite
 runs the `blind` policy picking **each** candidate, the true one included, with evidence gating active (15.3):
 `p(r, s) = (number of candidates whose blind pick passes) / k`; `p(r)` is the mean over seeds; the episode rate is the
 product over independent decision roles. With gating, a blind pick of the true member fails too, so p = 0. Without
-evidence declared, the true pick passes and p >= 1/k, so a 2-bottle spec needs evidence (or at least 5 candidates). The
-draft's formula counted the privileged reference as the true pick and could never pass for 2-4 candidates. For a branch
-answer the candidates are the branch plans. The candidates are the B4 `blind` alternatives (their runs are reused) and
-the true member, on every seed: a passing pick is never dropped by the sweep of 10.5. When a pick did not run
-(`unrealised`, `void`, `error`, `skipped:cap`) the rate is not measured and its record is `unrealised` or `skipped:cap`,
-unmet, unless the picks that ran already exceed the bound.
+evidence declared, the true pick passes and p >= 1/k, so a 2-bottle spec needs evidence (or at least 10 candidates when
+it is the only decision: the episode bound). The draft's formula counted the privileged reference as the true pick and
+could never pass for 2-4 candidates. For a branch answer the candidates are the branch plans. The picks that run are the
+B4 `blind` alternatives (their runs are reused) and the true member, on every seed: a passing pick is never dropped by
+the sweep of 10.5. k counts every candidate the reference perceived; those beyond the picks count as passing as often as
+the wrong picks that ran. When a pick did not run (`unrealised`, `void`, `error`, `skipped:cap`) the rate is not
+measured and its record is `unrealised` or `skipped:cap`, unmet, unless the picks that ran already exceed the bound.
 
 **B12.** A COMM command is load-bearing when the reference without it fails (one pre-check per COMM command, at most
 6, on the first B12 seed of each variant; the variant's other seed follows by place: the same plan step, and the same
