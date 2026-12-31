@@ -266,16 +266,21 @@ def normalize(config, registry=None):
     data["robot"] = robot
     # positions: entities directly in rooms, the robot, people and pets
     state_view = {"rooms": data["rooms"], "entities": data["entities"], "people": data["people"], "pets": data["pets"], "robot": robot}
+    agents = [(aid, data[group][aid]) for group in ("people", "pets") for aid in sorted(data[group])]
+    for name, record in [("robot", dict(robot, location=robot["room"]))] + agents + sorted(data["entities"].items()):
+        room, pos = data["rooms"].get(record.get("location")), record.get("pos")
+        if room and pos and not (isinstance(pos, (list, tuple)) and len(pos) == 2 and all(type(v) is int for v in pos)
+                                 and geometry.in_grid(room, pos)):
+            _fail("{}: pos {} is no cell [column, row] of {}, which has {} columns and {} rows".format(
+                name, pos, record["location"], *geometry.grid_size(room)))
     for eid in sorted(data["entities"]):
         entity = data["entities"][eid]
         if entity.get("location") in data["rooms"] and not entity.get("pos") and "connects" not in entity:
             cell = geometry.free_floor_cell(state_view, entity["location"], ignore=(eid,))
             entity["pos"] = cell or [0, 0]
-    for group in ("people", "pets"):
-        for aid in sorted(data[group]):
-            agent = data[group][aid]
-            if not agent.get("pos"):
-                agent["pos"] = geometry.free_floor_cell(state_view, agent["location"]) or [0, 0]
+    for _, agent in agents:
+        if not agent.get("pos"):
+            agent["pos"] = geometry.free_floor_cell(state_view, agent["location"]) or [0, 0]
     if not robot.get("pos"):
         robot["pos"] = geometry.free_floor_cell(state_view, robot["room"]) or [0, 0]
     held = [eid for eid, e in data["entities"].items() if e.get("location") == "robot" and e.get("relation") != "worn"]

@@ -169,6 +169,7 @@ class ModeTests(unittest.TestCase):
         self.assertAlmostEqual(state["robot"]["facing_deg"], 39.29, places=2)
         cfg["robot"]["pos"] = [5, 4]
         cfg["rooms"]["lab"]["size_m"] = [5.5, 4.5]
+        cfg["entities"]["light_1"]["pos"] = [10, 0]
         self.assertEqual(HouseEnv(cfg, seed=0, camera="geometric").world.s["robot"]["facing_deg"], 90.0)
 
     def test_action_names_hide_the_camera_verbs_in_room_mode_only(self):
