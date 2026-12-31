@@ -387,6 +387,8 @@ Not modeled:
   without that domain a kernel puddle stays until something absorbs it.
 * Liquid spilled onto a plant pot pools in it and does not wet the potting soil. Rain through an open outside door
   leaves the floor dry; only windows let rain in.
+* A spec's weather that says rain without a rate (`rain_mm_h`) wets things outdoors at the kernel's 2.5 mm/h, but not
+  lawns, beds, pots and the day's rain total: give the rate.
 * No deformables, no granular flow (pouring rice or sand), no structural mechanics beyond rated loads.
 * Thermal is lumped Newton relaxation per entity with latent heat for water and contact checks; no conduction field
   or radiation geometry. Burns use an interpolated time-temperature table.
