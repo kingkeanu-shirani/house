@@ -1230,6 +1230,23 @@ class LidTests(unittest.TestCase):
                 self.assertEqual(bool(ent(e, "jar").get("lid_cracked")), cracked, (past, steps))
             self.assertAlmostEqual(torques[0], torques[1], places=2)
 
+    def test_a_loosened_lid_lets_the_water_out_but_not_the_beads(self):
+        h = House()
+        h.add("jar", "screw_lid_jar", "counter", liquid="water", liquid_l=0.3)
+        h.add("bead", "generic_item", "jar", relation="in", label="bead", size_m=[0.01, 0.01, 0.01])
+        turned = [("set_orientation", {"orientation": "upside_down"}), ("flip", {}), ("shake", {}),
+                  ("tilt", {"angle_deg": 85})]
+        for verb, args in turned + [("walk_to", {"cell": [1, 4]})]:
+            for turns in ((0.9,), (0.9, -1.0), ()):                          # loosened; and tightened again; untouched
+                e = h.env(room="kitchen", pos=(1, 1))
+                for by in turns:
+                    ok(self, e.step("turn", "jar", direction="ccw" if by > 0 else "cw", turns=abs(by)))
+                ok(self, e.step("pick_up", "jar"))
+                ok(self, e.step(verb, *([] if "cell" in args else ["jar"]), **args))
+                lost = turns == (0.9,) and verb != "walk_to"                  # carried level it keeps what it holds
+                self.assertEqual((ent(e, "jar")["liquid_l"] < 0.3, stat(e, "spills") > 0), (lost, lost), (verb, turns))
+                self.assertEqual(ent(e, "bead")["location"], "jar")
+
     def test_prying_a_push_to_open_front_strains_its_hinge(self):
         h = House()
         h.add("cab", "cabinet", "kitchen", pos=[3, 0], mount_height_m=0.75, mounted=True, openable=True, open=False)

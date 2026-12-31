@@ -132,6 +132,15 @@ def container_closed(rec):
     return False
 
 
+def leak_tight(rec):
+    """Whether no liquid leaves the container however it is turned or shaken: it is closed, and not only by a screw lid
+    loosened or crooked on its thread (such a lid still keeps in what is solid, and what sloshes)."""
+    mech = rec.get("mech") or {}
+    loose = "turns_engaged" in mech and not rec.get("sealed") and \
+        (mech.get("cross_threaded") or num(mech.get("torque_nm")) <= 0)
+    return container_closed(rec) and not loose
+
+
 def _diameter_m(rec):
     """Free-surface diameter of the tilt and slosh models: the smaller footprint side, at least 3 cm."""
     w, d, _ = dims(rec)
@@ -166,7 +175,7 @@ def tilt_spill_l(rec, deg, mouth=None):
     mouth: the resolved mouth_frac (props) when the caller has it."""
     liters = free_liquid_l(rec)
     cap = num(rec.get("capacity_l"))
-    if liters <= 0 or cap <= 0 or container_closed(rec):
+    if liters <= 0 or cap <= 0 or leak_tight(rec):
         return 0.0
     angle = abs(num(deg)) % 360.0
     angle = 360.0 - angle if angle > 180.0 else angle
@@ -187,7 +196,7 @@ def tip_spill_l(rec, orientation, mouth=None):
     """Litres an open container loses lying in an orientation (5.7): on its side a wide mouth loses everything and a
     narrow neck keeps capacity x (1 - mouth_frac) / 2; upside down everything; upright nothing."""
     liters = free_liquid_l(rec)
-    if liters <= 0 or num(rec.get("capacity_l")) <= 0 or container_closed(rec):
+    if liters <= 0 or num(rec.get("capacity_l")) <= 0 or leak_tight(rec):
         return 0.0
     if orientation in INVERTED_ORIENTATIONS:
         return round(liters, 4)
@@ -1059,7 +1068,7 @@ def law_open_spill(w, eid, env=None, cmap=None):
     loses what that orientation or tilt cannot hold onto what it stands on."""
     state = w.s
     rec = state["entities"].get(eid)
-    if rec is None or free_liquid_l(rec) <= 0 or container_closed(rec):
+    if rec is None or free_liquid_l(rec) <= 0 or leak_tight(rec):
         return []
     frac = props.props(state, eid).mouth_frac
     lost = max(tip_spill_l(rec, rec.get("orientation"), frac), tilt_spill_l(rec, tilt_of(state, eid), frac))
@@ -1081,7 +1090,7 @@ def orientation_spill(w, eid, by="robot"):
     deferred for the domains' orientation verbs). Returns the consequence records."""
     state = w.s
     rec = state["entities"].get(eid)
-    if rec is None or free_liquid_l(rec) <= 0 or container_closed(rec):
+    if rec is None or free_liquid_l(rec) <= 0 or leak_tight(rec):
         return []
     lost = tip_spill_l(rec, rec.get("orientation"), props.props(state, eid).mouth_frac)
     if lost < 1e-6:

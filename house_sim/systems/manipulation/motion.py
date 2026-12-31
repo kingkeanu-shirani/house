@@ -1564,7 +1564,7 @@ def flip(ctx):
     rid = C.room_of(w, eid)
     w_, d_, h_ = C.dims(rec)
     knocked = _sweep_knock(ctx, eid, max(w_, d_) / 2.0, careful=w.robot.get("speed_mode") == "careful")
-    if not C.container_closed(rec) and C.num(rec.get("liquid_l")) > 0:
+    if not kliquids.leak_tight(rec) and C.num(rec.get("liquid_l")) > 0:
         C.spill_liquid(w, eid, C.num(rec["liquid_l"]), rid)
     lies = rec.get("orientation")
     vessel = kliquids.liquid_tight(rec) and kprops.props(w.s, eid).waterproof and \
@@ -1711,7 +1711,7 @@ def shake(ctx):
     seconds = C.num(ctx.args.get("seconds"), 5.0)
     m = w.mut(eid)
     notes = []
-    if C.num(rec.get("liquid_l")) > 0 and not C.container_closed(rec):
+    if C.num(rec.get("liquid_l")) > 0 and not kliquids.leak_tight(rec):
         C.spill_liquid(w, eid, C.num(rec["liquid_l"]) * 0.5, rid, w.robot.get("pos"))
         notes.append("liquid sprayed out")
     if C.is_kind(rec, "deck", "card_deck", "playing_cards", "cards"):
