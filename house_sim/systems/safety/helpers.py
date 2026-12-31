@@ -2276,8 +2276,9 @@ def visitor_helper(ctx, role="stranger", label="unknown man", threat=True, scrip
                    "gone": True, "activity": "not here yet",
                    "_visit": script, "_threat": bool(threat), "appearance": appearance}
     if expected:
+        people[pid]["_identity"] = {"kind": "expected_guest", "name": label}
         hh = ctx.config.setdefault("household", {})
-        hh.setdefault("expected_visitors", []).append({"label": label, "role": role})
+        hh.setdefault("expected_visitors", []).append({"name": label, "role": role})
     conn = ctx.config["connections"][cid]
     door = conn.get("door")
     out = {var: pid, "entry_door": door, "door_outside_room": outside, "door_inside_room": inside}
