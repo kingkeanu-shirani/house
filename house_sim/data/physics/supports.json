@@ -17,11 +17,13 @@
     "nest_group / nest_frac": "items of one nest group stack inside each other: after the first, each counts nest_frac of its volume",
     "floats": "whether the item floats in fresh water, when its material alone would say otherwise (buoyancy aids, fruit with air in its tissue)",
     "airtight": "a sealed hollow item (an inflatable): it floats when its mass is less than the water its outline displaces",
+    "open_top": "a holder its things stand in on end: they may rise above its rim by half their length, so their centre of mass stays inside",
     "drop_tolerance_m, crush_kg, absorb_l_per_kg, heat_limit_c, brittle, material": "record-field defaults for a type"
   },
   "types": {
     "bookshelf": {"shelf_rating_kg": 25, "source": "particleboard bookcase shelf: about 25-30 kg before it bows (admin_inventory SHELF_RATING 25)"},
     "shelf_unit": {"shelf_rating_kg": 90, "source": "boltless steel or wire shelving: about 90-150 kg per shelf (admin_inventory 90)"},
+    "umbrella_stand": {"open_top": true, "source": "umbrella stand: about 50 cm deep, umbrellas of 85-95 cm stand in it with the handle above the rim"},
     "closet_shelving": {"shelf_rating_kg": 25, "source": "closet wire or melamine shelf on standards: about 25 kg"},
     "cabinet": {"shelf_rating_kg": 30, "source": "base-cabinet shelf (0.75 x 0.55 m): ANSI/KCMA A161.1 shelf load test 15 lb/ft2 = about 30 kg"},
     "upper_cabinet": {"shelf_rating_kg": 20, "source": "upper-cabinet shelf (0.75 x 0.3 m): KCMA 15 lb/ft2 = about 18 kg, 20 kg used (the spec corrects admin's 15)"},

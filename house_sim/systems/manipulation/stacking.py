@@ -1170,8 +1170,7 @@ def pack(ctx):
     if orientation in ("on_edge",):
         size = sorted(size, reverse=True)
         size = [size[0], size[2], size[1]]
-    inner = drec.get("inner_size_m")
-    require(geometry.fits_inside(size, inner), "It does not fit inside", "precondition")
+    require(geometry.fits_inside(size, contain.inner_size(drec)), "It does not fit inside", "precondition")
     cap = C.num(drec.get("capacity_l"))
     if cap > 0 and not rec.get("void_fill"):
         volume = used_volume(w, dest) + contain.volume_l(rec)

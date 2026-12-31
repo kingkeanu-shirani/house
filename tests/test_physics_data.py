@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 from house_sim.kernel import plugins
-from house_sim.kernel.phys import lawbook, props as P
+from house_sim.kernel.phys import contain, lawbook, props as P
 from house_sim.kernel.registry import BASE_PROPS, default_registry
 from house_sim.kernel.schema import normalize
 
@@ -193,6 +193,24 @@ class RegistryCoverageTests(unittest.TestCase):
             self.assertTrue(math.isfinite(phys.mass_kg) and phys.mass_kg >= 0, name)
             if self.records[name].get("portable"):
                 self.assertGreater(phys.mass_kg, 0, name)
+
+    def test_no_portable_type_takes_up_twice_its_own_box(self):
+        """A type with its own size_m needs its own volume_l: a lunch box of 5 l took the 30 l of the carrier it comes
+        from. Textiles are left out (their volume is the loose one), and so is what holds a litre or two of food."""
+        over = {}
+        for name, record in self.records.items():
+            box = 1000 * math.prod(record["size_m"])
+            if record.get("portable") and record["volume_l"] > max(2 * box, 2.0) and not self.phys[name].compressible:
+                over[name] = (record["volume_l"], round(box, 1))
+        self.assertEqual(over, {})
+
+    def test_a_bag_takes_the_small_carriers_that_fit_it_and_not_a_laundry_basket(self):
+        make = default_registry().make
+        for bag in ("backpack", "reusable_shopping_bag", "box"):
+            for name, ok in (("lunch_box", True), ("egg_carton", True), ("thermos", True), ("laundry_basket", False)):
+                state = {"entities": {"bag_1": make(bag, "kitchen"), "it_1": make(name, "kitchen")}}
+                with self.subTest(bag=bag, item=name):
+                    self.assertEqual(contain.fits(state, "it_1", "bag_1")[0], ok)
 
     def test_bulk_density_is_plausible_or_explained(self):
         bad = []

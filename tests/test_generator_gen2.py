@@ -20,6 +20,7 @@ from house_sim import generator
 from house_sim.generator import belongings, climate, generate_house, profile
 from house_sim.kernel import clock, geometry
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.phys import contain
 from house_sim.kernel.plugins import FURNISHERS, load_domains
 from house_sim.kernel.predicates import digest
 from house_sim.kernel.registry import default_registry
@@ -152,6 +153,15 @@ class Composition(unittest.TestCase):
         with self.assertRaises(ValueError):
             profile.compose(random.Random("x"), {"residents": {"composition": "roommates"}, "bedrooms": 1})
 
+    def test_a_household_that_fits_when_minors_share_leaves_nobody_without_a_bedroom(self):
+        for seed in range(400):
+            for beds in (2, 3, 4):
+                comp = profile.compose(random.Random("profile:{}".format(seed)), {"bedrooms": beds})
+                people = {m["id"]: m for m in comp["people"]}
+                rooms = _rooms("master_bedroom", "living_room", *["bedroom"] * (beds - 1))
+                homes, _, overflow = profile.assign_bedrooms(comp, people, rooms, "living_room_1")
+                self.assertEqual(overflow, [], (seed, beds, homes))
+
     def test_bedrooms_follow_the_people_domain_rule_and_sharing(self):
         a, c, e, i = {"role": "adult"}, {"role": "child"}, {"role": "elderly"}, {"role": "infant"}
         self.assertEqual(profile.bedrooms_needed([a]), 1)
@@ -221,6 +231,22 @@ class Profiles(unittest.TestCase):
         same = sum(profile.profile_person(rng, {"role": "child", "age": 8}, "us", "vegan")["diet"] == "vegan" for _ in range(2000))
         within(self, same / 2000.0, 0.9 + 0.1 * 0.03, 2000, msg="child diet")
 
+    def test_the_minors_of_a_house_follow_the_first_adults_diet(self):
+        rooms, followed = _rooms("master_bedroom", "bedroom", "bedroom", "bedroom", "bedroom", "living_room"), []
+        for seed in range(1500):
+            comp = profile.compose(random.Random("profile:{}".format(seed)),
+                                   {"residents": {"composition": "couple_with_children"}, "pets": "none"})
+            config = {"rooms": rooms, "start_room": "living_room_1",
+                      "people": profile.people_records(random.Random(seed), comp, rooms, "living_room_1")}
+            profile.apply_profiles(random.Random("profile:{}:people".format(seed)), config, comp, "2026-10-09T10:00:00",
+                                   "autumn", "us")
+            diets = {pid: p["profile"]["diet"] for pid, p in config["people"].items()}
+            self.assertEqual(diets, {pid: p["preferences"]["diet"] for pid, p in config["people"].items()})
+            if diets["resident_1"] != "omnivore":
+                followed += [d == diets["resident_1"] for pid, d in diets.items() if pid.startswith("child_")]
+        self.assertGreater(len(followed), 200)
+        self.assertGreater(sum(followed) / len(followed), 0.85)
+
     def test_weekly_patterns_by_age(self):
         rng = random.Random("w")
         self.assertEqual(profile.weekly_pattern(rng, {"role": "child", "age": 8}), "school")
@@ -276,6 +302,10 @@ class Profiles(unittest.TestCase):
         self.assertEqual(homes["child_1"], homes["child_2"])
         self.assertEqual(homes["child_3"], "master_bedroom_1")
         self.assertEqual((sharing, overflow), ([["child_1", "child_2"]], []))
+        homes, sharing, overflow = profile.assign_bedrooms({"relation": "self"}, dict(family, elder_1={"role": "elderly", "age": 80}),
+                                                           _rooms("master_bedroom", "bedroom", "bedroom", "living_room"), "living_room_1")
+        self.assertEqual(sorted([homes["elder_1"], homes["child_1"]]), ["bedroom_1", "bedroom_2"])     # the minors pair up for it
+        self.assertEqual((homes["child_3"], sharing, overflow), ("master_bedroom_1", [["child_1", "child_2"]], []))
         nursery = _rooms("master_bedroom", "nursery", "living_room")
         homes, _, _ = profile.assign_bedrooms({}, {"resident_1": {"role": "adult"}, "child_1": {"role": "infant", "age": 0.3}}, nursery, "living_room_1")
         self.assertEqual(homes["child_1"], "nursery_1")
@@ -585,6 +615,36 @@ class Houses(unittest.TestCase):
         for kind in ("smartphone", "key", "wallet"):
             self.assertGreaterEqual(kinds[kind] / float(adults), 0.75, kind)
 
+    def test_what_lies_about_has_room_at_home(self):
+        """All of it put back at once, as someone tidying up would: the coat hooks and the counter by the phones fill up
+        while a bag or a phone lies elsewhere, and its owner then names a place that has room."""
+        moved = 0
+        for seed in range(12):
+            config, _ = generated(seed)
+            ents, state = config["entities"], {"entities": config["entities"], "rooms": config["rooms"]}
+            for pid, person in sorted(config["people"].items()):
+                storage = (person.get("preferences") or {}).get("storage") or {}
+                for habit, eid in [(h, e) for h in (person.get("habits") or {}).values() for e in h["items"]]:
+                    rec, home = ents[eid], ents[eid].get("home")
+                    if home not in ents or home == rec["location"]:
+                        continue
+                    self.assertEqual((storage[eid], habit["home"]), (home, home), (seed, eid))
+                    self.assertNotIn(home, [a[0] for a in habit["alt"]], (seed, eid))
+                    place = ents[home]
+                    if place.get("hang_slots"):
+                        hung = [e for e in ents.values() if e["location"] == home and e.get("relation") == "hung"]
+                        self.assertLess(len(hung), place["hang_slots"], (seed, eid, home))
+                        rec.update(location=home, relation="hung")
+                    elif place.get("container"):
+                        self.assertEqual(contain.fits(state, eid, home), (True, None), (seed, eid, home))
+                        rec.update(location=home, relation="in")
+                    else:
+                        spot = geometry.surface_spot(state, home, eid)
+                        self.assertIsNotNone(spot, (seed, eid, home))
+                        rec.update(location=home, relation="on", spos=spot)
+                    moved += 1
+        self.assertGreater(moved, 5)
+
     def test_displaced_items_sit_at_one_of_their_habit_alternatives(self):
         moved = 0
         for config, _ in self.houses.values():
@@ -701,6 +761,27 @@ class Houses(unittest.TestCase):
                 self.assertEqual(len({(c["material"], c.get("color")) for c in chairs}), 1 if chairs else 0)
         for kind in ("coir_doormat", "decorative_pillow", "rain_umbrella", "passport", "tool_scissors"):
             self.assertGreater(types[kind], 0, kind)
+
+    def test_the_umbrella_goes_back_in_its_stand(self):
+        self.put_back("rain_umbrella", "umbrella_stand")
+
+    def test_the_spare_sheets_go_back_on_their_shelf(self):
+        for kind in ("flat_sheet", "fitted_sheet"):
+            self.put_back(kind, "closet_shelving")
+
+    def put_back(self, kind, holder_type):
+        """The robot takes the thing of that type from its holder and puts it straight back."""
+        config, _ = generated(1, residents="none", pets="none")
+        ents = config["entities"]
+        eid = next(e for e, rec in sorted(ents.items()) if rec["type"] == kind and ents[rec["location"]]["type"] == holder_type)
+        holder = ents[eid]["location"]
+        config["robot"] = {"room": ents[holder]["location"], "pos": None}
+        env = HouseEnv(config, seed=1)
+        env.reset()
+        for step in (("approach", holder), ("crouch",), ("pick_up", eid), ("place", eid, holder)):
+            result = env.step(*step)
+            self.assertTrue(result["ok"], (step, result["message"]))
+        self.assertEqual(env.privileged_state()["entities"][eid]["location"], holder)
 
     def test_missing_types_are_noted_never_forced(self):
         registry = default_registry()

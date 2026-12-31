@@ -19,7 +19,7 @@ import json
 from pathlib import Path
 
 from ..kernel.plugins import furnisher
-from .furnishings import Index, first_known, floor, front_door, gen2, note, put, rooms_of, weighted
+from .furnishings import Index, first_known, floor, front_door, gen2, note, put, rehome, rooms_of, weighted
 from .place import Placer
 from .profile import age_of, asleep_at
 
@@ -31,7 +31,6 @@ AREAS = {"kitchen": ("kitchen",), "living": ("living_room",), "office": ("office
          "entry": ("entryway", "mudroom")}
 LABELLED = {"junk_drawer": ("drawer", "junk drawer"), "top_drawer": ("drawer", "top drawer"),
             "filing_cabinet": ("cabinet", "filing cabinet")}
-LONG_ITEMS_IN_STANDS = ("rain_umbrella",)
 PHONE_ROLES = ("adult", "teen", "elderly", "child")
 
 
@@ -63,6 +62,7 @@ class _Run(object):
         self.shoes_off = bool((config.get("metadata") or {}).get("shoes_off"))
         self.listed = ((config.get("household") or {}).get("profile") or {}).get("composition") == "list"
         self.start = datetime.datetime.fromisoformat((config.get("clock") or {}).get("start"))
+        self.astray = []        # (id, home spots, garment) of what lies about, for settle_homes
         self.owned = {}
         for eid in sorted(config["entities"]):
             owner = config["entities"][eid].get("owner")
@@ -135,8 +135,6 @@ class _Run(object):
             if eid:
                 self.c["entities"][eid]["in_pocket"] = True
             return eid
-        if type_name in LONG_ITEMS_IN_STANDS and self.c["entities"][ref].get("type") == "umbrella_stand":
-            return self._stand(ref, type_name, **props)
         return put(self.p, self.idx, ref, type_name, garment=garment, **props)
 
     def _pocket(self, garment):
@@ -146,18 +144,6 @@ class _Run(object):
                 return eid
         eid = self.p.make("garment_pocket", garment, label="pocket", pocket_name="front_right")
         self.c["entities"][eid]["relation"] = "part"
-        return self.idx.add(eid)
-
-    def _stand(self, stand, type_name, **props):
-        """An umbrella stands upright with its handle above the rim (taller than the stand's inner height, which
-        Placer.inside's box fit would refuse); the stand's volume still limits how many fit."""
-        item = self.reg.make(type_name, stand, **props)
-        used = sum(float(e.get("volume_l", 0)) for e in self.c["entities"].values() if e.get("location") == stand)
-        if used + float(item.get("volume_l", 0)) > float(self.c["entities"][stand].get("capacity_l", 0) or 0) + 1e-9:
-            return None
-        item["relation"] = "in"
-        eid = self.p.new_id(type_name)
-        self.c["entities"][eid] = item
         return self.idx.add(eid)
 
     def place_item(self, pid, kind, type_name, homes, alts, tidiness, garment=False, **props):
@@ -171,7 +157,9 @@ class _Run(object):
         eid, home = None, spots[0]
         if options and self.rng.random() < displacement_probability(tidiness):
             eid = self.place_at(weighted(self.rng, options), type_name, garment=garment, owner=pid, home=home[1], **props)
-        if eid is None:
+        if eid:
+            self.astray.append((eid, spots, garment))
+        else:
             for spot in spots:
                 eid = self.place_at(spot, type_name, garment=garment, owner=pid, home=spot[1], **props)
                 if eid:
@@ -182,6 +170,23 @@ class _Run(object):
             return None, None
         self.owned.setdefault(pid, []).append(eid)
         return eid, home
+
+    def settle_homes(self):
+        """Other things may have filled the home of what lies about: its home is then the next of its homes that takes it
+        with the rest of what lies about back in place."""
+        held = []
+        for eid, spots, garment in self.astray:
+            rec = self.c["entities"][eid]
+            for spot in spots:
+                if spot[0] != "floor" and spot[1] != rec["location"]:
+                    probe = self.place_at(spot, rec["type"], garment=garment, eid="held_" + eid)
+                    if probe is None:
+                        continue
+                    held.append(probe)
+                rehome(self.c, eid, spots[0][1], spot[1])
+                break
+        for eid in held:
+            del self.c["entities"][eid]
 
     def alternatives(self, pid, alts, home):
         """[(spot, weight)] of the alternatives that exist in this house, never the home itself."""
@@ -382,3 +387,4 @@ def belongings(config, rng, opts, registry):
     for pid in sorted(run.people):
         run.resident(pid)
     run.household()
+    run.settle_homes()

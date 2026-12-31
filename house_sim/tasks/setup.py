@@ -1550,7 +1550,7 @@ def physics_problems(ctx):
             if rec.get("rooted"):       # it grows out of its pot: what has to fit is its root ball
                 width = float(rec.get("root_ball_cm") or 0.0) / 100.0
                 rec = dict(rec, size_m=[width, width, float(rec.get("root_ball_depth_cm") or 0.0) / 100.0])
-            if not contain.box_fits(rec.get("size_m") or [0.1, 0.1, 0.1], parent.get("inner_size_m")) or \
+            if not contain.box_fits(rec.get("size_m") or [0.1, 0.1, 0.1], contain.inner_size(parent)) or \
                     not contain.opening_ok(rec, parent):
                 problems.add("{} does not fit in {}".format(eid, loc))
             capacity = float(parent.get("capacity_l", 0) or 0)

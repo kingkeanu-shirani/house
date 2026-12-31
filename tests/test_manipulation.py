@@ -1191,6 +1191,16 @@ class PackTests(unittest.TestCase):
         from house_sim.systems.manipulation.stacking import transport_test
         self.assertEqual(transport_test(e.world, "box", 0.3), ["glass"])
 
+    def test_an_umbrella_packs_into_its_stand_as_it_is_placed_there(self):
+        m = Mini()
+        m.add("stand", "umbrella_stand", "living", pos=[2, 2])
+        m.add("umbrella", "rain_umbrella", "living", pos=[2, 3])
+        m.add("pole", "generic_item", "living", label="pole", size_m=[0.04, 0.04, 1.3], volume_l=1.6, pos=[3, 2])
+        e = m.env(pos=(1, 2), hold={"right": "umbrella", "left": "pole"})
+        ok(self, e.step("pack", "umbrella", "stand"))
+        self.assertEqual(ent(e, "umbrella")["location"], "stand")
+        self.assertEqual(e.step("pack", "pole", "stand")["message"], "It does not fit inside")      # it would topple it
+
     def test_unpack_takes_the_top_item_and_refuses_buried_ones(self):
         e = self._scene().env(pos=(1, 2), hold={"right": "books", "left": "glass"})
         ok(self, e.step("pack", "books", "box"))

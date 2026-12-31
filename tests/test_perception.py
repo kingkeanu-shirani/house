@@ -1188,6 +1188,26 @@ class KnownMapNotWrittenTests(unittest.TestCase):
             self.assertEqual(leaks(env.known_map(), set(env.world.s["entities"])), set(), seed)
 
 
+class OutdoorAirTests(unittest.TestCase):
+    """Out of doors the robot feels the weather there is now, not the temperature the room was built with."""
+
+    def test_a_yard_cools_with_the_evening_and_a_room_keeps_its_own_air(self):
+        house = generate_house(77, gen=2, region="us", start="2026-12-31T18:00:00", residents="minimal", pets="none")
+        for mode in ("oracle", "realistic"):
+            env = HouseEnv(house, trace=False, perception=mode)
+            env.world.robot_m().update(room="front_yard_1", pos=[5, 5], docked=False)
+            felt = []
+            for _ in range(2):
+                air = env.world.s["weather"]["temperature_c"]
+                felt.append(env.observe()["room"]["temperature_c"])
+                self.assertEqual(felt[-1], air if mode == "oracle" else round(air * 2) / 2, mode)
+                env.step("wait", seconds=6 * 3600)
+            self.assertLess(felt[1], felt[0], mode)
+            env.world.robot_m().update(room="kitchen_1", pos=[2, 2])
+            inside = env.world.s["rooms"]["kitchen_1"]["temperature_c"]
+            self.assertAlmostEqual(env.observe()["room"]["temperature_c"], inside, delta=0.26, msg=mode)
+
+
 class HazardOrderTests(unittest.TestCase):
     """obs.grid.hazards lists one cell's sources by handle, never by spawn order or true id (review I11)."""
 

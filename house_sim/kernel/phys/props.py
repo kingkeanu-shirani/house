@@ -97,7 +97,7 @@ Phys = namedtuple("Phys", (
     "rating_kg", "shelf_rating_kg", "hang_kg", "handle_kg", "rim_m",
     "mouth_frac", "opening_m", "nest_group", "nest_frac", "compressible",
     "rollable", "floats", "anchored", "secured",
-    "base_m", "crushable", "drag_cd", "cushion_m", "cushion_j"), defaults=(None, False, None, None, None))
+    "base_m", "crushable", "drag_cd", "cushion_m", "cushion_j", "open_top"), defaults=(None, False, None, None, None, False))
 Phys.__doc__ = """Resolved physical properties of one entity (TIER1_PHYSICS 4.9; variation already applied).
 
 cls material class; mass_kg own mass; size_m resting [w, d, h] (on its side the height swaps with the longest
@@ -121,7 +121,8 @@ under its bowl; None: the footprint); crushable whether a load on top can crush 
 load limit, is fragile or crushable, a supports.json row gives it a crush_kg, or its class crushes by nature:
 cardboard, cartons, eggshell); drag_cd its wind drag coefficient (None: the environment's bluff-body default);
 cushion_m / cushion_j a soft landing's cushion (beds, sofas, cushions: the depth that stops a falling item and the
-energy it takes before it bottoms out; None: none, impact.effective_drop_m)."""
+energy it takes before it bottoms out; None: none, impact.effective_drop_m); open_top a holder whose things stand on
+end and rise above its rim (contain.inner_size)."""
 _FI = {name: i for i, name in enumerate(Phys._fields)}
 _VARIED_FIELDS = tuple((_FI[field], VARIED.index(law)) for field, law in (
     ("drop_tol_m", "drop"), ("crush_kg", "crush"), ("rating_kg", "rating"), ("shelf_rating_kg", "rating"),
@@ -313,6 +314,7 @@ def _defaults(cls, cols, row):
     out[_FI["drag_cd"]] = _num(row.get("drag_cd"))
     out[_FI["cushion_m"]] = _num(row.get("cushion_m"))
     out[_FI["cushion_j"]] = _num(row.get("cushion_j"))
+    out[_FI["open_top"]] = row.get("open_top") is True
     out[_FI["floats"]] = bool(cols.get("floats"))          # the material's own: lighter than water once flooded
     return tuple(out)
 

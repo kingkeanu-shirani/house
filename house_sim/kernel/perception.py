@@ -54,7 +54,7 @@ People, requests and memory (kernel v3.1, docs/design/TIER1_SWEEP.md 6.1, 7.1, 1
 import contextlib
 import copy
 
-from . import body, clock, geometry, proprio
+from . import body, clock, geometry, physics, proprio
 from .plugins import HOOKS, OBSERVERS, run_hooks
 from .world import STRICT_INDEX
 
@@ -686,6 +686,8 @@ class Perception:
         cols, rows = geometry.grid_size(room)
         public_room["grid"] = {"cols": cols, "rows": rows, "cell_m": geometry.CELL}
         public_room["light_level"] = level
+        if room.get("outdoor"):     # the open air has the weather's temperature, not the one stored at the start
+            public_room["temperature_c"] = physics.room_temperature(state, rid)
         if not powered:             # its map stays (size, grid); light, air temperature and humidity are sensed
             for key in ("light_level", "temperature_c", "humidity"):
                 public_room.pop(key, None)

@@ -460,7 +460,7 @@ of state, so replays and other processes see the same thresholds and no new fiel
   `combustible`;
 * heat: `c_p`, `heat_limit_c`, `melt_c`, `shock_k`;
 * ratings: `rating_kg`, `shelf_rating_kg`, `hang_kg`, `handle_kg`, `rim_m`;
-* containment: `mouth_frac`, `opening_m`;
+* containment: `mouth_frac`, `opening_m`, `open_top`;
 * stability and motion: `rollable`, `floats` (bulk density < 1000 and waterproof), `anchored`, `secured`.
 
 Variation (section 4.7) is already applied.
@@ -646,7 +646,9 @@ metre is the risk x 0.1. Felt, sliders and casters score 0.
 **Containment:** `fits(state, item, container, count_existing=True) -> (ok, reason)` checks, in order:
 
 1. **Box fit.** Sorted dimensions fit (the current `fits_inside`). Long items may also fit **diagonally** when
-   `L <= sqrt(W² + D² + H²) - t` and `t <= 0.3 * min(W, D, H)`, where t is the second-largest item dimension.
+   `L <= sqrt(W² + D² + H²) - t` and `t <= 0.3 * min(W, D, H)`, where t is the second-largest item dimension. In an
+   open-topped holder (`supports.json` `open_top`: an umbrella stand) things stand on end with their centre of mass
+   inside, so its inner height counts twice.
 2. **Opening.** The two smallest item dimensions must pass `opening_m`. Without it, the opening is
    `inner[:2] * mouth_frac`, and is unrestricted when neither is given. Items with softness >= 0.6 squeeze through
    1.5x.

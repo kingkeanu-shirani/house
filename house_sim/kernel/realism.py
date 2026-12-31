@@ -3757,13 +3757,14 @@ class Realism:
         for key, value in room.items():
             if key in hidden or str(key).startswith("_"):
                 continue
+            if key == "temperature_c" and _num(value) is not None:      # first: outdoors it is the weather's, not raw's
+                out[key] = self.render_room(rid, key, value)
+                continue
             if key not in ROOM_GLANCE and (key not in raw or raw.get(key) != value) and key not in ("floor_hazards", "wet_cells"):
                 out[key] = _strip_private(value)      # an observer already rendered (or added) this percept
                 continue
             if key in ROOM_GLANCE or key in extra:
                 out[key] = _strip_private(value)
-            elif key == "temperature_c" and _num(value) is not None:
-                out[key] = self.render_room(rid, key, value)
             elif key == "humidity" and _num(value) is not None:
                 out[key] = _bucket(_num(value), (0.3, 0.6), ("dry", "comfortable", "humid"))
         if _num(out.get("light_level")) is not None:

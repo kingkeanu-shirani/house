@@ -28,6 +28,7 @@ import copy
 import math
 
 from ..kernel import geometry
+from ..kernel.phys import contain
 
 # the fields that say where a thing is (cleared when arrange moves it)
 PLACEMENT_FIELDS = ("spos", "pos", "shelf", "inner_spos", "held_hand", "held_grip", "pack_orientation")
@@ -643,7 +644,7 @@ class Placer:
         record = self.reg.make(type_name, container_id, **props)
         record["relation"] = "in"
         size = record.get("size_m") or [0.1, 0.1, 0.1]
-        inner = parent.get("inner_size_m")
+        inner = contain.inner_size(parent)
         if not geometry.fits_inside(size, inner):
             return None
         if inner and "pack_orientation" not in record:

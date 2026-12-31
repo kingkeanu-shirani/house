@@ -493,6 +493,19 @@ class ContainmentTests(unittest.TestCase):
             self.assertEqual(contain.box_fits(item, inner), geometry.fits_inside(item, inner))
         self.assertEqual(contain.fits(self.state, rec(size_m=[0.9, 0.2, 0.2]), "bin"), (False, "It does not fit inside"))
 
+    def test_an_umbrella_stand_holds_what_rises_above_its_rim(self):
+        umbrella, state = rec(size_m=[0.08, 0.08, 0.9], volume_l=1.5), self.state
+        state["entities"]["stand"] = rec(type="umbrella_stand", location="living", accepts_items=True, container=True,
+                                         capacity_l=4.0, inner_size_m=[0.22, 0.22, 0.5], size_m=[0.25, 0.25, 0.55])
+        self.assertEqual(contain.fits(state, umbrella, "stand"), (True, None))
+        bucket = dict(state["entities"]["stand"], type="generic_item")               # as deep, but no stand
+        self.assertEqual(contain.fits(state, umbrella, bucket), (False, "It does not fit inside"))
+        for size in ([0.04, 0.04, 1.3], [0.4, 0.3, 0.05]):                           # would topple it; wider than it
+            self.assertEqual(contain.fits(state, rec(size_m=size), "stand"), (False, "It does not fit inside"))
+        for n in "ab":
+            state["entities"][n] = rec(size_m=[0.08, 0.08, 0.9], volume_l=1.5, location="stand", relation="in")
+        self.assertEqual(contain.fits(state, umbrella, "stand"), (False, "Not enough room inside"))
+
     def test_openings(self):
         pencil = rec(size_m=[0.007, 0.007, 0.19], shape="cylinder")
         cube = rec(size_m=[0.03, 0.03, 0.03])
