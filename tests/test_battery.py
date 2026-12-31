@@ -1278,6 +1278,24 @@ class GuessRateTests(unittest.TestCase):
         self.assertEqual(result["summary"]["budget"]["by_family"], {"B4.blind": 4, "B4.see": 3})
 
 
+class ReferenceModeTests(unittest.TestCase):
+    def test_a_reference_verified_in_another_mode_is_run_anew(self):
+        """--modes own: the battery compared its own run with the reference of the spec's mode, where the robot need not
+        look first, and called the reference not deterministic (a harness error, G7)."""
+        load_domains()
+
+        def run(out):
+            builds = {"mode": out["mode"], "references": out["references"], "extras": out["extras"]}
+            return battery.run(books_spec(), builds, out["references"], [0], GEO, "standard", families=("B4",))
+        want, got = battery_run("books", families=("B4",)), run(trials("books", verify.OWN, (0,)))
+        self.assertEqual(got["harness_errors"], [])
+        self.assertEqual(*[{r["id"]: r["outcome"] for r in result["runs"]} for result in (got, want)])
+        # a reference of the battery's own mode that does not repeat is still an error
+        out = copy.deepcopy(trials("books", GEO, (0,)))
+        out["references"][0]["trace"].pop()
+        self.assertIn("does not replay deterministically", run(out)["harness_errors"][0])
+
+
 class BranchTests(unittest.TestCase):
     """Two branches decided by a label: the other branch's plan, never-do and always-do fail."""
 

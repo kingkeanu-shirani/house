@@ -971,7 +971,8 @@ class TimingVacuityTests(unittest.TestCase):
         # c_random multiplies by the B5a discordant-failure share (19.1): the battery's share, not a constant None
         class Battery(object):
             @staticmethod
-            def run(*_args, **_kwargs):
+            def run(_spec, builds, *_args, **_kwargs):
+                self.assertEqual(builds["mode"], verify.OWN)            # the mode the references ran in
                 return {"ran": True, "runs": [], "b5a_discordant_failure_share": 0.75}
         with schema4_keys(), mock.patch.object(verify, "_battery_module", return_value=Battery):
             record = verify.verify_spec(book_spec(), "standard", seeds=[0], modes=[verify.OWN], mustpass="none",

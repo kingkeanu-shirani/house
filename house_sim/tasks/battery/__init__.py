@@ -135,7 +135,11 @@ def allowances(traces):
 
 
 def prepare(spec, builds, traces, seeds, mode, snapshots=True, root=None):
-    """The seeds' material (trace.Seed per seed of V with a reference) and the harness errors found preparing it."""
+    """The seeds' material (trace.Seed per seed of V with a reference) and the harness errors found preparing it. A
+    trace of another mode than the battery's (--modes own) is left out: the re-run's own is the reference here."""
+    if (builds or {}).get("mode", mode) != mode:
+        traces = {seed: {k: v for k, v in ref.items() if k not in ("trace", "tops", "saves", "waits")}
+                  for seed, ref in (traces or {}).items()}
     extras = (builds or {}).get("extras")
     if extras is None:
         extras = allowances(traces)

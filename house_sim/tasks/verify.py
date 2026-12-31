@@ -2907,7 +2907,7 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
     stop = not record["core"]["ok"]
     # S5: the batteries (standard, full) -- WP6
     battery_mod = _battery_module()
-    builds = {"mode": EVAL_GEOM, "references": geo.get("references"), "extras": geo.get("extras"),
+    builds = {"mode": geo.get("mode"), "references": geo.get("references"), "extras": geo.get("extras"),
               "budget": record["budget"], "expected": expected, "cpu_s": core_cpu,
               "protect_live": record["protect"]["live_refs"]}
     record["battery"] = {"ran": False}
