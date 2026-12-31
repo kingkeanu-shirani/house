@@ -308,6 +308,29 @@ class ToldTests(unittest.TestCase):
                 self.assertTrue(told(env, any=[yes]), (field, value))
             self.assertFalse(told(env, any=[no]), (field, value))
 
+    def test_a_legacy_number_is_read_like_a_spoken_one(self):
+        weight, eggs = {"value": 1.2, "unit": "kg", "tol": 0.1}, {"value": 6, "of": "egg"}
+        temp, level = {"value": 62, "unit": "C", "tol": 1}, {
+            "value": 33, "unit": "percent", "quantity": "percent", "tol": 3}
+        for field, value, body, right in (
+                ("weight", "1200 g", weight, True), ("weight", "1,200 g", weight, True),
+                ("weight", "1 1/5 kg", weight, True), ("weight", "1.15-1.25 kg", weight, True),
+                ("weight", "1-2 kg", weight, False), ("weight", "200 g", weight, False),
+                ("weight", "12,000 g", weight, False), ("eggs", "6", eggs, True), ("eggs", "six", eggs, True),
+                ("eggs", "half a dozen", eggs, True), ("eggs", "two boxes, six eggs", eggs, True),
+                ("eggs", "a dozen", eggs, False), ("eggs", "five or six", eggs, False),
+                ("eggs", "six or five", eggs, False), ("eggs", "some", eggs, False),
+                ("temp_c", "one of the two probes shows 62", temp, True), ("temp_f", "143.6 degrees", temp, True),
+                ("temp_c", "-62", temp, False), ("fill_percent", "a third", level, True),
+                ("fill_percent", "33", level, True), ("fill_percent", "two thirds", level, False),
+                ("leak", 1, {"any": ["leak"]}, True),
+                ("leak", 0, {"any": ["leak"]}, False), ("leak", 0, {"any": ["not leak"]}, True),
+                ("leak", 1, {"any": ["not leak"]}, False)):
+            env = env_for()
+            look_at(env, "pipe_1")
+            do(env, "report", target="pipe_1", field=field, value=value, to="ann")
+            self.assertEqual(told(env, **body), right, (field, value))
+
     def test_a_list_in_a_legacy_value(self):
         env = env_for()
         look_at(env, "pipe_1")

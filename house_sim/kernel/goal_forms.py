@@ -90,8 +90,6 @@ _MEASURE = re.compile(r"\(\d[^)]*\)$")
 _NUMBERED = re.compile(r"\b(?:(?:of|on|at|in|for|from) )?(?:the )?[a-z]+ \d+\b")       # "panel 5": which one, not what
 _QUESTION = re.compile(r"[^.!?\n]*(?:\?|\byes\s*(?:or|/)\s*no\b)")
 _LEVEL = re.compile(r"\b(\d+) thousandth")
-_CHOICE = re.compile(r"\d[^,.;]{0,12}\bor\b\s*\d")         # "37 or 38", "37 C or 38 C"
-_NUMBER = re.compile(r"(-?\d+(?:\.\d+)?)\s*(%|[a-z\u00b0]+)?", re.I)
 # an adult's arm (0.72 m, people/common.py ARM_REACH_M) plus a seated or standing lean (0.3 to 0.4 m past the arm,
 # Duncan 1990's functional reach), from the middle of the person's 0.5 m cell to the nearest edge of the thing
 REACH_M = 1.2
@@ -533,6 +531,7 @@ class _Wanted(object):
             return self._number_in(rec)
         if kind == "field":
             value = rec.get("value")
+            value = bool(value) if value in (0, 1) else value           # "leak": 1 is a yes
             text = "" if value is None else "no {}".format(rec.get("field")) if value is False else \
                 "{} {}".format(rec.get("field"), "" if value is True else value)
             return _field_says(rec.get("field") or "", value, self) or self.in_text(text, meant=False)
@@ -567,15 +566,39 @@ class _Wanted(object):
         if _number(value):
             n, unit = value, unit or want["unit"]
         else:                       # a text: the number with its unit or what was counted behind it, else the first
-            found = _NUMBER.findall(value) if isinstance(value, str) else []
-            if not found:
-                return None
-            units = [reports.unit_of(u, want["quantity"])[1] if u else None for _, u in found]
-            k = next((k for k, (_, u) in enumerate(found) if units[k] or u and dialogue.phrase(u) == self.of), 0)
-            if len(found) > 1 and _CHOICE.search(value):
-                return False
-            n, unit = float(found[k][0]), units[k] or unit or want["unit"]
-        return self._near(reports.convert(n, unit, want["quantity"]) if unit else n)
+            found = self._numbers_of(value) if isinstance(value, str) else []
+            if not found or None in found:
+                return False if found else None
+            _, n, own = max(found, key=lambda f: f[0])          # (the first of the best)
+            unit = own or unit or want["unit"]
+        return all(self._near(reports.convert(x, unit, want["quantity"]) if unit else x) for x in _list(n))
+
+    def _numbers_of(self, value):
+        """[(rank, numbers, unit or None)] in the text of a legacy value, as the speech parser reads them ("1,200 g",
+        "half a dozen"): rank 2 with a unit of what is wanted or what is counted behind it, 0 for a bare word ("one of
+        the two shows 62"), else 1. A range has two numbers; None among them stands for a choice ("38 or 37")."""
+        toks, quantity = speech.tokenize(value), self.number["quantity"]
+        ws, out, i, last = [t.w for t in toks], [], 0, 0
+        while i < len(ws):
+            num = speech._number_at(ws, i, len(ws))
+            if num is None:
+                i += 1
+                continue
+            low, num = speech._range_at(value, toks, i, num, len(ws))
+            got = speech._quantity_at(ws, num, len(ws))
+            n, unit, end = (got[0], got[2], got[3]) if got and got[1] == quantity else (num[0], None, num[1])
+            if unit and ws[end - 1] in ("degrees", "degree", "zero"):
+                unit = None                         # in the unit of the field
+            elif not unit and end < len(ws):
+                unit = reports.unit_of(ws[end], quantity)[1]
+            if not unit and quantity == "percent" and 0 < n < 1 and "." not in ws[i]:
+                unit = "fraction"                   # "a third full"
+            if last and ws[i - 1] == "or" and not {",", ".", ";"} & set(ws[last:i]):
+                out.append(None)
+            rank = 2 if unit or end < len(ws) and dialogue.phrase(ws[end]) == self.of else int(ws[i][-1].isdigit())
+            out.append((rank, [n] if low is None else [low, n], unit))
+            i = last = end
+        return out
 
     def in_claim(self, claim):
         """Whether one spoken claim (kernel/speech.py) says it, whatever it is about (a number: None when the claim

@@ -2483,7 +2483,8 @@ class _Parse(object):
                 # weighs; "the gap is 90 cm" names no thing
                 if gap and (of, gap) != ("distance", "unnamed") or \
                         uend < b and ws[uend] in lex["differences"] | lex["limits"] or \
-                        ws[uend:min(b, uend + 2)] in (["to", "spare"], ["of", "space"], ["of", "room"]) or "by" in ws[max(a, idx - 2):idx] or \
+                        ws[uend:min(b, uend + 2)] in (["to", "spare"], ["of", "space"], ["of", "room"]) or \
+                        "by" in ws[max(a, idx - 2):idx] or \
                         of == "distance" and subj is None and not gap or \
                         of == "height" and _HUNG & set(ws[a:idx] + ws[uend:min(b, uend + 3)]):
                     c["ambiguous"] = True

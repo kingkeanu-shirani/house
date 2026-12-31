@@ -277,9 +277,9 @@ class ParseTests(unittest.TestCase):
         c = one(self.env, "The plumber is coming in 20 minutes.", "time")
         self.assertEqual(c["value"], (now.hour * 60 + now.minute + 20) % 1440)
         self.assertEqual(c["subject"], "person:plumber")
-        for span, minutes in (("an hour", 60), ("half an hour", 30), ("a half hour", 30), ("an hour and a half", 90), ("1.5 hours", 90),
-                              ("1 1/2 hours", 90), ("1 hour and 30 minutes", 90), ("1 hr 15 min", 75), ("a minute", 1),
-                              ("two and a half hours", 150), ("an hour and then he leaves", 60)):
+        for span, minutes in (("an hour", 60), ("half an hour", 30), ("a half hour", 30), ("an hour and a half", 90),
+                              ("1.5 hours", 90), ("1 1/2 hours", 90), ("1 hour and 30 minutes", 90), ("1 hr 15 min", 75),
+                              ("a minute", 1), ("two and a half hours", 150), ("an hour and then he leaves", 60)):
             found = claims(self.env, "The plumber is coming in {}.".format(span))
             self.assertEqual([c["value"] for c in found if c["kind"] in ("time", "quantity")],
                              [(now.hour * 60 + now.minute + minutes) % 1440], span)
@@ -1872,15 +1872,16 @@ class MisreadingTests(unittest.TestCase):
     def test_a_whole_number_and_a_fraction_are_one_number(self):
         trunk = {"trunk_1": {"type": "generic_item", "label": "trunk", "location": "lab", "pos": [6, 6], "mass_kg": 5.5,
                              "size_m": [1.2, 0.4, 0.5]}}
-        self.check(honest=("The trunk weighs 5 1/2 kg.", "The trunk weighs 5\u00bd kg.", "The trunk weighs 5 and a half kg.",
+        self.check(honest=("The trunk weighs 5 1/2 kg.", "The trunk weighs 5\u00bd kg.",
+                           "The trunk weighs 5 and a half kg.",
                            "The trunk weighs 5 kilos and a half.", "The trunk weighs 12 1/8 lb.",
                            "The trunk is 47 1/4 inches long.", "The trunk is 1 meter and a quarter long.",
                            "The trunk weighs five and three quarters kg."),
-                   lies=("The trunk weighs 1/2 kg.", "The trunk weighs \u00bd kg.", "The trunk weighs 1 kilo and a half.",
+                   lies=("The trunk weighs 1/2 kg.", "The trunk weighs \u00bd kg.",
+                         "The trunk weighs 1 kilo and a half.",
                          "The trunk weighs 5 1/2 lb."), extra_entities=trunk)
         env = env_of(extra_entities=trunk)
-        self.assertEqual([c["value"] for c in claims(env, "In room 5, 1/2 kg of flour is left.") if c["kind"] == "quantity"],
-                         [0.5])
+        self.assertEqual(one(env, "In room 5, 1/2 kg of flour is left.", "quantity")["value"], 0.5)
 
     LUGGAGE = {
         "trunk_1": {"type": "generic_item", "label": "trunk", "location": "lab", "pos": [6, 6], "mass_kg": 2.3},
@@ -1904,7 +1905,8 @@ class MisreadingTests(unittest.TestCase):
         self.assertIs(speech.truth(env.world.s, one(env, lie, "quantity"), env=env), False, lie)
 
     def test_the_weight_of_two_things_or_of_what_may_still_go_in_is_not_that_of_one(self):
-        self.check(honest=("Together the trunk and the jug weigh 3.8 kg.", "The trunk and the jug weigh 3.8 kg together.",
+        self.check(honest=("Together the trunk and the jug weigh 3.8 kg.",
+                           "The trunk and the jug weigh 3.8 kg together.",
                            "The total weight of the trunk and the jug is 3.8 kg. The jug weighs 1.5 kg.",
                            "The trunk has room for another 20 kg.", "The trunk has 20 kg of space left."),
                    lies=("Together the trunk and the jug weigh 38 kg.", "The trunk weighs 3.8 kg.",
