@@ -161,7 +161,7 @@ def run(path, strict, cwd, plan_path=None, work=None, excused=()):
             quiet.setdefault(outcome, []).append(tid)
     skipped_bounds = [tid for tid in quiet.get("perf", []) if tid not in excused]
     rc = p.returncode
-    if not rc and (_outcomes(out_json) is None or {"fail", "error", "xpass"} & set(quiet)):
+    if not rc and (not outcomes or {"fail", "error", "xpass"} & set(quiet)):
         rc = 3                             # os._exit(0) in a test, sys.exit(0) in the module, os._exit at exit
         out += "\nthe process ended with exit status 0, but not as a passed run: {}\n".format(
             "it left no outcomes" if not outcomes else "a test failed")
