@@ -371,7 +371,8 @@ def _ring_search(state, eid, rid, base, direction=None):
     cols, rows = geometry.grid_size(room)
     for radius in range(1, max(cols, rows) + 1):
         ring = [c for c in geometry.near_cells(base, room, radius)
-                if c not in own and c not in blocked and _inside(state, eid, rid, c) and min(geometry.chebyshev(c, b) for b in base) == radius]
+                if c not in own and c not in blocked and _inside(state, eid, rid, c) and
+                min(geometry.chebyshev(c, b) for b in base) == radius]
         if ring:
             return list(min(ring, key=key))
     return list(base[0])
@@ -379,8 +380,8 @@ def _ring_search(state, eid, rid, base, direction=None):
 
 def _ray_cell(state, eid, rid, base, direction):
     """The first floor cell past the footprint `base` on the line from eid's own position along `direction` (when
-    furniture stands there or eid is too wide for it, the free cell nearest it); None when eid has no position in rid or the line leaves the
-    room first."""
+    furniture stands there or eid is too wide for it, the free cell nearest it); None when eid has no position in rid
+    or the line leaves the room first."""
     point = statics.room_point(state, eid)
     if point is None or root_room(state, eid) != rid:
         return None
@@ -424,8 +425,8 @@ def landing_cell(state, eid, rid, prefer=None):
 
 
 def _free_cell(state, eid, rid, cell, direction):
-    """The given cell when eid fits on the grid from there and it is free of furniture, else the nearest free cell around it; without a
-    cell, landing_cell."""
+    """The given cell when eid fits on the grid from there and it is free of furniture, else the nearest free cell
+    around it; without a cell, landing_cell."""
     if cell is None:
         return landing_cell(state, eid, rid, direction)
     cell = (int(cell[0]), int(cell[1]))
