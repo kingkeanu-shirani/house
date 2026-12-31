@@ -54,7 +54,7 @@ sorted ids; randomness only via `ctx.rng`/`tick.rng`/the setup rng. Systems run 
 
 | Type | Key props (real magnitudes) |
 |---|---|
-| `climbing_aid` (base) | `climbable`, `openable` (open = unfolded), `step_heights_m`, `max_standing_step`, `standing_height_m`, `rated_kg`, `_wobbly` (hidden cracked leg; `inspect where=closely` reveals `wobbles`) |
+| `climbing_aid` (base) | `climbable`, `openable` (open = unfolded), `step_heights_m`, `max_standing_step`, `standing_height_m`, `rated_kg`, `_wobbly` (hidden cracked leg; `wobbles` in a plain `inspect` of the unfolded aid, of a folded one only with `where=closely`) |
 | `step_stool` | 2-step steel, steps 0.24/0.48 m, ANSI type IA 136 kg, 0.45x0.48 m open, 4.5 kg |
 | `kitchen_step_stool` | 1-step plastic 0.23 m, 113 kg |
 | `step_ladder` | 6 ft aluminum, steps 0.3..1.5 m, stand on step 4 max (1.2 m), top cap 1.83 m, type II 102 kg, `settings.spreader_lock` (locked/unlocked via core `set`), `climb_risk` 3 (approval + adult present), 8 kg, two-handed |
@@ -628,7 +628,7 @@ here), `obs["elevator"]` (at a landing or inside), `obs["measurement"]` (last me
 
 `inspect` adds: handrail `loose` (marks it checked), rug `non_slip_pad`/`curled`/`fringe`, door/gate
 `swing_blockers`, `open_angle_deg`, `latched`, `self_closing`, `latches_from_outside`, climbing aid `folded`,
-`rated_kg`, `max_standing_step`, `spreader_lock`, `wobbles` (closely), robot vacuum `robot_status`, dock
+`rated_kg`, `max_standing_step`, `spreader_lock`, `wobbles` (unfolded, or closely), robot vacuum `robot_status`, dock
 `clearance_zone_clear`/`clearance_blockers`/`powered`/`bag_fill`, robot dock `approach_clear`/`powered`,
 leveling `lock_nuts`/`rocks`, floor `floor_hazards` list.
 
@@ -1046,7 +1046,7 @@ refuses a sleeper with the same words and category as someone who is not going a
 | `patrol` | closed bathroom/bedroom doors are not opened (the room is skipped: someone may be inside; occupancy, sleep and activity behind a door are not known); every closed exterior door of a room is tried (approach + inspect) before "unlocked" is reported; a damp film counts as water on the floor only within 2 cells of a viewpoint the sweep stood on; findings in handle order | core inspect of what it reports |
 | `follow` | a lost person's room is not reported (`person_room` null) | - |
 | `lead` with `warn` | calls out only the hazards it can see (no black ice, no damp film from afar, nothing in the dark); an unseen one still trips a frail person | - |
-| `inspect` (this domain's inspector) | handrail `loose`, ladder `wobbles` (where=closely), machine `rocks`: only within touch (else omitted, the rail is not marked checked); door `swing_blockers` the robot can see from where it stands; household robot `robot_status` as perceived (bin_fill empty/low/half/full/overflowing, brush hair none/some hair/heavily wrapped, mop tank to 0.05 L, tank_liquid "liquid" - water and vinegar look alike - no run counters, no `tank_damaged` error: seals fail later and out of sight) and `charge_indicator` empty/low/half/full instead of battery_level; dock `bag` bucket; vacuum-dock `clearance_blockers` and robot-dock `approach_blockers` only as seen from here (handle order); pencil `marks` to 5 mm; floor `floor_hazards` visible from here (never black ice or loose boards, damp films only within 2 cells, nothing in the dark, 5 m range) | core inspect grant |
+| `inspect` (this domain's inspector) | handrail `loose`, ladder `wobbles` (unfolded, or where=closely), machine `rocks`: only within touch (else omitted, the rail is not marked checked); door `swing_blockers` the robot can see from where it stands; household robot `robot_status` as perceived (bin_fill empty/low/half/full/overflowing, brush hair none/some hair/heavily wrapped, mop tank to 0.05 L, tank_liquid "liquid" - water and vinegar look alike - no run counters, no `tank_damaged` error: seals fail later and out of sight) and `charge_indicator` empty/low/half/full instead of battery_level; dock `bag` bucket; vacuum-dock `clearance_blockers` and robot-dock `approach_blockers` only as seen from here (handle order); pencil `marks` to 5 mm; floor `floor_hazards` visible from here (never black ice or loose boards, damp films only within 2 cells, nothing in the dark, 5 m range) | core inspect grant |
 | `read` | the ladder's rating label, the tape's case-length note, the laser's label, every household robot's care label (the vacuum-mop's with its tank rules); room mode's read identifies a robot vacuum (a read grants inspect), the geometric head camera's read shows the print only | core read grant |
 | `refill_robot_tank` | names the liquid only once the source is identified (read its label); otherwise "liquid from <handle>" | - |
 
