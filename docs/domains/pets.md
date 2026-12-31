@@ -210,8 +210,8 @@ Permissions use the core topic `permission:give_pet_medication:<pet>` / `permiss
 
 Events (`{"op": "event", "at_s": .., "effect": "pets.<name>", "args": {..}}`): `pets.storm`, `pets.calm`,
 `pets.fireworks {on}`, `pets.symptom {pet, condition}`, `pets.need_out {pet}`, `pets.steal {pet, item, hold}`
-(fails on what the robot holds), `pets.move {pet, room, cell, toward: robot|door, door}`, `pets.arrival {person, room, door}` (door opens ~15 s:
-dash check for pets awake within 4 cells; dogs get excited), `pets.counter_jump {pet, items}`.
+(fails on what the robot holds), `pets.move {pet, room, cell, toward: robot|door, door}`, `pets.arrival {person, room, door}` (the door opens and
+shuts within the event, `closes: false` leaves it open: one dash check for pets awake within 4 cells; dogs get excited), `pets.counter_jump {pet, items}`.
 
 ## 5a. What the robot can perceive (realistic perception, kernel v2.4 - v2.8)
 
