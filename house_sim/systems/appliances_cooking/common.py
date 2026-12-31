@@ -588,11 +588,11 @@ def mass_kg(rec):
 def set_food_g(m, grams):
     """The food of record m weighs grams now (water boiled off, some sprayed out): mass_kg is that and its package, not
     the old mass less a step's share, which rounding would swallow; volume_l shrinks with it."""
-    old, grams = num(m["food"].get("qty_g")), max(0.0, grams)
-    m["food"] = dict(m["food"], qty_g=rnd(grams, 2))
-    m["mass_kg"] = rnd(num(m.get("tare_kg")) + grams / 1000.0, 5)
+    old, grams = num(m["food"].get("qty_g"), num(m.get("mass_kg")) * 1000.0), max(0.0, grams)
+    m["food"] = dict(m["food"], qty_g=rnd(grams, 5))
+    m["mass_kg"] = rnd(num(m.get("tare_kg")) + grams / 1000.0, 8)
     if m.get("volume_l") is not None and old > 0:
-        m["volume_l"] = rnd(num(m["volume_l"]) * grams / old, 6)
+        m["volume_l"] = rnd(num(m["volume_l"]) * grams / old, 8)
 
 
 def size3(rec):

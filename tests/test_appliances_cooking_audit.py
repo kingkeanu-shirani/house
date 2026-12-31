@@ -1314,6 +1314,30 @@ class StepLengthTests(unittest.TestCase):
                         wait(env, step)
                     self.assertEqual(stat(env, "spills") > 0, over, ent(env, "pot")["_vessel"])
 
+    def test_a_simmering_pot_loses_the_same_weight_whatever_the_waits(self):
+        got = []
+        for step in (1, 7, 30, 1260):
+            kit = Kit("electric_coil")
+            burners = kit.k["burner_lf"], kit.k["burner_rf"]
+            for pot, bid in zip(("pot", "water"), burners):
+                kit.item(pot, bid, relation="on", **dict(SAUCEPAN, open=False, temperature_c=95.0))
+                kit.c["entities"][bid]["settings"] = {"heat": "low"}
+            kit.c["entities"]["water"].update(liquid_container=True, liquid="water", liquid_l=1.0)
+            kit.add("soup", "soup", "pot", relation="in", temperature_c=95.0)
+            kit.c["entities"]["soup"]["tare_kg"] = 0.1
+            kit.c["entities"]["soup"]["mass_kg"] = 0.1 + kit.c["entities"]["soup"]["food"]["qty_g"] / 1000.0
+            before = kit.c["entities"]["soup"]["food"]["qty_g"]
+            env = kit.env()
+            for _ in range(1260 // step):
+                wait(env, step)
+            soup = ent(env, "soup")
+            self.assertAlmostEqual(soup["mass_kg"], 0.1 + soup["food"]["qty_g"] / 1000.0, places=6)
+            got.append((before - soup["food"]["qty_g"], 1000.0 * (1.0 - ent(env, "water")["liquid_l"])))
+        self.assertTrue(min(got[0]) > 5.0, got)
+        for lost in got:
+            for a, b in zip(lost, got[0]):
+                self.assertAlmostEqual(a, b, delta=0.02 * b, msg=got)
+
     def milk_on(self, stove):
         kit = Kit(stove)
         bid = kit.k["burner_lf"]

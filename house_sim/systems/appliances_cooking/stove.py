@@ -468,8 +468,6 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
         fm["food"] = f2
     # ---- evaporate (vessel liquid first, then liquid foods)
     removed = _evaporate(w, vid, prof, evap_kg)
-    if removed > 0:
-        hv["evaporated_l"] = C.rnd(C.num(hv.get("evaporated_l")) + removed, 4)
     prof2 = contents_profile(state, vid) if removed > 0 else prof
     if has_liq and (prof2["liq_mass"] <= 0.005 or (boil is not None and prof2["oil"])):
         _boiled_dry(w, vid, bid, hv, prof)          # (what oil was in it is left)
@@ -581,13 +579,13 @@ def _evaporate(w, vid, prof, kg):
         dens = C.liquid_props(rec.get("liquid"))[0]
         take = min(liq, kg / dens)
         m = w.mut(vid)
-        m["liquid_l"] = C.rnd(liq - take, 5)
+        m["liquid_l"] = C.rnd(liq - take, 8)           # a covered pot at a simmer loses 0.01 ml in a second
         if m["liquid_l"] <= 1e-4:
             m["liquid_l"] = 0.0
         removed += take
         kg -= take * dens
     for fid in prof["foods"]:
-        if kg <= 1e-6:
+        if kg <= 1e-9:
             break
         frec = state["entities"][fid]
         f = frec.get("food") or {}
@@ -596,16 +594,9 @@ def _evaporate(w, vid, prof, kg):
         take_g = min(water_g, kg * 1000.0)
         if take_g <= 0:
             continue
-        fm = w.mut(fid)
         new_g = max(0.0, grams - take_g)
-        fm["food"] = dict(f, qty_g=C.rnd(new_g, 2))
-        ratio = new_g / grams if grams > 0 else 0.0
-        fm["mass_kg"] = C.rnd(C.num(frec.get("mass_kg"), grams / 1000.0) * ratio, 4)
-        if frec.get("volume_l") is not None:
-            fm["volume_l"] = C.rnd(C.num(frec.get("volume_l")) * ratio, 4)
-        hv = C.mut_hidden(w, fid, "_cook")[1]
-        hv["reduced_g"] = C.rnd(C.num(hv.get("reduced_g")) + take_g, 2)
-        hv["water_frac"] = C.rnd((water_g - take_g) / new_g, 5) if new_g > 0 else 0.0
+        C.set_food_g(w.mut(fid), new_g)
+        C.mut_hidden(w, fid, "_cook")[1]["water_frac"] = C.rnd((water_g - take_g) / new_g, 8) if new_g > 0 else 0.0
         removed += take_g / 1000.0
         kg -= take_g / 1000.0
     return removed
@@ -677,9 +668,7 @@ def _boil_over(w, vid, bid, hv, prof, height, rid, dt, boil_w):
         fm = w.mut(fid)
         if _is_grain(frec) and take > 0:
             C.mut_hidden(w, fid, "_cook")[1]["water_frac"] = C.rnd((vol * share - take) / (vol - take), 5)
-        fm["food"] = dict(f, qty_g=C.rnd(C.num(f.get("qty_g"), vol * 1000.0) * ratio, 2))
-        fm["mass_kg"] = C.rnd(C.num(frec.get("mass_kg"), vol) * ratio, 4)
-        fm["volume_l"] = C.rnd(vol * ratio, 4)
+        C.set_food_g(fm, C.num(f.get("qty_g"), vol * 1000.0) * ratio)
         left -= take
     kind = prof["kind"]
     sticky = prof["foam"] >= 1.5
