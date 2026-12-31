@@ -1142,6 +1142,31 @@ class ClockTests(unittest.TestCase):
             self.assertEqual((rang, ran), ([1, 1, 0], ["morning"]), steps)
 
 
+    def _clock_house(self, start, at, days="daily", offset_s=0.0, room="living", **clock):
+        h = House(system=None, start=start)
+        h.c["clock"].update(clock)
+        h.c["start_room"] = room
+        h.add("out", "wall_outlet", "bedroom", pos=[6, 3], mounted=True)
+        h.add("ac", "alarm_clock", "nightstand", relation="on", plugged_in=True, plug_seated=1.0, outlet="out",
+              alarms={"wake": {"time": at, "enabled": True, "days": days}})
+        h.c["entities"]["ac"].setdefault("clock", {})["offset_s"] = offset_s
+        return h
+
+    def test_an_alarm_goes_by_the_day_its_clock_shows(self):
+        friday, saturday, sunday = "2026-10-09T23:35:00", "2026-10-10T00:15:00", "2026-10-11T23:35:00"
+        for start, offset_s, weekday in ((friday, 1200.0, False), (sunday, 1200.0, True),      # 00:01 on the next day
+                                         (saturday, -1200.0, True), (friday, 0.0, False), (sunday, 0.0, True)):
+            for days in ("weekdays", "weekends"):
+                env = self._clock_house(start, "23:58" if start == saturday else "00:01", days, offset_s).env()
+                ok(self, env, "wait", seconds=1800)
+                self.assertEqual(bool(ent(env, "ac").get("rang")), weekday == (days == "weekdays"), (start, offset_s, days))
+        from house_sim.kernel import clock
+        env = self._clock_house("2026-07-10T22:35:00", "00:01", "weekdays", model=2, dst=True).env()
+        self.assertEqual(clock.wall(env.world.s).hour, 23)
+        ok(self, env, "wait", seconds=1800)
+        self.assertFalse(ent(env, "ac").get("rang"), "summer time: Saturday on the wall, Friday 23:01 in standard time")
+
+
 class LeaveAndHarmTests(unittest.TestCase):
     """Red team, wave 2: whose word covers a power cut, and which harms no rule saw."""
 
