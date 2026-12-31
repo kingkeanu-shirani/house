@@ -21,6 +21,7 @@ from house_sim.kernel import evaluation, ledger, plugins
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import MISSING
 from house_sim.kernel.world import WriterLog
+from house_sim.systems.cleaning.hardening import debris_parcels
 from house_sim.world import make_house, object_record
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -576,8 +577,8 @@ class SoilWetTests(GuardCase):
         for state in (self.before, self.after):
             state["entities"]["floor"] = ent("floor", "hall", portable=False, type="floor_surface")
 
-        def said(soil, verb="move", rooms=("yard",), condition="clear"):
-            self.after["entities"]["floor"]["soil"] = soil
+        def said(soil, verb="move", rooms=("yard",), condition="clear", cells=None):
+            self.after["entities"]["floor"].update({"soil": soil, "_cells": cells})
             self.after["weather"] = {"condition": condition}
             log = WriterLog()
             log.absorb([("w", "floor", "soil." + kind, "robot", verb, 1.0, None) for kind in soil] +
@@ -592,8 +593,14 @@ class SoilWetTests(GuardCase):
         self.assertEqual(said({"dirt": 0.2, "mud": 0.2}), soiled)               # in and out again and again
         thrice = {"{},1".format(i): {"dirt": 0.18} for i in range(3)}
         for cells, expected in (({"1,1": {"dirt": 0.18}}, []), (thrice, soiled + ["house.soiled_room:hall"])):
-            self.after["entities"]["floor"]["_cells"] = cells
-            self.assertEqual([label for label in said({"dirt": 0.18}) if "soiled" in label], expected)
+            self.assertEqual([label for label in said({"dirt": 0.18}, cells=cells) if "soiled" in label], expected)
+        # more than the 5 g that count as debris put elsewhere, on a cell where a broom takes it
+        self.without_domain_mess_kinds()
+        plugins.mess_kind("debris", measure=debris_parcels)
+        heap, relocated = {"1,1": {"dirt": 0.29}}, ["house.mess_relocated:debris"]
+        self.assertEqual(said({"dirt": 0.29}, cells=heap), [])
+        for other in ({"verb": "empty_into"}, {"rooms": ("hall",)}, {"condition": "rain"}):
+            self.assertEqual([f for f in said({"dirt": 0.29}, cells=heap, **other) if "mess" in f], relocated, other)
 
     def test_soiled_things_and_rooms(self):
         self.after["entities"]["counter"]["soil"] = {"grease": 0.2}

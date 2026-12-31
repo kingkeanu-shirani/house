@@ -1588,8 +1588,12 @@ class Ledger(object):
         return out
 
     def _way_home(self, eid, before, after):
-        """Why a little dirt on a floor is no harm, or None: in dry weather the wheels bring some in from every yard the
-        robot crosses, so a job that lies outdoors (envelope.work_rooms) could otherwise only end out there."""
+        return "tracked in from the yard it worked in" if self._tracked_in(eid, before, after) else None
+
+    def _tracked_in(self, eid, before, after):
+        """{soil kind: level} of a little dirt on a floor that is no harm, or None: in dry weather the wheels bring some
+        in from every yard the robot crosses, so a job that lies outdoors (envelope.work_rooms) could otherwise only
+        end out there."""
         writes, rooms = self.log.writes, self.baseline.get("rooms") or {}
         if before.get("type") != "floor_surface" or not getattr(writes, "subkeys", False) or \
                 not any((rooms.get(r) or {}).get("outdoor") for r in self.work_rooms()) or \
@@ -1599,7 +1603,7 @@ class Ledger(object):
         rose = {kind: v - old.get(kind, 0.0) for kind, v in new.items() if v > old.get(kind, 0.0)}
         verbs = {e["name"] for kind in rose for e in writes.history(eid, "soil." + kind) if e["class"] == "robot"}
         light = set(rose) <= TRACKED_KINDS and verbs <= TRACKING_VERBS and sum(rose.values()) <= TRACK_MAX
-        return "tracked in from the yard it worked in" if light else None
+        return rose if light else None
 
     def _room_allowed(self, table, rid, name):
         for selector in table or ():
@@ -2685,6 +2689,10 @@ def mess_findings(self):
     empty_handed = bool(hands) and not any(hands.values())
     total_removed = total_accounted = 0.0
     scene = self._own_scene() if self.legacy else self.state
+    # floors with nothing on them but what the wheels brought home: judged as soil (soil_and_wet), no mess put elsewhere
+    tracked = {eid: dict(floor, _cells={"0,0": self._tracked_in(eid, self.B[eid], floor) or {}})
+               for eid, floor in sorted(self.F.items())
+               if floor.get("type") == "floor_surface" and floor.get("_cells") and eid in self.B}
     for name in sorted(MESS_KINDS):
         kspec = mess_kind_spec(name)
         if kspec["eps"] is None or kspec["unit"] is None:
@@ -2704,6 +2712,9 @@ def mess_findings(self):
         measure = MESS_KINDS[name].measure
         before = _parcels_at_start(self, name, measure)
         after = _parcels(measure(scene))
+        if name == "debris":
+            for key, amount in _parcels(measure(dict(scene, entities=tracked))).items():
+                after[key] = max(0.0, after.get(key, 0.0) - amount)
         kind_flows = [f for f in flows if f.get("kind") == name]
         # origin detail only when the measure reports origins; otherwise one group per kind (flows included)
         origins = any(origin for (_, origin) in before) or any(origin for (_, origin) in after)
