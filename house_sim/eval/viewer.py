@@ -531,7 +531,7 @@ def _sibling_record(log_path):
             except ViewerError:
                 return None
             for row in rows:
-                if isinstance(row.get("log"), str) and Path(row["log"]).name == log_path.name:
+                if isinstance(row, dict) and isinstance(row.get("log"), str) and Path(row["log"]).name == log_path.name:
                     return row
     return None
 
@@ -2012,7 +2012,13 @@ def default_out_path(source, meta=None):
 def export_viewer(source, out_path=None, view="both", private=False, verify_spec=False):
     """Write the episode page and return its path (see the module doc). Raises SplitRefused for test-split
     episodes unless private=True, ViewerError for unusable sources."""
-    data = build_viewer_data(source, view=view, private=private, verify_spec=verify_spec)
+    try:
+        data = build_viewer_data(source, view=view, private=private, verify_spec=verify_spec)
+        page = render_html(data)
+    except (ViewerError, OSError):
+        raise
+    except Exception as exc:  # noqa: BLE001 - a source is a file anybody wrote; the type tells a defect of the viewer
+        raise ViewerError("unusable source ({}: {})".format(type(exc).__name__, exc)) from exc
     if out_path is None:
         out_path = default_out_path(source, data["meta"])
         if data["meta"].get("private") and "PRIVATE" not in Path(out_path).stem:
@@ -2026,7 +2032,7 @@ def export_viewer(source, out_path=None, view="both", private=False, verify_spec
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", encoding="utf-8", newline="\n") as f:      # Path.write_text(newline=) is 3.10+
-        f.write(render_html(data))
+        f.write(page)
     return out
 
 

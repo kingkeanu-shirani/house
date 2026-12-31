@@ -566,6 +566,35 @@ class ViewerTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(viewer.main(["--viewer", str(self.tmp / "missing.json")]), 1)
 
+    def test_a_malformed_source_is_unusable_not_a_traceback(self):
+        chosen = self.buildable_spec()[0]
+        log = {"format": "house-harness-log-v1", "catalog_id": chosen, "seed": 0, "perception": "realistic",
+               "steps": [{"sent": {"action": "wait", "seconds": 15}, "result": {"ok": True}, "t_agent_s": 0.1}]}
+        replay = replays.read(self.small_path)
+        folder = self.tmp / "malformed"
+        (folder / "logs").mkdir(parents=True)
+        (folder / "list.json").write_text("[1]", encoding="utf-8")
+
+        def export(source, name="source.json", private=()):
+            path, page, err = folder / name, folder / "page.html", io.StringIO()
+            path.write_text(source if isinstance(source, str) else json.dumps(source), encoding="utf-8")
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                code = viewer.main(["--viewer", str(path), "--out", str(page)] + list(private))
+            return code, err.getvalue().count("\n"), err.getvalue()[:8], page.exists()
+        for source, name in (("[1]\n", "episodes.jsonl"), (dict(log, camera="side"), "camera.json"),
+                             (dict(log, catalog_id=[1]), "id.json"), (dict(log, harness_version="five"), "version.json"),
+                             (dict(log, steps=[dict(log["steps"][0], t_agent_s="abc")]), "wall.json"),
+                             (dict(log, replay="list.json"), "logs/replay.json"),
+                             (dict(replay, steps=[1]), "step.json"), (dict(replay, task=[]), "task.json"),
+                             (dict(replay, evaluation={"milestones": 5}), "milestones.json"),
+                             (dict(replay, task=dict(replay["task"], step_budget=float("nan"))), "nan.json")):
+            self.assertEqual(export(source, name), (1, 1, "viewer: ", False), name)
+        # the guard of the test split comes first, whatever else is wrong
+        self.assertEqual(export(dict(log, split="test", harness_version="five")), (2, 1, "viewer: ", False))
+        self.assertEqual(export(dict(log, split="test", harness_version="five"), private=["--private"]),
+                         (1, 1, "viewer: ", False))
+        self.assertEqual(export(log), (0, 0, "", True))
+
     def test_layout_is_stable_and_non_overlapping(self):
         state = self.long_env._replay_start
         first, second = viewer.compute_layout(state), viewer.compute_layout(json.loads(json.dumps(state)))
