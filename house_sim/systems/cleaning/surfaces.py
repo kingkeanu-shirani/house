@@ -1093,13 +1093,9 @@ def rinse(ctx):
         if basin_soapy:
             m["cl_suds"] = max(float(m.get("cl_suds", 0.0) or 0.0), 0.5)
             out.append("still soapy (dipped in the wash water)")
-        elif share >= 0.5:
-            m["cl_suds"] = 0.0
+        else:           # a quick splash takes only part of the suds and residue off
+            m["cl_suds"] = 0.0 if share >= 0.5 else S.rnd(float(m.get("cl_suds", 0.0) or 0.0) * (1.0 - share))
             S.scale_residue(w, target, 0.1 ** min(2.0, share))
-        else:
-            # a quick splash takes only part of the suds and residue off
-            m["cl_suds"] = S.rnd(float(m.get("cl_suds", 0.0) or 0.0) * (1.0 - share))
-            S.scale_residue(w, target, 1.0 - 0.9 * share / 0.5)
         if trec.get("soil_load") is not None or S.tool_spec(trec).get("kind") in ("cloth", "sponge", "mop", "brush", "towel"):
             m["soil_load"] = S.rnd(float(m.get("soil_load", 0.0) or 0.0) * 0.25)
             m["cl_carried"] = {}

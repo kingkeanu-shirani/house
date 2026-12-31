@@ -1347,6 +1347,20 @@ class ProductsAreRinsedOff(unittest.TestCase):
         self.assertGreaterEqual(left["soapy"], 0.15)
         self.assertLess(left["damp"], 0.15)
 
+    def test_a_longer_rinse_never_leaves_more(self):
+        left = []
+        for seconds in (2, 4, 5, 6, 7, 9, 12, 24):
+            lab = Lab(props={"sponge": {"_chem_residue": {"surfactant": 1.0}, "cl_suds": 0.8}})
+            lab.hold("sponge")
+            lab.go("sink")
+            lab.do("rinse", target="sponge", destination="sink", seconds=seconds)
+            rec = lab.ent("sponge")
+            left.append((rec.get("_chem_residue", {}).get("surfactant", 0.0), rec["cl_suds"]))
+        for part in zip(*left):
+            self.assertEqual(list(part), sorted(part, reverse=True))
+        self.assertGreater(left[0][0], 0.05)
+        self.assertLess(left[-1][0], 0.05)
+
     def test_wiping_takes_most_germs_and_only_a_disinfectant_the_rest(self):
         left = {}
         for how in ("apc", "dis"):
