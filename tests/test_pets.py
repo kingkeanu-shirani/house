@@ -315,7 +315,8 @@ class FeedingTests(unittest.TestCase):
     def test_food_that_all_runs_over_a_full_bowl_is_no_meal(self):
         for left_g, meals in ((900.0, 0), (300.0, 1)):
             self.h.c["entities"]["dog_bowl"].update(
-                food_g={"dog_kibble": left_g}, food_meta={"dog_kibble": {"wet": False, "served_s": 0.0, "density": 0.4}})
+                food_g={"dog_kibble": left_g},
+                food_meta={"dog_kibble": {"wet": False, "served_s": 0.0, "density": 0.4}})
             env = self.h.env("kitchen", [4, 7], hold={"right": "kibble"})
             r = ok(self, self._serve(env, amount=120, unit="g", measure="scale"))
             self.assertEqual("overflowed" in r["message"], not meals)
