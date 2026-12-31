@@ -202,7 +202,7 @@ class NoVerdictTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 env.save(Path(tmp) / "env.json")
                 forked = HouseEnv.load(Path(tmp) / "env.json")
-            env.judge_steps = True
+            env.judge_steps = forked.judge_steps = True             # (a fork keeps the switch)
             last = env.step("nonsense")
             self.assertLess(last["reward"], 0)
             seen.append((last["reward"], forked.step("nonsense")["reward"], digest(env.world.s), digest(env.finish())))
