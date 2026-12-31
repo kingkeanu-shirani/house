@@ -75,6 +75,7 @@ RECORD_KEYS = ("catalog_id", "split", "seed_tag", "agent", "privileged", "succes
                "done_declared", "end_reason", "log", "spec_hash", "perception", "camera", "kind", "section", "domain",
                "risk_level", "fidelity", "phases", "vacuous")
 CAMERA_MODES = ("room", "geometric")
+INTERRUPTED = "interrupted"              # run.json "aborted" of a run that Ctrl-C ended
 MAX_WORKERS = 61                         # the largest process pool concurrent.futures allows on Windows
 
 
@@ -1636,6 +1637,9 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         """Book one episode: outcome is (record, extra), None (the cost cap was reached first) or the exception that
         stopped it (a harness-level failure, e.g. a refused test seed, or a lost worker), which stops the run cleanly."""
         episode = episodes[index]
+        if isinstance(outcome, KeyboardInterrupt):
+            state["aborted"] = state["aborted"] or INTERRUPTED
+            return
         if isinstance(outcome, Exception):
             if not state["aborted"]:
                 state["aborted"] = "harness error on {} {}: {}".format(episode["catalog_id"], episode.get("seed_tag"),
@@ -1683,23 +1687,31 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                     agent_options["rate_limiter"] = manager.RateLimiter(filters.get("rpm") or options.get("rpm"))
                 futures = {pool.submit(_play, agent_spec, agent_options, by_id[e["catalog_id"]], e, names[i], ledger, arguments): i
                            for i, e in enumerate(episodes)}
-                try:
+
+                def gather():
                     for future in as_completed(futures):
-                        if future.cancelled():
+                        if future.cancelled() or results[futures[future]] is not None:
                             continue
                         try:
                             outcome = future.result()
-                        except Exception as exc:  # noqa: BLE001  (also a worker process that died: BrokenProcessPool)
+                        except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001  (also a worker process that died)
                             outcome = exc
                         collect(futures[future], outcome)
                         if state["aborted"]:
                             for pending in futures:
                                 pending.cancel()
-                except BaseException:
+                try:
+                    gather()
+                except BaseException as exc:
                     for pending in futures:     # an exception or Ctrl-C: the pool's exit waits only for running episodes
                         pending.cancel()
+                    if isinstance(exc, KeyboardInterrupt):
+                        gather()                # (which count, as the run's money paid for them)
                     raise
-                ledger_end = ledger.exhausted(), ledger.snapshot()      # read while the manager still runs
+                finally:
+                    ledger_end = ledger.exhausted(), ledger.snapshot()      # read while the manager still runs
+    except KeyboardInterrupt as exc:
+        collect(0, exc)
     finally:
         stream.close()
     cap_reached, ledger_state = ledger_end or (ledger.exhausted(), ledger.snapshot())
@@ -1734,6 +1746,8 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     (out_dir / "run.json").write_text(scrub(json.dumps(run_info, indent=1, ensure_ascii=False)), encoding="utf-8")
     for line in summary_lines(found) if done else ():
         say(line)
+    if state["aborted"] == INTERRUPTED:
+        raise KeyboardInterrupt
     summary = {"run_id": run_id, "out_dir": str(out_dir), "status": run_info["status"], "aborted": state["aborted"]}
     summary.update(totals)
     return summary

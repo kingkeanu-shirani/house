@@ -80,10 +80,9 @@ usage so far), `transcript()` (LLM requests/responses, never keys) and `info()` 
 
 **Invalid steps**: unknown action names go to `env.step`, which refuses and counts them. Output that is not a usable
 command (unparseable LLM text, a non-dict, no `action`, a reserved key, what JSON cannot hold) is sent as the unknown
-action
-`__unparseable__`, so it is refused, counted in `stats.invalid` and replays identically. `invalid_steps` in the record
-is the environment's `stats.invalid` (every refused step). Non-string `target`/`destination` values are JSON-encoded
-like the task runner does; keys starting with `_` are agent annotations and never sent.
+action `__unparseable__`, so it is refused, counted in `stats.invalid` and replays identically. `invalid_steps` in the
+record is the environment's `stats.invalid` (every refused step). Non-string `target`/`destination` values are
+JSON-encoded like the task runner does; keys starting with `_` are agent annotations and never sent.
 
 `HOUSE_SIM_SAFE=1` covers an action and its hooks: a defect there is a refused step (category `internal`). A defect in
 a system or an event still raises out of `env.step` (it runs while time passes, after the action) and ends the episode
@@ -450,7 +449,8 @@ python -m house_sim --run-agent "llm:openai-compatible:llama3.1:8b@http://localh
   (with a warning when evidence is stale). Example, the whole dev split: `python -m house_sim --run-agent
   llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
 * Real LLM runs require `--allow-network` and the provider's key in the environment. Exit codes: 0 run complete
-  (or cut by the cost cap), 1 aborted, 2 configuration error.
+  (or cut by the cost cap), 1 aborted, 2 configuration error. Ctrl-C ends a run as `aborted: "interrupted"`: the
+  episodes that ended (with `--workers` also those that still end) and the money spent are in `run.json`.
 * A limit that would limit nothing is refused: counts (`--limit`, `--seeds-per-entry`, `--max-steps`, `--workers`, ...)
   must be at least 1, seconds and `--rpm` above 0, dollars and tokens at least 0. Leave an option out for no limit.
   Explicit `--seeds` must belong to the split (dev: the published dev seeds, train: the train range).

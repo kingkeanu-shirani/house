@@ -24,6 +24,7 @@ import traceback
 import unittest
 import urllib.parse
 import urllib.request
+from concurrent.futures import as_completed
 from contextlib import contextmanager, redirect_stdout, redirect_stderr
 from datetime import datetime
 from pathlib import Path
@@ -774,6 +775,54 @@ class TestParallelStart(Temp):
         self.assertIn('could not start a worker process', proc.stderr)
         self.assertIn('if __name__ == "__main__":', proc.stderr)
         self.assertFalse((self.tmp / "out").exists())
+
+
+class TestInterruptedRun(Temp):
+    def check(self, out, planned):
+        info = json.loads((out / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual((info["status"], info["aborted"]), ("aborted", "interrupted"))
+        self.assertEqual(info["skipped_reason"], "interrupted" if info["episodes_skipped"] else None)
+        self.assertEqual(info["episodes_run"] + info["episodes_skipped"], planned)
+        records = (out / "episodes.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(records), info["episodes_run"])
+        self.assertEqual(len(list(out.glob("logs/*.json"))), info["episodes_run"])
+        self.assertEqual(info["totals"]["episodes"], info["episodes_run"])
+        self.assertEqual(LB.aggregate(LB.load_runs([out]), resamples=0)["rows"][0]["track"], "non-standard")
+        return info
+
+    def test_ctrl_c_leaves_a_run_that_says_what_ended_and_what_it_cost(self):
+        """run.json said "running" for ever, without counts or money, and no finished episode could be checked."""
+        calls = []
+
+        def answer(body, i):
+            calls.append(i)
+            if len(calls) == 4:
+                raise KeyboardInterrupt
+            return {"action": "look"} if len(calls) % 2 else {"action": "done"}
+        settings = dict(verify="none", seeds=[0, 1, 2], emit=None)
+        with self.assertRaises(KeyboardInterrupt):
+            R.run("mock", "dev", [record(WET)], self.tmp / "one", agent_options={"responses": answer}, **settings)
+        info = self.check(self.tmp / "one", 3)
+        self.assertEqual(info["episodes_run"], 1)
+        self.assertGreater(info["ledger"]["spent_usd"], info["totals"]["cost_usd"])     # the cut episode's answer
+        self.assertGreater(info["totals"]["cost_usd"], 0)
+
+    def test_ctrl_c_while_the_workers_play_books_what_still_ends(self):
+        waits = []
+
+        def first_wait_is_cut(futures):
+            waits.append(1)
+            for future in as_completed(futures):
+                yield future
+                if len(waits) == 1:
+                    raise KeyboardInterrupt
+        with mock.patch.object(R, "as_completed", first_wait_is_cut), self.assertRaises(KeyboardInterrupt):
+            R.run("mock", "dev", [record(WET)], self.tmp / "two", workers=2, verify="none", seeds=[0, 1, 2, 41, 97],
+                  emit=None, agent_options={"responses": [{"action": "done"}]})
+        info = self.check(self.tmp / "two", 5)
+        self.assertGreater(info["episodes_run"], 0)
+        self.assertAlmostEqual(info["ledger"]["spent_usd"], info["totals"]["cost_usd"], places=4)
+        self.assertEqual(info["ledger"]["reserved_usd"], 0)
 
 
 def anthropic_handler(script):
