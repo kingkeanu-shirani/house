@@ -262,6 +262,9 @@ def summarize(w, lid):
 # ---------------------------------------------------------------------------
 # water
 
+SLICE_S = 30.0      # what a running head lays down lands in slices this long
+
+
 def apply_water_mm(w, lid, patches, mm, rate_mm_h=15.0, at="soil"):
     """Add mm of water to patches (list of (c,r,i)); runoff beyond infiltration goes to hardscape."""
     if not patches or mm <= 0:
@@ -372,6 +375,11 @@ def emitter_active(record):
         bool(record.get("on") or record.get("running") or record.get("water_running"))
 
 
+def emitter_wets(record):
+    """Running, or stopped with water of its last slice still to land (_due_s)."""
+    return emitter_active(record) or bool(record.get("_due_s"))
+
+
 def emitter_patches(w, eid, lid):
     rec = w.s["entities"][eid]
     grid = w.s["entities"][lid]["grid"]
@@ -404,9 +412,11 @@ def emitter_patches(w, eid, lid):
 
 
 def run_emitters(w, dt):
+    """What running heads draw, every substep, and the water they lay down, in slices of SLICE_S: how the time is cut
+    changes neither the rounding of the soil's moisture nor what runs off."""
     state = w.s
     ents = state["entities"]
-    active = [eid for eid in emitters(w) if eid in ents and emitter_active(ents[eid])]
+    active = [eid for eid in emitters(w) if eid in ents and emitter_wets(ents[eid])]
     if not active:
         return
     for eid in C.each_caused(w, active):
@@ -417,16 +427,26 @@ def run_emitters(w, dt):
         rate = float(rec.get("precip_mm_h", 15.0))
         if rec.get("fault") == "broken_head":
             rate *= 8.0
-        mm = rate * dt / 3600.0
+        due_s = float(rec.get("_due_s", 0.0))
+        if emitter_active(rec):
+            due_s += dt
+            flow_l = float(rec.get("flow_lpm", 12.0)) * dt / 60.0
+            sec = w.sec("utilities")
+            sec["water_l"] = round(max(0.0, float(sec.get("water_l", 1e5)) - flow_l), 2)
+            C.stat(w, "irrigation_l", round(flow_l, 2))
+            holder = ents.get(rec.get("location")) or {}
+            if not (holder.get("hose") or holder.get("category") in ("hose", "garden_hose")):
+                from . import hardening     # a head on a hose draws through the hose (plumbing_liquids counts it)
+                hardening.meter_water(w, flow_l)
+            m = w.mut(eid)
+            m["run_s"] = round(float(m.get("run_s", 0.0)) + dt, 1)
+            if due_s < SLICE_S - 1e-6:
+                m["_due_s"] = round(due_s, 3)
+                continue
+        if rec.get("_due_s"):
+            w.mut(eid).pop("_due_s")
+        mm = rate * due_s / 3600.0
         lid = lawn_in_room(w, rid)
-        flow_l = float(rec.get("flow_lpm", 12.0)) * dt / 60.0
-        sec = w.sec("utilities")
-        sec["water_l"] = round(max(0.0, float(sec.get("water_l", 1e5)) - flow_l), 2)
-        C.stat(w, "irrigation_l", round(flow_l, 2))
-        holder = ents.get(rec.get("location")) or {}
-        if not (holder.get("hose") or holder.get("category") in ("hose", "garden_hose")):
-            from . import hardening         # a head on a hose draws through the hose (plumbing_liquids counts it)
-            hardening.meter_water(w, flow_l)
         if lid:
             patches = emitter_patches(w, eid, lid)
             apply_water_mm(w, lid, patches, mm, rate)
@@ -444,8 +464,6 @@ def run_emitters(w, dt):
             ex, ey = C.center_m(w, eid)
             if math.hypot(bx - ex, by - ey) <= float(rec.get("radius_m", 4.0)) + 1.0:
                 garden.add_water_to_bed(w, bed, mm * garden.bed_area(state["entities"][bed]), flow="trickle", at="foliage")
-        m = w.mut(eid)
-        m["run_s"] = round(float(m.get("run_s", 0.0)) + dt, 1)
 
 
 def drive_controllers(w):
@@ -1246,16 +1264,16 @@ def slow_lawn(w, periods):
 
 def _lawn_idle(w):
     """Exact idle probe of outdoor_plants.lawn: no irrigation controller this domain drives (driver outdoor_plants;
-    plumbing_liquids drives its own) and no emitter running (run_emitters then returns at once)."""
+    plumbing_liquids drives its own) and no emitter running or dripping out (run_emitters then returns at once)."""
     ents = w.s["entities"]
     for cid in controllers(w):
         ctrl = ents.get(cid)
         if ctrl is not None and ctrl.get("irrigation_controller") and ctrl.get("driver", "outdoor_plants") == "outdoor_plants":
             return False
-    return not any(eid in ents and emitter_active(ents[eid]) for eid in emitters(w))
+    return not any(eid in ents and emitter_wets(ents[eid]) for eid in emitters(w))
 
 
-@system("outdoor_plants.lawn", order=124, max_dt=30.0, idle=_lawn_idle)
+@system("outdoor_plants.lawn", order=124, max_dt=SLICE_S, idle=_lawn_idle)
 def lawn_system(w, dt, tick):
     """Irrigation controllers and running emitters every substep (static indexes; O(1) with no emitters)."""
     drive_controllers(w)

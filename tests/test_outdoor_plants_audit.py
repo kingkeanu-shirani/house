@@ -1014,6 +1014,52 @@ class WaterAndSoilTests(Case):
     BARE = {"kind": "none", "soil_l": 0.0, "moisture": 0.0, "moisture_top": 0.0, "compaction": 0.0,
             "headspace_cm": 16.0}
 
+    def sprinkled(self, cut, seconds=120, start="2026-10-09T18:00:00", off_after=None):
+        """The yard after a head beside the bed ran for so long, waited out in steps of `cut` seconds."""
+        y = Yard()
+        y.c["clock"]["start"] = start
+        for eid, species, x in (("tomato", "tomato", 0.4), ("violet", "african_violet", 1.0)):
+            y.add(eid, "garden_plant", y.bed, relation="on", spos=[x, 0.5], species=species, health=1.0)
+        y.add("head", "generic_item", "yard", pos=[6, 5], label="sprinkler", irrigation_emitter=True, on=True,
+              precip_mm_h=15.0, flow_lpm=12.0, radius_m=3.0)
+        env = y.env()
+        for t in range(0, seconds, cut):
+            if t == off_after:
+                ent(env, "head")["on"] = False
+            wait(env, cut)
+        self.lawn, self.bed = ent(env, y.lawn)["grid"]["moisture"], ent(env, y.bed)["medium"]["moisture"]
+        return env
+
+    def test_a_sprinkler_waters_as_much_however_the_time_is_cut(self):
+        def water(cut, **kw):
+            self.sprinkled(cut, **kw)
+            return self.lawn, self.bed
+        dry = water(120, off_after=0)
+        whole = water(120)
+        self.assertGreater(max(whole[0]), max(dry[0]))
+        self.assertGreater(whole[1], dry[1])
+        for cut in (15, 1):
+            self.assertEqual(water(cut), whole, cut)
+        part = water(15, off_after=45)[0]                   # stopped in the middle of a slice: the rest lands too
+        for wet, some, none in zip(whole[0], part, dry[0]):
+            self.assertAlmostEqual(some - none, (wet - none) * 45.0 / 120.0, delta=0.0003)
+
+    def test_a_sprinkler_wets_the_leaves_once(self):
+        for start, risks in (("2026-10-09T18:00:00", 1), ("2026-10-09T08:00:00", 0)):
+            for cut in (120, 15):
+                env = self.sprinkled(cut, start=start)
+                self.assertEqual(stat(env, "foliar_disease_risk"), risks, (start, cut))
+                self.assertAlmostEqual(ent(env, "violet")["health"], 0.9, places=2)
+        y = Yard()                                          # two evenings, two wettings: each counts
+        y.c["clock"]["start"] = "2026-10-09T18:00:00"
+        y.add("tomato", "garden_plant", y.bed, relation="on", spos=[0.4, 0.5], species="tomato", health=1.0)
+        y.hold("can", "generic_item", **CAN)
+        env = y.env()
+        for risks in (1, 2):
+            do(self, env, "water_plant", "tomato", amount_l=0.5, at="foliage")
+            self.assertEqual(stat(env, "foliar_disease_risk"), risks)
+            wait(env, 86400)
+
     def tray(self, **medium):
         y = Yard()
         y.add("tray", "seed_tray", "den", pos=[2, 3], medium=dict(self.TRAY, **medium))

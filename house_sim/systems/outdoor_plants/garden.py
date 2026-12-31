@@ -141,17 +141,21 @@ def add_water_to_ground(w, pid, liters, flow="gentle", at="soil"):
 
 
 def wet_foliage(w, pids):
+    """Watered leaves dry in some hours. Water on leaves that are still wet keeps them wet longer (_leaf_dry_s) and is no
+    new wetting: a sprinkler that runs for ten minutes wets a plant once."""
+    now = float(w.s.get("time_s", 0.0))
     h = C.hour(w)
     hours_wet = 12.0 if h >= 16.5 or h < 5 else (3.0 if h < 11 else 1.5)
     for pid in pids:
         record = w.s["entities"][pid]
         p = P.prof(record)
         m = w.mut(pid)
-        m["leaf_wet_h"] = round(float(m.get("leaf_wet_h", 0.0)) + hours_wet, 2)
-        if p.get("foliar_disease") and hours_wet >= 10:
+        wet_until = float(m.get("_leaf_dry_s", now))
+        m["_leaf_dry_s"] = round(max(wet_until, now + hours_wet * 3600.0), 1)
+        if p.get("foliar_disease") and hours_wet >= 10 and wet_until < now + 10 * 3600.0:
             C.set_status(w, pid, foliar_disease_risk=True)
             C.stat(w, "foliar_disease_risk")
-        if p.get("leaf") == "fuzzy":
+        if p.get("leaf") == "fuzzy" and wet_until <= now:
             P.leaf_contact(w, pid, "spray")
 
 
