@@ -1845,6 +1845,19 @@ class CageTests(unittest.TestCase):
         self.assertEqual(ent(env, "egg2")["location"], "nest")
         self.assertIn("cracked", r["message"])
 
+    def test_eggs_do_not_go_into_a_shut_box(self):
+        h = self._coop(True)
+        h.add("box", "generic_item", "back", label="lidded box", container=True, openable=True, open=False,
+              size_m=[0.3, 0.3, 0.2], capacity_l=10.0)
+        env = h.env("back", [10, 4], hold={"right": "box"})
+        r = step(env, "collect_eggs", "coop", destination="box")
+        self.assertIn("Open the lidded box first", r["message"])
+        self.assertEqual(ent(env, "egg1")["location"], "nest")
+        env = h.env("back", [10, 4], hold={"right": "box"})
+        env.world.s["entities"]["box"]["open"] = True
+        ok(self, step(env, "collect_eggs", "coop", destination="box"))
+        self.assertEqual(ent(env, "egg1")["location"], "box")
+
     def test_hens_lay_in_the_morning(self):
         env = self._coop(True).env("living")
         step(env, "wait", seconds=6 * 3600)
