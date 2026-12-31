@@ -607,6 +607,19 @@ class PhaseOneCarryOverTests(unittest.TestCase):
         self.assertEqual(0.0, (mech(e, "door_bed").get("open_frac") or 0.0))
         self.assertIn(r["message"], full["message"])
 
+    def test_an_open_door_is_pulled_half_shut_but_not_wider_from_the_side_it_opens_away_from(self):
+        h = House()
+        h.c["entities"]["door_bed"].update(open=True)
+        h.mech("door_bed", {"open_frac": 1.0})
+        e = h.env(room="hall", pos=(2, 2))
+        ok(self, e.step("pull_handle", "door_bed", extent=0.4))
+        self.assertEqual((0.4, True), (mech(e, "door_bed")["open_frac"], ent(e, "door_bed")["open"]))
+        no(self, e.step("pull_handle", "door_bed", extent=0.8), "pushing")
+        self.assertEqual(0.4, mech(e, "door_bed")["open_frac"])
+        ok(self, e.step("push_handle", "door_bed", extent=0.8))
+        ok(self, e.step("pull_handle", "door_bed", extent=0.0))
+        self.assertFalse(ent(e, "door_bed")["open"])
+
     def test_the_wrong_way_test_tells_nothing_about_the_latch(self):
         # it cannot move either way: the same answer, no record, nothing learnt
         latched, loose = self.bed_door(True), self.bed_door(False)

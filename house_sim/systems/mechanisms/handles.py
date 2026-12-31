@@ -2,7 +2,8 @@
 extent, force, grip/contact point and hold time, and pull/push tests.
 
 * Direction matters: a hinged door or gate opens by pulling only from the side it swings into and
-  by pushing from the other side (repeated forcing the wrong way strains the latch and hinges).
+  by pushing from the other side (repeated forcing the wrong way strains the latch and hinges); an open one
+  is brought nearer to shut with either verb.
 * extent (0..1) is the opening fraction to move to (1 fully open, 0 shut); curtains use the same
   scale per side (1 = drawn to the side, 0 = drawn closed).
 * force gentle/normal/firm/yank (20/40/80/200 N commanded; what reaches the handle is clamped to the robot
@@ -271,7 +272,8 @@ def pull_handle(ctx):
         # pulling shut a door that swings away from the robot
         K.shut(ctx, eid, force, "pull")
         return "Pulled {} shut".format(eid)
-    if not _direction_ok(ctx, eid, rec, pulling=True):
+    wider = not rec.get("open") or extent > C.num(C.mget(rec, "open_frac", 1.0), 1.0)
+    if wider and not _direction_ok(ctx, eid, rec, pulling=True):
         return _wrong_way(ctx, eid, rec, True, newtons)
     if extent <= C.SHUT_FRAC:
         return "Nothing to do: it is already shut"
@@ -279,7 +281,6 @@ def pull_handle(ctx):
         from . import diagnosis
         if diagnosis.stick_cause(w, eid):
             return diagnosis.feel_drawer(ctx, eid)
-    wider = not rec.get("open") or extent > C.num(C.mget(rec, "open_frac", 1.0), 1.0)
     _open_to(ctx, eid, rec, extent, force, "pull", held_back=extent <= 0.25)
     if wider:
         _door_shelf_topple(ctx, eid, newtons)
