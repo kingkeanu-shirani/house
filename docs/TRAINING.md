@@ -180,7 +180,8 @@ for throughput, step several envs at once (`ProcessVectorEnv`) and batch the mod
 `--max-steps` (40 unless given) cuts an episode short without telling the policy. An evaluation run with `--max-steps N`
 does tell it (`STEP: 1 of at most N`, or the task's own step budget when that is smaller), so a policy to be evaluated
 that way is trained with `--max-steps N --agent-opt max_steps=N`. An export does not record the step budget: with
-`max_steps=N`, SFT and DPO prompts say N even where the task's budget is smaller.
+`max_steps=N`, SFT and DPO prompts say N even where the task's budget is smaller, and a reference plan of more than N
+steps keeps its later turns, which that evaluation never reaches.
 
 ## (c) Evaluate a locally served model
 
