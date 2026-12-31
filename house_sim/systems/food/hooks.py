@@ -736,10 +736,10 @@ def _fat_to_drain(ctx):
     dest = w.s["entities"].get(ctx.args.get("destination"))
     if src is None or dest is None or not dest.get("drain"):
         return
-    if (src.get("liquid") or "") in FATS:
-        liters = ctx.args.get("amount_l") if isinstance(ctx.args.get("amount_l"), (int, float)) else 0.25
+    liters = ctx.data.get("poured_l", 0.0)          # what left the vessel, not what was asked for
+    if (src.get("liquid") or "") in FATS and liters > 0:
         m = w.mut(ctx.args["destination"])
-        m["_fat_g"] = round(float(m.get("_fat_g", 0.0)) + float(liters) * 920.0, 1)
+        m["_fat_g"] = round(float(m.get("_fat_g", 0.0)) + liters * 920.0, 1)
         w.emit("fat_down_drain", target=ctx.args["destination"])
 
 

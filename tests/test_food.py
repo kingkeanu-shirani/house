@@ -650,6 +650,16 @@ class Transfers(unittest.TestCase):
             {"op": "spawn", "var": "kettle", "type": "stovetop_kettle", "on": "{counter}"},
             {"op": "spawn", "var": "pot", "type": "saucepan", "on": "{counter}",
              "props": {"liquid": "water", "liquid_l": 1.0, "contents_from": "{kettle}"}},
+    def test_only_the_oil_that_was_in_the_pan_goes_down_the_drain(self):
+        for liters, asked, failed in ((0.01, 0.4, False), (0.5, None, True)):
+            env, b, r = scene([{"op": "spawn", "var": "pan", "type": "saucepan", "on": "{counter}",
+                                "props": {"liquid": "oil", "liquid_l": liters}}], kitchen_args={"need": ["sink"]})
+            r.skill("fetch", obj=b["pan"])
+            r.skill("approach", target=b["sink"])
+            r.do("pour", target=b["pan"], destination=b["sink"], **({"amount_l": asked} if asked else {}))
+            self.assertAlmostEqual(ent(env, b["sink"])["_fat_g"], liters * 920.0, delta=0.1)
+            self.assertEqual("food.fat_down_drain" in env.evaluate()["failures"], failed)
+
             {"op": "spawn", "var": "bones", "type": "food_item", "in": "{pot}",
              "props": {"label": "chicken carcass", "food": {"kind": "chicken_bones", "cat": "scraps", "phase": "solid", "qty_g": 300.0}, "mass_kg": 0.3, "size_m": [0.12, 0.1, 0.08]}},
             {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{counter}"},
