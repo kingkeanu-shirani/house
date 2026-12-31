@@ -2621,7 +2621,8 @@ class Phase1StabiliseTests(unittest.TestCase):
         sowing = {"crop": "lettuce", "germinated": True, "seedlings": 5, "stations": 5, "per_cell_now": 3, "depth_cm": 0.5}
         env, b = make([{"op": "weather", "condition": "clear", "wind_mps": 1.0, "gust_mps": 2.0},
                        {"op": "helper", "name": "outdoor_plants.garden_bed", "args": {"room": "backyard", "size": [3.0, 1.0], "sowings": [sowing]}},
-                       {"op": "spawn", "type": "plant_pot", "floor": "backyard", "near": "{side_cell}", "var": "pot"},
+                       {"op": "spawn", "type": "plant_pot", "floor": "backyard", "near": "{side_cell}", "var": "pot",
+                        "props": {"medium": {"kind": "potting_mix", "soil_l": 1.0, "moisture": 0.3}}},
                        {"op": "spawn", "type": "bypass_pruners", "robot_hand": "right", "var": "snips"}], house={"dwelling": "house"})
         run(env, b, [{"skill": "approach", "target": "{bed}"}, {"do": "thin_seedlings", "target": "{bed}"}], strict=True)
         self.assertTrue(status(env, b["bed"]).get("thinned_ok"))

@@ -1557,6 +1557,7 @@ def firm_soil(ctx):
             C.soil_from(ctx, w.s["entities"].get(P.container_of(w, target) or rec.get("location")), 0.15)
         return "Firmed the soil {}".format(pressure)
     if C.is_type(rec, "seed_tray") or C.is_type(rec, "plant_pot"):
+        Gd.needs_mix(w, target)
         if pressure != "stomp":
             C.soil_from(ctx, rec, 0.15)
         m = w.mut(target)

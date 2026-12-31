@@ -1303,6 +1303,23 @@ class GardenWorkTests(Case):
         self.assertEqual((stat(env, "plant_harm"), ent(env, "sprout")["alive"]),
                          (1, True))       # not hardened off, once
 
+    def test_a_seedling_needs_mix_in_its_pot_before_it_is_set_and_firmed(self):
+        y = Yard()
+        y.drop("fern")
+        y.c["entities"]["pot"]["medium"].update(kind="none", soil_l=0.0)
+        y.add("bare", "plant_pot", "yard", pos=[6, 7], medium={"kind": "none", "soil_l": 0.0})
+        y.add("ivy", "seedling", "bare", relation="in", species="lettuce", rooted=True)
+        y.hold("sprout", "seedling", hand="left", species="lettuce", role="crop")
+        y.hold("mix", "potting_mix_bag")
+        env = y.env()
+        self.refused(env, "transplant", "sprout", destination="pot")
+        for target in ("ivy", "bare"):
+            self.assertIn("Fill the pot", self.refused(env, "firm_soil", target))
+        do(self, env, "spread_granular", "mix", destination="pot")
+        do(self, env, "transplant", "sprout", destination="pot")
+        do(self, env, "firm_soil", "sprout")
+        self.assertTrue(status(env, "sprout")["stable"])
+
     def test_what_was_held_is_not_in_the_hand_and_in_the_ground_at_once(self):
         for pot in (False, True):
             y = Yard()

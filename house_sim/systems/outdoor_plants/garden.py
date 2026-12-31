@@ -625,8 +625,16 @@ def fill_empty_hole(ctx, hole_id, level="flush", source=None):
     return not sunk
 
 
+def needs_mix(w, pot_id):
+    """A pot or tray has to hold some mix before a seedling is set in it or its soil is firmed."""
+    rec = w.s["entities"].get(pot_id) or {}
+    empty = (C.is_type(rec, "plant_pot") or C.is_type(rec, "seed_tray")) and P.soil_liters(rec) <= 0
+    require(not empty, "Fill the pot with mix first", "precondition")
+
+
 def firm_plant(ctx, plant_id, pressure):
     w = ctx.w
+    needs_mix(w, P.container_of(w, plant_id))
     record = w.ent(plant_id)
     m = w.mut(plant_id)
     host = bed_of(w, plant_id)
@@ -878,6 +886,7 @@ def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm)
             m.pop(key, None)
         if C.is_type(dest, "plant_pot"):
             require(P.plant_in(w, dest_id) is None, "That pot already has a plant", "precondition")
+            needs_mix(w, dest_id)
             m["location"], m["relation"] = dest_id, "in"
             carry_hardening(w, grew_in, dest_id)
             m["hardened_days"] = days_out
