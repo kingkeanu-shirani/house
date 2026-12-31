@@ -941,8 +941,8 @@ def _power_step(w, dt, tick):
         else:
             draw = C.num(rec.get("power_w"), 50.0) if active(rec) else C.num(rec.get("standby_w"), 1.0)
             new = max(0.0, level - dt * draw / 3600.0 / C.num(rec.get("backup_battery_wh"), 100.0))
-        if abs(new - level) > 1e-6:
-            w.mut(eid)["backup_battery_level"] = round(new, 5)
+        if new != level:
+            w.mut(eid)["backup_battery_level"] = round(new, 9)
         C.set_if(w, eid, "on_backup", not on_mains and new > 0)
         if level > 0 and new <= 0:
             changed = True

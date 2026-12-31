@@ -985,6 +985,28 @@ class EnergyTests(unittest.TestCase):
             {"op": "spawn", "var": "ph", "type": "smartphone", "on": "{side}", "props": {"battery_level": 0.0}},
             {"op": "spawn", "var": "cab", "type": "usb_a_to_c_cable", "robot_hand": "left"}] + list(extra) + IN_ROOM)
 
+    def test_a_battery_drains_and_charges_the_same_however_the_time_is_cut(self):
+        def levels(step):
+            h = House(system=None)
+            h.add("out", "wall_outlet", "living", pos=[7, 6], mounted=True)
+            for eid, kind, x in (("tablet", "tablet", 0.1), ("phone", "smartphone", 0.4)):
+                h.add(eid, kind, "table", relation="on", spos=[x, 0.1], battery_level=0.9, on=True, power_state="on")
+            h.add("cpap", "cpap_machine", "nightstand", relation="on", on=True, backup_battery_wh=300.0,
+                  backup_battery_level=0.9)
+            h.add("bay", "nimh_battery_charger", "table", relation="on", spos=[0.7, 0.1], plugged_in=True,
+                  plug_seated=1.0, outlet="out")
+            h.add("cell", "nimh_aa_battery", "bay", relation="part", slot="bay_1", charge=0.2)
+            h.c["entities"]["bay"]["slots"]["bay_1"]["item"] = "cell"
+            env = h.env()
+            for _ in range(240 // step):
+                ok(self, env, "wait", seconds=step)
+            return [ent(env, "tablet")["battery_level"], ent(env, "phone")["battery_level"],
+                    ent(env, "cpap")["backup_battery_level"], ent(env, "cell")["charge"]]
+        once, cut = levels(240), levels(1)
+        for name, start, a, b in zip(("tablet", "phone", "cpap", "cell"), (0.9, 0.9, 0.9, 0.2), once, cut):
+            self.assertGreater(abs(a - start), 5e-4, name)
+            self.assertAlmostEqual(a, b, delta=1e-6, msg=name)
+
     def test_a_usb_hub_passes_on_only_its_hosts_power(self):
         hub = {"op": "spawn", "var": "hub", "type": "usb_hub", "on": "{side}"}
         for connected in (False, True):

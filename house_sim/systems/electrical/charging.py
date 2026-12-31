@@ -238,8 +238,8 @@ def _charging_step(w, dt, tick):
         net = watts - consumption
         new = C.clamp(level + net * dt / 3600.0 / cap, 0.0, 1.0)
         charging = bool(best and watts > 0.05 and new < 0.9995)
-        if abs(new - level) > 1e-6:
-            w.mut(eid)[key] = round(new, 5)
+        if new != level:
+            w.mut(eid)[key] = round(new, 9)      # a second of a small draw is 3e-6: coarser steps would lose it
         C.set_if(w, eid, "charging", charging)
         C.set_if(w, eid, "charge_rate_w", round(net, 2) if best else 0.0)
         if best or rec.get("charger"):
@@ -306,8 +306,8 @@ def _nimh_bay(w, eid, rec, dt, loads):
         return
     cap = 2.4 if rec.get("part_type") == "battery_aa" else 1.0
     new = C.clamp(C.num(rec.get("charge"), 0.0) + 1.0 * dt / 3600.0 / cap, 0.0, 1.0)
-    if abs(new - C.num(rec.get("charge"), 0.0)) > 1e-6:
-        w.mut(eid)["charge"] = round(new, 5)
+    if new != C.num(rec.get("charge"), 0.0):
+        w.mut(eid)["charge"] = round(new, 9)
     C.set_if(w, eid, "charging", new < 0.9995)
     loads[rec["location"]] = loads.get(rec["location"], 0.0) + 1.5
 
