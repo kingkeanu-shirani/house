@@ -1515,6 +1515,7 @@ class SightIntegrationTests(unittest.TestCase):
         Every answer equals the signature computed from scratch: in-place changes, a move into another room, a door,
         creation and destruction, a rollback and a savepoint rollback."""
         env = env_of({"wardrobe_1": {"type": "wardrobe", "location": "lab", "pos": [5, 4]},
+                      "rug_1": {"type": "rug", "location": "lab", "pos": [4, 6], "size_m": [1.5, 1.5, 0.03]},
                       "cabinet_h": {"type": "cabinet", "location": "hall", "pos": [1, 1], "openable": True}})
         w = env.world
 
@@ -1537,6 +1538,13 @@ class SightIntegrationTests(unittest.TestCase):
         same()
         w.destroy("box_9")
         same()
+        sig = sight.occ_sig(w.s, "lab", w)
+        sp = w.savepoint()
+        w.mut("rug_1").update(ground_layer=False, size_m=[1.5, 0.24, 0.24])     # rolled up it hides what is behind it
+        self.assertNotEqual(sight.occ_sig(w.s, "lab", w), sig)
+        same()
+        w.rollback_to(sp)
+        self.assertEqual(sight.occ_sig(w.s, "lab", w), sig)
         w.commit()
         w.begin()
         sp = w.savepoint()

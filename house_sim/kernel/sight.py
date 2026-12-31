@@ -1562,7 +1562,9 @@ def _sources(state, rid, world=None):
         return memo[1].get(rid, [])
     entities = state["entities"]
     if world is not None and hasattr(world, "static_index"):
-        ids = [eid for eid in world.static_index("sight.sources", _source_candidate) if eid in entities]
+        # the index has the records as the step began: a rug rolled up in this step is a source from now on
+        now = set(world.static_index("sight.sources", _source_candidate)).union(world.journaled_entities())
+        ids = sorted(eid for eid in now if eid in entities and _source_candidate(entities[eid]))
     else:
         ids = sorted(eid for eid, rec in entities.items() if _source_candidate(rec))
     by_room = {}

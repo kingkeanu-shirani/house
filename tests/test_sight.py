@@ -875,6 +875,9 @@ class LosAndGeomTests(unittest.TestCase):
             def static_index(self, name, predicate):
                 FakeWorld.calls += 1
                 return sorted(e for e, r in s.state["entities"].items() if predicate(r))
+
+            def journaled_entities(self):
+                return []
         world = FakeWorld()
         sig = sight.occ_sig(s.state, "r", world)
         s.state["entities"]["ward"]["pos"] = [3, 3]                    # an unjournaled edit: still memoized
