@@ -1096,6 +1096,17 @@ class SurfaceWork(unittest.TestCase):
             lab.do("wipe", target="win", tool="c")
             self.assertEqual(lab.sec().get("rule_violations", 0), broken, (material, color))
 
+    def test_a_hot_plate_scorches_the_cloth_in_a_bare_hand_only(self):
+        for wearing, tool, scorched in (([], "cloth", True), (["oven_mitts"], "cloth", False), ([], "brush", False)):
+            lab = Lab(props={"plate": {"temperature_c": 80.0}}, extra={"brush": ("scrub_brush", "kitchen", NEAR)},
+                      robot={"room": "kitchen", "pos": [1, 1], "wearing": wearing})
+            lab.hold(tool)
+            lab.go("plate")
+            said = lab.do("scrub", target="plate", tool=tool, face="top")["message"]
+            self.assertIn("too hot", said)
+            self.assertEqual(("scorched" in said, "scorched" in lab.damage(tool)), (scorched, scorched))
+            self.assertEqual(lab.stat("burns") > 0, not wearing)
+
     def _lamp(self, on):
         lamp = _on_counter("generic_item", 0.5, label="desk lamp", category="light", bulb_type="halogen", on=on,
                            switchable=True,

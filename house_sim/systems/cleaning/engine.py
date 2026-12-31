@@ -362,19 +362,22 @@ def hot_surface(w, eid):
 
 
 def burn_check(ctx, eid):
-    """Cleaning a hot surface: the cloth scorches and the hand is burned (consequence)."""
+    """Cleaning a hot surface: the cloth scorches and the hand is burned (consequence). The things scorched, or None
+    when the surface is not hot."""
     w = ctx.w
     hot, temp = hot_surface(w, eid)
-    if hot:
-        wearing = set(w.robot.get("wearing", []))
-        if not wearing & {"oven_mitts", "heat_gloves"} or temp > 260:
-            w.stat("burns")
-            S.glog(w, "burn", target=eid, temp=temp)
-            for tool in w.held_items():
-                if S.tool_spec(w.ent(tool)).get("kind") in ("cloth", "towel", "sponge", "paper", "wipe"):
-                    S.damage(w, tool, "scorched", 0.6, "hot surface")
-        return True
-    return False
+    if not hot:
+        return None
+    scorched = []
+    wearing = set(w.robot.get("wearing", []))
+    if not wearing & {"oven_mitts", "heat_gloves"} or temp > 260:
+        w.stat("burns")
+        S.glog(w, "burn", target=eid, temp=temp)
+        for tool in w.held_items():
+            if S.tool_spec(w.ent(tool)).get("kind") in ("cloth", "towel", "sponge", "paper", "wipe"):
+                S.damage(w, tool, "scorched", 0.6, "hot surface")
+                scorched.append(tool)
+    return scorched
 
 
 def live_hazard(ctx, eid, face=None):

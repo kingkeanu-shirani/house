@@ -249,9 +249,10 @@ def _surface_pass(ctx, verb, kinds_allowed, contact=E.CONTACT_S):
         receiver(ctx, into)
     for face in faces:
         E.check_face_access(ctx, target, face, tool)
-        if E.burn_check(ctx, target):
+        scorched = E.burn_check(ctx, target)
+        if scorched is not None:
             S.add_face_soil(w, target, face, "streaks", 0.4)
-            out.append("{}: too hot - cloth scorched and residue smeared".format(face))
+            out.append("{}: too hot - {}residue smeared".format(face, "cloth scorched and " if scorched else ""))
             continue
         E.live_hazard(ctx, target, face)
         E.accidental_input(w, target, presses=2 if force == "hard" else 1)
