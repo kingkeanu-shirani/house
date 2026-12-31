@@ -2346,6 +2346,21 @@ class TestCacheProvenance(Temp):
         self.assertEqual(len(set(keys)), 3)
         self.assertEqual([a._cache_ids() for a in (mocked, real, faked)], [("mock", "mock"), ("anthropic", "network"), ("anthropic", "fake")])
         # an entry whose stored meta claims another source is a miss even at the right path
+    def test_a_cache_given_as_an_agent_option_is_the_one_a_real_run_uses(self):
+        """The answers went to results/cache, and run.json called that the explicit choice."""
+        mine, held = self.tmp / "mine", self.tmp / "held"
+        with mock.patch.object(R, "_results_root", lambda: self.tmp / "results"):
+            for name, options, folder in (("dir", {"cache_dir": str(mine)}, mine),
+                                          ("object", {"cache": L.ResponseCache(held)}, held)):
+                R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], self.tmp / name, verify="none", seeds=[0],
+                      emit=None, transport=NetworkStandIn(L.FakeTransport(anthropic_handler([]))), agent_options=options)
+                info = json.loads((self.tmp / name / "run.json").read_text(encoding="utf-8"))
+                self.assertEqual(len(list(folder.glob("??/*.json"))), 1, name)
+                self.assertTrue(info["llm_cache"]["explicit"] and info["llm_cache"]["enabled"], name)
+            self.assertEqual((self.tmp / "dir" / json.loads((self.tmp / "dir" / "run.json").read_text(
+                encoding="utf-8"))["llm_cache_dir"]).resolve(), mine.resolve())
+            self.assertFalse((self.tmp / "results" / "cache").exists())
+
         cache = L.ResponseCache(self.tmp / "c")
         cache.put(keys[1], {"forged": True}, {"provider": "anthropic", "source": "fake"})
         self.assertIsNone(cache.get(keys[1], source="network", provider="anthropic"))

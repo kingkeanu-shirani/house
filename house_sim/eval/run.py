@@ -1514,11 +1514,10 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         # only: a mock, fake or other injected transport caches only into a cache_dir given explicitly, and its
         # entries live in their own namespace (ResponseCache key and meta), so they can never answer a real run.
         network = llm_transport == "network"
-        requested_cache = filters.get("cache_dir")
+        requested_cache = filters.get("cache_dir") or options.get("cache_dir")
         if split == "test":
             # every cached response holds the model's text (and its memory note) for a private episode, which may quote
             # or paraphrase the held-out phrasing: keep it with the other private artifacts, never under results/
-            requested_cache = requested_cache or options.get("cache_dir")
             options.pop("cache_dir", None)  # the agent must not open a second cache from its own options
             options.pop("cache", None)      # (nor use a cache object whose location was never checked)
             if not filters.get("use_cache", True) or options.get("use_cache") is False:
@@ -1527,10 +1526,12 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                 shared["cache"] = ResponseCache(Path(requested_cache) if requested_cache else private_dir / "cache")
             else:
                 options["use_cache"] = False
-        elif filters.get("use_cache", True) and options.get("use_cache") is not False and (network or requested_cache):
+        elif not filters.get("use_cache", True):
+            options["use_cache"] = False    # --no-cache wins
+        elif options.get("use_cache") is not False and (requested_cache or network and not options.get("cache")):
             shared["cache"] = ResponseCache(requested_cache or _results_root() / "cache")
-        elif not filters.get("use_cache", True) or (not requested_cache and not options.get("cache_dir") and not options.get("cache")):
-            options["use_cache"] = False    # --no-cache wins; and never any default cache for a non-network transport
+        elif not options.get("cache"):
+            options["use_cache"] = False    # never any default cache for a non-network transport
         cache_on = shared.get("cache") is not None or (options.get("use_cache") is not False and bool(options.get("cache_dir") or options.get("cache")))
         if cache_on:            # its nonce key exists before the workers start: two that make it at once can differ
             (shared.get("cache") or options.get("cache") or ResponseCache(options["cache_dir"])).nonce_key("")
