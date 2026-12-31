@@ -405,6 +405,26 @@ class PartialCommitTests(BodyTestCase):
         self.assertTrue(result["message"].startswith("Powered down partway: "), result["message"])
         self.assertEqual(env.world.s["time_s"], float(int(env.world.s["time_s"])))
 
+    def test_an_auto_orders_chain_keeps_what_happened_too(self):
+        cells = [[10, 0], [30, 0], [35, 0]]
+        for perception in ("oracle", "realistic"):
+            step, order = (make({"battery": 50.0}, perception=perception) for _ in range(2))
+            order.step("watch", condition={"path": "time_s", "op": "gte", "value": 0},
+                       commands=[{"action": "_t_legs", "cells": cells}], mode="auto")
+            for env in (step, order):
+                env.world.begin()
+                env.world.robot_m()["battery"] = battery_for(8.0)
+                env.world.commit()
+            told = step.step("_t_legs", cells=cells)["message"]
+            order.step("wait", seconds=1)
+            with self.subTest(perception):
+                log = order.world.s["order_log"]
+                self.assertEqual([(e["ok"], e["message"], e["category"]) for e in log], [(True, told, "")])
+                self.assertTrue(told.startswith("Powered down partway: "), told)
+                self.assertNotIn("order_refusals", order.world.s["stats"])
+                self.assertEqual((robot(order)["power_state"], robot(order)["battery"]), ("off", 0.0))
+                self.assertAlmostEqual(robot(order)["pos"][0], robot(step)["pos"][0], delta=1)
+
     def test_a_refusal_before_any_power_down_still_rolls_back(self):
         env = make()
         result = env.step("_t_legs", cells=[[10, 0], [99, 0]])

@@ -889,6 +889,18 @@ class HouseEnv:
         self._may_act(spec)
         ctx = Ctx(self, spec, args, random.Random("{}:{}:nested:{}".format(self.seed, w.s["steps"], name)))
         self._refuse_novel_operate(spec, args)      # as step() does: a domain chain operates no unfamiliar thing either
+        try:
+            result, spent = self._leaf_body(ctx, parent_ctx)
+        except ActionError as exc:
+            if parent_ctx is not None or body.is_on(w.s):
+                raise
+            # an auto order's command that ran the pack flat commits what happened before, as a step does
+            result, spent = "Powered down partway: " + str(exc), ctx.extra_time
+        return result, ctx, spent
+
+    def _leaf_body(self, ctx, parent_ctx):
+        """The leaf's hooks, handler, time and energy: (result, seconds)."""
+        w, spec, name = self.world, ctx.spec, ctx.spec.name
         for _, _, fn in BEFORE.get(name, []):
             fn(ctx)
         result = spec.fn(ctx)
@@ -910,7 +922,7 @@ class HouseEnv:
             # no physics settle here: the enclosing step's settle covers nested leaves, and its carry law reads
             # their motion records
             parent_ctx.data.setdefault("motions", []).extend(motion_records(ctx))
-        return result, ctx, spent
+        return result, spent
 
     def _note_facts(self, action, args, seconds):
         """facts.action_times (when the action on its target ends) and facts.last_action of a step that did something

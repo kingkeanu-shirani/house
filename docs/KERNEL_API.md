@@ -1053,8 +1053,9 @@ flight of stairs are all or nothing) and the step returns ok=True with "Battery 
 down". When a domain stops that walk first (`ctx.cut_motion` at a blocker or a fall short of the cut point), the robot
 pays only what it walked and stays on, and the engine replaces the verb's battery-cut message with "Walked X m"
 (`body.motion_result(ctx, result)` after the after-hooks in `step` and `perform`; `ctx.data["motion_battery_cut_m"]`
-keeps the superseded cut). A step in which the robot powered down partway (a nested leaf ran the pack flat, the next one was refused)
-commits what happened: ok=True, "Powered down partway: ...", the nested time. A non-motion action whose energy exceeds
+keeps the superseded cut). A step or an auto order's command in which the robot powered down partway (a nested leaf ran the
+pack flat, the next one was refused) commits what happened: ok=True, "Powered down partway: ...", the nested time. A
+non-motion action whose energy exceeds
 what is left by at most the hidden buffer (0.5 % of the pack) completes and then powers down; a larger shortfall is an
 atomic refusal "Not enough battery left to finish this; dock or swap the battery first" (`stats.energy_refusals`).
 
