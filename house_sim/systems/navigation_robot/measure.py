@@ -505,7 +505,7 @@ def leveling_system(w, dt, tick):
         with w.writing("physical", cause=eid):
             m = w.mut(eid)
             before_mm = C.num(m.get("_walked_mm"))
-            m["_walked_mm"] = round(before_mm + 2.0 * dt / 30.0 * (1.0 + wobble / 3.0), 2)
+            m["_walked_mm"] = round(before_mm + 2.0 * dt / 30.0 * (1.0 + wobble / 3.0), 6)
             if before_mm < 30.0 <= m["_walked_mm"]:
                 w.stat("damage")
                 C.damage_entity(w, eid, "walked", 0.3)

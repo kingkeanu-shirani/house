@@ -1864,6 +1864,21 @@ class TestMeasure(unittest.TestCase):
         self.assertEqual(checked({"left": "dlvl"}, broken=True), "resource")
         self.assertAlmostEqual(checked({"left": "dlvl", "right": "lvl"}, broken=True), 1.35, delta=0.1)
 
+    def test_a_washer_walks_as_far_in_short_steps_as_in_a_long_one(self):
+        # 435 waits of 1 s, each rounded to 0.01 mm, took it 1.45 mm further, over the 30 mm where it does damage
+        self.m.add("washer", "generic_item", "kitchen", pos=[1, 1], portable=False, size_m=[0.6, 0.6, 0.85],
+                   leveling={"floor_mm": {"fl": 20.0, "fr": 0.0, "bl": 20.0, "br": 0.0}, "span_mm": [560.0, 560.0]},
+                   settings={"lock_nuts": "locked"}, appliance={"programs": {"spin": {"duration_s": 3000.0}},
+                   "program": "spin", "state": "running", "remaining_s": 3000.0, "requires_power": False})
+        for seconds, times in ((435, 1), (1, 435)):
+            env = self.m.env(pos=(3, 3))
+            for _ in range(times):
+                ok(self, step(env, "wait", seconds=seconds))
+            self.assertAlmostEqual(env.world.s["entities"]["washer"]["_walked_mm"], 29.0, places=2)
+            self.assertEqual(stat(env, "damage"), 0)
+            ok(self, step(env, "wait", seconds=30))
+            self.assertEqual(stat(env, "damage"), 1, "past 30 mm it bangs into the cabinetry")
+
     def test_mark_measured_vs_eyeballed(self):
         self.m.add("wall", "wall_surface", "living", pos=[6, 0], mounted=True)
         env = self.m.env(pos=(6, 1), hold={"right": "tape", "left": "pencil"})
