@@ -28,6 +28,7 @@ from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import SKILLS, load_domains
+from house_sim.kernel.predicates import root_room
 from house_sim.kernel.predicates import digest
 from house_sim.kernel.registry import default_registry
 from house_sim.tasks.runner import PlanError, Runner
@@ -363,6 +364,10 @@ class PutTests(unittest.TestCase):
             runner(env).skill("put", obj="mug", dest="drawer_1", close=True)
             self.assertEqual(ents(env)["mug"]["location"], "drawer_1")
             self.assertFalse(ents(env)["drawer_1"]["open"] or ents(env)["cab"]["open"])
+            for dest in ("cab", "drawer_1", "toybox", "drawer_1", root_room(env.world.s, "cab")):
+                runner(env).skill("put", obj="mug", dest=dest, close=True)      # what its own fetch opened is shut too
+                self.assertEqual(ents(env)["mug"]["location"], dest)
+                self.assertEqual([e for e in ("cab", "drawer_1", "toybox") if ents(env)[e]["open"]], [], dest)
         self.each(check)
 
     def test_put_stands_up_for_a_place_too_high_from_down_here(self):
