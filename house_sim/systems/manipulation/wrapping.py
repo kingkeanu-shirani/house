@@ -846,6 +846,12 @@ def squeeze(ctx):
             return "It is not empty: the contents were crushed"
         if C.material(rec) in ("glass",):
             raise ActionError("Glass cannot be flattened", "safety")
+        if rec.get("flattened"):
+            return "It is flat already"
+        if C.num(rec.get("liquid_l")) > kliquids.droplet_l():
+            under = rec.get("location")
+            C.spill_liquid(w, eid, C.num(rec["liquid_l"]), onto_surface=under if under in w.s["entities"] else None)
+            return "It is not empty: the liquid was pressed out"
         seams = rec.get("seams") or {}
         seams_open = all((seams.get(k) or {}).get("taped", "none") == "none" for k in ("top", "bottom")) if seams else True
         if not seams_open and force < 200:

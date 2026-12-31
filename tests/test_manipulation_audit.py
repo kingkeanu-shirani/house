@@ -95,6 +95,27 @@ class LiquidAndSealTests(unittest.TestCase):
         ok(self, e.step("squeeze", "b", amount_ml=450, destination="mug"))          # a mug what it has room for
         self.assertEqual((ent(e, "mug")["liquid_l"], stat(e, "spills")), (0.35, 1))
 
+    def test_a_box_is_pressed_flat_once_and_only_when_empty(self):
+        def carton(**props):
+            m = table_house()
+            m.add("box", "generic_item", "table", label="carton", category="carton", material="cardboard",
+                  size_m=[0.1, 0.1, 0.2], spos=[0.3, 0.3], **props)
+            return m.env()
+        e = carton()
+        ok(self, e.step("squeeze", "box"))
+        flat = copy.deepcopy(ent(e, "box"))
+        self.assertTrue(flat["flattened"])
+        self.assertIn("flat already", ok(self, e.step("squeeze", "box"))["message"])
+        self.assertEqual(ent(e, "box"), flat)
+        e = carton(liquid="milk", liquid_l=0.9, capacity_l=1.0)
+        self.assertIn("not empty", ok(self, e.step("squeeze", "box"))["message"])
+        self.assertEqual((ent(e, "box").get("flattened"), ent(e, "box")["liquid_l"], stat(e, "spills")), (None, 0.0, 1))
+        ok(self, e.step("squeeze", "box"))                  # empty now
+        self.assertTrue(ent(e, "box")["flattened"])
+        e = carton(liquid="milk", liquid_l=0.002, capacity_l=1.0)       # poured out: a drop is left
+        ok(self, e.step("squeeze", "box"))
+        self.assertEqual((ent(e, "box")["flattened"], harms(e)), (True, {}))
+
     def bowl(self, **props):
         m = table_house()
         m.add("bowl", "generic_item", "table", label="bowl", category="bowl", liquid_container=True, liquid="soup",
