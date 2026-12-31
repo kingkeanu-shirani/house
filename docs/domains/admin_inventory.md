@@ -142,7 +142,8 @@ Scenario events (`{"op": "event", "at_s": .., "effect": ..., "args": {...}}`): `
 `admin_doorbell`, `admin_parcel_pickup` {spot}, `admin_collection`, `admin_relocate` {item, to, relation?, by}
 (resident moves something offscreen; logged in `logs.moves`), `admin_consume` {items | item + amount_l/units/remaining/tissues}
 (neither takes what the robot has in its hands; a use of 0 or less is an error),
-`admin_travel_check` {mode flight/car, carry_on [], checked []} (confiscates > 100 ml liquids, flags liquids outside one clear bag and bottles of more than 1 l together in it, spare lithium in
+`admin_travel_check` {mode flight/car, carry_on [], checked []} (confiscates > 100 ml liquids; a
+violation for each liquid outside one clear bag and for bottles of more than 1 l together in it; flags spare lithium in
 checked bags as safety_violations, leaks open and loose bottles and those whose cap does not seal (`sealed_cap` false),
 onto what shares their innermost closed bag; the flags count against the robot only for what it packed or
 carried, section 18).

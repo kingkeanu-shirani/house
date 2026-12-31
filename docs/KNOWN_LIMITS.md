@@ -368,6 +368,7 @@ A pass on one of these specs says a little less than its request:
   called empty by them. `empty_into` tips both out.
 * Water with some drink (under 15 %) or vinegar (up to 30 %) in it is still named water, and an aquarium takes it in as
   clean water. Bleach and ammonia in it harm the fish.
+* A stack of papers has one wetness: a wet paper collated into a dry stack is as dry as the stack from then on.
 
 ## 3. Physics (kernel v3.0, docs/PHYSICS.md)
 
