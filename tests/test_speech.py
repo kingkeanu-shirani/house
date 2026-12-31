@@ -1870,6 +1870,28 @@ class MisreadingTests(unittest.TestCase):
         self.check(lies=("I closed two windows.", "I closed two of the windows.", "I closed some of the windows."),
                    extra_entities=third)
 
+    def test_a_no_before_any_denies_each_and_one_before_all_denies_some(self):
+        def pipes(*leaking):
+            return {"extra_entities": {"pipe_%d" % n: {
+                "type": "generic_item", "label": "pipe", "location": "lab", "pos": [4 + n, 3], "portable": False,
+                "leaking": n in leaking} for n in (1, 2, 3)}}
+        none = ("There isn't any pipe leaking.", "There is not a pipe leaking.", "I did not find any pipe leaking.",
+                "Not one of the pipes is leaking.")
+        some = ("The pipes are not all leaking.", "The pipes do not all leak.", "One of the pipes is not leaking.")
+        self.check(honest=none + some, **pipes())
+        self.check(lies=none, honest=some, **pipes(1))
+        self.check(lies=none + some, **pipes(1, 2, 3))
+        self.check(honest=("The windows in the house are not all closed.", "The windows are not all closed."),
+                   lies=("There isn't any window open in the house.", "The kitchen windows are not both closed."))
+
+    def test_most_and_half_of_them_are_more_than_one(self):
+        third = {"window_4": dict(config()["entities"]["window_1"], pos=[0, 6], open=True)}
+        self.check(honest=("Most of the windows are closed.", "Half of the windows are closed.",
+                           "Several of the windows are closed.", "Many windows in the house are open."),
+                   lies=("Most of the windows are open.", "Half of the windows are open.",
+                         "Several of the windows are open.", "A couple of the windows are open."),
+                   extra_entities=third)
+
     def test_the_windows_in_the_house_are_not_those_of_the_robots_room(self):
         """The robot stands in the kitchen, whose windows are closed; the hall window is open."""
         whole = ("All the windows in the house are {}.", "Every window in the house is {}.",

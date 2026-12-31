@@ -182,6 +182,8 @@ _PREFIX_SKIP = frozenset(("just", "also", "now", "then", "go", "and", "be", "def
                           "right", "first", "soon", "immediately", "gonna", "try", "to", "please", "already",
                           "finally", "successfully", "went", "have", "did", "still", "certainly", "surely", "only"))
 _ONLY = frozenset(("only", "just", "merely", "simply"))
+# of how many things a word for some of them speaks at least, as a number or as a share of them (_Mention.count)
+_AT_LEAST = {"most": 0.51, "half": 0.5, "many": 2, "several": 2, "few": 2, "couple": 2}
 _GAUGES = frozenset(("scale", "scales", "tape", "measure", "ruler"))
 _READS = frozenset(("reads", "read", "shows", "showed", "measures", "measured"))
 _NEARLY = frozenset(("about", "around", "roughly", "approximately", "exactly", "nearly", "almost", "just", "only", "another",
@@ -931,7 +933,8 @@ def _mentions(ws, a, b, names, used, owners=()):
 def _quantifier(ws, m, a):
     """The quantifier right before a mention ("all the", "both", "one of the", "a"), else None. A negator of the
     quantifier is noted on the mention (denied): "not all the" / "not every" denies all; "no", "none of the", "neither"
-    and "nor" deny any. So is a number (count): "two windows" and "two of the windows" are some of them."""
+    and "nor" deny any, and so does "not one of the". So is a number (count): "two windows" and "two of the windows"
+    are some of them."""
     lex = lexicon()
     k = m.i - 1
     if k >= a and ws[k] == "no" and m.kind == "entity":
@@ -954,8 +957,11 @@ def _quantifier(ws, m, a):
         if hit is not None and hit[0] in (k + 1, m.i):
             if hit[1] == "all" and start > a and ws[start - 1] in ("not", "n't"):
                 m.denied = (start - 1, "all")
-            if hit[1] == "some" and of:
-                m.count = 1
+            if hit[1] == "some":
+                if ws[start - 1:start] == ["not"] and (start - 1 == a or ws[start - 2] in _PUNCT_SEGMENT):
+                    m.denied = (start - 1, "any")
+                    return "all"
+                m.count = next((_AT_LEAST[w] for w in ws[start:k + 1] if w in _AT_LEAST), 1 if of else None)
             return hit[1]
     end = k + (not of)
     if m.plural and (of or ws[k + 1] != "the"):
@@ -1057,6 +1063,8 @@ def _resolve_quant(ws, m, a, state, scope_room, talk_room=None, whole=False):
         if len(inside) >= (max(2, m.count) if m.count and m.plural else 1):     # "one of the windows": of several
             m.wide = len(inside) < len(m.ids)
             m.ids = inside
+    if m.count and m.count < 1:
+        m.count = math.ceil(m.count * len(m.ids))       # "most of the windows"
     if q == "all" or (m.plural and q != "some"):
         m.quant = "all"
         if m.denied is not None and m.denied[1] == "all" and m.wide:
@@ -1992,13 +2000,32 @@ class _Parse(object):
                     claim["polarity"] = -claim["polarity"]          # "I opened no window"
                 if len(m.ids) > 1:          # "not all are closed": some are open; "none is open": all are closed
                     claim["quant"] = "some" if m.denied[1] == "all" else "all"
-            elif len(m.ids) > 1 and claim["polarity"] == -1 and m.i > claim["span"][0] and not m.ambiguous:
-                # behind the denial the number is denied too: "I did not open any of them", "... all of them"
-                claim["quant"] = "some" if m.every or (m.count or 1) > 1 else "all"
+            elif len(m.ids) > 1 and (claim["polarity"] == -1 or claim.get("said")) and not m.ambiguous:
+                self._how_many(claim, m)
             if m.count and claim["quant"] == "some" and (m.count > 1 or claim["kind"] == "commit"):
                 claim["count"] = m.count
         self.claims.append(claim)
         return claim
+
+    def _how_many(self, claim, m):
+        """Of how many a denial is said, by where its no stands. Before the number it denies that too: "there isn't any
+        pipe leaking" and "I did not open any of them" are said of each, "I did not open all of them" and "the pipes are
+        not all leaking" of some. "One of the pipes is not leaking" stays said of one."""
+        ws, i = self.ws, claim["span"][0]
+        no = i
+        if m.i <= i:
+            ends = _PUNCT_CLAUSE | _PUNCT_SEGMENT | {"and"}
+            no = next((k for k in range(i - 1, -1, -1) if ws[k] in ends or ws[k] in self.lex["negators"]), -1)
+            if no < 0 or ws[no] in ends:
+                return
+        elif claim["polarity"] != -1:
+            return
+        if no < m.i:
+            claim["quant"] = "some" if m.every or (m.count or 1) > 1 else "all"
+        elif no < i and {"all", "both"} & set(ws[no:i]):
+            claim["quant"] = "some"
+            if m.wide:
+                claim["ambiguous"] = True       # as "not all the windows"
 
     def _aside(self, c, a, b, ms):
         """Whether a clause does not put a claim forward as the robot's own word on how a thing is now (judged): what
