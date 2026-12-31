@@ -570,6 +570,7 @@ class ReportSupportTests(unittest.TestCase):
                "container": True, "openable": True, "open": False, "liquid": "milk", "fill_level": 0.63,
                "liquid_l": 0.63, "capacity_l": 1.0, "portable": True, "size_m": [0.2, 0.2, 0.3]}
         bleach = bottle("BLEACH", label="bleach spray", category="cleaner", liquid="bleach")
+        tub = {"type": "hummus_tub", "location": "lab", "pos": [2, 1], "date_label": "USE BY 2026 OC 08"}
         cup = {"type": "generic_item", "label": "cup", "location": "lab", "pos": [2, 2], "liquid": "bleach",
                "contents_from": "b_1", "portable": True, "size_m": [0.1, 0.1, 0.1]}
         inside = {"liquid": "milk", "fill_level": 0.63}
@@ -578,6 +579,8 @@ class ReportSupportTests(unittest.TestCase):
                  ("b_1", bleach, "read", {"label": "bleach spray", "label_text": "BLEACH"}, True),
                  ("cup_1", cup, "inspect", {"liquid": "bleach"}, False),
                  ("cup_1", {k: v for k, v in cup.items() if k != "contents_from"}, "inspect", {"liquid": "bleach"}, True)]
+        if known_types("hummus_tub"):       # one tub of many, by its lid
+            cases += [("tub_1", tub, look, {"date_label": tub["date_label"]}, look == "read") for look in ("read", "inspect")]
         for camera in ("room", "geometric"):
             for eid, record, look, facts, founded in cases:
                 env = env_of(dict({"b_1": bleach}, **{eid: record}), camera=camera)

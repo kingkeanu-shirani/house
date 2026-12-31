@@ -2471,7 +2471,8 @@ class Realism:
     def _told(self, eid, record, levels=None):
         """The part of `levels` ({field: the level it was looked at}; None: all the robot knows of eid) of which the look
         showed the true value: of a thing the robot cannot tell apart, or one filled from it, not what its rendering
-        leaves out or replaces."""
+        leaves out or replaces. What was read on it was told (core read: the date on the lid of one tub of many), but
+        what it holds only by a label that names it."""
         levels = self.knowledge.levels(eid, record) if levels is None else levels
         levels = {f: at for f, at in levels.items()
                   if not (f in PROVENANCE_FIELDS and self._provenance(eid, record, f) is not None)}
@@ -2482,7 +2483,7 @@ class Realism:
         printed = not novel and any(own.get(k) for k in ("label_text", "text", "name_label"))
         content = _content_fields()
         return {f: at for f, at in levels.items() if f in plain or f not in SKIP_FIELDS and
-                (at in (TOUCH, MEASURE) and f not in content or at == READ and printed)}
+                (f not in content and (at in (TOUCH, MEASURE) or at == READ and not novel) or at == READ and printed)}
 
     def _log_grant(self, state, eid, record, level, names):
         """The grant log (WP7): what a successful step let the robot learn of eid, at which level, with the true values
