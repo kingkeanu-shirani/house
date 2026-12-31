@@ -68,6 +68,8 @@ def main(arguments=None):
     p.add_argument("--skip", action="append", choices=names, default=[], help="leave this step out (repeatable)")
     p.add_argument("--jobs", type=int, help="green_tests.py's parallel processes and run_check.py's --workers (CI: 4)")
     args = p.parse_args(arguments)
+    if not set(args.only or names) - set(args.skip):
+        p.error("no step is left to run")
     out = tempfile.mkdtemp(prefix="house_ci_")
     home = os.path.join(out, "home")
     os.makedirs(home)

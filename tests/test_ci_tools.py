@@ -827,6 +827,21 @@ class RunCheckTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("digest does not match", text)
 
+    def test_a_log_that_is_missing_or_holds_no_entries_is_not_intact(self):
+        for command in ("verify", "show"):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(self.run_tool(command, "--log", str(self.log)), (2, ""))
+            self.assertIn(str(self.log), err.getvalue())
+        with mock.patch.object(run_check, "DEFAULT_LOG", str(self.log)):       # a fresh clone: nothing recorded yet
+            code, text = self.run_tool("verify")
+        self.assertEqual(code, 0, text)
+        self.log.write_text('[]\nnull\n"_unreadable"\n', encoding="utf-8")
+        code, text = self.run_tool("verify", "--log", str(self.log))
+        self.assertEqual(code, 1, text)
+        self.assertEqual(re.findall(r"line (\d): not an entry", text), ["1", "2", "3"])
+        self.assertEqual(self.run_tool("show", "--log", str(self.log))[0], 0)
+
 
 class ProcessToolTests(unittest.TestCase):
     def test_green_tests_exits_non_zero_on_a_failure(self):
@@ -1044,6 +1059,14 @@ class ProcessToolTests(unittest.TestCase):
             self.assertEqual(set(planted) & set(env), set())
             self.assertEqual({k: env[k] for k in local.ENV}, local.ENV)
         self.assertEqual([kw["env"].get("HOUSE_SIM_PERF_HEADROOM") for _, kw in steps], [None, "2"])
+
+    def test_run_ci_local_with_no_step_left_is_an_error(self):
+        local = _load("run_ci_local_none_under_test", "tools/run_ci_local.py")
+        with mock.patch.object(local.subprocess, "run", side_effect=AssertionError), \
+                contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stop:
+            local.main(["--only", "lint", "--skip", "lint"])
+        self.assertEqual(stop.exception.code, 2)
+        self.assertIn("no step", err.getvalue())
 
     def test_run_ci_local_runs_every_shard_of_the_spec_sample(self):
         """The spec-sample step runs ci.yml's specs command once per shard (I = 1..N), each in its own results folder,

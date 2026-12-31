@@ -708,6 +708,9 @@ def main(argv=None):
     p.add_argument("--quiet", action="store_true", help="print the total only")
     args = p.parse_args(argv)
     count, problems = lint(args.root, args.paths or None)
+    empty = [path for path in args.paths if not python_files(args.root, [path])]
+    if empty or not count:
+        p.error("no .py file in " + ", ".join(empty or [args.root]))
     if not args.quiet:
         for problem in problems:
             print(problem)

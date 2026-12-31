@@ -273,6 +273,12 @@ class ProjectTests(unittest.TestCase):
         proc = subprocess.run([sys.executable, str(ROOT / "tools" / "py39_lint.py"), "--root", str(tmp)],
                               capture_output=True, text=True, timeout=300)
         self.assertEqual(proc.returncode, 0, proc.stdout)
+        (tmp / "notes.md").write_text("x\n", encoding="utf-8")
+        for args in (["tools/nosuch.py"], ["tools", "notes.md"], ["--root", str(tmp / "nosuch")]):   # checked nothing
+            proc = subprocess.run([sys.executable, str(ROOT / "tools" / "py39_lint.py"), "--root", str(tmp)] + args,
+                                  capture_output=True, text=True, timeout=300)
+            self.assertEqual((proc.returncode, proc.stdout), (2, ""), args)
+            self.assertIn(args[-1], proc.stderr)
 
     def test_every_python_file_of_the_project_is_python_3_9(self):
         count, found = lint.lint(ROOT)
