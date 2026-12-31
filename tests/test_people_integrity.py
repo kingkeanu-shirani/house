@@ -854,6 +854,24 @@ class ThingsInUseTests(unittest.TestCase):
         r.run([{"skill": "people.fetch", "obj": b["plate"]}])
         self.assertIn("people.interference:" + b["plate"], failures(env))
 
+    def test_who_takes_it_out_of_the_robots_hands_frees_them(self):
+        """The hands went on holding a thing that a person had taken (and a child had hidden)."""
+        for effect, args, there in (("people.use", {"to": "{t}"}, lambda b, e: e["location"] == b["t"]),
+                                    ("people.use", {}, lambda b, e: e["location"] == "child_1"),
+                                    ("people.hide", {}, lambda b, e: e.get("hidden_by") == "child_1")):
+            env, b, r = build([LIVING, {"op": "find", "var": "t", "type": "coffee_table", "room": "living_room"},
+                               {"op": "person", "id": "child_1", "room": "living_room"},
+                               thing("mat", {"floor": "living_room"}, label="bath mat", size_m=[0.7, 0.5, 0.02],
+                                     mass_kg=1.0, two_handed=True),
+                               at(600, effect, person="child_1", item="{mat}", **args)], residents=FAMILY)
+            r.run([{"skill": "people.fetch", "obj": b["mat"]}])
+            self.assertEqual(sorted(env.world.s["robot"]["hands"].values()), [b["mat"]] * 2)
+            ok(self, env, "wait", seconds=700)
+            self.assertTrue(there(b, ent(env, b["mat"])), ent(env, b["mat"]))
+            self.assertEqual(set(env.world.s["robot"]["hands"].values()), {None}, effect)
+            self.assertNotIn("held_hand", ent(env, b["mat"]))
+            self.assertEqual(failures(env), [])
+
     def test_the_dog_takes_what_the_robot_had_laid(self):
         dog = {"op": "pet", "id": "dog_1", "room": "living_room", "props": {"species": "dog", "label": "Rex"}}
         env, b, r = build([{"op": "find", "var": "t", "type": "coffee_table", "room": "living_room"}, dog, LIVING,

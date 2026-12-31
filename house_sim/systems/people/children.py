@@ -430,9 +430,7 @@ def ev_hide(w, args, env):
     rng = random.Random("hide:{}:{}:{}".format(getattr(env, "seed", 0), pid, item))
     spot = spots[min(len(spots) - 1, int(rng.random() * min(3, len(spots))))]
     rec = state["entities"][spot]
-    m = w.mut(item)
-    for key in ("pos", "spos", "shelf"):
-        m.pop(key, None)
+    m = M.take_up(w, item)
     m["location"] = spot
     m["relation"] = "in" if (rec.get("container") or rec.get("openable")) else ("under" if rec.get("blocks_path") and not rec.get("surface") else "under" if rec.get("category") == "bed" else "on")
     if m["relation"] == "on":

@@ -639,18 +639,29 @@ def ev_say(w, args, env):
     return True
 
 
+def take_up(w, eid):
+    """A person takes eid from where it is, out of the robot's hands too. Returns its record to write where it goes."""
+    if w.ent(eid).get("location") == "robot":
+        from ..core import release_from_hands
+        release_from_hands(w, eid)
+    m = w.mut(eid)
+    for key in ("pos", "spos", "shelf", "held_hand", "held_grip"):
+        m.pop(key, None)
+    return m
+
+
 @hook("event:people.use")
 def ev_use(w, args, env):
-    """A person takes an item, uses it, and leaves it somewhere (who-moved-what)."""
+    """A person takes an item, uses it, and leaves it somewhere (who-moved-what): where it was, unless `to` says
+    otherwise; what they took out of the robot's hand they keep."""
     pid, eid = _pid(args), args.get("item")
     state = w.s
     if pid not in state.get("people", {}) or eid not in state["entities"]:
         return False
     origin = state["entities"][eid].get("location")
-    dest = args.get("to") or origin
-    m = w.mut(eid)
-    for key in ("pos", "spos", "shelf", "_robot_moved"):        # where it is now is this person's doing
-        m.pop(key, None)
+    dest = args.get("to") or (pid if origin == "robot" else origin)
+    m = take_up(w, eid)
+    m.pop("_robot_moved", None)         # where it is now is this person's doing
     if dest in state["rooms"]:
         m["location"], m["relation"] = dest, "on"
         m["pos"] = list(args.get("cell") or floor_drop_cell(state, dest, eid) or fallback_cell(state, dest))
