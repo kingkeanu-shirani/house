@@ -223,6 +223,24 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(digest([e._history[:history], e._undo[:undo]]), recorded)
         self.assertIn("State changed since that action", e.step("undo")["message"])
 
+    def test_bookkeeping_that_goes_on_by_itself_does_not_stop_an_undo(self):
+        """A refrigerator's system counts the seconds its door is open under _fridge, which opening it had begun."""
+        def note(ctx, result):
+            ctx.w.mut("box")["_fridge"] = {"openings": 1}
+        for touched, undone in ((False, True), (True, False)):
+            e = HouseEnv(fixture())
+            near(e, "box")
+            with mock.patch.dict(AFTER, {"open": AFTER.get("open", []) + [(99, "test", note)]}):
+                self.assertTrue(e.step("open", "box")["ok"])
+            e.world.begin()
+            e.world.mut("box")["_fridge"] = {"openings": 1, "open_s": 3.0}
+            if touched:
+                e.world.mut("box")["open"] = "half"
+            e.world.commit()
+            with self.subTest(touched=touched):
+                self.assertEqual(e.step("undo")["ok"], undone)
+                self.assertEqual(e.world.s["entities"]["box"]["open"], False if undone else "half")
+
     def test_what_an_undo_does_is_on_the_robots_record(self):
         e = HouseEnv(fixture())
         near(e, "box")

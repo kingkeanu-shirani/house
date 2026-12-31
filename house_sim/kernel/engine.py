@@ -1112,7 +1112,9 @@ class HouseEnv:
                 if inverse:
                     changed = [d for d in w.changes() if d["path"].startswith(("entities.", "robot.room", "robot.hands", "robot.pos", "rooms."))]
                     if changed:
-                        undo_record = {"inverse": inverse, "changes": clone(changed)}
+                        # what undo compares: not the systems' own bookkeeping, which goes on by itself
+                        undo_record = {"inverse": inverse,
+                                       "changes": clone([d for d in changed if "._" not in d["path"]])}
             self._robot_sound(ctx)
             ok = True
         except ActionError as exc:
