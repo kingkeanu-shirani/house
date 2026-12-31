@@ -693,10 +693,12 @@ def _lint_by_face(rec):
     faces = copy.deepcopy(rec.get("face_soil"))
     if not faces:
         return {"all": soil}
-    for kind, level in sorted(soil.items()):
+    for kind in LINT:
+        level = soil.get(kind, 0.0)             # a kind that is all gone has no entry in `soil`
         gain = max(0.0, level - max(float(f.get(kind, 0.0)) for f in faces.values()))
         for f in faces.values():
-            f[kind] = round(min(float(f.get(kind, 0.0)) + gain, level), 4)
+            if gain or kind in f:
+                f[kind] = round(min(float(f.get(kind, 0.0)) + gain, level), 4)
     return faces
 
 

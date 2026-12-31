@@ -1527,11 +1527,12 @@ class GarmentCareIntegrityTests(unittest.TestCase):
 
     def test_hair_washed_off_a_garment_does_not_come_back_with_the_next_roll(self):
         for props in ({}, {"face_soil": {"front": {"pet_hair": 0.9}, "back": {"pet_hair": 0.9}}}):
-            env, roller, sweater = self._rolled(soil={"pet_hair": 0.9}, **props)
-            env.world.s["entities"][roller]["sheet_load"] = 1.0
-            M.set_soil(env.world, sweater, "pet_hair", 0.01)
-            ok(env, "lint_roll", sweater)
-            self.assertLess(M.soil_level(ent(env, sweater), "pet_hair"), 0.05, props)
+            for left in (0.01, 0.0):                                        # a trace, or all of it off
+                env, roller, sweater = self._rolled(soil={"pet_hair": 0.9}, **copy.deepcopy(props))
+                env.world.s["entities"][roller]["sheet_load"] = 1.0
+                M.set_soil(env.world, sweater, "pet_hair", left)
+                ok(env, "lint_roll", sweater)
+                self.assertLess(M.soil_level(ent(env, sweater), "pet_hair"), 0.05, (props, left))
 
     def test_a_shoe_is_cared_for_with_the_held_tool_that_fits_the_stage(self):
         config, p, s = build()
