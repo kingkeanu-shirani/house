@@ -493,6 +493,19 @@ class ContainmentTests(unittest.TestCase):
             self.assertEqual(contain.box_fits(item, inner), geometry.fits_inside(item, inner))
         self.assertEqual(contain.fits(self.state, rec(size_m=[0.9, 0.2, 0.2]), "bin"), (False, "It does not fit inside"))
 
+    def test_a_limp_cloth_goes_in_as_a_lump_with_the_room_that_takes_and_a_stiff_sheet_does_not(self):
+        def vessel(*inner, **props):
+            return rec(location="living", accepts_items=True, container=True, inner_size_m=list(inner), **props)
+        bucket, mug = vessel(0.4, 0.26, 0.28, capacity_l=12.0), vessel(0.08, 0.08, 0.09, capacity_l=0.35)
+        cloth = rec(size_m=[0.3, 0.3, 0.005], volume_l=0.1, material="microfiber")
+        self.assertEqual(contain.fits(self.state, cloth, bucket), (True, None))
+        self.assertEqual(contain.fits(self.state, cloth, mug), (False, "It does not fit inside"))
+        for other in ({"material": "steel"}, {"material": "paper"}, {"size_m": [0.3, 0.3, 0.02]}):
+            self.assertEqual(contain.fits(self.state, dict(cloth, **other), bucket)[1], "It does not fit inside", other)
+        full = dict(self.state, entities=dict(self.state["entities"], bucket=bucket, wad=rec(
+            size_m=[0.25, 0.25, 0.25], volume_l=11.95, location="bucket", relation="in")))
+        self.assertEqual(contain.fits(full, cloth, "bucket"), (False, "Not enough room inside"))
+
     def test_an_umbrella_stand_holds_what_rises_above_its_rim(self):
         umbrella, state = rec(size_m=[0.08, 0.08, 0.9], volume_l=1.5), self.state
         state["entities"]["stand"] = rec(type="umbrella_stand", location="living", accepts_items=True, container=True,

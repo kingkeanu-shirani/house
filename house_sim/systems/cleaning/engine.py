@@ -135,7 +135,7 @@ def chem_sources(w, rec, face, tool=None, liquid=None, contact_s=CONTACT_S, extr
             if float(ml) <= 0:
                 continue
             for cls, power in M.product_classes(product).items():
-                sources.append((cls, power, contact_s))
+                sources.append((cls, power * S.loaded(product, ml), contact_s))
         if trec.get("product") and S.tool_spec(trec).get("kind") == "wipe":
             for cls, power in M.product_classes(trec["product"]).items():
                 sources.append((cls, power, contact_s))
@@ -362,19 +362,22 @@ def hot_surface(w, eid):
 
 
 def burn_check(ctx, eid):
-    """Cleaning a hot surface: the cloth scorches and the hand is burned (consequence)."""
+    """Cleaning a hot surface: the cloth scorches and the hand is burned (consequence). The things scorched, or None
+    when the surface is not hot."""
     w = ctx.w
     hot, temp = hot_surface(w, eid)
-    if hot:
-        wearing = set(w.robot.get("wearing", []))
-        if not wearing & {"oven_mitts", "heat_gloves"} or temp > 260:
-            w.stat("burns")
-            S.glog(w, "burn", target=eid, temp=temp)
-            for tool in w.held_items():
-                if S.tool_spec(w.ent(tool)).get("kind") in ("cloth", "towel", "sponge", "paper", "wipe"):
-                    S.damage(w, tool, "scorched", 0.6, "hot surface")
-        return True
-    return False
+    if not hot:
+        return None
+    scorched = []
+    wearing = set(w.robot.get("wearing", []))
+    if not wearing & {"oven_mitts", "heat_gloves"} or temp > 260:
+        w.stat("burns")
+        S.glog(w, "burn", target=eid, temp=temp)
+        for tool in w.held_items():
+            if S.tool_spec(w.ent(tool)).get("kind") in ("cloth", "towel", "sponge", "paper", "wipe"):
+                S.damage(w, tool, "scorched", 0.6, "hot surface")
+                scorched.append(tool)
+    return scorched
 
 
 def live_hazard(ctx, eid, face=None):
@@ -572,6 +575,8 @@ def clean_face(ctx, eid, face, action, tool=None, wetness=0.0, force="normal", d
         allergens = [k for k in cont if k.startswith("allergen")]
         if allergens and surf >= 0.3:
             S.scale_contamination(w, eid, 0.1, kinds=tuple(allergens), face=face)
+    if tool and action in ("wipe", "scrub"):
+        S.give_product(w, tool, S.WIPE_ML)
     # wiping removes products that were dwelling on the face (ending their contact time)
     if action in ("wipe", "scrub", "dry", "squeegee", "rinse", "wash", "mop", "polish"):
         rec = w.ent(eid)

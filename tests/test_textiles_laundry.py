@@ -1250,7 +1250,8 @@ class LintSewingShoeTests(unittest.TestCase):
     def test_lint_roller_must_cover_every_face_and_saturated_sheets_smear(self):
         config, p, s = build()
         roller = p.on(s["table"], "lint_roller")
-        coat = p.on(s["table"], "suit_jacket", face_soil={"front": {"pet_hair": 0.5}, "back": {"pet_hair": 0.5}, "sleeves": {"pet_hair": 0.4}})
+        coat = p.on(s["table"], "suit_jacket", soil={"pet_hair": 0.5},
+                    face_soil={"front": {"pet_hair": 0.5}, "back": {"pet_hair": 0.5}, "sleeves": {"pet_hair": 0.4}})
         env = env_of(config)
         ok(env, "approach", s["table"])
         ok(env, "pick_up", roller)

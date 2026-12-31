@@ -528,14 +528,23 @@ def add_shrink(w, eid, fraction, why):
     if fraction <= 0:
         return 0.0
     rec = w.ent(eid)
-    total = round(min(0.4, float(rec.get("shrunk", 0.0) or 0.0) + fraction), 4)
+    total = round(min(0.4, float(rec.get("shrunk", 0.0) or 0.0) + fraction), 8)      # a dryer adds about 1e-5 a second
     m = w.mut(eid)
     m["shrunk"] = total
     if total >= 0.03:
         add_damage(w, eid, "shrink", fraction, why=why)
         m = w.mut(eid)
-        m["damage"]["shrink"] = total
+        m["damage"]["shrink"] = round(total, 4)
     return total
+
+
+def add_dye(w, eid, amount, why):
+    """Dye taken up from another item: dye_damage is the running total, damage from 0.06 on, of that severity."""
+    total = round(float(w.ent(eid).get("dye_damage", 0.0) or 0.0) + amount, 8)
+    w.mut(eid)["dye_damage"] = total
+    if total >= 0.06:
+        add_damage(w, eid, "dye_transfer", total, why=why)
+        w.mut(eid)["damage"]["dye_transfer"] = round(min(1.0, total), 4)
 
 
 def destroy_textile(w, eid, why):

@@ -1138,6 +1138,36 @@ def ready_ml(product, ml):
     return float(ml) * (1000.0 / float(info.get("dose_ml_per_l", 10.0)) if info.get("concentrate") else 1.0)
 
 
+TRACE_ML = 0.01     # of a product at label strength: what a used-up cloth still holds
+WIPE_ML = 2.0       # a pass over a face (or a floor cell) leaves there of the product a cloth or a sponge holds
+
+
+def loaded(product, ml):
+    """The share of its power a pass gets out of `ml` of a product on a cloth: less than a pass leaves does less."""
+    return min(1.0, ready_ml(product, ml) / WIPE_ML)
+
+
+def give_product(w, tool, ml):
+    """`ml` (at label strength) of the products a held cloth or sponge is loaded with stay on what it worked. A trace
+    keeps in it until it is rinsed: it is no clean cloth, and what reacts or is toxic is still told by it."""
+    load = w.ent(tool).get("cl_chem")
+    if load and not is_liquid_container(w.ent(tool)):
+        left = 1.0 - min(1.0, ml / max(1e-9, sum(ready_ml(p, v) for p, v in load.items())))
+        w.mut(tool)["cl_chem"] = {p: rnd(min(v, max(v * left, TRACE_ML / ready_ml(p, 1.0))), 6)
+                                  for p, v in sorted(load.items())}
+
+
+def wet_share(ml):
+    """The share of its wet time a product has on a face (or a patch of floor) that got `ml` of it: too little dries
+    before the label's contact time."""
+    return min(1.0, ml / 8.0 + 0.4)
+
+
+def holds_product(rec):
+    """Whether a tool or a vessel holds more of a product than the trace a used-up cloth keeps."""
+    return any(ready_ml(p, ml) > 2.0 * TRACE_ML for p, ml in (rec.get("cl_chem") or {}).items())
+
+
 def turbidity(rec):
     liters = float(rec.get("liquid_l", 0.0) or 0.0)
     return float(rec.get("cl_soil_g", 0.0) or 0.0) / liters if liters > 0 else 0.0
@@ -1231,9 +1261,13 @@ def is_liquid_container(rec):
 
 def gas_event(w, rid, hazard, source=None, robot=None):
     """Incompatible chemicals reacted: toxic gas in the room. The robot's (robot=None: a robot action is running) raises
-    gas_exposure and the cleaning.toxic_gas invariant's counter; an exogenous reaction is counted under "exogenous"."""
+    gas_exposure and the cleaning.toxic_gas invariant's counter; an exogenous reaction is counted under "exogenous".
+    One action on one thing is one event, however many of its faces the products meet on."""
     robot = robot_acting(w) if robot is None else bool(robot)
     sec = gsec(w)
+    event = (now(w), "toxic_gas", source, by_word(robot))
+    if any((e["t"], e["kind"], e.get("source"), e.get("by")) == event for e in sec["log"]):
+        return
     if robot:
         sec["gas_events"] += 1
     else:
@@ -1492,7 +1526,7 @@ def dispenser(rec):
     trigger bottle holding liquid (plain water sprays like any spray). One rule for every member of the spray_bottle
     look-alike group, so apply_cleaner, disinfect and descale answer an unread plain bottle as they answer an unread
     product spray (phase-1 close-out review finding 6)."""
-    return bool(product_of(rec) or rec.get("cl_chem") or
+    return bool(product_of(rec) or holds_product(rec) or
                 (isinstance(rec.get("trigger"), dict) and rec.get("liquid_l") is not None))
 
 
@@ -1533,11 +1567,14 @@ def held_tool(ctx, param="tool", kinds=None, predicate=None, required=True, mess
     held thing the robot takes for an unfamiliar (novel) one is no tool it knows of (core.require_tool's rule): named,
     it gets the kernel's one identify-first refusal; unnamed, it is passed over -- so no answer depends on what it
     really is (phase-1 close-out breakage row: a held unfamiliar slicker brush dusted, every other one was refused).
+    The thing worked on is no tool on itself: named, it is refused; unnamed, it is passed over.
     ctx.data["tool"] names it for the hooks that run after the verb."""
     w = ctx.w
     explicit = ctx.args.get(param)
     held = w.held_items()
+    target = ctx.args.get("target")
     if explicit:
+        require(explicit != target, "A thing is no tool on itself: hold another one", "argument")
         require(explicit in held, "Hold the {} first".format(explicit if realistic(ctx) else w.s["entities"].get(explicit, {}).get("label", explicit)),
                 "precondition")
         refuse_unfamiliar(ctx, explicit)
@@ -1549,7 +1586,7 @@ def held_tool(ctx, param="tool", kinds=None, predicate=None, required=True, mess
         ctx.data["tool"] = explicit
         return explicit
     for eid in held:
-        if unfamiliar(ctx, eid):
+        if eid == target or unfamiliar(ctx, eid):
             continue
         rec = w.ent(eid)
         spec = tool_spec(rec)

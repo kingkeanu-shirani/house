@@ -8,6 +8,7 @@ fits(state, item, container, count_existing=True) -> (ok, reason) checks, in ord
    longest side and t its second longest, with t <= 0.3 x the container's smallest inner side. An open-topped holder
    (supports.json open_top: an umbrella stand) counts twice its depth (inner_size). No inner size: the item may stick
    out lengthwise, but its two smaller sides are no wider than the container's own box (box_ok).
+   A limp sheet (a cloth, a rag) that does not go in flat goes in as a lump (crumpled).
    Refusal "It does not fit inside".
 2. Opening (opening_ok): the item's two smallest sides must pass the container's opening: a declared opening_m
    (a number is a round mouth of that diameter, [w, d] a rectangle), else inner_size_m[:2] x mouth_frac; no limit
@@ -36,6 +37,8 @@ VOLUME_REASON = "Not enough room inside"
 DIAGONAL_THICKNESS = 0.3        # a diagonal fit needs the item's second side <= 0.3 x the smallest inner side
 SQUEEZE_SOFTNESS = 0.6          # items at least this soft squeeze through an opening ...
 SQUEEZE_FACTOR = 1.5            # ... 1.5x their own size
+LIMP_THICKNESS_M = 0.005        # a thing that soft and this thin (a cloth, a rag, a glove) crumples ...
+CRUMPLED_FACTOR = 2.0           # ... into a lump of twice its own volume
 SMALL_PARTS_DIAMETER_M = 0.0317  # 16 CFR 1501.4 test cylinder: 1.25 in inner diameter
 SMALL_PARTS_DEPTH_M = 0.0571     # 2.25 in at the deep side of its slanted floor
 EPS = 1e-9
@@ -76,6 +79,14 @@ def box_fits(item_size, inner_size):
     thick, length = a[1], a[2]
     return (thick <= DIAGONAL_THICKNESS * min(inner) + EPS
             and length <= math.sqrt(sum(v * v for v in inner)) - thick + EPS)
+
+
+def crumpled(record):
+    """A limp sheet as the lump it makes when it is pushed into something; anything else as it is."""
+    w, d, h = _sides(record)
+    if min(w, d, h) > LIMP_THICKNESS_M + EPS or props_of(record).softness < SQUEEZE_SOFTNESS:
+        return record
+    return dict(record, size_m=[(CRUMPLED_FACTOR * w * d * h) ** (1.0 / 3.0)] * 3)
 
 
 def inner_size(container):
@@ -170,7 +181,9 @@ def fits(state, item, container, count_existing=True):
     failing check (box, opening, volume). count_existing=False ignores what is already inside."""
     irec, crec = _record(state, item), _record(state, container)
     if not box_ok(irec, crec):
-        return False, BOX_REASON
+        irec = crumpled(irec)
+        if not box_ok(irec, crec):
+            return False, BOX_REASON
     if not opening_ok(irec, crec):
         return False, OPENING_REASON
     capacity = float(crec.get("capacity_l", 0) or 0)

@@ -83,11 +83,8 @@ def wash(ctx):
     require(held or in_basin, "Hold the item at the sink (or put it in the basin) to wash it", "precondition")
     if in_basin:
         ctx.obj(target, touch=True)
-    tool = S.held_tool(ctx, kinds=("sponge", "brush", "cloth", "pad", "towel"), required=False)
-    if tool == target:
-        tool = next((h for h in w.held_items() if h != target and not S.unfamiliar(ctx, h) and
-                     S.tool_spec(w.ent(h)).get("kind") in ("sponge", "brush", "cloth", "pad")), None)
-    require(tool is not None, "Hold a sponge, brush or cloth in your other hand", "capability")
+    tool = S.held_tool(ctx, kinds=("sponge", "brush", "cloth", "pad", "towel"),
+                       message="Hold a sponge, brush or cloth in your other hand")
     srec = w.ent(sink)
     basin = sink if float(srec.get("liquid_l", 0.0) or 0.0) > 0.5 else None
     if basin:
@@ -129,7 +126,10 @@ def wash(ctx):
     if force_arg == "hard" and (rec.get("fragile") or rec.get("stemware") or M.material_key(rec) in ("crystal",)):
         S.break_item(w, target, "twisted/pressed too hard while washing", cause="overstressed")
         consequences.append("snapped under too much force")
-    if rec.get("food") or rec.get("category") in ("food", "produce"):
+    dissolved = [p for p, ml in sorted((w.ent(basin).get("cl_chem") or {}).items()) if float(ml) > 0] if basin else []
+    cleaner = w.ent(tool).get("cl_suds") or any(M.product_classes(p) and p not in M.EDIBLE
+                                                for p in E.tool_products(w.ent(tool)) + dissolved)
+    if cleaner and (rec.get("food") or rec.get("category") in ("food", "produce")):
         S.add_contamination(w, target, "chemical", 0.4)
         consequences.append("soap on food - rinse produce with water only")
     hidden = [c for c in w.children(target) if w.ent(c).get("relation") in ("part", "attached") and S.total_soil(w.ent(c)) > 0.05]

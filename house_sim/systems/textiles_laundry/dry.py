@@ -115,7 +115,7 @@ def dryer_start(w, eid):
     kind = spec.get("kind", "sensor")
     items = M.load_of(w, eid)
     textiles = [i for i in items if M.is_textile(w.ent(i))]
-    sheets = [i for i in items if w.ent(i).get("dryer_sheet")]
+    sheets = [i for i in items if w.ent(i).get("dryer_sheet") and not w.ent(i).get("spent")]
     balls = [i for i in items if w.ent(i).get("dryer_ball")]
     screen = ((rec.get("slots") or {}).get("lint_screen") or {}).get("item")
     m = w.mut(eid)
@@ -192,9 +192,9 @@ def dryer_tick(w, eid, dt):
         new_wet = max(0.0, wet - rate * minutes * factor * min(1.6, fab.get("dry_factor", 1.0)))
         new_core = max(new_wet, core - rate * minutes * factor * 0.6)
         m = w.mut(item)
-        m["wetness"] = round(new_wet, 4)
+        m["wetness"] = round(new_wet, 8)            # a second of drying is about 1e-4
         if r.get("thick"):
-            m["_core_wetness"] = round(new_core, 4)
+            m["_core_wetness"] = round(new_core, 8)
         M.note_wetness(w, item)
         if new_wet > target:
             all_dry = False
@@ -207,7 +207,7 @@ def dryer_tick(w, eid, dt):
             if fab.get("felts"):
                 exposure = float(r.get("_tumble_felt", 0.0)) + minutes
                 m = w.mut(item)
-                m["_tumble_felt"] = round(exposure, 2)
+                m["_tumble_felt"] = round(exposure, 6)
                 if exposure > 20:
                     M.add_shrink(w, item, 0.001 * minutes, "tumbled without heat (felting)")
         r = w.ent(item)
@@ -228,7 +228,7 @@ def dryer_tick(w, eid, dt):
         if cyc["lint"] >= 0.005:
             _lint_to_screen(w, eid)
     else:
-        m["vent_airflow"] = round(max(0.1, float(m.get("vent_airflow", 1.0)) - lint_made * 0.8), 4)
+        m["vent_airflow"] = round(max(0.1, float(m.get("vent_airflow", 1.0)) - lint_made * 0.8), 8)
         if not cyc.get("no_screen_warned"):
             cyc["no_screen_warned"] = True
             M.charge(w, "safety_violations", eid)
@@ -294,7 +294,7 @@ def _dryer_damage(w, item, r, heat, drum_t, minutes, cycle):
     allowed = M.max_tumble_rank(r)
     why = "tumble dried on {} heat".format(heat)
     exposure = float(r.get("_heat_exposure_min", 0.0)) + minutes
-    w.mut(item)["_heat_exposure_min"] = round(exposure, 2)
+    w.mut(item)["_heat_exposure_min"] = round(exposure, 6)
     if fab.get("heat_damage_c") and drum_t is not None and drum_t >= float(fab["heat_damage_c"]) and exposure >= 5:
         if fab.get("machine_ok") is False or r.get("fabric") in ("memory_foam", "foam", "leather", "suede", "mesh_synthetic", "rubber"):
             M.destroy_textile(w, item, why + " (melted/cracked/glue failed)")
@@ -1477,7 +1477,7 @@ def _tick_textile(w, eid, rec, dt, mode, rid, env, heaters, now):
         level = {"low": 0.2, "medium": 0.5, "high": 0.9}.get(pollen, pollen if isinstance(pollen, (int, float)) else 0.0)
         if level and float(level) >= 0.5 and day > 0.3:
             soil = dict(changes.get("soil") or rec.get("soil") or {})
-            soil["pollen"] = round(min(1.0, float(soil.get("pollen", 0.0)) + 0.05 * float(level) * hours), 4)
+            soil["pollen"] = round(min(1.0, float(soil.get("pollen", 0.0)) + 0.05 * float(level) * hours), 8)
             changes["soil"] = soil
     if changes:
         w.mut(eid).update(changes)
@@ -1823,7 +1823,7 @@ def _washer_device(w, eid, rec, dt):
             else:
                 biofilm = float(rec.get("_biofilm", 0.0)) + 0.002 * dt / 3600.0
                 m = w.mut(eid)
-                m["_biofilm"] = round(min(1.0, biofilm), 5)
+                m["_biofilm"] = round(min(1.0, biofilm), 8)
                 if biofilm >= 0.4 and M.odor_level(m, "musty") < 0.5:
                     M.set_odor(w, eid, "musty", 0.5)
                 if now - float(moist) > 48 * 3600:

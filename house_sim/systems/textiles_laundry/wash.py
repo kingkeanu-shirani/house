@@ -764,10 +764,7 @@ def _wash_item(w, washer, item, cycle, spec, t, base, chem, share, bleed, shed_l
     # --- exchanges with the rest of the load
     if bleed > 0.004 and rec.get("color_class") in ("white", "light") and float(rec.get("bleed", 0.0) or 0.0) < 0.05:
         lost = 2.0 * (1.0 - 0.5 ** share)       # of the dye a whole wash takes out of the bleeding item (below)
-        dye = round(float(rec.get("dye_damage", 0.0) or 0.0) + bleed * lost * (0.5 if bagged else 1.0), 4)
-        w.mut(item)["dye_damage"] = dye
-        if dye >= 0.06:
-            M.add_damage(w, item, "dye_transfer", dye, why="dye bled from another item in the load")
+        M.add_dye(w, item, bleed * lost * (0.5 if bagged else 1.0), "dye bled from another item in the load")
     if float(rec.get("bleed", 0.0) or 0.0) > 0:
         w.mut(item)["bleed"] = round(float(rec["bleed"]) * 0.5 ** share, 4)
     magnet = float(M.fabric(rec).get("lint_magnet", 0.2))
