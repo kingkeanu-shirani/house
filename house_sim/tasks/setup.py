@@ -2081,8 +2081,8 @@ def apply_setup(config, ops, registry, seed, spec, bindings=None, camera=None, p
     own = set(config.get("entities", {}))
     for index, raw in enumerate(ops):
         op = substitute(raw, ctx.bindings)
-        kind = op.get("op")
-        if kind not in OPS:
+        kind = op.get("op") if isinstance(op, dict) else op
+        if not isinstance(op, dict) or not isinstance(kind, str) or kind not in OPS:
             raise SpecError("Unknown setup op {!r} at index {}".format(kind, index))
         if ctx.audit and audit_skips(ctx, kind, op):
             continue
@@ -2090,7 +2090,7 @@ def apply_setup(config, ops, registry, seed, spec, bindings=None, camera=None, p
             OPS[kind](ctx, op)
         except SpecError:
             raise
-        except (KeyError, TypeError, ValueError) as exc:
+        except (AttributeError, LookupError, TypeError, ValueError) as exc:
             raise SpecError("setup op {} ({}) failed: {}: {}".format(index, kind, type(exc).__name__, exc))
     left = remove_twins(ctx, own)
     if left:

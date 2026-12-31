@@ -125,6 +125,20 @@ class ScalarOpTests(unittest.TestCase):
         with self.assertRaises(SpecError):
             run([{"op": "shuffle", "var": "o", "from": "abc"}])
 
+    def test_a_value_of_the_wrong_type_is_the_specs_error_and_names_its_op(self):
+        room = {"op": "room", "var": "k", "type": "kitchen"}
+        for op, says in (({"op": "set", "target": "{k}", "props": ["a"]}, "setup op 1 (set) failed: "),
+                         ({"op": "set_path", "path": 5, "value": 1}, "setup op 1 (set_path) failed: AttributeError"),
+                         ({"op": "find", "var": "q", "type": "key", "where": "x"}, "setup op 1 (find) failed: "),
+                         ({"op": "spawn", "type": "key", "floor": "{k}", "props": {"size_m": "x"}},
+                          "setup op 1 (spawn) failed: IndexError"),
+                         ("spawn", "Unknown setup op 'spawn' at index 1"), (None, "Unknown setup op None at index 1"),
+                         ({"op": ["room"]}, "Unknown setup op ['room'] at index 1")):
+            with self.subTest(op=op):
+                with self.assertRaises(SpecError) as caught:
+                    run([room, op], config=generate_house(0))
+                self.assertIn(says, str(caught.exception))
+
     def test_shuffle_of_a_binding(self):
         _, b = run([{"op": "bind", "var": "g", "value": ["x", "y"]}, {"op": "shuffle", "var": "o", "from": "{g}"}])
         self.assertEqual(sorted(b["o"]), ["x", "y"])
