@@ -195,11 +195,15 @@ def squeeze_trigger(ctx):
     cone = C.num((trig.get("cone_deg") or {}).get(nozzle), CONE.get(nozzle, 45.0))
     radius = ctx.args["distance_m"] * math.tan(math.radians(cone / 2.0))
     footprint = math.pi * radius * radius
+    # a hose gives more than things hold: indoors the rest is on the floor (outdoors the ground takes it)
+    floods = bool(trig.get("flow_lpm")) and not state["rooms"][state["robot"]["room"]].get("outdoor")
     hazardous = bool(rec.get("cl_chem")) or bool(set(rec.get("hazards") or []) & {"toxic", "corrosive", "irritant"}) or liquid not in ("water",)
     if dest is None:
         floor = "floor_" + state["robot"]["room"]
         if floor in state["entities"]:
             add_soil(w, floor, "streaks", 0.05)
+        if floods:
+            liquids.spill(w, ml / 1000.0, liquid, source=eid, by="robot")
         if ctx.realistic:
             return "Sprayed {} into the air".format(_amount(ctx, trig))
         return "Sprayed {:.1f} ml into the air".format(ml)
@@ -237,6 +241,13 @@ def squeeze_trigger(ctx):
                 C.mark_damage(w, other, "liquid sprayed into the electronics")
         if not neighbours:
             add_soil(w, "floor_" + room if ("floor_" + room) in state["entities"] else dest, "streaks", 0.02)
+    if floods:
+        if liquids.holds_liquid(state, dest):
+            liquids.pour_in(w, dest, on_target / 1000.0, liquid, source=eid, by="robot")
+            liquids.spill(w, over / 1000.0, liquid, at=(room, cells[0] if cells else None), source=eid, by="robot")
+        else:
+            runs_off = max(0.0, on_target - 40.0 * area) + over
+            liquids.spill(w, runs_off / 1000.0, liquid, onto=dest, source=eid, by="robot")
     if _electronic(trec) and on_target > 0.5:
         C.mark_damage(w, dest, "liquid sprayed directly onto electronics")
     for group in ("people", "pets"):

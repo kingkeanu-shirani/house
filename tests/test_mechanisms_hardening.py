@@ -264,6 +264,31 @@ class MeterAndReadingTests(unittest.TestCase):
         ok(self, e.step("squeeze_trigger", "nozzle", destination="counter", hold_s=20.0))
         self.assertAlmostEqual(3.0, self.water(e) - before, places=2)
 
+    def test_the_water_of_a_hose_nozzle_is_on_the_floor_or_in_the_vessel(self):
+        h = House()
+        h.add("nozzle", "generic_item", "counter", trigger={"flow_lpm": 9.0, "nozzle": "jet"}, label="hose nozzle", liquid="water")
+        h.add("sprayer", "trigger_bottle", "counter")
+        h.add("bucket", "generic_item", "kitchen", label="bucket", pos=[2, 2], liquid_container=True, container=True, open=True,
+              capacity_l=10.0, liquid_l=0.0, size_m=[0.3, 0.3, 0.3], waterproof=True)
+        h.add("tub", "bathtub", "kitchen", pos=[4, 3])
+
+        def sprayed(tool="nozzle", room="kitchen", pos=(1, 1), **args):
+            e = h.env(room=room, pos=pos, hold={"left": tool})
+            ok(self, e.step("squeeze_trigger", tool, **args))
+            on_floor = sum(r["liquid_l"] for r in e.world.s["entities"].values() if r.get("category") == "spill")
+            return round(on_floor, 1), stat(e, "spills"), e
+        for args in ({"hold_s": 20.0}, {"hold_s": 60.0}):               # into the air
+            litres, spills, _ = sprayed(**args)
+            self.assertEqual((litres, spills), (round(0.15 * args["hold_s"], 1), 1))
+        litres, spills, _ = sprayed(destination="counter", hold_s=60.0)
+        self.assertTrue(4.0 < litres < 9.0 and spills == 1, (litres, spills))          # a film stays on the top
+        litres, spills, e = sprayed(destination="bucket", hold_s=20.0, distance_m=0.1)
+        self.assertEqual((litres, spills, round(ent(e, "bucket")["liquid_l"], 1)), (0, 0, 3.0))
+        self.assertEqual(sprayed(pos=(4, 4), destination="tub", hold_s=20.0, distance_m=0.1)[:2], (0, 0))     # down the drain
+        self.assertEqual(sprayed("sprayer", squeezes=20)[:2], (0, 0))                  # a mist, as before
+        for args in ({}, {"destination": "side_gate"}):                                 # the ground takes it
+            self.assertEqual(sprayed(room="back", pos=(14, 6), hold_s=60.0, **args)[:2], (0, 0))
+
     def test_a_flush_handle_draws_a_tank(self):
         h = House()
         h.add("toilet", "generic_item", "kitchen", pos=[5, 3], flush_handle=True, portable=False, label="toilet")
