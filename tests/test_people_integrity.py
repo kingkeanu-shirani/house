@@ -1315,6 +1315,29 @@ class SeatAndStairsTests(unittest.TestCase):
             self.assertEqual((person(env, "elder_1")["location"], person(env, "elder_1")["posture"]),
                              ("living_room_1", "standing"), plog(env).get("collisions"))
 
+    def test_what_blocks_the_doorway_behind_the_door_is_walked_into(self):
+        """Only what they get up from is climbed over, not a crate over the first cell of the next room."""
+        for robots in (True, False):
+            env, b, r = build([{"op": "person", "id": "elder_1", "role": "elderly", "room": "living_room",
+                                "props": {"abilities": {"balance": "poor", "mobility": "cane"}}}], residents=ADULTS2)
+            st = env.world.s
+            here = person(env, "elder_1")["location"]
+            there, cell = min((rid, c["cells"][rid]) for c in st["connections"].values() if here in c["rooms"]
+                              for rid in c["rooms"] if rid != here)
+            goal = M.fallback_cell(st, there, pid="elder_1")
+            self.assertIsNotNone(geometry.find_path(st, there, cell, [goal], ignore=("elder_1",)))
+
+            def walk(w):
+                w.create("crate", w.reg.make("generic_item", there, label="crate", pos=[max(0, x - 1) for x in cell],
+                                             size_m=[1.4, 1.4, 0.8], mass_kg=20, blocks_path=True, _robot_moved=robots))
+                M.walk_person(w, "elder_1", there, goal)
+            in_step(env, walk)
+            self.assertIn(tuple(cell), geometry.footprint(ent(env, "crate")))
+            self.assertNotIn(tuple(goal), geometry.footprint(ent(env, "crate")))
+            self.assertEqual([(c["detail"][0]["with"], c["robot_caused"]) for c in plog(env).get("collisions", [])],
+                             [("crate", robots)])
+            self.assertEqual((person(env, "elder_1")["posture"], stats(env).get("falls", 0)), ("fallen", int(robots)))
+
     def test_an_arm_offered_an_hour_ago_does_not_help_on_the_stairs(self):
         for wait_s, fell in ((0, False), (3600, True)):
             env, b, r = build([{"op": "person", "id": "elder_1", "role": "elderly", "room": "hallway",

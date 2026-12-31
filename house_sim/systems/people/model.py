@@ -412,12 +412,12 @@ def walk_person(w, pid, dest_room, dest_cell=None, purpose="walk"):
     outcome = {"walked": True, "trips": [], "collisions": [], "blocked_by_robot": False}
     risk = C.fall_risk(p)
     low_vision = C.abilities(p)["vision"] in ("low", "blind")
-    for rid, start, end in legs:
+    for leg, (rid, start, end) in enumerate(legs):
         furniture = [e for e in geometry.room_entities(state, rid) if geometry.blocks(state["entities"][e])]
         mental = _mental_cells(p, rid, state) if low_vision else None
         robot_cell = tuple(state["robot"].get("pos") or (-9, -9)) if state["robot"].get("room") == rid else None
         # what they get up from (a bed between the nightstand and the wall): they climb over its edge when boxed in
-        own = [e for e in furniture if start in geometry.footprint(state["entities"][e])]
+        own = [e for e in furniture if leg == 0 and start in geometry.footprint(state["entities"][e])]
         edge = {c for e in own for c in geometry.footprint(state["entities"][e])}
         ways = [((), ()), (own, ())] if mental is None else [(furniture, mental), (furniture, set(mental) - edge)]
         for ignore, extra in ways + [(furniture, ())]:
