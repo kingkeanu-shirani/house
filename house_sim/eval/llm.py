@@ -171,15 +171,15 @@ def price_for(provider, model, prices=None, base_url=None, price_free=False):
         else:
             default = by_model.get("default")
             entry, source = (default, "default") if isinstance(default, dict) else (None, "none")
-    out = {k: v for k, v in (entry or {}).items() if not k.startswith("_")}
+    out = {k: v for k, v in (entry or {}).items() if v is not None and not k.startswith("_")}
     tier = out["long_context"] if isinstance(out.get("long_context"), dict) else {}
-    numbers = [out.get("input"), out.get("output")] + [out[f] for f in ("cache_write", "cache_read") if out.get(f) is not None]
+    numbers = [out.get("input"), out.get("output")] + [out[f] for f in ("cache_write", "cache_read") if f in out]
     unpriced = not all(map(_is_price, numbers + [v for k, v in tier.items() if not k.startswith("_")]))
     if unpriced:
         out = dict(_ZERO_PRICE)
     out["input"], out["output"] = float(out["input"]), float(out["output"])
-    out["cache_write"] = float(out.get("cache_write", out["input"]) or 0.0)
-    out["cache_read"] = float(out.get("cache_read", out["input"]) or 0.0)
+    out["cache_write"] = float(out.get("cache_write", out["input"]))
+    out["cache_read"] = float(out.get("cache_read", out["input"]))
     out["source"] = "none" if unpriced else source
     if out["source"] in ("default", "none"):
         out["unknown"] = True
