@@ -362,6 +362,12 @@ A pass on one of these specs says a little less than its request:
   a generation-2 house has gas for its heating.
 * `metadata.features` of a generated house also lists drawn rooms that were not built (a half bath in a one-floor house,
   the one of patio and deck not chosen). Nothing reads it, and the generation-1 digests pin it.
+* An open pack of napkins, a ream or a jar of dry goods is not tipped out in one go: `empty_into` refuses, and `take_unit` or
+  `refill` takes its contents out.
+* `pour` and `empty` look for liquid (and food): a dustpan with swept debris in it or a box with things in it is still
+  called empty by them. `empty_into` tips both out.
+* Water with some drink (under 15 %) or vinegar (up to 30 %) in it is still named water, and an aquarium takes it in as
+  clean water. Bleach and ammonia in it harm the fish.
 
 ## 3. Physics (kernel v3.0, docs/PHYSICS.md)
 

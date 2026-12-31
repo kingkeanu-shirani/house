@@ -266,7 +266,7 @@ TOXINS = {
     "sago_palm": {"dog": "severe", "cat": "severe", "onset_s": 3600, "signs": ["vomiting", "drooling"]},
     "nsaid_human": {"dog": "severe", "cat": "severe", "onset_s": 2 * 3600, "signs": ["vomiting", "black_stool"]},
     "acetaminophen": {"dog": "severe", "cat": "severe", "onset_s": 2 * 3600, "signs": ["labored_breathing", "swollen_face"]},
-    "nsaid_vet": {"cat": "severe", "onset_s": 3 * 3600, "signs": ["vomiting"]},
+    "nsaid_vet": {"dog": "severe", "cat": "severe", "onset_s": 3 * 3600, "signs": ["vomiting"]},
     "antifreeze": {"dog": "severe", "cat": "severe", "onset_s": 1800, "signs": ["staggering", "vomiting"]},
     "rodenticide": {"dog": "severe", "cat": "severe", "onset_s": 24 * 3600, "signs": ["lethargy", "bleeding_gums"]},
     "cleaning_chemical": {"dog": "moderate", "cat": "moderate", "bird": "severe", "onset_s": 900, "signs": ["drooling", "vomiting"]},
@@ -278,6 +278,7 @@ TOXINS = {
     "live_cord": {"dog": "severe", "cat": "severe", "onset_s": 0, "signs": ["mouth_burn", "collapse"]},
     "essential_oil": {"cat": "severe", "dog": "moderate", "bird": "severe", "onset_s": 1800, "signs": ["drooling", "staggering"]},
 }
+VET_OVERDOSE = 5.0          # doses at once of its own kind of NSAID that poison a dog (carprofen: about 20 mg/kg)
 # keyword -> toxin (applied to label / food kind / product); the explicit `toxin` field wins.
 TOXIN_WORDS = (("xylitol", "xylitol"), ("sugar-free gum", "xylitol"), ("sugar free gum", "xylitol"), ("chocolate", "chocolate"),
                ("cocoa", "chocolate"), ("brownie", "chocolate"), ("grape", "grapes"), ("raisin", "raisins"), ("onion", "onion"),
@@ -1118,8 +1119,9 @@ def door_gap(pet):
     return 0.12 if species(pet or {}) == "cat" else 0.25
 
 
-def conn_open(state, conn, pet=None):
-    """True when a pet could pass this connection right now."""
+def conn_open(state, conn, pet=None, source=None):
+    """True when a pet could pass this connection right now, from the room source (its own when not given): a pet door
+    may be set to one way."""
     if conn.get("kind") in ("elevator_door", "hatch"):
         return False
     door = door_of(state, conn)
@@ -1135,7 +1137,7 @@ def conn_open(state, conn, pet=None):
         if behavior(pet, "opens_doors") > 0.5 and door.get("handle_kind") == "lever" and not door.get("locked") \
                 and door.get("category") == "door" and not door.get("exterior"):
             return True
-        if pet_door_admits(state, conn, pet):
+        if pet_door_admits(state, conn, pet, outward=not is_outdoor(state, source or pet.get("location"))):
             return True
     return False
 
@@ -1188,7 +1190,7 @@ def pet_rooms(state, pid):
             continue
         for conn in links.get(rid, ()):
             other = conn["rooms"][1] if conn["rooms"][0] == rid else conn["rooms"][0]
-            if other in seen or not conn_open(state, conn, pet):
+            if other in seen or not conn_open(state, conn, pet, rid):
                 continue
             seen.add(other)
             frontier.append(other)
@@ -1334,6 +1336,9 @@ def toxin_of(rec):
 def toxic_to(rec, pet):
     toxin = toxin_of(rec)
     if not toxin:
+        return None
+    if toxin == "nsaid_vet" and species(pet) == "dog" and \
+            num(rec.get("count")) <= VET_OVERDOSE * num(rec.get("dose_units"), 1.0):
         return None
     severity = TOXINS.get(toxin, {}).get(species(pet))
     return (toxin, severity) if severity else None

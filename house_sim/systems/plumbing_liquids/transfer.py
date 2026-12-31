@@ -37,6 +37,7 @@ from ...kernel.phys import liquids as PL
 from ...kernel.phys import props as PP
 from ...kernel.phys import thermal as PT
 from ...kernel.plugins import ACTIONS, after, before, run_hooks
+from ..core import refuse_if_kept
 from . import common as C
 from . import fixtures as F
 from . import hardening as H
@@ -606,15 +607,26 @@ def _clipped_error(ctx, sigma):
     return C.clamp(ctx.rng.gauss(0.0, sigma), -2.0 * sigma, 2.0 * sigma)
 
 
+def _open_tank(w, dest):
+    """An aquarium with its lid off: pets keeps its water (water_l), and its own verb takes the new water in."""
+    rec = w.s["entities"].get(dest) or {}
+    return "change_aquarium_water" in ACTIONS and rec.get("category") == "aquarium" and \
+        (rec.get("open") or not rec.get("openable"))
+
+
 def _target_amount(w, dest, amount, to_frac, until, have):
     if amount is not None:
         return float(amount)
-    if dest in w.s["rooms"] or dest_kind(w, dest) not in ("vessel", "basin", "toilet"):
+    tank = _open_tank(w, dest)
+    if dest in w.s["rooms"] or not tank and dest_kind(w, dest) not in ("vessel", "basin", "toilet"):
         return have
     rec = w.ent(dest)
     cap = L.cap_l(rec) if rec.get("reservoir_l") is None else C.num(rec.get("reservoir_cap_l"), 1.0)
     current = L.liters(rec) if rec.get("reservoir_l") is None else C.num(rec.get("reservoir_l"))
-    inside = L.displacement_l(w, dest) if rec.get("reservoir_l") is None else 0.0        # ice and things raise the level
+    if tank:
+        cap, current = C.num(rec.get("volume_l"), 75.0), C.num(rec.get("water_l"))
+    # ice and things raise the level (pets counts a tank's water by itself)
+    inside = L.displacement_l(w, dest) if rec.get("reservoir_l") is None and not tank else 0.0
     if to_frac is not None:
         return max(0.0, float(to_frac) * cap - current - inside)
     if until in ("fill_line", "brim"):
@@ -629,6 +641,8 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
     srec = w.ent(src)
     have = available_l(srec)
     require(have > 0.0005 or L.liters(srec) <= 0, "What is in it is frozen: nothing pours out", "resource")
+    if have <= 0:
+        refuse_if_kept(ctx, src)
     require(have > 0, "It is empty", "resource")
     want = _target_amount(w, dest, amount, to_frac, until, have)
     require(want > 0.0005, "Nothing to pour: the destination is already at that level", "precondition")
@@ -652,6 +666,10 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
     if hand_full:
         require(room > 0.0005, "It is as heavy as the hand can hold: set it down to pour more into it", "capability")
         actual = room
+    if _open_tank(w, dest):
+        ctx.refuse_unidentified(src)
+        return ctx.env.perform({"action": "change_aquarium_water", "target": dest, "step": "refill", "bucket": src,
+                                "amount_l": round(max(actual, 0.01), 4)}, ctx)
     if "water_plant" in ACTIONS and dest_kind(w, dest) == "plant":
         ctx.refuse_unidentified(src)            # one answer for a look-alike, whatever is in it
         mix, chem = L.mix_of(srec), srec.get("cl_chem")
@@ -880,6 +898,8 @@ def empty(ctx):
         return ctx.env.perform({"action": "transfer", "target": src, "destination": dest, "method": "pour", "fraction": 1.0}, ctx)
     have = available_l(srec)
     require(have > 0.0005 or L.liters(srec) <= 0, "What is in it is frozen: nothing pours out", "resource")
+    if have <= 0:
+        refuse_if_kept(ctx, src)
     require(have > 0, "It is already empty", "precondition")
     with _whose_mess(w, dest):
         msg = do_pour(ctx, src, dest, amount=None, rate="fast" if have > 2.0 else "normal", verb="empty")

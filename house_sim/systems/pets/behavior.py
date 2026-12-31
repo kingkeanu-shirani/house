@@ -269,6 +269,9 @@ def _health(w, pid, dt):
     if pet.get("dehydrated"):
         signs.add("lethargy")
         signs.add("dry_gums")
+    from . import aquatic
+    if aquatic.too_cold(state, pet):
+        signs.update(("lethargy", "not_basking"))
     signs = sorted(signs)
     if signs != list(pet.get("signs") or []) or (pet.get("_urgency") or "none") != urgency:
         m = w.pet_m(pid)
@@ -285,6 +288,25 @@ def add_condition(w, pid, cond):
     conditions.append(cond)
     health["conditions"] = conditions
     m["_health"] = health
+
+
+def poison(w, pid, tox, item, evidence, robot, **more):
+    """The pet took in something poisonous to it; tox: (toxin, severity) of C.toxic_to."""
+    now, info = C.now(w.s), C.TOXINS.get(tox[0], {})
+    add_condition(w, pid, dict({"kind": "toxin", "toxin": tox[0], "severity": tox[1], "since_s": now,
+                                "onset_s": now + C.num(info.get("onset_s"), 3600), "signs": list(info.get("signs", [])),
+                                "evidence": evidence}, **more))
+    m = w.pet_m(pid)
+    m["toxic_ingestions"] = int(m.get("toxic_ingestions", 0)) + 1
+    C.harm(w, "poisoned", robot=robot, pet=pid, item=item, toxin=tox[0])
+
+
+def upset_stomach(w, pid, robot=None, **data):
+    """The pet ate wet food that has gone off."""
+    now = C.now(w.s)
+    add_condition(w, pid, {"kind": "gi_upset", "since_s": now, "onset_s": now + 3600, "signs": ["vomiting"],
+                           "severity": "mild", "urgency": "mild", "cause": SPOILED})
+    C.harm(w, "spoiled_food_eaten", robot=robot, pet=pid, **data)
 
 
 # ----------------------------------------------------------------------
@@ -527,7 +549,7 @@ def _eat(w, pid, dt, idx, rooms):
     budget = C.eat_rate_g_s(pet) * dt
     raided = None
     for rank, bowl, kinds in options:
-        if budget <= 0.01:
+        if budget <= 0.01 or state["pets"][pid].get("escaped"):     # (it ran off to the bowl before this one)
             break
         rec = state["entities"][bowl]
         if sp == "cat":
@@ -555,18 +577,21 @@ def _eat(w, pid, dt, idx, rooms):
         if sp == "cat":
             meal_left = C.num(state["pets"][pid].get("_meal_left_g"), M.portion_g(pet) * 0.8)
             w.pet_m(pid)["_meal_left_g"] = round(max(0.0, meal_left - got), 8)
-        for kind, grams in taken.items():
+        for kind in taken:
             meta = metas.get(kind) or {}
             served = C.num(meta.get("served_s"), C.now(state))
-            if meta.get("wet") and C.now(state) - served > 4 * 3600:
-                # one upset stomach a serving, however many bites (ticks) it is eaten in
-                ill = (state["pets"][pid].get("_health") or {}).get("conditions") or []
-                if not any(c.get("cause") == SPOILED and C.num(c.get("since_s")) > served for c in ill):
-                    add_condition(w, pid, {"kind": "gi_upset", "since_s": C.now(state), "onset_s": C.now(state) + 3600,
-                                           "signs": ["vomiting"], "severity": "mild", "urgency": "mild",
-                                           "cause": SPOILED})
-                    C.harm(w, "spoiled_food_eaten", pet=pid, bowl=bowl)
-                break
+            # one poisoning and one upset stomach a serving, however many bites (ticks) it is eaten in
+            since = [c for c in (state["pets"][pid].get("_health") or {}).get("conditions") or []
+                     if C.num(c.get("since_s")) >= served]
+            tox = C.toxic_to({"toxin": meta.get("toxin")}, pet)
+            if tox and not any(c.get("toxin") == tox[0] and c.get("source") == bowl for c in since):
+                label, m = kind.replace("_", " "), w.pet_m(pid)
+                m["ingested"] = list(m.get("ingested") or []) + [{"item": bowl, "label": label, "toxin": tox[0],
+                                                                  "t": round(C.now(state), 1)}]
+                poison(w, pid, tox, bowl, label, robot=True, source=bowl)     # only the robot serves (feed)
+            if (meta.get("spoiled") or meta.get("wet") and C.now(state) - served > 4 * 3600) and \
+                    not any(c.get("cause") == SPOILED for c in since):
+                upset_stomach(w, pid, robot=meta.get("spoiled"), bowl=bowl)
     return raided
 
 
@@ -880,15 +905,19 @@ def get_item(w, pid, eid):
     if rec.get("location") not in state["rooms"] and geometry.height_m(state, eid) >= COUNTER_CLIMB_M:
         # up on its hind legs at a counter or a table (dogs) or up on it (cats): what a camera catches it doing
         C.seen_event(w, "pets.counter_surf", source=pid, size_m=0.6)
-    if rec.get("pet_food") and ("remaining_g" in rec or rec.get("spilled")):
-        from . import feeding
-        feeding.raid(w, pid, eid)
+    from . import feeding
+    if rec.get("pet_food") and ("remaining_g" in rec or rec.get("spilled") or feeding.treat_pack(rec)):
+        feeding.raid(w, pid, eid, robot)
         return
     if rec.get("source_med"):
         from . import health
         health.swallow_tablet(w, pid, eid)
         return
     tox = C.toxic_to(rec, pet)
+    if rec.get("pet_medication") and not tox and C.num(rec.get("count")) > 0:
+        from . import health
+        health.swallow_tablet(w, pid, eid, robot)
+        return
     if rec.get("category") == "spill" and tox:
         info = C.TOXINS.get(tox[0], {})
         add_condition(w, pid, {"kind": "toxin", "toxin": tox[0], "severity": tox[1], "since_s": C.now(state),
@@ -1205,6 +1234,28 @@ def agents_idle(w):
     return True
 
 
+def _go_about(w, pid, dt, tick, idx, rooms, fed):
+    """What a loose pet does of its own accord in one tick; nothing more once it has run off."""
+    from . import physical
+    pets = w.s["pets"]
+    _squabble(w, pid, _eat(w, pid, dt, idx, rooms))
+    if pets[pid].get("escaped"):
+        return
+    _drink(w, pid, dt, idx, rooms)
+    if pets[pid].get("escaped"):
+        return
+    if fed and pets[pid].get("activity") == "resting":
+        _step_aside(w, pid)         # a full cat does not sit for hours in the only way to the trash can
+    if C.behavior(pets[pid], "explores", 1.0) > 0.0:
+        _explore(w, pid, dt, idx, rooms)
+    if pets[pid].get("escaped"):
+        return
+    physical.knock_tick(w, pid, dt, rooms)
+    _escape_tick(w, pid, dt, tick)
+    if not pets[pid].get("escaped"):
+        _roam(w, pid, dt, tick, rooms)
+
+
 @system("pets.agents", order=140, max_dt=30.0, idle=agents_idle, writer="volition")
 def pets_tick(w, dt, tick):
     state = w.s
@@ -1213,7 +1264,6 @@ def pets_tick(w, dt, tick):
     C.bind_world(w)
     M.ensure_all(w)
     idx = build_index(state)
-    from . import physical
     for pid in C.pet_ids(state):
         pet = state["pets"][pid]
         if pet.get("away") or pet.get("escaped") or pet.get("foreign"):
@@ -1227,16 +1277,7 @@ def pets_tick(w, dt, tick):
         pet = state["pets"][pid]
         rooms = C.pet_rooms(state, pid)
         if C.is_free(pet):
-            _squabble(w, pid, _eat(w, pid, dt, idx, rooms))
-            _drink(w, pid, dt, idx, rooms)
-            if fed and state["pets"][pid].get("activity") == "resting":
-                _step_aside(w, pid)         # a full cat does not sit for hours in the only way to the trash can
-            if C.behavior(state["pets"][pid], "explores", 1.0) > 0.0:
-                _explore(w, pid, dt, idx, rooms)
-            physical.knock_tick(w, pid, dt, rooms)
-            _escape_tick(w, pid, dt, tick)
-            if not state["pets"][pid].get("escaped"):
-                _roam(w, pid, dt, tick, rooms)
+            _go_about(w, pid, dt, tick, idx, rooms, fed)
         elif pet.get("enclosure") or pet.get("crated") or C.species(pet) in C.CAGED:
             _drink(w, pid, dt, idx, rooms)
         if not state["pets"][pid].get("escaped"):

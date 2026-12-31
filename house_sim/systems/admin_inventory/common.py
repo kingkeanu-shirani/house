@@ -24,6 +24,22 @@ def slug(text):
     return SLUG_RE.sub("_", str(text or "").strip().lower()).strip("_")
 
 
+def words_in(part, text):
+    """The words of part stand in text, whole and in that order ("12 Oak St" is not in "112 Oak St")."""
+    return bool(slug(part)) and "_{}_".format(slug(part)) in "_{}_".format(slug(text))
+
+
+STREET_WORDS = {"street": "st", "avenue": "ave", "road": "rd", "lane": "ln", "drive": "dr", "court": "ct",
+                "place": "pl", "boulevard": "blvd", "apartment": "apt"}
+
+
+def address_in(address, text):
+    """The address stands in what is written, in whole words; "Oak Street" and "Oak St." are one street."""
+    def short(written):
+        return " ".join(STREET_WORDS.get(word, word) for word in slug(written).split("_"))
+    return words_in(short(address), short(text))
+
+
 def requester(state):
     return state.get("requester")
 
@@ -364,9 +380,7 @@ def resolve_name(state, printed):
 def address_matches(state, printed):
     hh = state.get("household", {})
     home = hh.get("address") or state.get("metadata", {}).get("address")
-    if not home or not printed:
-        return False
-    return slug(printed) == slug(home) or slug(home) in slug(printed)
+    return address_in(home, printed)
 
 
 def units_metric(state):

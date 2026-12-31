@@ -8,7 +8,7 @@ from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import liquids as phys_liquids, support as phys_support, thermal as phys_thermal
-from ...kernel.plugins import after
+from ...kernel.plugins import after, hook
 from ..core import add_soil, mark_contents_from
 from .common import domain_section, drop_cell, held_with, indexed, reads
 from .hardening import created, refuse, writing
@@ -17,7 +17,7 @@ from .perceive import approx_litres, count_seen, dumps, group_answer, name_of, r
 
 VISCOUS = {"hand_soap": 0.04, "foaming_hand_soap": 0.08, "dish_soap": 0.04, "lotion": 0.02, "shampoo": 0.04,
            "body_wash": 0.04, "laundry_detergent": 0.06, "hand_sanitizer": 0.05}
-DRY_GOODS_KG_L = 0.8        # bulk density of spilled dry goods (rice 0.75-0.85, sugar 0.85, flour 0.6, kibble 0.5 kg/L)
+DRY_GOODS_KG_L = 0.8        # bulk density of dry goods (rice 0.75-0.85, sugar 0.85, flour 0.6, kibble 0.5 kg/L)
 CHEM_MIX_GAS = {("chlorine_bleach", "ammonia"), ("chlorine_bleach", "acid"), ("ammonia", "chlorine_bleach"), ("acid", "chlorine_bleach")}
 
 
@@ -173,6 +173,16 @@ def _contents(rec):
         total = sum(float(l.get("l", 0.0)) for l in layers)
         return (layers[-1].get("product") if layers else None), total
     return None, 0.0
+
+
+@hook("kept_in")
+def _kept_in(rec):
+    """Counted packs and bulk jars, for the verbs that find neither liquid nor food in them (core.refuse_if_kept)."""
+    if rec.get("bulk_store") and _contents(rec)[1] > 1e-6:
+        return "refill pours dry goods into another container"
+    if rec.get("unit_type") and (rec.get("units_count") or 0) > 0:
+        return "take_unit takes units out of it"
+    return None
 
 
 def _capacity(rec):
@@ -348,6 +358,10 @@ def refill(ctx):
         moved = [dict(l, l=round(float(l["l"]) * scale, 4)) for l in taken]
         # the first portion poured lands first: pouring inverts the source's layer order on top of the jar
         _add_layers(dm, moved)
+        held_kg = float(sm.get("mass_kg") or 0.0)
+        kg = min(poured * DRY_GOODS_KG_L, held_kg)      # the weight goes along; what missed the jar is the pile's
+        sm["mass_kg"] = round(held_kg - kg, 4)
+        dm["mass_kg"] = round(float(dm.get("mass_kg") or 0.0) + kg * scale, 4)
         tag = dest.get("product_tag")
         products = {l.get("product") for l in dm.get("layers") or []}
         if len(products) > 1:

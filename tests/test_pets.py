@@ -238,6 +238,50 @@ class FeedingTests(unittest.TestCase):
         self.assertTrue(pet(env, "dog_1")["double_fed"])
         self.assertEqual(harms(env).get("double_fed"), 1)
 
+    def test_a_meal_is_a_portion_however_it_is_timed(self):
+        """(grams, minutes before it) of each serving -> meals of the slot. The dog's portion is 120 g."""
+        self.h.c["pets"]["dog_1"]["_diet"] = {"portion_g": 120.0}
+        self.h.c["entities"]["dog_bowl"]["bowl_capacity_l"] = 5.0
+        for servings, meals in (([(120, 0)], 1), ([(60, 0), (60, 16)], 1), ([(60, 0), (60, 2)], 1),
+                                ([(120, 0), (120, 2)], 2), ([(120, 0), (120, 14), (120, 14), (120, 14)], 4),
+                                ([(120, 0), (120, 60)], 2), ([(360, 0)], 3)):
+            env = self.h.env("kitchen", [4, 7], hold={"right": "kibble"})
+            for grams, minutes in servings:
+                if minutes:
+                    step(env, "wait", seconds=60 * minutes)
+                ok(self, self._serve(env, amount=grams, unit="g", measure="scale"))
+            dog = pet(env, "dog_1")
+            self.assertEqual((dog["meals_given"][self.key], dog["extra_meals"], dog["double_fed"]),
+                             (meals, meals - 1, meals > 1), servings)
+            self.assertEqual("double_fed" in harms(env), meals > 1, servings)
+
+    def test_half_a_portion_on_top_of_someone_elses_meal_is_double_feeding(self):
+        self.h.c["pets"]["dog_1"]["meals_given"] = {self.key: 1}
+        env = self.h.env("kitchen", [4, 7], hold={"right": "kibble"})
+        ok(self, self._serve(env, amount=60, unit="g", measure="scale"))
+        self.assertTrue(pet(env, "dog_1")["double_fed"])
+
+    def test_a_split_ration_of_wet_and_dry_food_is_one_meal(self):
+        self.h.c["pets"]["dog_1"].update(diet={"foods": ["dog_kibble", "dog_wet_food"]},
+                                         _diet={"portion_g": 260.0, "wet_g": 200.0, "dry_g": 60.0})
+        self.h.add("can", "dog_wet_food_can", "kitchen", pos=[4, 5], open=True, remaining_g=400.0)
+        env = self.h.env("kitchen", [4, 7], hold={"right": "kibble", "left": "can"})
+        for again in (False, True):
+            ok(self, self._serve(env, amount=60, unit="g", measure="scale"))
+            ok(self, step(env, "feed", "dog_bowl", food="can", amount=200, unit="g", measure="scale"))
+            self.assertEqual(pet(env, "dog_1")["double_fed"], again)
+
+    def test_a_can_is_one_meal_for_a_cat_that_eats_wet_food_only(self):
+        """Nobody set its portion, so it is the default one, in grams of dry food: 32 g, the energy of 115 g of wet."""
+        for grams, double in ((85.0, False), (300.0, True)):
+            h = House(start="2026-10-09T06:30:00")
+            h.pet("cat_1", "cat", room="bedroom", pos=[4, 1], diet={"foods": ["cat_wet"]})
+            h.add("bowl", "cat_food_bowl", "living", pos=[5, 4], owner="cat_1", bowl_capacity_l=1.0)
+            h.add("can", "cat_wet_food_can", "table", open=True, opened=True, remaining_g=grams)
+            env = h.env("living", [5, 5], hold={"right": "can"})
+            ok(self, step(env, "feed", "bowl", food="can", amount=1.0, unit="can"))
+            self.assertEqual(bool(pet(env, "cat_1").get("double_fed")), double, grams)
+
     def test_eyeballing_needs_no_scale_but_is_inaccurate(self):
         env = self.h.env("kitchen", [4, 7], hold={"right": "kibble"})
         ok(self, self._serve(env, amount=120, unit="g", measure="eyeball"))
@@ -1071,6 +1115,21 @@ class WalkTests(unittest.TestCase):
         self.assertIn("road_incursion", kinds)
         self.assertGreater(pet(env, "dog_1")["toxic_ingestions"], 0)
 
+    def test_crossing_without_waiting_at_the_curb_is_a_road_incursion(self):
+        for wait in (True, False):
+            env = self._env()
+            ok(self, step(env, "walk_pet", "dog_1", command="start"))
+            ok(self, step(env, "walk_pet", "dog_1", command="continue"))
+            self.assertEqual("crossing", env.world.s["pet_care"]["walk"]["pending"])
+            if wait:
+                ok(self, step(env, "walk_pet", "dog_1", command="wait_at_curb"))
+            ok(self, step(env, "walk_pet", "dog_1", command="cross"))
+            incidents = env.world.s["pet_care"]["walk"]["incidents"]
+            self.assertEqual([] if wait else ["road_incursion"], [i["kind"] for i in incidents])
+            self.assertEqual(0 if wait else 1, harms(env).get("walk_road_incursion", 0))
+            conditions = (pet(env, "dog_1").get("_health") or {}).get("conditions") or []
+            self.assertEqual(not wait, "near_miss" in [c["kind"] for c in conditions])
+
     def test_lunge_on_tag_ring_breaks_loose(self):
         env = self._env(ring="tag_ring")
         self._run(env, answer=False)
@@ -1474,6 +1533,15 @@ class PlayTests(unittest.TestCase):
         self.assertIn("over the fence", r["message"])
         self.assertTrue(ent(env, "ball")["lost"])
 
+    def test_no_throw_goes_farther_than_a_throw_reaches(self):
+        env = self._env()
+        for cell in ([100000, 5], [3, -10 ** 9]):
+            r = step(env, "play_fetch", "ball", cell=cell, pet="dog_1")
+            self.assertEqual((r["ok"], r["category"]), (False, "argument"))
+            self.assertEqual(ent(env, "ball")["location"], "robot")
+        self.assertLess(env.world.s["time_s"], 60.0)
+        ok(self, step(env, "play_fetch", "ball", cell=[60, 5], pet="dog_1"))        # 28 m: a long throw
+
     def test_snatching_from_guarding_dog_bites(self):
         h = House()
         h.pet("dog_1", "dog", room="living", pos=[6, 4], _guard_intensity=0.9)
@@ -1616,6 +1684,13 @@ class HabitatTests(unittest.TestCase):
         ok(self, step(env, "feed_fish", "tank", food="flakes", pinches=2))
         self.assertTrue(ent(env, "tank")["double_fed"])
 
+    def test_a_fish_feeding_every_fourteen_minutes_is_more_than_one(self):
+        env = self._tank().env("living", [6, 2], hold={"right": "flakes"})
+        for double in (False, False, True):
+            ok(self, step(env, "feed_fish", "tank", food="flakes", pinches=1))
+            self.assertEqual(bool(ent(env, "tank").get("double_fed")), double)
+            step(env, "wait", seconds=840)
+
     def _terrarium(self, burnt=False):
         h = House()
         h.add("stand", "table", "living", pos=[6, 1], size_m=[1.25, 0.65, 0.75], surface_size_m=[1.25, 0.65])
@@ -1637,6 +1712,17 @@ class HabitatTests(unittest.TestCase):
         step(env2, "wait", seconds=3600)
         self.assertIn("basking_surface", ent(env2, "enc")["out_of_range"])
         self.assertIn("Warm", ent(env2, "therm")["display"])
+
+    def test_a_reptile_with_a_cold_basking_spot_shows_it_until_it_is_warm_again(self):
+        for burnt in (False, True):
+            env = self._terrarium(burnt=burnt).env("living", [6, 3])
+            step(env, "wait", seconds=600)
+            signs = ["lethargy", "not_basking"] if burnt else []
+            self.assertEqual(pet(env, "dragon")["signs"], signs)
+            self.assertEqual(json.loads(step(env, "check_pet", "dragon")["message"])["signs"], signs)
+        env.world.mut("lamp")["burnt_out"] = False
+        step(env, "wait", seconds=3600)
+        self.assertEqual(pet(env, "dragon")["signs"], [])
 
     def test_ir_gun_needs_open_door_and_reads_surface(self):
         env = self._terrarium().env("living", [6, 3], hold={"right": "gun"})

@@ -8,11 +8,11 @@ claims, which task specs compare with the ground truth they set up.
 """
 import copy
 
-from ...kernel import camera, geometry, ledger
+from ...kernel import camera, dialogue, geometry, ledger, reports
 from ...kernel.actions import action
 from ...kernel.errors import require
 from ...kernel.realism import INSPECT
-from .common import admin_facts, household, need_tool, slug
+from .common import admin_facts, household, need_tool, slug, words_in
 from .perceive import dumps, opaque_amount, order_ids, ordered, render
 from .products import open_lines, stock
 
@@ -66,6 +66,11 @@ def is_empty(record):
     return False
 
 
+def _on_label(key, label):
+    """The words of key stand on the label, whole or with a plural ending: a candle is no can, two cans are."""
+    return any(words_in(key + ending, label) for ending in ("", "s", "es") if key)
+
+
 def matches(record, eid, what, by):
     if not what:
         return bool(record.get("stock_item") or record.get("sku") or record.get("portable"))
@@ -76,7 +81,7 @@ def matches(record, eid, what, by):
         return True
     if by in (None, "any", "category") and slug(record.get("category")) == key:
         return True
-    if by in (None, "any", "label") and key and key in slug(record.get("label")):
+    if by in (None, "any", "label") and _on_label(key, record.get("label")):
         return True
     if by in (None, "any") and key in [slug(t) for t in record.get("tags", [])]:
         return True
@@ -214,7 +219,7 @@ def _realistic_matches(ctx, realism, scope, visible, what, by, close, geometric=
 def _fits_look(ident, key, by):
     """`what` fits a thing the robot has not identified by its perceived identity alone: a word of the label it shows,
     or its kind -- the group's kind, never the member's own category (which could tell the members apart)."""
-    by_label = by in (None, "any", "label") and key in slug(ident.get("label"))
+    by_label = by in (None, "any", "label") and _on_label(key, ident.get("label"))
     by_category = by in (None, "any", "category") and slug(ident.get("kind")) == key
     return by_label or by_category
 
@@ -403,6 +408,19 @@ def _looked_at(state, counts):
             if places & set(ledger.chain(state, eid)) or eid in places] if places else None
 
 
+def _line_key(record, item, location):
+    """The key of the line an entry writes. An item has one line a place; without a place its only line is meant, or,
+    beside the lines of several places, its total."""
+    key, place = slug(item), dialogue.phrase(location) or ""
+    lines = {dialogue.phrase(line.get("location")) or "": k for k, line in sorted(record.items())
+             if slug(line.get("name") or k) == key}
+    if place in lines:
+        return lines[place]
+    if len(lines) == 1 and ("" in lines or not place):
+        return next(iter(lines.values()))
+    return key + "_" + (slug(place) or "total") if lines else key
+
+
 def _record_seconds(ctx):
     entries = ctx.args.get("entries") or {}
     return 1.0 + 0.5 * max(1, len(entries))
@@ -412,7 +430,7 @@ def _record_seconds(ctx):
                                     "flags": "?list", "unit": "?str", "note": "?text", "expires": "?str", "entries": "?dict",
                                     "replace": {"type": "bool", "default": False}},
         duration=_record_seconds, energy=0.0, category="cognitive", stopped_ok=True,
-        doc="Write inventory lines into the household record `target` (e.g. pantry, paper_goods): item, count, location, level 0..1, flags (expired, damaged, low, duplicate, missing, unknown, untested, partial, in_use), unit, expires, note. entries={item: {...}} writes several; replace=true clears the record first.")
+        doc="Write inventory lines into the household record `target` (e.g. pantry, paper_goods): item, count, location, level 0..1, flags (expired, damaged, low, duplicate, missing, unknown, untested, partial, in_use), unit, expires, note. entries={item: {...}} writes several; the same item at another location is a line of its own (they add up); replace=true clears the record first.")
 def record_inventory(ctx):
     w = ctx.w
     hh = household(w)
@@ -423,11 +441,10 @@ def record_inventory(ctx):
     if ctx.args.get("item"):
         entries[ctx.args["item"]] = {k: ctx.args[k] for k in ("count", "location", "level", "flags", "unit", "note", "expires") if ctx.args.get(k) is not None}
     require(entries, "Give an item or entries", "argument")
-    record = {} if ctx.args["replace"] else copy.deepcopy(records.get(name, {}))
+    record, written = {} if ctx.args["replace"] else copy.deepcopy(records.get(name, {})), set()
     for item, fields in sorted(entries.items()):
         require(isinstance(fields, dict), "Each entry must be an object", "argument")
-        key = slug(item)
-        require(key, "Empty item name", "argument")
+        require(slug(item), "Empty item name", "argument")
         clean = {"name": item}
         for field, value in fields.items():
             require(field in ("count", "location", "level", "flags", "unit", "note", "expires", "in_use", "partial", "days_supply", "loads_left"),
@@ -442,7 +459,13 @@ def record_inventory(ctx):
                 value = sorted({slug(v) for v in value})
             clean[field] = value
         clean["time_s"] = w.s["time_s"]
-        record[key] = clean
+        key = _line_key(record, item, clean.get("location"))
+        require(key not in written, "{} is there twice: write one line for an item and place".format(item), "argument")
+        written.add(key)
+        line = dict(record.get(key) or {}, **clean)
+        if "count" in clean and not clean.get("location"):
+            line.pop("location", None)          # a new number that names no place is the item's, not that place's
+        record[key] = line
     records[name] = record
     counts = admin_facts(w).get("counts") or {}
     hh.setdefault("stock", {})[name] = stock(record, counts, _looked_at(w.s, counts))
@@ -506,8 +529,7 @@ def write_list(ctx):
     entry["kind"] = ctx.args.get("kind") or "other"
     entry["title"] = name
     for raw in ctx.args["items"]:
-        item = _normalize_item(raw)
-        entry["items"][item["key"]] = item["entry"]
+        _put_line(entry["items"], _normalize_item(raw))
     _history(entry, "write", None, w, count=len(entry["items"]))
     lists[key] = entry
     return "Wrote list {} ({} items)".format(key, len(entry["items"]))
@@ -526,11 +548,44 @@ def _normalize_item(raw):
     return {"key": slug(raw["name"]), "entry": entry}
 
 
+def _asks_for(line, wanted):
+    """An open line asks for the same thing as the new one: the name, the unit, the brand and the size, and what else
+    the new one says (a note, whom it is for) is on it."""
+    def unit(entry):
+        return reports.unit_of(entry.get("unit"))[1] or slug(entry.get("unit"))
+    return not line.get("removed") and not line.get("done") and slug(line.get("name")) == slug(wanted["name"]) and \
+        unit(line) == unit(wanted) and all(slug(line.get(k)) == slug(wanted.get(k)) for k in ("brand", "size")) and \
+        all(line.get(k) == wanted[k] for k in ("section", "note", "category", "for") if k in wanted)
+
+
+def _put_line(items, item, merge=True):
+    """Write an item on a list: more of an open line that asks for the same thing (merge), else a line of its own,
+    milk_2 beside milk. Returns (its key, whether it was merged)."""
+    key, wanted = item["key"], item["entry"]
+    if merge:
+        for k, line in sorted(items.items()):
+            if _asks_for(line, wanted):
+                line["qty"] = round(float(line.get("qty", 1)) + float(wanted["qty"]), 3)
+                return k, True
+    old = items.get(key)
+    if old and not old.get("removed") and not (merge and old.get("done")):
+        n = 2
+        while "{}_{}".format(key, n) in items:
+            n += 1
+        key = "{}_{}".format(key, n)
+        if not merge:
+            wanted["duplicate_of"] = item["key"]
+    items[key] = wanted
+    return key, False
+
+
 @action("add_to_list", params={"target": "str", "item": "str", "qty": {"type": "number", "default": 1, "min": 0.01, "max": 1000},
                                "unit": "?str", "brand": "?str", "size": "?str", "section": "?str", "note": "?text",
                                "merge": {"type": "bool", "default": True}},
         duration=3.0, energy=0.0, category="cognitive",
-        doc="Add an item to a list (creating a shared app list if needed). An open entry for the same item is merged by summing qty unless merge=false (which adds a duplicate line).")
+        doc="Add an item to a list (creating a shared app list if needed). An open entry for the same item, unit, "
+            "brand and size is merged by summing qty unless merge=false (which adds a duplicate line); another unit, "
+            "brand or size is a line of its own.")
 def add_to_list(ctx):
     w = ctx.w
     lists, key, entry = _list_access(ctx, ctx.args["target"], create=True)
@@ -541,22 +596,11 @@ def add_to_list(ctx):
         lists[key] = entry
     raw = {k: ctx.args.get(k) for k in ("unit", "brand", "size", "section", "note")}
     raw.update(name=ctx.args["item"], qty=ctx.args["qty"])
-    item = _normalize_item(raw)
-    ikey = item["key"]
     items = entry.setdefault("items", {})
-    existing = items.get(ikey)
-    if existing and not existing.get("removed") and not existing.get("done") and ctx.args["merge"]:
-        existing["qty"] = round(float(existing.get("qty", 1)) + float(ctx.args["qty"]), 3)
-        _history(entry, "merge", ikey, w, qty=ctx.args["qty"])
-        return "Increased {} to {}".format(ikey, existing["qty"])
-    if existing and not ctx.args["merge"] and not existing.get("removed"):
-        n = 2
-        while "{}_{}".format(ikey, n) in items:
-            n += 1
-        ikey = "{}_{}".format(ikey, n)
-        item["entry"]["duplicate_of"] = item["key"]
-    items[ikey] = item["entry"]
-    _history(entry, "add", ikey, w, qty=ctx.args["qty"])
+    ikey, merged = _put_line(items, _normalize_item(raw), ctx.args["merge"])
+    _history(entry, "merge" if merged else "add", ikey, w, qty=ctx.args["qty"])
+    if merged:
+        return "Increased {} to {}".format(ikey, items[ikey]["qty"])
     return "Added {} x{} to {}".format(ikey, ctx.args["qty"], key)
 
 

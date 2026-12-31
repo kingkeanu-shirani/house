@@ -917,6 +917,40 @@ def refresh_pile(w, pile):
     return pile
 
 
+def is_heap(rec):
+    """Food spilled on the floor in a heap (pets: an overfull bowl). Its grams are remaining_g, which the domain that
+    keeps it takes down (hook heap_taken, fn(w, eid, grams)); a broom, a dustpan or a vacuum gets it as crumbs."""
+    return rec.get("spilled") is True and float(rec.get("remaining_g") or 0.0) > 0.0
+
+
+def wet_heap(rec):
+    return is_heap(rec) and bool((rec.get("pet_food") or {}).get("wet"))
+
+
+def pile_load(rec):
+    """Grams by kind of a debris pile or a heap."""
+    return {"crumbs": float(rec["remaining_g"])} if is_heap(rec) else dict(rec.get("composition") or {})
+
+
+def set_pile_load(w, pile, load):
+    """Leave that much of a debris pile or a heap; one with nothing left is gone."""
+    rec = w.ent(pile)
+    if is_heap(rec):
+        run_hooks("heap_taken", w, pile, float(rec["remaining_g"]) - S.load_grams(load))
+        return
+    w.mut(pile)["composition"] = {kind: S.rnd(grams, 2) for kind, grams in load.items() if grams > 0.005}
+    refresh_pile(w, pile)
+
+
+def on_its_floor(ctx, pile):
+    """(floor, [cell]) under a pile that is swept or vacuumed where it lies."""
+    w = ctx.w
+    rec = ctx.obj(pile, reach=False)
+    floor = S.floor_of(w, w.root_room(pile) or w.robot["room"])
+    require(rec.get("pos") and floor, "Sweep the pile out into the open first", "precondition")
+    return floor, [list(rec["pos"])]
+
+
 # ----------------------------------------------------------------------
 # sweep
 
@@ -953,13 +987,14 @@ def cover_at(w, rid, key):
 
 
 def piles_on_cells(w, rid, keys):
-    """The debris piles on those cells, and those under the furniture that stands over them."""
+    """The debris piles and heaps on those cells, and the piles under the furniture that stands over them."""
     layout = S.floor_layout(w, rid)
     over = {src for status, src in (layout.get(key, ("open", None)) for key in keys) if status == "under"}
     return [e for e, r in sorted(w.s["entities"].items())
             if r.get("category") == "debris" and isinstance(r.get("composition"), dict) and
             ((r.get("location") == rid and r.get("pos") and S.ck(r["pos"]) in keys) or
-             (r.get("location") in over and r.get("relation") == "under"))]
+             (r.get("location") in over and r.get("relation") == "under")) or
+            is_heap(r) and r.get("location") == rid and r.get("pos") and S.ck(r["pos"]) in keys]
 
 
 def items_on_cells(w, rid, keys, max_size=0.15):
@@ -1000,6 +1035,10 @@ def sweep(ctx):
     w = ctx.w
     target = ctx.args["target"]
     tool = S.held_tool(ctx, kinds=("broom",), message="Hold a broom or hand brush")
+    cells, heap = ctx.args.get("cells"), None
+    if is_heap(w.s["entities"].get(target) or {}):
+        heap, (target, cells) = target, on_its_floor(ctx, target)
+        require(not wet_heap(w.ent(heap)), "It is wet: a broom only smears it. Pick it up", "precondition")
     rec = floor_target(ctx, target)
     if S.is_stairs(rec):
         return stairs_pass(ctx, target, "sweep", tool)
@@ -1009,8 +1048,13 @@ def sweep(ctx):
     key = floor_material(rec)
     require(key not in ("grass", "soil") and room.get("terrain") not in ("grass", "soil"), "That ground needs a rake, not a broom", "capability")
     spec = S.tool_spec(w.ent(tool))
-    chosen, skipped = select_cells(ctx, target, spec, zone=ctx.args.get("zone"), cells=ctx.args.get("cells"))
-    require(chosen, "Nothing reachable to sweep ({})".format(", ".join(sorted(set(skipped.values()))) or "empty zone"), "precondition")
+    chosen, skipped = select_cells(ctx, target, spec, zone=ctx.args.get("zone"), cells=cells)
+    heaps = [e for e in piles_on_cells(w, rid, set(chosen)) if is_heap(w.ent(e))]
+    if heap and not chosen and S.floor_layout(w, rid).get(S.ck(cells[0]), ("open",))[0] == "rug":
+        ctx.obj(heap, touch=True)
+        heaps, skipped = [heap], {}         # it lies on the mat, not on the floor under it
+    require(chosen or heaps, "Nothing reachable to sweep ({})".format(
+        ", ".join(sorted(set(skipped.values()))) or "empty zone"), "precondition")
     surface_factor = PILE_FACTOR if is_carpet(rec) else (
         0.85 if key in ("concrete", "pavers", "brick", "asphalt", "wood_deck") else 1.0)
     edges, corners = S.perimeter_cells(w, rid), S.corner_cells(w, rid)
@@ -1021,7 +1065,8 @@ def sweep(ctx):
         toward = free or list(w.robot.get("pos") or [0, 0])
     require(geometry.in_grid(room, toward), "toward must be a cell in this room", "argument")
     wind, speed = wind_to(w)
-    centroid = (sum(S.pk(k)[0] for k in chosen) / len(chosen), sum(S.pk(k)[1] for k in chosen) / len(chosen))
+    swept = [S.pk(k) for k in chosen] or [tuple(cells[0])]
+    centroid = (sum(c[0] for c in swept) / len(swept), sum(c[1] for c in swept) / len(swept))
     upwind = room.get("outdoor") and speed >= 3.0 and ((toward[0] - centroid[0]) * wind[0] + (toward[1] - centroid[1]) * wind[1]) < -0.5
     moved, wetted = {}, {}
     airborne = 0.0
@@ -1082,6 +1127,17 @@ def sweep(ctx):
             moved[kind] = moved.get(kind, 0.0) + grams
         S.sync(w, target)
     taken_up_wet(w, rid, wetted)
+    note = []
+    for eid in heaps:
+        if wet_heap(w.ent(eid)):
+            note.append("the wet food stays")
+            continue
+        grams = pile_load(w.ent(eid))["crumbs"]
+        took = grams * float(spec.get("transport", 0.85)) * (surface_factor if chosen else 1.0)
+        moved["crumbs"] = moved.get("crumbs", 0.0) + took
+        set_pile_load(w, eid, {"crumbs": grams - took})
+        if eid in w.s["entities"]:
+            note.append("some of the spilled food is still there")
     pushed = items_on_cells(w, rid, set(chosen))
     under_ids = sorted({src for key in chosen for (st, src) in [S.floor_layout(w, rid).get(key, ("open", None))] if st == "under"})
     pushed += items_under(w, under_ids)
@@ -1091,6 +1147,8 @@ def sweep(ctx):
     stays = None if out_to or special_destination(w, rid, toward) else (cover_at(w, rid, S.ck(toward)) or rid)
     for pile in piles_on_cells(w, rid, set(chosen)):
         prec = w.ent(pile)
+        if is_heap(prec):
+            continue        # taken above
         if prec["location"] == stays and (stays != rid or S.ck(prec["pos"]) == S.ck(toward)):
             continue        # it lies where the rest is swept to
         for kind, grams in sorted(prec["composition"].items()):
@@ -1099,13 +1157,12 @@ def sweep(ctx):
         S.flow(w, "debris", S.load_grams(prec["composition"]), S.entity_loc(w.s, pile), S.mess_loc(w.s, rid))
         w.destroy(pile)
     dest = deliver_debris(ctx, rid, toward, out_to, moved, pushed, marks)
-    ctx.data["seconds"] = 10.0 + len(chosen) * CELL_AREA / 0.2
-    note = []
+    ctx.data["seconds"] = 10.0 + len(swept) * CELL_AREA / 0.2
     if skipped:
         note.append("skipped {} cells ({})".format(len(skipped), ", ".join(sorted(set(skipped.values())))))
     if upwind:
         note.append("wind blew debris back")
-    return "Swept {} cells into {}{}".format(len(chosen), dest, ("; " + "; ".join(note)) if note else "")
+    return "Swept {} cells into {}{}".format(len(swept), dest, ("; " + "; ".join(note)) if note else "")
 
 
 def settle_room_dust(w, rid, kind, grams):
@@ -1334,7 +1391,7 @@ def collect_debris(ctx):
     eff = 0.85 if brush else 0.55
     room_g = max(0.0, float(w.ent(pan).get("capacity_g", 900.0)) - float(w.ent(pan).get("cl_load_g", 0.0)))
     crouch_ok = w.robot.get("posture") in ("crouching", "kneeling") or float(w.ent(pan).get("handle_m", 0.0)) >= 0.8
-    if rec.get("category") == "debris":
+    if rec.get("category") == "debris" or is_heap(rec):
         if rec.get("relation") == "under":
             cover = w.ent(rec["location"])
             require(cover.get("category") == "rug" or S.clearance_m(cover) >= 0.08,
@@ -1342,7 +1399,7 @@ def collect_debris(ctx):
                     "precondition")
         ctx.obj(target, touch=True)
         require(crouch_ok, PAN_CROUCH, "precondition")
-        comp = dict(rec.get("composition") or {})
+        comp = pile_load(rec)
         taken = {}
         for _ in range(passes):
             for kind in sorted(comp):
@@ -1367,17 +1424,17 @@ def collect_debris(ctx):
             w.log_move(item, rec.get("location"), pan)
             S.flow_item(w, item, before)
         if target in w.s["entities"]:
-            m = w.mut(target)
-            m["composition"] = {k: S.rnd(v, 2) for k, v in comp.items() if v > 0.005}
-            m["line"] = True
-            refresh_pile(w, target)
+            if not is_heap(rec):
+                w.mut(target)["line"] = True
+            set_pile_load(w, target, comp)
         ctx.data["seconds"] = 5.0 + 4.0 * passes
         left = w.s["entities"].get(target)
         if S.realistic(ctx):
             return "Collected {} into the dustpan{}{}".format(S.grams_text(ctx, sum(taken.values())), "; a fine line is left" if left else "",
                                                              "; also scooped " + ", ".join(items) if items else "")
-        return "Collected {:.1f} g into the dustpan{}{}".format(sum(taken.values()), "; {:.1f} g line left".format(left["mass_g"]) if left else "",
-                                                             "; also scooped " + ", ".join(items) if items else "")
+        return "Collected {:.1f} g into the dustpan{}{}".format(
+            sum(taken.values()), "; {:.1f} g line left".format(S.load_grams(pile_load(left))) if left else "",
+            "; also scooped " + ", ".join(items) if items else "")
     require(S.is_floor(rec) and ctx.args.get("cells"), "Collect a debris pile, or name floor cells", "argument")
     require(crouch_ok, PAN_CROUCH, "precondition")
     chosen, _ = select_cells(ctx, target, {"head_m": 0.02, "reach_m": 0.3}, cells=ctx.args["cells"])
@@ -1617,10 +1674,8 @@ def vacuum(ctx):
     passes = ctx.args["passes"]
     rid = w.root_room(target) or w.robot["room"]
     cells, pile, puddle = ctx.args.get("cells"), None, None
-    if rec.get("category") == "debris":         # a swept pile: vacuum the floor it lies on
-        ctx.obj(target, reach=False)
-        require(rec.get("pos") and S.floor_of(w, rid), "Sweep the pile out into the open first", "precondition")
-        pile, target, cells = target, S.floor_of(w, rid), [list(rec["pos"])]
+    if rec.get("category") == "debris" or is_heap(rec):         # a pile: vacuum the floor it lies on
+        pile, (target, cells) = target, on_its_floor(ctx, target)
         rec = w.ent(target)
     elif rec.get("category") == "spill":        # a puddle: vacuum what it lies on
         ctx.obj(target, reach=False)
@@ -1689,15 +1744,26 @@ def vacuum(ctx):
                 S.damage(w, target, "scratched", 0.2, "beater bar dragged grit over the finish")
             S.sync(w, target)
         for pile in piles:
-            comp = dict(w.ent(pile).get("composition") or {})
+            comp, heap = pile_load(w.ent(pile)), is_heap(w.ent(pile))
+            if wet_heap(w.ent(pile)) and not vrec.get("wet_dry"):
+                S.damage(w, vac, "water_in_motor", 0.7, "vacuumed wet food")
+                consequences.append("sucked up wet food")
+            full = False
             for kind, grams in sorted(comp.items()):
                 comp[kind] = grams * (1.0 - min(1.0, base * suction)) ** passes
+                if heap and container:          # a bowlful of kibble is more than a small bin holds
+                    crec = w.ent(container)
+                    load = float(crec.get("cl_load_g", 0.0)) + S.load_grams(collected)
+                    room_g = max(0.0, float(crec.get("capacity_g", 250.0)) - load)
+                    full = grams - comp[kind] > room_g
+                    comp[kind] = max(comp[kind], grams - room_g)
                 collected[kind] = collected.get(kind, 0.0) + grams - comp[kind]
                 S.flow(w, "debris", grams - comp[kind], S.entity_loc(w.s, pile), S.mess_loc(w.s, rid))
             if w.ent(pile).get("hazardous_waste") and container:
                 w.mut(container)["hazardous_waste"] = True
-            w.mut(pile)["composition"] = {kind: S.rnd(grams, 2) for kind, grams in comp.items() if grams > 0.005}
-            refresh_pile(w, pile)
+            set_pile_load(w, pile, comp)
+            if heap and pile in w.s["entities"]:
+                consequences.append("some of the spilled food is still there" + (": the bin is full" if full else ""))
         small = items_on_cells(w, rid, set(chosen), max_size=0.4)
         under_ids = sorted({layout[k][1] for k in chosen if layout.get(k, ("open",))[0] == "under"})
         small += items_under(w, under_ids, max_size=0.4)

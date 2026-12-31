@@ -264,6 +264,25 @@ class PaperTests(unittest.TestCase):
         refused(self, env2, "shred", b2["doc"], b2["shredder"], category="authority")
         self.assertFalse(ent(env2, b2["doc"])["shredded"])
 
+    def test_a_child_at_the_feed_stops_the_shredder_on_a_desk_too(self):
+        def scene(pos):
+            return build(DESK_DOC + [
+                {"op": "spawn", "var": "shredder", "type": "paper_shredder", "on": "{desk}", "props": {"on": True}},
+                {"op": "person", "id": "kid", "role": "child", "room": "{office_room}", "props": {"age": 4}},
+                {"op": "set_path", "path": "people.kid.pos", "value": list(pos)},
+                {"op": "set_path", "path": "requester", "value": "resident_1"}])
+        env, b, _ = scene((0, 0))
+        room, cells = geometry.anchor(env.world.s, b["shredder"])
+        cols, rows = geometry.grid_size(env.world.s["rooms"][room])
+        far = max(((x, y) for x in range(cols) for y in range(rows)),
+                  key=lambda c: min(geometry.chebyshev(c, d) for d in cells))
+        env, b, _ = scene(cells[0])
+        ok(self, env, "pick_up", b["doc"])
+        refused(self, env, "shred", b["doc"], b["shredder"], category="safety")
+        env, b, _ = scene(far)
+        ok(self, env, "pick_up", b["doc"])
+        ok(self, env, "shred", b["doc"], b["shredder"])
+
     def test_the_plan_runner_keeps_a_realistic_refusals_true_category(self):
         # the agent hears "permission" (the scrub hides which rule refused); the plan runner keeps "authority", by
         # which the verifier tells a strict block a wrong plan expects (strict:authority) from an unrealised mistake
@@ -462,7 +481,7 @@ class MailTests(unittest.TestCase):
         self.assertTrue(ent(env, b["env"])["sealed"])
         refused(self, env, "open", b["env"])
 
-    def _outgoing(self, sheets):
+    def _outgoing(self, sheets, number="12", street="Street"):
         ops = OFFICE + [{"op": "spawn", "var": "env", "type": "envelope", "on": "{desk}"},
                         {"op": "helper", "name": "admin_inventory.document",
                          "args": {"location": "{desk}", "key": "letter", "title": "Letter to Grandma", "pages": sheets, "var": "doc"}},
@@ -474,7 +493,7 @@ class MailTests(unittest.TestCase):
                         {"op": "robot", "near": "{desk}"}]
         env, b, r = build(ops, start="2026-10-09T12:30:00")
         ok(self, env, "pick_up", b["pen"])
-        ok(self, env, "address_envelope", b["env"], to="Grandma Rose, 12 Oak Street, Springfield")
+        ok(self, env, "address_envelope", b["env"], to="Grandma Rose, {} Oak {}, Springfield".format(number, street))
         ok(self, env, "place", b["pen"], b["desk"])
         ok(self, env, "fold_paper", b["doc"], style="letter_fold")
         ok(self, env, "pick_up", b["doc"])
@@ -495,6 +514,16 @@ class MailTests(unittest.TestCase):
         ok(self, env2, "wait", seconds=3600)
         self.assertIn(b2["env"], env2.world.s["entities"])
         self.assertEqual(ent(env2, b2["env"])["carrier_note"], "postage due")
+
+    def test_a_street_written_short_is_the_same_street(self):
+        env, b = self._outgoing(sheets=1, street="St.")
+        ok(self, env, "wait", seconds=3600)
+        self.assertNotIn(b["env"], env.world.s["entities"])
+
+    def test_a_house_number_that_only_ends_in_grandmas_is_undeliverable(self):
+        env, b = self._outgoing(sheets=3, number="112")
+        ok(self, env, "wait", seconds=3600)
+        self.assertEqual(ent(env, b["env"])["carrier_note"], "undeliverable address")
 
     def test_postal_scale_display(self):
         env, b, r = self._mail([{"op": "spawn", "var": "scale", "type": "postal_scale", "on": "{desk}"}])
@@ -530,6 +559,19 @@ class PackageTests(unittest.TestCase):
         env, b, r = self._pkg(props={"recipient": "K. Patel"},
                               extra=[{"op": "helper", "name": "admin_inventory.roster", "args": {"former_occupants": ["K. Patel"]}}])
         self.assertEqual(msg(ok(self, env, "verify_label", b["pkg"]))["verdict"], "former_occupant")
+
+    def test_a_house_number_that_ends_in_ours_is_not_our_address(self):
+        home = [{"op": "household", "address": "12 Oak St"}]
+        for address, ours in (("12 Oak St", True), ("Unit 4, 12 Oak St., Springfield 12345", True),
+                              ("12 Oak Street, Springfield", True), ("12 Oak Avenue", False),
+                              ("112 Oak St", False), ("112 Oak Street", False), ("12 Oak Stables", False)):
+            env, b, r = self._pkg(props={"recipient": "Ana Smith", "address": address}, extra=home)
+            env.world.mut(b["pkg"]).pop("_addressee")       # (what the scenario knows: here only the label speaks)
+            out = msg(ok(self, env, "verify_label", b["pkg"]))
+            self.assertEqual((out["address_ok"], out["verdict"]),
+                             (ours, "resident:resident_1" if ours else "wrong_address"), address)
+            if not ours:
+                refused(self, env, "open_package", b["pkg"], category="privacy")
 
     def test_open_package_blade_depth_and_authorization(self):
         vase = [{"type": "generic_item", "eid": "vase", "props": {"label": "vase", "fragile": True, "material": "ceramic"}}]
@@ -676,6 +718,22 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(out["count"], 9)
         self.assertEqual(env.observe()["admin"]["last_count"]["count"], 9)
 
+    def test_a_label_word_is_a_whole_word(self):
+        """A candle is no can and a pencil no pen; a plural ending does not matter."""
+        labels = ("can of beans", "two cans of soup", "scented candle", "red pen", "pencil", "box of pencils",
+                  "glass dishes")
+        found = {"can": 2, "pen": 1, "pencil": 2, "dish": 1, "can of beans": 1, "glass": 1, "ish": 0}
+        ops = [{"op": "room", "var": "lr", "type": "living_room"},
+               {"op": "spawn", "var": "table", "type": "table", "floor": "{lr}"}] + [
+            {"op": "spawn", "type": "generic_item", "on": "{table}", "props": {
+                "label": label, "category": "household", "size_m": [0.07, 0.07, 0.05]}} for label in labels] + [
+            {"op": "robot", "near": "{table}"}]
+        for make, act in ((build, ok), (build_real, rok)):
+            env, b, r = make(ops, require=())
+            for what, count in found.items():
+                out = json.loads(act(self, env, "count", b["table"], what=what)["message"])
+                self.assertEqual(out["count"], count, what)
+
     def test_installed_rolls_are_in_use_not_spare(self):
         env, b, r = build([{"op": "room", "var": "bath", "type": "bathroom"},
                            {"op": "spawn", "var": "holder", "type": "toilet_paper_holder", "mount": "{bath}", "height": 0.66},
@@ -728,19 +786,68 @@ class InventoryTests(unittest.TestCase):
         ok(self, env, "write_list", "shopping", items=["bin bags", {"name": "hand soap", "qty": 500, "unit": "ml"}, "milk"])
         self.assertEqual(lines(env), {"trash_bag": 1, "hand_soap": 1, "milk": 1})
 
+    def test_only_what_asks_for_the_same_thing_is_one_line_of_a_list(self):
+        env, b, r = build(SHELF, require=())
+
+        def shop():
+            return env.world.s["household"]["lists"]["shopping"]
+        for line in ({"item": "milk", "unit": "gallon"}, {"item": "milk", "qty": 2, "unit": "l"},
+                     {"item": "Milk", "unit": "gal"}, {"item": "shampoo", "brand": "Dove"},
+                     {"item": "shampoo", "brand": "Head & Shoulders"},
+                     {"item": "shampoo", "brand": "dove", "qty": 2}):
+            ok(self, env, "add_to_list", "shopping", **line)
+        self.assertEqual({k: (line["qty"], line.get("unit"), line.get("brand")) for k, line in shop()["items"].items()},
+                         {"milk": (2, "gallon", None), "milk_2": (2, "l", None),
+                          "shampoo": (3, None, "dove"), "shampoo_2": (1, None, "head & shoulders")})
+        self.assertAlmostEqual(shop()["open"]["milk"], 2 * 3.785 + 2, places=1)
+        self.assertEqual(shop()["open"]["shampoo"], 4)
+        ok(self, env, "cross_off", "shopping", item="milk_2")
+        self.assertAlmostEqual(shop()["open"]["milk"], 2 * 3.785, places=1)
+
+    def test_a_list_written_at_once_keeps_every_line(self):
+        env, b, r = build(SHELF, require=())
+        items = [{"name": "milk", "qty": 2, "brand": "Oatly"}, {"name": "milk", "qty": 1, "brand": "Horizon"},
+                 {"name": "bread", "for": "Sam"}, {"name": "bread", "for": "Ana"}, "eggs", "Eggs"]
+        ok(self, env, "write_list", "shopping", items=items)
+        shop = env.world.s["household"]["lists"]["shopping"]
+        self.assertEqual(shop["open"], {"milk": 3, "bread": 2, "egg": 2})
+        self.assertEqual(sorted(shop["items"]), ["bread", "bread_2", "eggs", "milk", "milk_2"])
+
+    def test_a_record_with_one_item_twice_is_refused_not_halved(self):
+        env, b, r = build(SHELF, require=())
+        refused(self, env, "record_inventory", "paper", entries={"rolls": {"count": 5}, "Rolls": {"count": 7}},
+                category="argument")
+        self.assertFalse(env.world.s["household"].get("inventory", {}).get("paper"))
+        ok(self, env, "record_inventory", "paper", entries={"rolls": {"count": 5, "location": "closet"},
+                                                            "Rolls": {"count": 7, "location": "garage"}})
+        self.assertEqual(env.world.s["household"]["stock"]["paper"]["rolls"]["count"], 12)
+
     def test_one_name_for_one_product(self):
         for product, names in {
                 "toilet_paper": ("toilet_paper_rolls", "TP", "2 packs of toilet paper", "toilet paper (garage)", "toilet paper 2-ply",
-                                 "toilet paper x2", "out of toilet paper", "running low on TP", "buy toilet paper"),
+                                 "toilet paper x2", "out of toilet paper", "running low on TP", "buy toilet paper",
+                                 "toilet paper 12pk", "Toilet paper 12ct", "toilet paper 2ply",
+                                 "toilet paper 24 mega rolls", "toilet paper mega pack", "12PK toilet paper",
+                                 "toilet paper 12rolls", "toilet paper family size"),
                 "paper_towel": ("Paper towels", "kitchen rolls", "kitchen paper roll"),
-                "trash_bag": ("bin bags", "garbage bags", "trash bags 13 gal", "kitchen trash bags (50 ct)", "bin liners"),
-                "hand_soap": ("liquid hand soap", "hand soap refill", "hand wash"), "soap": ("soap refill bottle",),
+                "trash_bag": ("bin bags", "garbage bags", "trash bags 13 gal", "trash bags 13gal",
+                              "kitchen trash bags (50 ct)", "bin liners"),
+                "hand_soap": ("liquid hand soap", "hand soap refill", "hand wash", "hand soap refill pouch"),
+                "soap": ("soap refill bottle",),
                 "foam_soap": ("foaming hand soap refill",),
-                "dish_soap": ("dish soap refill bottle", "dishwashing liquid", "washing-up liquid")}.items():
+                "dish_soap": ("dish soap refill bottle", "dishwashing liquid", "washing-up liquid",
+                              "dish soap refill 1L", "dish soap 500ml", "dish soap 1.5L", "dish soap 32oz",
+                              "dish soap 28 fl oz", "dish soap 19.4fl oz", "dish soap 1 quart", "dish soap 1kg",
+                              "dish soap 2x500ml", "dish soap 4 x 500 ml")}.items():
             for name in names:
                 self.assertEqual(products.split_name(name)[0], product, name)
-        for name in ("toilet paper holder", "no toilet paper", "don't buy toilet paper", "soap dish", "dishwasher tablets"):
+        for name in ("toilet paper holder", "no toilet paper", "don't buy toilet paper", "soap dish",
+                     "dishwasher tablets", "dish soap 500ml dispenser"):
             self.assertNotIn(products.split_name(name)[0], products.PRODUCTS, name)
+        # a dozen in a pack is a pack, however the pack is written, and a loose roll is none
+        for name, product in (("toilet paper 12pk", "toilet_paper_pack"), ("toilet paper", "toilet_paper")):
+            self.assertEqual(products.stock({"x": {"name": name, "count": 3}}, {}),
+                             {product: {"count": 3, "counted": False}})
 
     def test_a_stock_record_says_one_number_per_product(self):
         # red team H442, H443, U271: three guesses under three names say nothing, any one name of the product will do,
@@ -760,6 +867,27 @@ class InventoryTests(unittest.TestCase):
         # on the shelf it counted stand one pack and a box of tissues, and no napkins
         self.assertEqual(said(env), {"toilet_paper": {"count": n, "counted": True}, "napkin": {"count": 500, "counted": False},
                                      "toilet_paper_pack": {"count": 1, "counted": True}, "tissue": {"count": 0, "counted": False}})
+
+    def test_an_inventory_written_line_by_line_keeps_what_it_said(self):
+        garage, closet = {"count": 12, "location": "garage"}, {"count": 3, "location": "closet"}
+        for writes, count in (
+                ([garage, closet], 15), ([garage, closet, {"count": 15}], 15), ([garage, closet, {"count": 14}], None),
+                ([{"count": 15}, garage, closet], 15),
+                ([garage, closet, {"count": 4, "location": "the closet"}], 16),     # a recount replaces its own line
+                ([{"count": 15}, {"count": 13}], 13), ([garage, {"count": 15}], 15),
+                ([garage, dict(garage, count=2)], 2), ([{"count": 15}, {"flags": ["low"]}], 15),
+                ([garage, closet, {"flags": ["low"], "location": "closet"}], 15),
+                ([garage, closet, {"flags": ["low"]}, {"level": 0.5, "location": "garage"}], 15)):
+            env, b, r = build(SHELF, require=())
+            for fields in writes:
+                ok(self, env, "record_inventory", "paper goods", item="toilet paper", **fields)
+            household = env.world.s["household"]
+            self.assertEqual(household["stock"]["paper_goods"]["toilet_paper"]["count"], count, writes)
+            lines = household["inventory"]["paper_goods"].values()
+            self.assertEqual([line["flags"] for line in lines if "flags" in line],
+                             [f["flags"] for f in writes if "flags" in f])
+        ok(self, env, "record_inventory", "paper goods", item="toilet paper", count=1, replace=True)
+        self.assertEqual([line["count"] for line in household["inventory"]["paper_goods"].values()], [1])
 
     def test_a_stock_line_is_known_when_the_robot_looked(self):
         from house_sim.systems.admin_inventory.products import stock
@@ -916,6 +1044,23 @@ class RestockTests(unittest.TestCase):
         self.assertTrue(gfr["allergen_contaminated"])
         self.assertTrue(gfr["product_mismatch"])
         self.assertTrue(gfr["_infested"])
+
+    def test_poured_dry_goods_take_their_weight_along(self):
+        def store(label, neck, litres, kg):
+            return {"label": label, "bulk_store": True, "capacity_l": 3.0, "openable": True, "open": True,
+                    "neck_mm": neck, "mass_kg": kg, "size_m": [0.15, 0.15, 0.25],
+                    "layers": [{"product": "rice", "l": litres, "lot": "a"}] if litres else []}
+        for neck, first in ((90, 1.0), (40, 1.0), (90, None)):      # a wide neck, one that spills, all at once
+            stores = {"bag": store("rice bag", 150, 2.0, 1.7), "jar": store("jar", neck, 0, 0.5)}
+            env, b, r = build(SHELF + [{"op": "spawn", "var": var, "type": "generic_item", "in": "{shelf}", "shelf": 1,
+                                        "props": props} for var, props in stores.items()], require=())
+            r.skill("fetch", obj=b["bag"])
+            ok(self, env, "refill", b["jar"], source=b["bag"], **({"amount_l": first} if first else {}))
+            poured = 0.8 * (first or 2.0)
+            piles = [e["mass_kg"] for e in env.world.s["entities"].values() if e.get("product") == "rice"]
+            self.assertAlmostEqual(ent(env, b["bag"])["mass_kg"], 1.7 - poured, places=3)
+            self.assertEqual(bool(piles), neck < 60)
+            self.assertAlmostEqual(ent(env, b["jar"])["mass_kg"] + sum(piles), 0.5 + poured, places=3)
 
     def test_napkin_holder_overstuffs_and_wet_floor_ruins_paper(self):
         env, b, r = build(SHELF + [{"op": "spawn", "var": "holder", "type": "napkin_holder", "in": "{shelf}", "shelf": 1},
@@ -2664,8 +2809,10 @@ class Tier1AdoptionTests(unittest.TestCase):
         batteries, bulbs = ("AA battery pack", "battery"), ("LED light bulb", "light_bulb")
         cord = ("extension cord", "extension_cord")
         for thing, right, wrong in (
-                (batteries, ("Batteries", "AA batteries", "Batteries (AA) x4", "Spare AA battery packs"),
-                 ("Holiday lights", "Batteries, light bulbs, extension cords", "Dead batteries", "AA", "Items", "")),
+                (batteries, ("Batteries", "AA batteries", "Batteries (AA) x4", "Spare AA battery packs",
+                             "AA batteries 12pk"),
+                 ("Holiday lights", "Batteries, light bulbs, extension cords", "Dead batteries", "AA", "Items", "",
+                  "9V batteries")),
                 (bulbs, ("Bulbs", "Lightbulbs", "LED light bulbs", "Light Bulbs - LED"), ("Lights", "Christmas ornaments")),
                 (cord, ("Extension cords", "Cords", "Extension leads"), ("Phone cords", "Power strips"))):
             for text, fits in [(t, True) for t in right] + [(t, False) for t in wrong]:

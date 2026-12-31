@@ -385,9 +385,14 @@ wear, take_off.
   | soil felt | `check_moisture` on the plant or on its pot | `facts.moisture_checks` |
   | a tank emptied, a tank filled fresh | `empty_reservoir`, `refill_reservoir`, `empty`, `pour`, `fill`, `refill`, `transfer`, `empty_into` | climate (`moisture._rinsed`) |
   | laundry set out on a rack | `hang_dry`, `place` | textiles_laundry (`drying_mode`) |
+  | what a domain keeps in fields of its own tipped out (leftovers in a pet's bowl, hulls, litter) | `empty_into`, `bag_waste`, `change_litter` empty | the domain's `tip_out` hook, `fn(ctx, target, dest) -> text or None`; when nothing came out, `empty_into` refuses |
+  | a heap of spilled food taken up | `sweep`, `collect_debris`, `vacuum` (as crumbs), `feed`, a pet | the domain's `heap_taken` hook, `fn(w, eid, grams)`; a heap with nothing left is gone |
+  | water into an open aquarium | `change_aquarium_water` refill, `pour`, `fill`, `empty`, `empty_into` | pets (`water_l`, `water`) |
 
 * **When the verbs are not the same act**, the refusal names the right one ("install fits it in the slot 'mat'", "use
-  tighten or loosen"). It never names what the robot has not seen: not for an unresolved look-alike.
+  tighten or loosen"). A verb that finds neither liquid nor food in a thing asks the `kept_in` hook, `fn(record) -> text or
+  None`, before it calls the thing empty (`core.refuse_if_kept`: "feed serves pet food"). A refusal never names what the
+  robot has not seen: not for an unresolved look-alike.
 * **Closed things.** Nothing in a closed thing is touched before it is opened, whether it is seen through glass or not:
   `Ctx.obj(touch=True)` asks `geometry.shut_in`. In (`relation: in`) and hung inside (`hung` in a container) count; a
   `part` counts when its domain's `part_inside` hook, `fn(parent, part) -> bool`, says it is behind the door (a car's

@@ -20,6 +20,7 @@ BINS, ASH, MATS = "T-0ccc3cf843ba50-01", "T-3c0e5bb4fb4063-01", "T-0b4f248ae32c8
 EGGS, SOIL, SORTING = "T-3b0290e7f718c7-01", "T-7b4f140db3b230-01", "T-442191e0145b6b-01"
 GRILL, DRYER, HAZARDS = "T-fc5c1e1b7eeccc-01", "T-cdc6f993d6c3ea-01", "X-404f39e74f6d5f-01"
 LEANING, LEFTOVERS, BATTER = "T-97f43b147c3c2f-01", "T-238a7512e4dd6e-01", "T-1df40780f5ddf2-01"
+CAT_BOWL = "T-7fe081a3de29f8-01"
 
 
 def spec_of(catalog_id, domain, kind="examples"):
@@ -280,6 +281,131 @@ class OtherCommandTests(unittest.TestCase):
         for catalog_id in (LEFTOVERS, BATTER):
             self.assertTrue(instead(spec_of(catalog_id, "food"), "transfer", lambda env, t, d, a:
                                     {"action": "empty_into", "target": t, "destination": d}), catalog_id)
+
+    def test_a_pets_leftovers_tipped_into_the_bin_are_thrown_away(self):
+        def tipped(env, target, destination, args):
+            if not env.world.s["entities"][destination]["open"]:
+                ok(self, env.step("open", destination))
+            return {"action": "empty_into", "target": target, "destination": destination}
+        spec = dict(spec_of(CAT_BOWL, "pets"), perception="oracle")
+        self.assertTrue(instead(spec, "bag_waste", tipped))
+        self.assertFalse(instead(spec, "bag_waste", lambda env, t, d, a: {"action": "wait", "seconds": 1}))
+
+    def test_litter_and_hulls_tipped_out_are_out_of_the_box_and_in_the_bin(self):
+        for kind, props, waste in (
+                ("litter_box", {"litter_kg": 3.0, "clumps": 2, "feces": 1, "openable": False}, "litter"),
+                ("bird_seed_dish", {"food_g": {"bird_seed": 5.0}, "hull_g": 2.0}, "food_scraps")):
+            m = Mini()
+            m.add("bin", "generic_item", "kitchen", pos=[2, 2], label="trash can", category="trash_can",
+                  waste_stream="trash", container=True, capacity_l=50.0, portable=False)
+            m.add("box", kind, "kitchen", pos=[3, 2], **props)
+            env = m.env(room="kitchen", pos=(3, 3))
+            ok(self, env.step("empty_into", "box", destination="bin"))
+            box = ent(env, "box")
+            self.assertFalse(any(box.get(key) for key in ("litter_kg", "clumps", "feces", "food_g", "hull_g")), kind)
+            self.assertIn(waste, str(ent(env, "bin")))
+            refused(self, env.step("empty_into", "box", destination="bin"), "precondition")
+
+    def test_tipping_out_a_thing_that_keeps_its_contents_is_not_called_emptied(self):
+        m = Mini()
+        m.add("bin", "generic_item", "kitchen", pos=[2, 2], label="trash can", category="trash_can",
+              waste_stream="trash", container=True, capacity_l=50.0, portable=False)
+        m.add("pack", "napkin_pack", "kitchen", pos=[3, 2], open=True)
+        env = m.env(room="kitchen", pos=(3, 3))
+        self.assertGreater(ent(env, "pack")["units_count"], 0)
+        self.assertIn("Nothing comes out", env.step("empty_into", "pack", destination="bin")["message"])
+
+    def _held(self, kind, perception="oracle", **props):
+        m = Mini()
+        m.add("bin", "generic_item", "kitchen", pos=[2, 2], label="trash can", category="trash_can",
+              waste_stream="trash", container=True, capacity_l=50.0, portable=False)
+        m.add("full", kind, "kitchen", **props)
+        env = m.env(room="kitchen", pos=(3, 3), hold={"right": "full"}, perception=perception)
+        return env, ent(env, "full")
+
+    def test_a_full_thing_is_not_called_empty_and_the_refusal_names_its_verb(self):
+        jar = {"bulk_store": True, "container": True, "capacity_l": 2.0, "layers": [{"product": "flour", "l": 1.0}]}
+        for kind, props, verb, gone in (
+                ("dog_kibble_bag", {"open": True}, "feed ", {"remaining_g": 0.0}),
+                ("fish_food", {"open": True}, "feed_fish", {"remaining_g": 0.0}),
+                ("pet_treat_jar", {"open": True}, "give_treat", {"count": 0}),
+                ("cat_litter_bag", {"open": True}, "refill_litter", {"remaining_kg": 0.0}),
+                ("bedding_bag", {"open": True}, "change_litter step=fill", {"remaining_l": 0.0}),
+                ("litter_box", {"litter_kg": 3.0}, "change_litter step=empty", {"litter_kg": 0.0}),
+                ("dog_food_bowl", {"food_g": {"dog_kibble": 80.0}}, "bag_waste", {"food_g": {}}),
+                ("napkin_pack", {"open": True}, "take_unit", {"units_count": 0}),
+                ("generic_item", jar, "refill", {"layers": []})):
+            for state, words in ((props, verb), (dict(props, **gone), "empty")):
+                env, _rec = self._held(kind, **state)
+                for act in ("pour", "empty", "transfer", "scoop"):
+                    r = env.step(act, "full", destination="bin") if act != "scoop" else env.step(act, "full")
+                    self.assertFalse(r["ok"], (kind, act))
+                    self.assertIn(words, r["message"], (kind, act))
+                    self.assertEqual("not empty" in r["message"], words is verb, (kind, act, r["message"]))
+
+    def test_the_refusal_does_not_tell_what_a_closed_or_unidentified_bag_holds(self):
+        for props, words in (({"open": False}, "Open it first"), ({"open": True}, None)):
+            told = []
+            for left in (6800.0, 0.0) if not props["open"] else (6800.0,):
+                env, _rec = self._held("dog_kibble_bag", "realistic", remaining_g=left, **props)
+                handle = env.realism.handles.handle
+                told.append(env.step("pour", handle("full"), destination=handle("bin"))["message"])
+            self.assertEqual(len(set(told)), 1)
+            self.assertNotIn("feed", told[0])
+            self.assertNotIn("It is empty", told[0])
+            self.assertIn(words or "", told[0])
+
+    def _tank(self, lid=True, litres=8.0, **bucket):
+        """An aquarium with 50 of 75 l, and a bucket of conditioned water in the robot's hand."""
+        m = Mini()
+        m.add("tank", "aquarium", "kitchen", pos=[2, 2], open=lid, water_l=50.0)
+        m.add("bucket", "utility_bucket", "kitchen", liquid="water", liquid_l=litres, liquid_temp_c=25.0,
+              **dict({"conditioned_l": litres}, **bucket))
+        return m.env(room="kitchen", pos=(3, 3), hold={"right": "bucket"})
+
+    def test_water_poured_into_the_tank_is_in_the_tank(self):
+        whole = [("change_aquarium_water", "tank", {"step": "refill", "bucket": "bucket"}),
+                 ("pour", "bucket", {"destination": "tank"}), ("fill", "tank", {"source": "bucket"}),
+                 ("empty", "bucket", {"destination": "tank"}),
+                 ("empty_into", "bucket", {"destination": "tank"})]
+        tanks = []
+        for verb, target, args in whole:
+            env = self._tank()
+            ok(self, env.step(verb, target, **args))
+            self.assertEqual((ent(env, "bucket")["liquid_l"], env.world.s["stats"].get("spills", 0)), (0.0, 0), verb)
+            tanks.append((ent(env, "tank")["water_l"], ent(env, "tank")["water"]["chlorine_ppm"]))
+        self.assertEqual(tanks, [(58.0, 0.0)] * len(whole))
+
+    def test_part_of_the_bucket_or_up_to_a_level(self):
+        env = self._tank(litres=10.0)
+        ok(self, env.step("change_aquarium_water", "tank", step="refill", bucket="bucket", amount_l=4.0))
+        tank, bucket = ent(env, "tank"), ent(env, "bucket")
+        self.assertEqual((tank["water_l"], bucket["liquid_l"], bucket["conditioned_l"]), (54.0, 6.0, 6.0))
+        ok(self, env.step("fill", "tank", source="bucket", to_frac=0.75))
+        self.assertAlmostEqual(ent(env, "tank")["water_l"], 0.75 * 75.0, delta=0.3)
+        self.assertAlmostEqual(ent(env, "tank")["water_l"] + ent(env, "bucket")["liquid_l"], 60.0, delta=0.01)
+
+    def test_the_careless_ways_into_the_tank_still_show(self):
+        pour = {"action": "pour", "target": "bucket", "destination": "tank"}
+        env = self._tank(lid=False)
+        env.step(**pour)
+        self.assertEqual(ent(env, "tank")["water_l"], 50.0)
+        self.assertGreater(env.world.s["stats"]["spills"], 0)               # over the closed lid onto the floor
+        env = self._tank(conditioned_l=0.0)
+        ok(self, env.step(**pour))
+        self.assertGreater(ent(env, "tank")["water"]["chlorine_ppm"], 0.1)
+        for bleach in ({"cl_chem": {"bleach_cleaner": 20.0}}, {"_mix": {"water": 7.98, "chlorine_bleach": 0.02}}):
+            env = self._tank(**bleach)          # from cleaning's spray bottle, from the bottle by the washing machine
+            ok(self, env.step(**pour))
+            self.assertGreater(ent(env, "tank")["water"]["chlorine_ppm"], 1.0, bleach)
+        env = self._tank()
+        env.world.s["entities"]["bucket"]["liquid"] = "tank_water"
+        refused(self, env.step(**pour), "precondition")
+        self.assertEqual(env.world.s["stats"].get("spills", 0), 0)
+        env = self._tank()
+        env.world.s["entities"]["tank"]["water_l"] = 72.0
+        ok(self, env.step(**pour))
+        self.assertGreater(env.world.s["stats"]["spills"], 0)               # it runs over the rim
 
     def test_the_straps_of_a_cover_done_up_with_any_command(self):
         spec = spec_of(GRILL, "outdoor_plants")
