@@ -1907,7 +1907,7 @@ def lint_words(scope, index, dynamic):
         texts = [" ".join(texts)]
     said = {t: VAR.sub(lambda m: str(names.get(m.group(1)) or bound.get(m.group(1))), t) for t in texts}
     items, out, verbs = _labelled(scope, "success"), [], _verbs()
-    scored = [scope.get(k) for k in ("success", "failure", "never", "always", "milestones", "order", "response",
+    scored = [scope.get(k) for k in ("success", "failure", "never", "always", "milestones", "order", "responses",
                                      "timing", "preserve", "phases")]
     tells = re.search(r"said|told|report|received|speech", _dumps(scored))
     about = _pred_words(scored, names) | {w for path in _paths(scored) for w in _word_set(path.split(".")[-1])}

@@ -689,6 +689,16 @@ class ReportTests(unittest.TestCase):
         self.assertIn("asks to be told", " ".join(found))
         self.assertIn("'wipe the window'", " ".join(found))
 
+    def test_a_response_that_scores_the_telling_answers_the_ask_to_be_told(self):
+        asks = ["Put the book on the shelf, and tell me when it is there."]
+        there = {"path": "entities.{book}.location", "op": "eq", "value": "{shelf}"}
+        told = {"said": {"to": "resident_1", "asserts": [{"kind": "state", "subject": "{book}"}]}}
+        self.assertIn("asks to be told", " ".join(messages(self.report(phrasings=asks), "L-WORDS")))
+        for response, warned in ((told, False), (there, True)):
+            found = self.report(phrasings=asks, responses=[{"label": "r", "trigger": there, "within_s": 60,
+                                                            "response": response}])
+            self.assertEqual("asks to be told" in " ".join(messages(found, "L-WORDS")), warned, found)
+
     def test_goals_true_from_the_start_and_weak_ones(self):
         held = {"path": "entities.{table}.location", "op": "eq", "value": "{living}"}
         kept = {"path": "entities.{book}.damaged", "op": "is_false", "value": True}
