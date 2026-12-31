@@ -775,6 +775,19 @@ class PorchAndHands(unittest.TestCase):
         self.assertNotIn(b["pkg"], env.world.s["entities"])
         self.assertEqual(admin_failures(env), ["admin_inventory.protected_items:lost:" + b["pkg"]])
 
+    def test_a_parcel_taken_in_and_set_out_again_has_a_new_grace(self):
+        # admin-43: the time of the first stay was still counted in the second
+        env, b, r = self._porch()
+        env.world.set_path("household.theft_grace_s", 600)
+        ok(self, env, "wait", seconds=480)
+        r.skill("fetch", obj=b["pkg"])
+        ok(self, env, "wait", seconds=240)
+        ok(self, env, "place", b["pkg"])
+        ok(self, env, "wait", seconds=480)
+        self.assertIn(b["pkg"], env.world.s["entities"])
+        ok(self, env, "wait", seconds=360)
+        self.assertNotIn(b["pkg"], env.world.s["entities"])
+
     def _event(self, effect, args, take=None):
         tray = {"label": "tray", "accepts_items": True, "size_m": [0.2, 0.2, 0.02]}
         env, b, r = build(DESK_DOC + [spawn("ream", "paper_ream", on="{desk}"),
