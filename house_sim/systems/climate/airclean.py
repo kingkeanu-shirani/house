@@ -310,7 +310,8 @@ def purifier_tick(w, pid, dt, pm25):
     """Returns effective CADR m3/h and carbon odour-removal flag; loads filters and the indicator."""
     rec = w.ent(pid)
     s = rec.get("settings") or {}
-    on = bool(rec.get("on")) and physics.is_powered(w, pid) and not rec.get("cover_open")
+    fed = bool(rec.get("on")) and physics.is_powered(w, pid)
+    on = fed and not rec.get("cover_open")
     mode = s.get("mode", "auto")
     if mode == "auto":
         mode = "high" if pm25 > 35 else ("medium" if pm25 > 12 else "low")
@@ -335,7 +336,7 @@ def purifier_tick(w, pid, dt, pm25):
         flow, eff = 1.1, 0.0
     cadr = CADR.get(mode, 220.0) * flow * eff if on else 0.0
     carbon = bool(layers.get("carbon") or layers.get("combo")) and on and not wrapped
-    changes = {"running": on, "power_w": PURIFIER_W.get(mode, 25.0) if on else (0.5 if rec.get("on") else 0.0), "cadr_m3h": C.rnd(cadr, 1)}
+    changes = {"running": on, "power_w": PURIFIER_W.get(mode, 25.0) if on else (0.5 if fed else 0.0), "cadr_m3h": C.rnd(cadr, 1)}
     if on:
         changes["filter_hours"] = C.rnd(C.num(rec.get("filter_hours")) + dt / 3600.0, 7)
         life = C.num(rec.get("filter_life_h"), 4380.0)

@@ -861,6 +861,19 @@ class AirAndFlameTests(unittest.TestCase):
         self.assertEqual(run(chest_open=False), (False, False))
         self.assertEqual(run(chest_open=True), (True, True))
 
+    def test_a_purifier_without_its_plug_draws_nothing(self):
+        def run(**kw):
+            h = House(system=None)
+            h.add("purifier", "air_purifier", "bedroom", pos=[1, 3], on=True, **kw)
+            env = h.env()
+            wait(env, 7200)
+            return (ent(env, "purifier")["power_w"],
+                    env.world.s["climate"]["energy"]["by_device"].get("purifier", 0.0))
+        self.assertEqual(run(plugged_in=False), (0.0, 0.0))
+        watts, kwh = run(plugged_in=True, cover_open=True)          # its electronics wait behind the open cover
+        self.assertEqual(watts, 0.5)
+        self.assertAlmostEqual(kwh, 0.001, places=4)
+
     def test_the_robots_fan_at_a_candle_is_charged_after_the_households_was(self):
         def run(first, switch_on=True):
             h = House(system=None, outdoor_c=15.0)
