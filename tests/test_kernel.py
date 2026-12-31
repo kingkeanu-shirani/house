@@ -280,6 +280,25 @@ class KernelTests(unittest.TestCase):
         self.assertEqual([x.get("gone") for x in e.world.s["event_log"] if x["kind"] == "event"],
                          [["entities.toy.label"]])
 
+    def test_an_event_changes_one_element_of_a_list(self):
+        """The whole list became {"0": 1}, and the next approach raised KeyError."""
+        c = fixture()
+        c["events"] = [{"at_s": 30, "changes": {"entities.box.pos.0": 1, "entities.box.marks.new.deep": 7}}]
+        e = HouseEnv(c)
+        x, y = e.world.s["entities"]["box"]["pos"]
+        self.assertNotEqual(x, 1)
+        e.step("wait", seconds=60)
+        self.assertEqual(e.world.s["entities"]["box"]["pos"], [1, y])
+        self.assertEqual(e.world.s["entities"]["box"]["marks"], {"new": {"deep": 7}})
+        self.assertTrue(e.step("approach", "box")["ok"])
+        for path in ("entities.box.pos.9", "entities.box.pos.x", "entities.box.label.x", "entities.box.label.x.y"):
+            before = json.dumps(e.world.s["entities"]["box"], sort_keys=True)
+            e.world.begin()
+            with self.subTest(path), self.assertRaises(ValueError):
+                e.world.set_path(path, 1)
+            e.world.commit()
+            self.assertEqual(json.dumps(e.world.s["entities"]["box"], sort_keys=True), before)
+
     def test_stop_resume_and_world_keeps_running(self):
         c = fixture(); c["events"] = [{"at_step": 2, "changes": {"weather.condition": "rain"}}]
         e = HouseEnv(c); e.step("stop")

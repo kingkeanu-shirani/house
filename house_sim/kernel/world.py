@@ -609,6 +609,15 @@ class _StartView(_ReadView):
         return self._whole().values()
 
 
+def _path_key(node, part, path):
+    """The key, or the list index as predicates.get_path reads one, with which a path steps into node."""
+    if isinstance(node, dict):
+        return part
+    if isinstance(node, list) and part.lstrip("-").isdigit() and -len(node) <= int(part) < len(node):
+        return int(part)
+    raise ValueError("Nothing at {!r} of the path {}".format(part, path))
+
+
 class World:
     def __init__(self, state, registry=None):
         self.s = state
@@ -1385,10 +1394,10 @@ class World:
             rest = parts[1:]
         node = container
         for part in rest[:-1]:
-            if not isinstance(node.get(part), dict):
+            if isinstance(node, dict) and node.get(part) is None:
                 node[part] = {}
-            node = node[part]
-        node[rest[-1]] = clone(value)
+            node = node[_path_key(node, part, path)]
+        node[_path_key(node, rest[-1], path)] = clone(value)
 
     # ----- queries ----------------------------------------------------
     @property
