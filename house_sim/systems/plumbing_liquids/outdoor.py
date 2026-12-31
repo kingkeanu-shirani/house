@@ -862,7 +862,7 @@ def raining(w):
     weather = w.s.get("weather") or {}
     if C.now(w) < C.num(C.pget(w, "wet_until_s"), -1.0):
         return True
-    return weather.get("condition") in ("rain", "storm", "drizzle", "showers") or C.num(weather.get("rain_mm_24h")) >= 6.0
+    return weather.get("condition") in ("rain", "storm", "drizzle", "showers") or C.num(weather.get("rain_24h_mm")) >= 6.0
 
 
 @hook("setting_changed")
