@@ -2798,6 +2798,43 @@
    },
    "doc": "Backyard compost bin (300 l) with lid: plant scraps and browns only."
   },
+  "trash_liner": {
+   "is_a": "portable_object",
+   "props": {
+    "label": "trash bag",
+    "liner": true,
+    "tags": [
+     "trash_liner"
+    ],
+    "part_type": "trash_liner",
+    "liner_l": 50.0,
+    "max_load_kg": 10.0,
+    "opened": false,
+    "folded": true,
+    "material": "ldpe",
+    "mass_kg": 0.02,
+    "size_m": [
+     0.15,
+     0.1,
+     0.02
+    ],
+    "volume_l": 0.05,
+    "waste_kind": "bag",
+    "category": "liner"
+   },
+   "doc": "Trash liner. part_type trash_liner (tag); shake_out opens a new folded liner; install fits it (size must suit the can).",
+   "perception": {
+    "hidden": [
+     "tags",
+     "affordances",
+     "max_load_kg"
+    ],
+    "glance": [
+     "torn",
+     "leaking"
+    ]
+   }
+  },
   "trash_liner_4gal": {
    "is_a": "trash_liner",
    "props": {

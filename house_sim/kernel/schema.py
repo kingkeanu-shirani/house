@@ -60,8 +60,6 @@ def validate(config):
     if not isinstance(config.get("start_room"), str) or config["start_room"] not in rooms:
         _fail("start_room must refer to a room.")
     connections = config.get("connections")
-    if not isinstance(connections, (dict, type(None))):
-        _fail("connections must be an object.")
     for records in (rooms, entities, people, pets, connections or {}):
         for key, record in records.items():
             if not isinstance(record, dict):
