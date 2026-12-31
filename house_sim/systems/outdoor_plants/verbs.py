@@ -2003,14 +2003,16 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
         return json.dumps({"grams": round(grams, 1)}, sort_keys=True)
     if C.is_type(drec, "broadcast_spreader"):
         require(not spreader, "Pour from the bag into the spreader", "argument")
-        kg = min(float(ctx.args.get("amount_kg") or drec.get("hopper_max_kg", 18.0)), supply_kg(srec))
-        require(kg > 0, "There is nothing left in it", "resource")
+        require(supply_kg(srec) > 0, "There is nothing left in it", "resource")
         hopper = dict(drec.get("hopper") or {})
         if C.realistic(ctx):
             # what is left in the hopper is not visible (hopper.kind is hidden), so a part-filled hopper is refused
             # whatever it holds, never "a different product"
             require(not hopper.get("kind") or float(hopper.get("kg", 0.0)) <= 0.01, "Empty the spreader before loading it", "precondition")
         require(hopper.get("kind") in (None, kind), "Empty the spreader before loading a different product", "precondition")
+        room_kg = float(drec.get("hopper_max_kg", 18.0)) - float(hopper.get("kg", 0.0))
+        require(room_kg > 0.001, "The spreader is full", "precondition")
+        kg = min(float(ctx.args.get("amount_kg") or room_kg), supply_kg(srec), room_kg)
         m = w.mut(dest)
         m["hopper"] = {"kind": kind, "kg": round(float(hopper.get("kg", 0.0)) + kg, 3), "product": pinfo}
         hopper_fill(w, dest)

@@ -1423,6 +1423,17 @@ class GardenWorkTests(Case):
         self.assertGreater(min(total), 0.4 * sum(total) / len(total))       # no patch stays bare for ever
         self.assertAlmostEqual(sum(total) / len(total), 60.0, delta=9.0)
 
+    def test_a_hopper_takes_what_fits(self):
+        y = Yard()
+        y.add("spreader", "broadcast_spreader", "yard", pos=[7, 6], hopper_max_kg=18.0)
+        y.hold("lime", "lawn_lime_bag", product={"kind": "lime", "qty": 40.0, "unit": "kg"}, mass_kg=15.0)
+        env = y.env()
+        for asked, kg in ((5.0, 5.0), (40.0, 18.0)):
+            do(self, env, "spread_granular", "lime", destination="spreader", amount_kg=asked)
+            self.assertAlmostEqual(ent(env, "spreader")["hopper"]["kg"], kg)
+        self.assertAlmostEqual(ent(env, "lime")["product"]["qty"], 22.0)
+        self.assertIn("full", self.refused(env, "spread_granular", "lime", destination="spreader"))
+
     def test_a_branch_cut_up_keeps_its_volume(self):
         y = Yard()
         y.add("limb", "branch", "yard", pos=[7, 7], diameter_cm=3.0, length_m=3.0, mass_kg=3.0, volume_l=6.0)
