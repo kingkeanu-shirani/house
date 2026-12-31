@@ -2019,6 +2019,15 @@ class MisreadingTests(unittest.TestCase):
         self.assertTrue(any(g.startswith("house.contradiction") for g in self.said(
             "The trunk weighs 2-3 kg. The trunk weighs 8 kg.", extra_entities=self.LUGGAGE)[1]))
         env = env_of(extra_entities=self.LUGGAGE)
+        for text, value, right in (("The trunk weighs 1-3 kg.", 3.0, False), ("The trunk weighs 1-3 kg.", 1.0, False),
+                                   ("The trunk weighs 2.9-3 kg.", 3.0, True), ("The trunk weighs 3 kg.", 3.0, True)):
+            said = {"kind": "quantity", "subject": "trunk_1", "value": value, "tol": 0.2}
+            self.assertIs(speech.pattern_matches(one(env, text, "quantity"), speech.normalize_pattern(said)), right, text)
+        own = "The trunk weighs 2-3 kg."
+        for relay, carried in ((own, {0}), ("The trunk weighs 1-3 kg.", set()), ("The trunk weighs 3 kg.", {0})):
+            self.assertEqual(speech.relayed(claims(env, own), claims(env, relay), relay, own)[1], carried, relay)
+        self.assertEqual(one(env, "I gave 1 l to 2 cats.", "quantity")["value"], 1.0)
+        self.assertEqual(one(env, "The jug holds 5 l and a quarter of it is milk.", "quantity")["value"], 5.0)
         change = [c for c in claims(env, "I turned the oven from 20 to 22 degrees.") if c["kind"] == "quantity"]
         self.assertEqual([(c["value"], c.get("low")) for c in change], [(22.0, None)])
         lie = speech.negate("The trunk weighs 2-3 kg.", state=env.world.s, env=env)

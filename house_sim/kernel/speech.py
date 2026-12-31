@@ -1255,7 +1255,7 @@ def _quantity_at(ws, num, hi, state=None):
     if quantity == "temperature":
         return value, quantity, name, end
     half = lex["fractions"].at(ws, end, hi)
-    if half is not None and half[2][0] == "and":                        # "a kilo and a half"
+    if half is not None and half[2][0] == "and" and ws[half[0]:half[0] + 1] != ["of"]:      # "a kilo and a half"
         return abs(value) + float(half[1]), quantity, name, half[0]
     value, start = abs(value), end + (ws[end:end + 1] == ["and"])
     num = _number_at(ws, start, hi)
@@ -1281,7 +1281,7 @@ def _range_at(text, toks, i, num, hi, state=None):
         return None, num
     top = _number_at(ws, k, hi)
     if top is None or top[0] <= num[0] or own is not None and (
-            _quantity_at(ws, top, hi, state) or own)[1:3] != own[1:3]:
+            _quantity_at(ws, top, hi, state) or (None,) * 4)[1:3] != own[1:3]:      # "1 cup to 2 cats" is no range
         return None, num
     return num[0], top
 
@@ -6287,7 +6287,8 @@ def pattern_matches(c, p, mode="assert"):
                 return False
         elif not any(w in ids for w in wanted):
             return False
-    if not _value_eq(c, p):
+    if not _value_eq(c, p) or mode == "assert" and "low" in c and "value" in p and not _value_eq(
+            {"value": c["low"]}, dict(p, value=p.get("low", p["value"]))):          # "1-3 kg" is no "3 kg"
         return False
     return True
 
@@ -6712,7 +6713,7 @@ def _told_of(c, key):
     ids, want, got = set(_subject_ids(key)), _wanted(key), _wanted(c)
     if want and got and (ids & set(_subject_ids(c)) if ids else c.get("subject_kind") not in ("entity", "room")):
         return 1 if got == want else -1 if got == opposite(want) or contradicts(c, key) else 0
-    pattern = {k: key[k] for k in ("kind", "act", "subject", "polarity", "tense", "quantity", "place", "day")
+    pattern = {k: key[k] for k in ("kind", "act", "subject", "polarity", "tense", "quantity", "place", "day", "low")
                if key.get(k) is not None}
     if key.get("value") is not None:
         pattern.update(value=key["value"], tol=CONTRADICTION_TOL * abs(key["value"])
