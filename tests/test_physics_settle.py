@@ -534,7 +534,8 @@ class SettleEngineTests(unittest.TestCase):
 
     def test_gloves_dropped_off_the_hands_are_worn_no_more(self):
         gear = {k: item("table", label=k, wearable=True, wear_slot=k, gear_kind=k, mass_kg=0.05,
-                        size_m=[0.1, 0.1, 0.02], spos=[0.2 + 0.2 * i, 0.2]) for i, k in enumerate(("rubber_gloves", "goggles"))}
+                        size_m=[0.1, 0.1, 0.02], spos=[0.2 + 0.2 * i, 0.2])
+                for i, k in enumerate(("rubber_gloves", "goggles"))}
         env = env_of(table_scene(**gear), events=[
             {"at_s": 60, "effect": "physics.drop", "args": {"target": "rubber_gloves"}}])
         for k in gear:

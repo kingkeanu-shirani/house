@@ -714,8 +714,8 @@ class Transfers(unittest.TestCase):
             self.assertAlmostEqual(cut, whole, delta=0.012, msg=dest)
             self.assertGreaterEqual(counted, 1, dest)
             self.assertEqual(poured(dest, 1, 0.001), (0, 0), dest)          # a drop is none
-        m.add("cup", "generic_item", "counter", spos=[0.5, 0.0], liquid_container=True, liquid="broth", liquid_l=0.2, capacity_l=0.2,
-              size_m=[0.07, 0.07, 0.1], portable=True, label="cup")
+        m.add("cup", "generic_item", "counter", spos=[0.5, 0.0], liquid_container=True, liquid="broth", liquid_l=0.2,
+              capacity_l=0.2, size_m=[0.07, 0.07, 0.1], portable=True, label="cup")
         self.assertAlmostEqual(poured("cup", 60, 0.001)[0], poured("cup", 1, 0.06)[0], delta=0.012)     # it is full
 
     def test_narrow_neck_needs_a_funnel(self):
