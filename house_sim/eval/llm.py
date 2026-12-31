@@ -141,17 +141,24 @@ def is_loopback_url(url):
         return False
 
 
+def _is_price(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < float("inf")     # (no NaN)
+
+
 def price_for(provider, model, prices=None, base_url=None, price_free=False):
     """Per-million-token prices for (provider, model): {"input", "output", "cache_write", "cache_read", "source", ...}.
 
     "source" says where the numbers come from: "model" (listed by name), "default" (the provider's "default" entry,
     e.g. the conservative Anthropic tier; flagged "unknown": True), "loopback" (an unlisted openai-compatible model on a
     loopback host: free), "declared_free" (an unlisted model with price_free=True: the caller declares the endpoint
-    free) or "none" (no price at all: "unknown": True and "unpriced": True; the zeros must not be trusted, so cost caps
-    cannot be enforced; see price_problem). A listed model's price always wins over price_free."""
+    free) or "none" (no price at all, or one with a number that is not finite and >= 0: "unknown": True and "unpriced":
+    True; the zeros must not be trusted, so cost caps cannot be enforced; see price_problem). A listed model's price
+    always wins over price_free."""
     data = prices if prices is not None else load_prices()
-    table = data.get("providers", data)            # a whole prices.json document or just its providers table
-    by_model = table.get(provider, {}) or {}
+    table = data.get("providers", data) if isinstance(data, dict) else None     # a whole document or its providers table
+    by_model = (table.get(provider) or {}) if isinstance(table, dict) else None
+    if not isinstance(by_model, dict):
+        raise ValueError('a price file must read {"providers": {provider: {model: {"input": USD, "output": USD}}}}')
     entry = by_model.get(model) if model is not None else None
     source = "model"
     if not isinstance(entry, dict):
@@ -165,11 +172,12 @@ def price_for(provider, model, prices=None, base_url=None, price_free=False):
             default = by_model.get("default")
             entry, source = (default, "default") if isinstance(default, dict) else (None, "none")
     out = {k: v for k, v in (entry or {}).items() if not k.startswith("_")}
-    unpriced = entry is None or any(not isinstance(out.get(f), (int, float)) or isinstance(out.get(f), bool)
-                                    for f in ("input", "output"))
-    for field in ("input", "output"):
-        value = out.get(field)
-        out[field] = float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+    tier = out["long_context"] if isinstance(out.get("long_context"), dict) else {}
+    numbers = [out.get("input"), out.get("output")] + [out[f] for f in ("cache_write", "cache_read") if out.get(f) is not None]
+    unpriced = not all(map(_is_price, numbers + [v for k, v in tier.items() if not k.startswith("_")]))
+    if unpriced:
+        out = dict(_ZERO_PRICE)
+    out["input"], out["output"] = float(out["input"]), float(out["output"])
     out["cache_write"] = float(out.get("cache_write", out["input"]) or 0.0)
     out["cache_read"] = float(out.get("cache_read", out["input"]) or 0.0)
     out["source"] = "none" if unpriced else source

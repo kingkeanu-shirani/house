@@ -350,6 +350,7 @@ environment, and replaces the secret values it knows wherever it writes or print
     (`"default": null` in prices.json means unknown, not free). Its $0 estimate would make every cost cap a no-op
     against a paid endpoint, so such a run is **refused** when `--max-cost-usd` / `--max-episode-cost-usd` is set or
     the host is not loopback, unless the model is added to prices.json (or a `prices_path` file) or declared free.
+    A listed price with a number that is not finite and >= 0 (NaN, negative, text) counts as no price.
     A local proxy on `localhost` that forwards to a paid API is the user's responsibility: list its models.
 
   `run.json` `prices` records the file's path, sha256 and `as_of`, plus `source`, `unknown`, `unpriced`,

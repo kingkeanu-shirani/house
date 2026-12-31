@@ -2160,6 +2160,30 @@ class TestUnpricedModels(Temp):
         self.assertIn("not a loopback host", L.price_problem(hosted, "openai-compatible", "gpt-5", "https://api.openai.example/v1"))
         self.assertIsNone(L.price_problem(conservative, "anthropic", "claude-unknown-9", None, cost_capped=True))
 
+    def test_a_price_that_is_no_amount_of_money_is_no_price(self):
+        """NaN never reached --max-cost-usd and a negative price lowered the bill: the run went on, its cap ignored."""
+        good = {"input": 1, "output": 5, "cache_write": 1.25, "cache_read": 0.1}
+        tier = dict(good, above_prompt_tokens=100000)
+        for bad in (dict(good, input=float("nan")), dict(good, output=float("inf")), dict(good, input=-1),
+                    dict(good, cache_read=-0.1), dict(good, cache_write="1"),
+                    dict(good, long_context=dict(tier, input=float("nan")))):
+            price = L.price_for("mock", "mock-model", {"providers": {"mock": {"mock-model": bad}}})
+            self.assertTrue(price.get("unpriced"), bad)
+            self.assertEqual(L.cost_of({"input_tokens": 200000, "output_tokens": 9}, price), 0.0, bad)
+        path = self.tmp / "prices.json"
+
+        def play(doc):
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            return R.run("mock", "dev", [record(WET)], self.tmp / "r", caps={"max_cost_usd": 3.0}, verify="none", seeds=[0],
+                         emit=None, agent_options={"responses": [{"action": "done"}], "prices_path": str(path)})
+        with self.assertRaisesRegex(ValueError, "no price for model"):
+            play({"providers": {"mock": {"mock-model": dict(good, input=float("nan"))}}})
+        for doc in ([], {"providers": []}, {"providers": {"mock": [1]}}):
+            with self.assertRaisesRegex(ValueError, "price file", msg=doc):
+                play(doc)
+        self.assertFalse((self.tmp / "r").exists())
+        self.assertEqual(play({"providers": {"mock": {"mock-model": dict(good, long_context=tier)}}})["status"], "complete")
+
     def test_run_refuses_an_unpriced_hosted_model_before_any_call_or_file(self):
         for caps in ({"max_cost_usd": 0.01, "max_cost_usd_episode": 0.01}, {"max_cost_usd": 0.01}, None):
             fake = L.FakeTransport(openai_handler())
