@@ -146,7 +146,8 @@ def validate(config):
                 raise ValueError(eid + "." + key + " must be a list of strings")
         if "connects" in obj:
             a = obj["connects"]
-            if not isinstance(a, list) or len(a) != 2 or any(x not in rooms for x in a) or a[1] not in rooms[a[0]]["exits"]:
+            if not (isinstance(a, list) and len(a) == 2 and all(isinstance(x, str) and x in rooms for x in a)
+                    and a[1] in rooms[a[0]]["exits"]):
                 raise ValueError("Door must join two adjacent rooms: " + eid)
     goal = config.get("goal")
     if goal:

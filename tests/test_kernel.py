@@ -1,3 +1,4 @@
+import copy
 import io
 import json
 import os
@@ -537,6 +538,27 @@ class KernelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BrokenHouseFileTests(unittest.TestCase):
+    def test_a_room_named_by_a_list_or_an_object_is_refused_like_any_wrong_name(self):
+        """It ended in TypeError: unhashable type."""
+        import house_env
+        good = make_house(3)
+        other = good["rooms"]["room_1"]["exits"][0]
+        good["entities"]["door_1"] = {"label": "door", "location": "room_1", "connects": ["room_1", other]}
+        house_env.validate(good)
+        HouseEnv(good)
+        for wrong in ([1], {}, None, 3, "attic"):
+            broken = copy.deepcopy(good)
+            broken["entities"]["door_1"]["connects"] = [wrong, other]
+            for check in (house_env.validate, HouseEnv):
+                with self.assertRaisesRegex(ValueError, "Door must join two adjacent rooms: door_1"):
+                    check(broken)
+            with self.assertRaisesRegex(ValueError, "start_room"):
+                HouseEnv(dict(good, start_room=wrong))
+            with self.assertRaisesRegex(ValueError, "Connection c1 must join two rooms"):
+                HouseEnv(dict(good, connections={"c1": {"rooms": [wrong, other]}}))
 
 
 class BaselineTests(unittest.TestCase):
