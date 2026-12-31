@@ -298,6 +298,8 @@
     {
      "name": "takes the look-alike panel (another model's HEPA) for the HEPA without reading the bags",
      "plan": [
+      {"skill": "approach", "target": "{new_carbon}"},
+      {"do": "inspect", "target": "{wrong_filter}"},
       {"skill": "approach", "target": "{purifier}"},
       {"do": "switch_off", "target": "{purifier}"},
       {"do": "open_cover", "target": "{purifier}"},
