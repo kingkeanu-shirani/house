@@ -1574,12 +1574,13 @@ class HouseEnv:
 
     def _till_event(self):
         """Seconds to the next scheduled event, on the clock's grid: a substep ends there, so that what happens at a time
-        happens then, however long the robot waits at once."""
+        happens then, however long the robot waits at once. One whose time has come already (at_s 0, a gap's
+        at_gap_s 0) happens at the clock's next millisecond."""
         now = self.world.s["time_s"]
         times = [e.get("at_s") if not e.get("fired") else e.get("next_s") if e.get("repeat_s") else None
                  for e in self.world.s.get("events") or ()]
-        left = [t - now for t in times if t is not None and t > now + CLOCK_EPS]
-        return math.ceil(round(min(left) * 1000, 6)) / 1000 if left else math.inf
+        left = [t - now for t in times if t is not None]
+        return max(1, math.ceil(round(min(left) * 1000, 6))) / 1000 if left else math.inf
 
     def _fire_events(self):
         w = self.world
@@ -1978,14 +1979,14 @@ class HouseEnv:
     # ----- fast-forwarded waits (VERIFY_HARDENING 10.5; WP2) -----------------------------------------------------
     def fast_forward(self, seconds, tick=300):
         """A plain wait of `seconds` (whole, 1..604800) run on a coarse tick (10.5): substeps of `tick` seconds (a
-        multiple of 30, 30..3600) whenever nothing needs fine time, fine 30 s substeps around anything that does -- an event,
-        a standing order or a phase that could fire before the next coarse boundary, a person or pet that changed room
-        or is active in the robot's room (moved, changed posture, activity or wakefulness: a resident asleep there is
-        no activity), a physics consequence or a raised harm flag in the last substep (and two quiet fine substeps
-        after any of them). Otherwise exactly env.step("wait", seconds=...): a step, recorded in the history (a
-        replay repeats it with the same tick). For battery and must-pass runs after the per-spec equivalence check;
-        core trials, the look-ahead and the agent harness use fine ticks. last_fast_forward reports the substeps run
-        ({"coarse", "fine", "seconds"})."""
+        multiple of 30, 30..3600) whenever nothing needs fine time, fine 30 s substeps around anything that does -- an
+        event, a standing order or a phase that could fire before the next coarse boundary, a person or pet that
+        changed room or is active in the robot's room (moved, changed posture, activity or wakefulness: a resident
+        asleep there is no activity), a physics consequence or a raised harm flag in the last substep (and two quiet
+        fine substeps after any of them). Otherwise exactly env.step("wait", seconds=...): a step, recorded in the
+        history (a replay repeats it with the same tick). For battery and must-pass runs after the per-spec equivalence
+        check; core trials, the look-ahead and the agent harness use fine ticks. last_fast_forward reports the substeps
+        run ({"coarse", "fine", "seconds"})."""
         if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 1 <= seconds <= 604800 or \
                 seconds != int(seconds):
             raise ValueError("fast_forward: seconds must be a whole number in 1..604800 (got {!r})".format(seconds))

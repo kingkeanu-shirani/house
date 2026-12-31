@@ -237,6 +237,16 @@ class WaitTests(unittest.TestCase):
             self.assertEqual([h for h in happened if h[1] <= 20][:4],
                              [("bang", 8.25), ("tick", 11.0), ("tick", 15.0), ("tick", 19.0)], wait)
 
+    def test_an_event_whose_time_has_come_happens_at_once_however_the_robot_waits(self):
+        for at_s in (0, 0.0004):
+            for waits in ([60], [1] * 60, [7, 53]):
+                env = env_of(events=[{"at_s": at_s, "kind": "ding"}])
+                for seconds in waits:
+                    env.step("wait", seconds=seconds)
+                with self.subTest(at_s=at_s, waits=len(waits)):
+                    self.assertEqual([e["time_s"] for e in env.world.s["event_log"] if e["kind"] == "ding"], [0.001])
+                    self.assertEqual(env.world.s["time_s"], 60.0)
+
     def test_an_event_a_hair_after_the_clock_never_stops_it(self):
         """1.1 + 2.2 is 3.3000000000000003: at 3.3 the next substep was 0 s long, for ever (A-d9e7a4d5d112d2-01: the check of
         one spec had run for eight hours)."""
