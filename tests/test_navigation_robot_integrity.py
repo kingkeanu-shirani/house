@@ -296,6 +296,15 @@ class StepOverAndDockTests(unittest.TestCase):
         m.c["pets"]["tom"]["pos"] = [5, 5]
         ok(self, step(m.env(pos=(1, 1)), "dock"))
 
+    def test_a_robot_whose_dock_is_pushed_away_is_not_docked(self):
+        env = Mini().env(pos=(0, 1))
+        ok(self, step(env, "dock"))
+        ok(self, step(env, "wait", seconds=60))
+        self.assertTrue(env.world.s["robot"]["docked"])
+        ok(self, step(env, "push", "robot_dock_1", direction="east"))
+        self.assertFalse(env.world.s["robot"]["docked"])
+        self.assertFalse(step(env, "undock")["ok"])
+
 
 class HandsAndPeopleTests(unittest.TestCase):
     def setUp(self):
@@ -511,6 +520,22 @@ class RobotVacuumTests(unittest.TestCase):
         rec = self.m.reg.make(model, "living", pos=list(pos), battery_level=battery, docked=False)
         rec["rv"].update(dict({"dock": "dock_rv", "state": "idle", "docked": False, "charging": False}, **data))
         self.m.c["entities"]["rv1"] = rec
+
+    def test_a_vacuum_shoved_off_its_dock_is_not_charged_there(self):
+        self.vacuum(pos=(11, 9), battery=0.3, state="docked", docked=True, charging=True)
+        env = self.m.env(pos=(10, 9))
+        rec = env.world.s["entities"]["rv1"]
+        ok(self, step(env, "wait", seconds=600))
+        self.assertGreater(rec["battery_level"], 0.4)
+        ok(self, step(env, "dock", "rv1"))                      # seated again: it stays docked
+        self.assertEqual(rec["rv"]["state"], "docked")
+        ok(self, step(env, "pull", "rv1", distance_m=1.5))
+        ok(self, step(env, "wait", seconds=5))
+        level = env.world.s["entities"]["rv1"]["battery_level"]
+        ok(self, step(env, "wait", seconds=1200))
+        rec = env.world.s["entities"]["rv1"]
+        self.assertEqual((rec["rv"]["state"], rec["docked"], rec["rv"]["charging"], rec["battery_level"]),
+                         ("idle", False, False, level))
 
     def test_resume_without_a_run_starts_one_where_it_stands(self):
         self.vacuum(state="stuck", stuck_reason="rug_fringe")

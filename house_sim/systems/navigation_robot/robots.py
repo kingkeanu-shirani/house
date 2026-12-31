@@ -33,6 +33,7 @@ from ...kernel.phys import liquids
 from ...kernel.plugins import after, hook, system
 from . import common as C
 from . import hazards as H
+from .hardening import seated_on_dock
 
 FORBIDDEN_TANK = ("bleach", "vinegar", "ammonia", "disinfectant", "soapy_water", "detergent", "oil", "alcohol", "chlorine")
 PLAIN_WATER = ("water", "tap_water", "filtered_water", "distilled_water", "ice_water")
@@ -432,6 +433,9 @@ def _tick_robot(w, eid, dt, tick, hour, prev_hour):
     st = data.get("state")
     battery = C.num(rec.get("battery_level"), 1.0)
     dock = dock_entity(state, eid)
+    if data.get("docked") and not seated_on_dock(state, eid):
+        _set(w, eid, state="idle" if st == "docked" else st, docked=False, charging=False)  # moved off its dock
+        return
     if st == "docked":
         drec = state["entities"].get(dock or "", {})
         powered = drec.get("plugged_in", True) is not False and (state.get("utilities") or {}).get("power", True)
