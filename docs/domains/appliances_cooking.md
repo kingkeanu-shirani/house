@@ -210,7 +210,8 @@ Sub-models:
   sauce over a little oil holds 100 C until its water is gone), boiling_dry/hot_dry; foam growth
   for starch/protein liquids (milk foam factor 2), boil-over (soils the cooktop, can blow out a gas flame; what goes
   over is foam, without the grains of a pot of rice: at most `BOIL_OVER_L_PER_KJ` 5 ml of liquid per kJ of boiling power per substep, about 0.27 l per 30 s
-  on a coil on high, so an unwatched pot boils over again and again until dry), scorch of thick contents unstirred
+  on a coil on high, so an unwatched pot boils over again and again until dry: one spill, unless a minute passes between two splashes; one
+  splash when it blows the flame out), scorch of thick contents unstirred
   > 5 min, a pot that boils dry (by evaporation or by boiling over) with milk, stock, sauce or food left in it scorches
   its bottom above 150 C (`_vessel.residue`, `_vessel.scorched`, burnt soil on the pot: it smells from 60 C up, and
   washed off by hand or in the dishwasher it neither smells nor burns again), boil-dry damage of the empty
