@@ -787,7 +787,8 @@ class TestInterruptedRun(Temp):
         self.assertEqual(len(records), info["episodes_run"])
         self.assertEqual(len(list(out.glob("logs/*.json"))), info["episodes_run"])
         self.assertEqual(info["totals"]["episodes"], info["episodes_run"])
-        self.assertEqual(LB.aggregate(LB.load_runs([out]), resamples=0)["rows"][0]["track"], "non-standard")
+        self.assertEqual([row["track"] for row in LB.aggregate(LB.load_runs([out]), resamples=0)["rows"]],
+                         ["non-standard"] if records else [])
         return info
 
     def test_ctrl_c_leaves_a_run_that_says_what_ended_and_what_it_cost(self):
@@ -823,6 +824,29 @@ class TestInterruptedRun(Temp):
         self.assertGreater(info["episodes_run"], 0)
         self.assertAlmostEqual(info["ledger"]["spent_usd"], info["totals"]["cost_usd"], places=4)
         self.assertEqual(info["ledger"]["reserved_usd"], 0)
+
+    def test_ctrl_c_while_the_workers_start_neither_hangs_nor_loses_the_run(self):
+        """It reaches the workers too: a pool whose workers died never tells that a cancelled episode is over, and the run
+        waited for ever. While the episodes were handed out, the ledger was read after its process had ended."""
+        class CutShort(R.ProcessPoolExecutor):
+            def submit(self, *args, **kwargs):
+                if self._queue_count == 2:
+                    raise KeyboardInterrupt
+                return super().submit(*args, **kwargs)
+        waits = []
+
+        def cut_at_once(futures):
+            waits.append(1)
+            if len(waits) == 1:
+                raise KeyboardInterrupt
+            return as_completed(futures, timeout=30)
+        for name, patches in (("submit", {"ProcessPoolExecutor": CutShort}),
+                              ("dead", {"as_completed": cut_at_once, "_worker_init": os._exit})):
+            with self.subTest(name):
+                with mock.patch.multiple(R, **patches), self.assertRaises(KeyboardInterrupt):
+                    R.run("mock", "dev", [record(WET)], self.tmp / name, workers=2, verify="none", emit=None,
+                          seeds=[0, 1, 2, 41, 97, 0, 1], agent_options={"responses": [{"action": "done"}]})
+                self.check(self.tmp / name, 7)
 
 
 def anthropic_handler(script):

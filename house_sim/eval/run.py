@@ -1680,33 +1680,40 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
                     initargs=(bool(engine.SAFE),)) as pool:
                 # one cost ledger and rate limiter for every worker, in the manager process (shut down with this block)
                 ledger = manager.CostLedger(caps.get("max_cost_usd"))
-                if "rate_limiter" in agent_options:
-                    agent_options["rate_limiter"] = manager.RateLimiter(filters.get("rpm") or options.get("rpm"))
-                futures = {pool.submit(_play, agent_spec, agent_options, by_id[e["catalog_id"]], e, names[i], ledger, arguments): i
-                           for i, e in enumerate(episodes)}
+                futures = {}
 
-                def gather():
-                    for future in as_completed(futures):
-                        if future.cancelled() or results[futures[future]] is not None:
-                            continue
-                        try:
-                            outcome = future.result()
-                        except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001  (also a worker process that died)
-                            outcome = exc
-                        collect(futures[future], outcome)
-                        if state["aborted"]:
-                            for pending in futures:
-                                pending.cancel()
+                def book(future):
+                    if results[futures[future]] is not None or future.cancelled() or not future.done():
+                        return
+                    try:
+                        outcome = future.result()
+                    except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001  (also a worker process that died)
+                        outcome = exc
+                    collect(futures[future], outcome)
                 try:
-                    gather()
-                except BaseException as exc:
-                    for pending in futures:     # an exception or Ctrl-C: the pool's exit waits only for running episodes
-                        pending.cancel()
-                    if isinstance(exc, KeyboardInterrupt):
-                        gather()                # (which count, as the run's money paid for them)
+                    if "rate_limiter" in agent_options:
+                        agent_options["rate_limiter"] = manager.RateLimiter(filters.get("rpm") or options.get("rpm"))
+                    for i, e in enumerate(episodes):
+                        futures[pool.submit(_play, agent_spec, agent_options, by_id[e["catalog_id"]], e, names[i], ledger,
+                                            arguments)] = i
+                    for future in as_completed(futures):
+                        book(future)
+                        if state["aborted"]:
+                            break
+                except KeyboardInterrupt as exc:
+                    collect(0, exc)
                     raise
                 finally:
-                    ledger_end = ledger.exhausted(), ledger.snapshot()      # read while the manager still runs
+                    try:
+                        # however it ended, no episode starts now; those that play still count: the run's money paid for
+                        # them. (Not as_completed: a pool whose workers died never tells it that a cancelled one is over)
+                        for future in futures:
+                            future.cancel()
+                        pool.shutdown()
+                        for future in futures:
+                            book(future)
+                    finally:
+                        ledger_end = ledger.exhausted(), ledger.snapshot()      # read while the manager still runs
     except KeyboardInterrupt as exc:
         collect(0, exc)
     finally:
