@@ -1969,6 +1969,10 @@ class TestEndToEnd(Temp):
         self.assertEqual(code, 2)
         self.assertIn("--allow-network", err.getvalue())
         self.assertFalse((self.tmp / "nonet").exists())
+        with redirect_stderr(io.StringIO()) as err:             # a misspelt id was dropped, and the rest ran
+            code = R.main(["--run-agent", "random", "--ids", WET, "T-typo-01", "--allow-unverified",
+                           "--out", str(self.tmp / "typo")])
+        self.assertEqual((code, "T-typo-01" in err.getvalue(), (self.tmp / "typo").exists()), (2, True, False))
         dry = io.StringIO()
         with redirect_stdout(dry):
             code = R.main(["--run-agent", "llm:anthropic:claude-haiku-5-5", "--ids", WET, "--seeds", "0", "--allow-unverified",

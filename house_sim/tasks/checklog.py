@@ -22,8 +22,9 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_DIR = ROOT / "catalog" / "review" / "check_log"
+from ..catalog import ROOT, WORK
+
+DEFAULT_DIR = WORK / "catalog" / "review" / "check_log"
 DIR_ENV = "HOUSE_AI_CHECK_LOG_DIR"
 SESSION_ENV = "HOUSE_AI_SESSION_ID"
 UNKNOWN = "unknown"

@@ -58,11 +58,9 @@ import json
 import re
 from pathlib import Path
 
+from ..catalog import ROOT
 from ..kernel.errors import SpecError
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-if not (ROOT / "tasks").is_dir():
-    ROOT = Path(__file__).resolve().parent.parent / "resources"
 VAR = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 PARAM = re.compile(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}")
 LIST_KEYS = ("setup", "success", "failure", "preserve", "reference", "wrong", "phrasings", "allow", "order", "never",

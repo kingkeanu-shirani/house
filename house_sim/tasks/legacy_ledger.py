@@ -12,6 +12,7 @@ import copy
 import json
 import os
 
+from ..catalog import require_known
 from ..kernel import ledger
 from ..kernel.errors import SpecError
 from ..kernel.predicates import digest
@@ -135,6 +136,7 @@ def compile_all(ids=None, emit=print):
     load_domains()
     specs = {c: s for c, s in load_authored()[0].items() if not hardened_schema(s)}
     data = copy.deepcopy(ledger.data(NAME))
+    require_known(ids, list(specs) + list(data["specs"]), "no schema 2 / 3 spec with this id")
     todo = sorted(ids) if ids else stale(specs, data["specs"])
     for n, cid in enumerate(todo, 1):
         if cid in specs:

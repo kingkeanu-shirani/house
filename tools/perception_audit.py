@@ -1064,10 +1064,11 @@ TARGET_ECHO_GROUP = ("chlorine_bleach_bottle", "liquid_detergent", "fabric_softe
 AGENT_SHOWN_KEYS = ("label", "species", "role", "posture", "activity", "cues")
 
 
-def _probe_env(setup, seed, camera, task_extra=None, mutate=None):
+def _probe_env(setup, seed, camera, task_extra=None, mutate=None, residents="minimal"):
     """A realistic env of a generated house with setup ops (tasks/runner.py build + make_env: the verifier's path)."""
     from house_sim.tasks.runner import build, make_env
     spec = dict(copy.deepcopy(PROBE_SPEC), setup=setup)
+    spec["house"]["residents"] = residents
     if camera == "geometric":
         spec["camera"] = "geometric"
     config, task, oracle = build(spec, seed=seed, camera=camera, perception="realistic")
@@ -1209,8 +1210,9 @@ def _probe_oracle(seed, camera):
 
 def _px_size_problem(rec):
     """What a geometric record's view gives away about the thing's size beyond its record (review L2): the size that
-    px x range / focal implies differs from the record's shown size by more than the camera's own precision (5 cm
-    estimates, pixels to 2 significant figures, range to 0.1 m), else None."""
+    px x range / focal implies (divided by the root of the visible share, which px is scaled by) differs from the
+    record's shown size by more than the camera's own precision (5 cm estimates, pixels to 2 significant figures, range
+    to 0.1 m), else None."""
     from house_sim.kernel import sight
     view = rec.get("view") if isinstance(rec, dict) else None
     size = rec.get("size_m") if isinstance(rec, dict) else None
@@ -1218,8 +1220,9 @@ def _px_size_problem(rec):
         return None
     try:
         shown = max(float(v) for v in size[:3])
-        implied = float(view["px"]) * float(view["range_m"]) / float(sight.HW["head"]["focal_px"])
-    except (TypeError, ValueError):
+        implied = float(view["px"]) * float(view["range_m"]) / float(sight.HW["head"]["focal_px"]) \
+            / math.sqrt(1.0 - float(view.get("occluded") or 0.0))
+    except (TypeError, ValueError, ZeroDivisionError):
         return None
     if abs(implied - shown) > 0.15 * shown + 0.03:
         return "px x range implies {:.2f} m while the record shows {:.2f} m".format(implied, shown)
@@ -1285,8 +1288,9 @@ def _probe_twins(seed, camera, kind, members, fields=False):
         props = {}
         if kind == "novel":
             props = {"novel": True, "size_m": [0.2, 0.15, 0.25], "color": "grey", "material": "plastic"}
-        # on the floor beside the robot, in the open and in frame (the head turned to it and tilted down), so nothing
-        # but the twins' own difference can change what the camera shows
+        # on the floor beside the robot, in the open and in frame (the head turned to it and tilted down), and nobody
+        # home (a resident keeps clear of a fragile thing and may stand before the other twin), so nothing but the
+        # twins' own difference can change what the camera shows
         setup = [_first_room(seed),
                  {"op": "spawn", "var": "x", "type": type_name, "floor": "{lr}", "eid": "probe_twin_1", "props": props},
                  {"op": "robot", "room": "{lr}", "near": "{x}"},
@@ -1294,7 +1298,7 @@ def _probe_twins(seed, camera, kind, members, fields=False):
         if camera == "geometric":
             setup.append({"op": "camera", "face": "{x}", "tilt": -60})
         try:
-            env, _ = _probe_env(setup, seed, camera)
+            env, _ = _probe_env(setup, seed, camera, residents="none")
         except Exception as exc:  # noqa: BLE001
             errors.append("twin probe {} {}: {}: {}".format(kind, type_name, type(exc).__name__, str(exc)[:160]))
             continue

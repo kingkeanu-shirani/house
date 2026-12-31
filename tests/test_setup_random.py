@@ -908,7 +908,8 @@ class DiskCacheTests(unittest.TestCase):
     def test_the_fingerprint_covers_sources_and_data_only(self):
         package = Path(self.tmp) / "pkg"
         for rel, text in (("a.py", "x = 1\n"), ("data/t.json", "{}"), ("__pycache__/a.cpython.pyc", "z"),
-                          ("eval/e.py", "e = 1\n"), ("notes.md", "n"), ("sub/__pycache__/b.py", "b")):
+                          ("eval/e.py", "e = 1\n"), ("resources/tasks/t.json", "{}"), ("notes.md", "n"),
+                          ("sub/__pycache__/b.py", "b")):
             (package / rel).parent.mkdir(parents=True, exist_ok=True)
             (package / rel).write_text(text, encoding="utf-8")
         self.assertEqual([rel for rel, _ in disk_cache.source_files(package)], ["a.py", "data/t.json"])

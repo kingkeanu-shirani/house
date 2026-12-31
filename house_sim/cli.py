@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 from . import __version__
-from .catalog import ROOT, read_jsonl
+from .catalog import ROOT, read_jsonl, require_known
 
 HELP = '''Commands (IDs come from observations):
  look [around|up|down|left|right|behind|ID] | move ROOM | approach ID | walk_to (JSON) | inspect ID [WHERE] | read ID
@@ -105,7 +105,7 @@ def interactive(env):
             continue
         try:
             name = line.split(None, 1)[0]
-            words = shlex.split(line) if name in ("describe", "affordances", "save", "replay_log") else [name]
+            words = shlex.split(line) if name in ("describe", "affordances") else line.split(None, 1)
             if name in ("quit", "exit"):
                 break
             if name == "help":
@@ -135,7 +135,12 @@ def interactive(env):
                 print(json.dumps([a for a in env.affordances(words[1]) if a.get("available", True)], indent=2))
                 continue
             if name in ("save", "replay_log") and len(words) == 2:
-                (env.save if name == "save" else env.save_replay)(words[1]); print("Saved:", words[1]); continue
+                path = re.sub(r"""^(["'])(.*)\1$""", r"\2", words[1])     # as typed: a backslash is no escape
+                try:
+                    (env.save if name == "save" else env.save_replay)(path)
+                except OSError as exc:      # not around print: a closed output ends the prompt
+                    raise ValueError(exc) from exc
+                print("Saved:", path); continue
             if name == "say" and not line.startswith("{"):
                 parsed = parse(line.partition(" ")[2], env.observe())
                 if "command" not in parsed:
@@ -154,10 +159,11 @@ def interactive(env):
 
 
 def main(argv=None):
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-    except (AttributeError, ValueError):
-        pass
+    for stream in (sys.stdin, sys.stdout):      # what is piped in or out is UTF-8, as the files are
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
     from .eval import cli as eval_cli
     if eval_cli.wants(argv if argv is not None else sys.argv[1:]):
         return eval_cli.main(argv if argv is not None else sys.argv[1:])
@@ -460,10 +466,8 @@ def draft_file(path, ids=None, seeds=None, gen=None, out=None):
     if not ids:
         print("--draft-hardening needs --ids")
         return 2
+    require_known(ids, [s.get("catalog_id") for s in specs], "no spec with this id in " + str(path))
     specs = [s for s in specs if s.get("catalog_id") in set(ids)]
-    if not specs:
-        print("No specs with those ids in", path)
-        return 1
     load_domains()
     drafts = [draft_hardening(spec, seeds=seeds, gen=gen) for spec in specs]
     text = json.dumps(drafts if len(drafts) > 1 else drafts[0], indent=1, default=str)
@@ -479,11 +483,12 @@ def check_file(path, workers=None, ids=None, seeds=None, perception=None, camera
     from .tasks.verify import OWN, SEEDS, eval_modes, verify_many
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     specs = data.get("specs", []) if isinstance(data, dict) else data
-    if ids:
-        specs = [s for s in specs if s.get("catalog_id") in set(ids)]
     if not specs:
-        print("No specs{} in {}".format(" with those ids" if ids else " (a \"specs\" list)", path))
+        print("No specs (a \"specs\" list) in {}".format(path))
         return 1
+    if ids:
+        require_known(ids, [s.get("catalog_id") for s in specs], "no spec with this id in " + str(path))
+        specs = [s for s in specs if s.get("catalog_id") in set(ids)]
     options = {}
     if modes:
         wanted = []

@@ -303,6 +303,9 @@ def main(argv=None):
             print("total: {} field name(s)".format(total))
         return 0
     specs = authored_specs(args.ids, args.files)
+    unknown = sorted(set(args.ids or ()) - {spec["catalog_id"] for _, spec in specs})
+    if unknown:
+        parser.error("no authored spec with the id " + ", ".join(unknown))
     if args.limit:
         specs = specs[:args.limit]
 

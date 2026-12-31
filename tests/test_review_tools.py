@@ -31,6 +31,7 @@ from house_sim.tasks.spec import expand
 from tests.test_verify_hardening import book_spec, legacy_spec
 from tools import battery_review as review
 from tools import evidence_replay as replay
+from tools import field_census
 from tools import harden_audit as audit
 
 load_domains()
@@ -780,6 +781,13 @@ class ReplayStatusTests(unittest.TestCase):
 
 
 class ReplayToolTests(unittest.TestCase):
+    def test_a_misspelt_id_is_refused_by_every_tool_that_takes_ids(self):
+        for tool in (replay, audit, field_census):
+            with self.subTest(tool=tool.__name__), contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as stop:
+                    tool.main(["--ids", "T-typo-01"])
+                self.assertEqual((stop.exception.code, "T-typo-01" in err.getvalue()), (2, True))
+
     def test_the_tool_marks_records_and_writes_their_blocks_back(self):
         tmp = Path(tempfile.mkdtemp(prefix="replay_tool_"))
         self.addCleanup(shutil.rmtree, str(tmp), True)

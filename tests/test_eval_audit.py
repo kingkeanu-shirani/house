@@ -98,6 +98,18 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(self.read(audit.FORCED_RUN)["forced"], {"perception": "realistic"})
         self.assertFalse((self.root / audit.EVIDENCE).exists())
 
+    def test_only_takes_ids_sections_and_files_and_refuses_a_name_that_selects_nothing(self):
+        self.records.append(dict(candidate("T-cccccccccccccc-01", section="Unwritten"), status="TODO"))
+        for name, ids in (("T-aaaaaaaaaaaaaa-01", ["T-aaaaaaaaaaaaaa-01"]), ("Other", ["T-bbbbbbbbbbbbbb-01"]),
+                          ("x__examples.json", ["T-aaaaaaaaaaaaaa-01", "T-bbbbbbbbbbbbbb-01"])):
+            audit.verify(root=self.root, emit=lambda *a, **k: None, workers=1, only={name})
+            self.assertEqual(self.calls[-1]["ids"], ids)
+        before, calls = (self.root / audit.EVIDENCE_RUN).read_bytes(), len(self.calls)
+        for typo in ("T-typo-01", "T-cccccccccccccc-01", "Unwritten"):      # a TODO entry has nothing to verify
+            with self.assertRaisesRegex(ValueError, typo):
+                audit.verify(root=self.root, emit=lambda *a, **k: None, only={"T-aaaaaaaaaaaaaa-01", typo})
+        self.assertEqual(((self.root / audit.EVIDENCE_RUN).read_bytes(), len(self.calls)), (before, calls))
+
     def test_the_cli_passes_gen_and_camera_to_verify(self):
         seen = []
 
