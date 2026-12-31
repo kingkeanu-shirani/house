@@ -218,14 +218,18 @@ def burner_draw(state, bid):
 DW_FILL_SHARES = ((0.0, 0.25), (0.1, 0.35), (0.5, 0.2), (0.7, 0.2))     # (cycle fraction, share of the water)
 
 
+def wash_water_due(hd, frac, water_l):
+    """Litres of the fills begun by this fraction of the cycle that have not run in yet."""
+    return sum(share for start, share in DW_FILL_SHARES if frac >= start) * float(water_l) - C.num(hd.get("metered_l"))
+
+
 def meter_wash_water(w, eid, hd, frac, water_l):
     """A dishwasher's fills on the water meter: each wash phase draws its share of the program's water when it
     starts (prewash, main wash, rinse, final rinse); hd["metered_l"] keeps what is booked."""
-    due = sum(share for start, share in DW_FILL_SHARES if frac >= start) * float(water_l)
-    done = C.num(hd.get("metered_l"))
-    if due > done + 1e-9:
-        add_meter(w, "water", due - done, digits=3)
-        hd["metered_l"] = round(due, 3)
+    due = wash_water_due(hd, frac, water_l)
+    if due > 1e-9:
+        add_meter(w, "water", due, digits=3)
+        hd["metered_l"] = round(C.num(hd.get("metered_l")) + due, 3)
 
 
 # ----------------------------------------------------------------------------------------------

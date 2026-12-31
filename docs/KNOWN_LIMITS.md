@@ -427,6 +427,8 @@ Not modeled:
   several short calls does less than in one long one.
 * A kettle, slow cooker, waffle maker, griddle or stand mixer is on the energy meter, but puts no load on the breaker of
   its circuit. A dishwasher is metered at its full rating for its whole program.
+* The air in a fridge or freezer is kept to 0.001 C, so half an hour cut into waits of 1 s leaves it about 0.6 C from
+  where one long wait does.
 * One wash by hand in soapy water takes about two thirds of the germs off a tool: a probe or knife that was in raw
   chicken needs two before it no longer dirties ready food.
 * Wind is a scalar speed and direction at the item's height and shelter; there are no gusts unless scheduled (or in
@@ -786,6 +788,8 @@ Approximations to know about:
     with the thing or a part of it ("broken: the alarm is at the end of its life").
   * A typed report to a person counts once it was heard in the four specs that ask for it (`"heard": true`) and wherever
     `told` scores it. In the other `report` items a note that nobody has read is enough.
+  * A food label is right when the name of the food stands in it, also as part of another food's name ("almond milk" on
+    a box of milk); no spec reads that field (`_label_check`).
   * The domain report hooks (safety, food, tools_vehicles) judge typed records too, each only in its own words and on
     things whose truth it keeps. They write their scoring field only for a thing that was inspected or that showed its
     fault first (`reports.evidenced`). A severity, an urgency or another domain's word is not judged by them.

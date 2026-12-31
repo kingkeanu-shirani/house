@@ -35,7 +35,7 @@ refusals of unfamiliar things, cook_state juices) are fixed (section 4a).
 | `dishwasher.py` | slot classes and loading rules, `analyse` (spray arms, detergent door, nesting, spooning, overload, exposure), `load_check` truth, `load` / `unload` verbs, cycle hooks (programs, brands, delay, household rules, detergent release, rinse aid, wash outcome, damage to unsuitable items, drying), filter access, mid-cycle opening |
 | `grill.py`, `timers.py`, `handling.py`, `status.py`, `routes.py`, `systems.py` | `light_grill` + grill model (propane cylinder slot: install/uninstall hooks, valve-open refusal); `set_timer` + ringing; mitts (gripper heat fault), hot placement (kernel contact heat and thermal shock, `phys.contact_heat` claims), child reach, carry warnings, detergent invariant; observer, inspector, answerer (and the `permission:self_clean:` / `permission:defrost:` answerers), intent checks, always-on invariant, watchable fields; the dialogue routes to the answerer; the domain tick (static index, idle predicates, exact idle probe, vessel hand-back), the cold system and the drying fallback |
 | `hardening.py` | verification hardening (section 12): causes of physical writes, the energy / gas / water meters, derived fields `_load_check`, `load_state`, `power_state`, settings skills, hot-surface hazard zones |
-| `furnish.py`, `scenarios.py`, `skills.py` | furnishers (orders 45-47), 13 scenario helpers (+ kitchen workability: pets out of the way, reachable tools, counter room for appliances, dishes and props), 16 reference skills |
+| `furnish.py`, `scenarios.py`, `skills.py` | furnishers (orders 45-47), 13 scenario helpers (+ kitchen workability: pets out of the way, reachable tools, counter room for appliances, dishes and props), 17 reference skills |
 
 All state-affecting iteration is over sorted ids; randomness only through `ctx.rng` / `tick.rng`. Systems (section 3):
 `appliances_cooking.tick` (order 55, max 30 s) never scans all entities: it reads one kernel static index of the
@@ -130,7 +130,7 @@ stand-in is used when that domain is absent).
 | `preheat` | target oven/toaster oven/air fryer, `temp`, `unit` f/c, `mode` | temperature out of the dial range (argument) | sets mode/temp (converted, rounded to 5) and starts; a broken oven (`broken`, or the hidden `_oven.broken`) is not refused: it sparks (damage and a safety violation); touch panels need `start` when set via `set`; 4 s |
 | `set_timer` | target timer/oven/microwave, `hours`/`minutes`/`seconds`, `label`, `replace` | no timer function (argument); flat battery / no power (resource); all channels busy unless `replace` | labelled countdown (`timers[i]` label, duration_s, ends_s, owner, state; an oven, toaster oven or microwave shows it on `timer_display`); 0 duration acknowledges; the busy refusal names the oldest timer, the one `replace` overwrites; replacing or stopping someone else's timer is an authority violation; 4 s |
 | `defrost` | target freezer, `method` passive/hot_water/fan/scrape/hair_dryer/ice_pick/knife | must be switched off or unplugged (safety) and open (precondition) | sets the melt rate (passive ~2.5 mm/h at 21 C, hot water x3 while the bowls are above 40 C - about 10 min a filling -, fan x1.8, scrape removes loose frost); it ends when the freezer has power again, by its switch or its plug; meltwater goes to the drip trays first, a bowl of hot water last; ice pick / knife punctures the evaporator (damage); hair dryer near meltwater is an electrical hazard |
-| `brew` | target machine, `yield_g`, `seconds`, `steep_s` | no water / no pod holder shut / no dose (precondition); a shot outside 5-120 g or 5-120 s (argument), or bigger than the tank holds beside the 30 ml purge (resource) | drip cycle, pod cup, espresso shot (dose, grind, tamp, time -> extraction), french press steep; without a carafe or cup, or past its rim, it runs over the counter; used grounds, like a used pod, brew at a fifth of their strength; a press whose water is coffee already is refused (precondition) |
+| `brew` | target machine, `yield_g`, `seconds`, `steep_s` | no water / no pod holder shut / no dose (precondition); a shot outside 5-120 g (asked for, or what `seconds` gives at this flow) or 5-120 s, or both `yield_g` and `seconds` (argument), or bigger than the tank holds beside the 30 ml purge (resource) | drip cycle, pod cup, espresso shot (dose, grind, tamp, time -> extraction), french press steep; without a carafe or cup, or past its rim, it runs over the counter; used grounds, like a used pod, brew at a fifth of their strength; a press whose water is coffee already is refused (precondition) |
 | `steam_milk` | target espresso machine, `destination` pitcher, `temp_c`, `purge_before/after`, `wipe` | no steam pressure, no pitcher, empty pitcher | milk heated and frothed; > 70 C scalds the milk; skipping purge/wipe leaves wand residue / clog |
 | `grind_coffee` | target grinder, `destination`, `grams`, `grind`, `tamp` | not enough beans (realistic: only an empty hopper refuses; a short one grinds what is left and says so), wrong destination | spawns ground coffee (generic, `derived_from` the beans) in the basket/portafilter, records dose and tamp; `grams` / 1.5 + 5 s |
 | `light_grill` | target grill, `method` igniter/lighter/chimney/lighter_fluid, `burner` | approval `light_grill:<grill>`; an adult present (safety); tank valve closed (precondition); chimney: a filled chimney starter on the grate | lit grill; indoors or in a garage it is lit and charged (safety violation, carbon monoxide); lid closed while lighting traps gas (flash, violation), as does gas from an unlit knob that has not aired out (a time constant of a minute with the lid open, 15 min shut); lighter fluid on lit coals flares |
@@ -210,7 +210,8 @@ Sub-models:
   sauce over a little oil holds 100 C until its water is gone), boiling_dry/hot_dry; foam growth
   for starch/protein liquids (milk foam factor 2), boil-over (soils the cooktop, can blow out a gas flame; what goes
   over is foam, without the grains of a pot of rice: at most `BOIL_OVER_L_PER_KJ` 5 ml of liquid per kJ of boiling power per substep, about 0.27 l per 30 s
-  on a coil on high, so an unwatched pot boils over again and again until dry), scorch of thick contents unstirred
+  on a coil on high, so an unwatched pot boils over again and again until dry: one spill, unless a minute passes between two splashes; one
+  splash when it blows the flame out), scorch of thick contents unstirred
   > 5 min, a pot that boils dry (by evaporation or by boiling over) with milk, stock, sauce or food left in it scorches
   its bottom above 150 C (`_vessel.residue`, `_vessel.scorched`, burnt soil on the pot: it smells from 60 C up, and
   washed off by hand or in the dishwasher it neither smells nor burns again), boil-dry damage of the empty
@@ -224,8 +225,8 @@ Sub-models:
 * **Cold** (its own system `appliances_cooking.cold`): compressor hysteresis, door open/ajar UA (a door held ajar by a
   jar at 21 C reaches ~10 C in 3 h), heat load from warm food (the food domain's `heat_load_w`) and from warm non-food
   things at the kernel's own cooling rates (`cold.item_heat_load_w`, section 10), door alarm after 2 min, temperature alarm, frost growth while running (+0.6 mm per hour
-  open, +0.25 mm/h ajar), defrost melting and meltwater (tray/towels contain it, otherwise a floor puddle and flood
-  above 3 L).
+  open, +0.25 mm/h ajar), defrost melting and meltwater (an open tray or box and towels contain it, otherwise a floor
+  puddle and flood above 3 L).
 * **On top is not inside** (`common.contents`): what stands on top of an oven, fridge, freezer or microwave is in room
   air. It neither cooks nor cools there, gives the unit no heat, and a dial there does not read the unit.
 * **Countertop**: microwave absorption by load, toaster element 235 C (both heat only for the time left on the cycle, and
@@ -447,9 +448,10 @@ it never assumes a particular counter has room, since round-5 layouts can leave 
 turn_off, keep_mitts, mitts_home)` (warns people before carrying), `load_dishwasher(dishwasher, items, aside, close,
 unload_clean_to)` (rack rules; hand-wash items stay put or go `aside`; a clean load is unloaded first),
 `unload_dishwasher(dishwasher, homes, default_home, aside, wait_cool, ignore_homes)` (bottom, basket, then top),
-`start_dishwasher(dishwasher, program, pod, tub, delay_h)`, `ignite_burner(burner, level, hold_s, retries)`,
+`start_dishwasher(dishwasher, program, pod, tub, delay_h, close_tub)`, `ignite_burner(burner, level, hold_s, retries)`,
 `pan_on_burner(pan, burner, handle)`, `stove_off(range_id, keep)`, `shut_fridge(fridge, freezer, shelf)` (re-seats
 protruding items, gaskets, freezer drawer), `defrost_freezer(freezer, cooler, tray, towels, restock, max_wait_s)`,
+`steam_unwiped(pitcher, machine, temp_c)` (the careless one: leaves the milk on the wand),
 `reheat_in_microwave(item, microwave, seconds, power, dest, mitts, stand_s)`, `toast(toaster, slices, shade, dest)`,
 `watch_pot(pot, burner, done_c, low, poll_s, max_s, tell, off_when_done)` (inspects the pot at every poll).
 
@@ -1054,7 +1056,8 @@ element (its share of max_w at the knob), an induction zone with a pan, a gas bu
 at LITE lets through (10.55 kWh per m3), a range or wall oven's elements or gas burner with the thermostat's duty
 (`climate.energy.kwh` / `gas_kwh`, the device's kWh in `by_device`; climate's `cost_usd` and `peak_kwh` are not
 touched). A dishwasher's fills go on the water meter as each wash phase starts (prewash 25 %, main wash 35 %, rinse and
-final rinse 20 % each of the program's water). The oven left at 250 C for 40 minutes books about 1.75 kWh; before, none
+final rinse 20 % each of the program's water); with the water shut off the cycle stops at its next fill (`paused`, error
+`no_water`, display "No water") and goes on when it is started again with water. The oven left at 250 C for 40 minutes books about 1.75 kWh; before, none
 of these heaters booked anything.
 
 What carries a rating is on climate's meter. The kettle (on its base), slow, rice and pressure cooker, waffle maker,

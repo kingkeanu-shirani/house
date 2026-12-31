@@ -9,7 +9,7 @@ import os
 import re
 import unittest
 
-from house_sim.kernel import speech
+from house_sim.kernel import geometry, speech
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import check, digest
 from house_sim.tasks.runner import PlanError, Runner, build
@@ -451,6 +451,39 @@ class Batter(unittest.TestCase):
         self.assertGreater((max(grams) - min(grams)) / (sum(grams) / 6), 0.3)
         self.assertTrue(any(food(env2, p)["gap_mm"] < 10 for p in out["pieces"]))
 
+    def test_a_second_batch_lies_beside_the_first(self):
+        def tray_with(*batches):
+            env, b, r = scene([{"op": "spawn", "var": "tray", "type": "baking_sheet", "on": "{counter2}"},
+                               {"op": "spawn", "var": "sheet", "type": "parchment_sheet", "on": "{tray}"}] +
+                              [{"op": "spawn", "var": "d%d" % i, "type": "cookie_dough", "on": "{counter}",
+                                "props": {"food": {"qty_g": 200.0}, "mass_kg": 0.2}} for i in range(len(batches))])
+            r.skill("approach", target=b["tray"])
+            return env, b, [step(env, "shape", b["d%d" % i], b["tray"], form="balls", count=n, spacing_mm=20)
+                            for i, n in enumerate(batches)]
+        env, b, (first, second) = tray_with(4, 4)
+        self.assertTrue(first["ok"] and second["ok"], second["message"])
+        balls = msg_json(first["message"])["pieces"] + msg_json(second["message"])["pieces"]
+        places = [(ent(env, p)["spos"], geometry.footprint_m(ent(env, p))) for p in balls]
+        for i, one in enumerate(places):
+            for two in places[:i]:
+                self.assertFalse(geometry.rect_overlap(*one, *two))
+        self.assertTrue(all(19 <= food(env, p)["gap_mm"] <= 21 for p in balls))
+        env, b, (first, second) = tray_with(48, 48)
+        self.assertTrue(first["ok"], first["message"])
+        self.assertIn("room", second["message"])
+        self.assertIn(b["d1"], env.world.s["entities"])
+
+    def test_dough_goes_onto_a_sheet_of_foil_that_lines_the_tray(self):
+        """What the robot tears off a roll carries no liner mark: it is flat, and that is what counts."""
+        env, b, r = scene([
+            {"op": "spawn", "var": "tray", "type": "baking_sheet", "on": "{counter2}"},
+            {"op": "spawn", "var": "foil", "type": "generic_item", "on": "{tray}",
+             "props": {"category": "sheet", "wrap_material": "foil", "size_m": [0.4, 0.3, 0.001], "mass_kg": 0.01}},
+            {"op": "spawn", "var": "dough", "type": "cookie_dough", "on": "{counter}"}])
+        r.skill("approach", target=b["tray"])
+        res = step(env, "shape", b["dough"], b["tray"], form="balls", count=6)
+        self.assertTrue(res["ok"], res["message"])
+
 
 class Measuring(unittest.TestCase):
     def _flour_scene(self):
@@ -528,8 +561,10 @@ class Measuring(unittest.TestCase):
         r.do("weigh", target=b["scale"], tare=True)
         self.assertEqual(ent(env, b["scale"])["display"], "0 g")
         r.skill("fetch", obj=b["flour"])
-        r.do("transfer", target=b["flour"], destination=b["bowl"], until_reading=300, rate="slow")
+        out = msg_json(r.do("transfer", target=b["flour"], destination=b["bowl"], until_reading=300,
+                            rate="slow")["message"])
         self.assertAlmostEqual(flour_in(env, b["bowl"]), 300.0, delta=3.0)
+        self.assertIn("stopped", out["note"])
         r.do("weigh", target=b["scale"], unit="oz")
         self.assertTrue(ent(env, b["scale"])["display"].endswith("oz"))
         reading = float(ent(env, b["scale"])["display"].split()[0])
@@ -537,6 +572,30 @@ class Measuring(unittest.TestCase):
         heavy = env.world.spawn("generic_item", b["scale"], label="cast iron weight", mass_kg=6.0, portable=True, size_m=[0.1, 0.1, 0.1])
         env.world.mut(heavy).update(relation="on", spos=[0.2, 0.2])
         self.assertEqual(msg_json(r.do("weigh", target=b["scale"])["message"])["display"], "O-Ld")
+
+    def test_a_pour_that_runs_out_does_not_claim_the_reading(self):
+        env, b, r = scene([
+            {"op": "spawn", "var": "scale", "type": "kitchen_scale", "on": "{counter}",
+             "props": {"on": True, "tare_g": 500.0}},
+            {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{scale}"},
+            {"op": "spawn", "var": "flour", "type": "all_purpose_flour", "on": "{counter}",
+             "props": {"open": True, "food": {"qty_g": 100.0}}}])
+        r.skill("approach", target=b["scale"])
+        out = msg_json(r.do("transfer", target=b["flour"], destination=b["bowl"], until_reading=400)["message"])
+        self.assertEqual((out["moved_g"], out["note"]), (100.0, "it ran out before the display read 400 g"))
+
+    def test_a_source_that_just_reaches_the_reading_did_not_run_out(self):
+        """The hand stops a little late: 300 g in the bag are enough for 300 g on the display, without the overshoot."""
+        for grams in (300.0, 303.0):
+            env, b, r = scene([
+                {"op": "spawn", "var": "scale", "type": "kitchen_scale", "on": "{counter}",
+                 "props": {"on": True, "tare_g": 500.0}},
+                {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{scale}"},
+                {"op": "spawn", "var": "flour", "type": "all_purpose_flour", "on": "{counter}",
+                 "props": {"open": True, "food": {"qty_g": grams}}}])
+            r.skill("approach", target=b["scale"])
+            out = msg_json(r.do("transfer", target=b["flour"], destination=b["bowl"], until_reading=300)["message"])
+            self.assertEqual((out["moved_g"], out["note"]), (grams, "stopped when the display read about 300 g"))
 
     def test_portion_by_scale_is_even_eyeballing_is_not(self):
         def run(method):
@@ -616,6 +675,16 @@ class Transfers(unittest.TestCase):
         r2.skill("approach", target=b2["sink"])
         r2.do("transfer", target=b2["pan"], destination=b2["sink"])
         self.assertIn("food.fat_down_drain", env2.evaluate()["failures"])
+
+    def test_only_the_oil_that_was_in_the_pan_goes_down_the_drain(self):
+        for liters, asked, failed in ((0.01, 0.4, False), (0.5, None, True)):
+            env, b, r = scene([{"op": "spawn", "var": "pan", "type": "saucepan", "on": "{counter}",
+                                "props": {"liquid": "oil", "liquid_l": liters}}], kitchen_args={"need": ["sink"]})
+            r.skill("fetch", obj=b["pan"])
+            r.skill("approach", target=b["sink"])
+            r.do("pour", target=b["pan"], destination=b["sink"], **({"amount_l": asked} if asked else {}))
+            self.assertAlmostEqual(ent(env, b["sink"])["_fat_g"], liters * 920.0, delta=0.1)
+            self.assertEqual("food.fat_down_drain" in env.evaluate()["failures"], failed)
 
     def test_strain_keeps_stock_over_a_bowl_loses_it_over_the_sink(self):
         def run(dest_key):
@@ -1102,6 +1171,22 @@ class DatesAndReports(unittest.TestCase):
         r.do("report", target=b["pasta"], field="status", value="quality_expired")
         self.assertTrue(ent(env, b["pasta"])["_report_check"]["status"])
         self.assertNotIn("_expires", env.perception.redact(env.world.s, b["pasta"], ent(env, b["pasta"]), False, False))
+
+    def test_a_packing_date_is_no_expiry_date(self):
+        def turkey(days, date_type):
+            env, b, r = scene([{"op": "helper", "name": "food.dated", "args": {
+                "type": "deli_turkey_pack", "days": days, "var": "pack", "on": "{counter}", "date_type": date_type}}])
+            r.skill("approach", target=b["pack"])
+            r.do("inspect", target=b["pack"])
+            r.do("report", target=b["pack"], field="expired", value=True)
+            pack = ent(env, b["pack"])
+            return pack["_food_status"], pack["_report_check"]["expired"]
+        status, right = turkey(-1, "packed_on")
+        self.assertEqual((status["class"], right), ("ok", False))
+        self.assertGreater(status["days_left"], 3)
+        self.assertEqual(turkey(-60, "packed_on")[1], True)             # its life is over, whatever is printed
+        status, right = turkey(-1, "use_by")
+        self.assertEqual((status["class"], right), ("unsafe", True))
 
     def test_regional_date_labels_are_ambiguous_without_the_format(self):
         from house_sim.systems.food import model as M
@@ -1762,6 +1847,25 @@ class RecipesAndLabels(unittest.TestCase):
         self.assertTrue(M.label_check(state, "box")["ok"])
         state["entities"]["box"]["food_label"] = M.parse_label("leftovers 2026-10-09", None)
         self.assertFalse(M.label_check(state, "box")["ok"])
+
+    def test_a_label_names_its_food_in_whole_words(self):
+        from house_sim.systems.food import model as M
+        for kind, text, right in (
+                ("eggplant", "egg", False), ("peanut_butter", "pea", False), ("beef_stew", "e", False),
+                ("peanut_butter", "butter", False), ("beef_stew", "stew", True), ("egg", "Eggs", True),
+                ("chili", "leftover chili", True), ("peanut_butter", "peanut butter", True)):
+            state = {"entities": {"box": {"food_label": M.parse_label(text)},
+                                  "f": {"location": "box", "food": {"kind": kind}}}}
+            self.assertEqual(M.label_check(state, "box")["contents_ok"], right, (kind, text))
+
+    def test_a_numeric_date_with_a_number_over_12_is_a_date(self):
+        from house_sim.systems.food import model as M
+        for date, dates, ambiguous in (
+                ("10/13/2026", ["2026-10-13"], False), ("13/10/26", ["2026-10-13"], False),
+                ("10/10/2026", ["2026-10-10"], False), ("10/11/2026", [], True), ("13/13/2026", [], False)):
+            label = M.parse_label("chili " + date)
+            got = (label["dates"], label["ambiguous_date"], label["contents"])
+            self.assertEqual(got, (dates, ambiguous, "chili"), date)
 
 
 class Robustness(unittest.TestCase):

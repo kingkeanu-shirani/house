@@ -2010,6 +2010,34 @@ class GrillTimerTests(unittest.TestCase):
         kit.c["robot"] = {"room": room, "pos": [6, 6] if room == "patio" else [8, 8]}
         return kit
 
+    def test_a_lit_grill_burns_the_same_propane_however_the_robot_waits(self):
+        used = []
+        for cut in (600, 1):
+            kit = self.grill_kit()
+            grill, tank = (kit.c["entities"][kit.g[k]] for k in ("grill", "tank"))
+            grill.update(open=True, settings=dict(grill["settings"], burner_1="low"),
+                         grill=dict(grill["grill"], lit=[1]))
+            tank["settings"]["valve"] = "open"
+            env = kit.env()
+            for _ in range(600 // cut):
+                wait(env, cut)
+            used.append(tank["fuel_kg"] - ent(env, kit.g["tank"])["fuel_kg"])
+        self.assertGreater(used[0], 0.01)
+        self.assertAlmostEqual(used[1], used[0], delta=0.0005)
+
+    def test_hot_ash_cools_however_the_robot_waits(self):
+        left = []
+        for cut in (600, 1):
+            kit = Kit("electric_coil")
+            grill = B.build_grill(kit.p, "patio", kind="charcoal", near=[4, 2])["grill"]
+            kit.c["entities"][grill]["grill"].update(coals_lit=False, ash_kg=0.2, ash_c=100.0)
+            env = kit.env()
+            for _ in range(600 // cut):
+                wait(env, cut)
+            left.append(ent(env, grill)["grill"]["ash_c"])
+        self.assertLess(left[0], 99.0)
+        self.assertAlmostEqual(left[1], left[0], delta=0.1)
+
     def test_grill_needs_approval_open_valve_and_lid(self):
         kit = self.grill_kit(approve=False)
         g, tank = kit.g["grill"], kit.g["tank"]
