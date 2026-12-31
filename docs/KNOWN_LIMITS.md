@@ -402,6 +402,8 @@ Not modeled:
   several short calls does less than in one long one.
 * A kettle, slow cooker, waffle maker, griddle or stand mixer is on the energy meter, but puts no load on the breaker of
   its circuit. A dishwasher is metered at its full rating for its whole program.
+* The air in a fridge or freezer is kept to 0.001 C, so half an hour cut into waits of 1 s leaves it about 0.6 C from
+  where one long wait does.
 * One wash by hand in soapy water takes about two thirds of the germs off a tool: a probe or knife that was in raw
   chicken needs two before it no longer dirties ready food.
 * Wind is a scalar speed and direction at the item's height and shelter; there are no gusts unless scheduled (or in
