@@ -19,7 +19,7 @@ from unittest import mock
 from house_sim.eval import run as R
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import enabled_domains, load_domains
-from house_sim.kernel.realism import GLANCE, INSPECT, MEASURE, READ, TOUCH
+from house_sim.kernel.realism import GLANCE, INSPECT, MEASURE, READ, TOUCH, _evidence_value
 from house_sim.tasks import evidence, perceive, verify
 
 from tests.test_perceive import box, env_of, synthetic
@@ -433,7 +433,8 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(evidence.deciding(play(look(21.0), look(81.0), shut, things=things)), [])
 
     def test_a_percept_in_words_of_its_own_is_no_change_of_the_record(self):
-        things = {"x": {"type": "bottle", "label": "bottle", "location": "lab", "debris": 0.0, "care": None, "level": 0.8},
+        things = {"x": {"type": "bottle", "label": "bottle", "location": "lab", "debris": 0.0, "care": None, "level": 0.8,
+                        "slots": {"cell": {"access": "cover", "item": "b"}}},
                   "b": {"type": "tray", "label": "tray", "location": "lab"}}
         idx = perceive.Index()
         for step, (action, args) in enumerate((("check_pet", {"target": "x"}), put("x", "b")[:2]), 1):
@@ -442,6 +443,9 @@ class RuleTests(unittest.TestCase):
         idx.add("x", "debris", perceive.Obs(1.0, 1, INSPECT, "clear", None, "result"))
         idx.add("x", "care", perceive.Obs(1.0, 1, READ, None, "RAYON, LINE DRY", "grant"))
         idx.add("x", "level", perceive.Obs(1.0, 1, TOUCH, None, 0.2, "grant"))
+        closed = {"cell": {"access": "cover"}}          # a shut cover does not tell whether a cell is behind it
+        idx.add("x", "slots", perceive.Obs(1.0, 1, GLANCE, closed, _evidence_value(things["x"]["slots"]), "result"))
+        idx.add("x", "slots", perceive.Obs(1.0, 1, READ, None, _evidence_value(closed), "grant"))
         idx.finish()
         state = {"entities": things, "people": PEOPLE, "pets": {}}
         self.assertEqual([look.before for look in evidence.read_run(idx, state, state).looks], [{"level": 0.8}])

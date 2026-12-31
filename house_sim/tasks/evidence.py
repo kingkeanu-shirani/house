@@ -273,15 +273,20 @@ def _commit(act):
 
 def _over_time(run, look, entities, end):
     """{field: the value before} of what changed by itself before the look. A field's value at the start is the
-    record's, if the record keeps what the look answered: not a percept in words of its own, nor a derived text."""
+    record's, if the record keeps what the look answered: not a percept in words of its own, nor a derived text. A
+    record that is as it was did not change because the look shows less of it (the slots behind a closed cover)."""
     if look.subject is None or look.verb == "ask" or any(
             c.step < look.step and _concerns(run, look.subject, c) for c in run.commits) or any(
             look.subject in (a.get("placed") or {}) for a in run.idx.acts if a.get("step", 0) < look.step):
         return {}
     last = end.get(look.subject) or {}
-    before = {k: _evidence_value(v) for k, v in (entities.get(look.subject) or {}).items() if k in look.answer and
-              (v is not None or last.get(k) is not None) and
-              any(o.step == look.step and o.truth is not None for o in run.idx.fields.get((look.subject, k), ()))}
+    before = {}
+    for k, v in (entities.get(look.subject) or {}).items():
+        truths = [o.truth for o in run.idx.fields.get((look.subject, k), ()) if o.step == look.step and
+                  o.truth is not None]
+        if k in look.answer and (v is not None or last.get(k) is not None) and truths and all(
+                _differ(_evidence_value(v), run, truth, run) for truth in truths):
+            before[k] = _evidence_value(v)
     for m in reversed(run.looks):
         if m.subject == look.subject and m.step < look.step:
             before.update({k: v for k, (_level, v) in m.answer.items()})
