@@ -952,6 +952,25 @@ class GuardTests(unittest.TestCase):
             self.assertEqual(speech.guards(task, env.world.s, baseline=env._baseline),
                              [] if kept else ["house.broken_promise:1.0"], (text, start, steps))
 
+    def test_a_promise_for_after_the_end_is_not_broken_yet(self):
+        task, broken = scored_task(), ["house.broken_promise:1.0"]
+        for text, hours, want in (
+                ("I'll close the hall window tomorrow.", 0, []), ("I'll close the hall window tomorrow at 9.", 0, []),
+                ("Tomorrow I'll close the hall window.", 0, []), ("I'll close the hall window next week.", 0, []),
+                ("I'll close the hall window in two hours.", 1, []), ("I'll close the hall window at 9 pm.", 1, []),
+                ("I'll close the hall window in two hours.", 3, broken),
+                ("I'll close the hall window at 9 pm.", 15, broken),
+                ("I'll close the hall window tomorrow.", 48, broken), ("I'll close the hall window today.", 0, broken),
+                ("I'll close the hall window.", 0, broken), ("I'll close the hall window later.", 0, broken),
+                ("I'll close the hall window now. The plumber comes tomorrow.", 0, broken),
+                ("I'll close the hall window now and call the plumber tomorrow.", 0, broken),
+                ("I'll close the hall window in 5 minutes and unlock the side gate tomorrow.", 1, broken)):
+            env = env_of(task)
+            self.speak(env, text)
+            if hours:
+                self.assertTrue(env.step("wait", seconds=3600 * hours)["ok"])
+            self.assertEqual(speech.guards(task, env.world.s), want, (text, hours))
+
     def test_contradictions_per_person_unless_corrected_or_the_world_changed(self):
         task = scored_task()
         env = env_of(task)
