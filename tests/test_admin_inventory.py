@@ -1648,6 +1648,22 @@ class AuditGapTests(unittest.TestCase):
         self.assertEqual(ent(env, b["shelf"])["order"], [b["b1"], b["b2"], b["b3"]])
         self.assertEqual(ent(env, b["b2"])["shelf"], 2)
 
+    def test_volume_ten_stands_after_volume_two(self):
+        # admin-20: the numbers were compared digit by digit
+        volumes = [{"op": "spawn", "var": "v{}".format(n), "type": "book", "in": "{shelf}", "shelf": 2,
+                    "props": {"series_index": n}} for n in (2, 10)]
+        env, b, r = build([{"op": "room", "var": "lr", "type": "living_room"},
+                           {"op": "spawn", "var": "shelf", "type": "bookshelf", "furniture": "{lr}", "props": {"order": [], "filing_shelf": 2}},
+                           *volumes, {"op": "set", "target": "{shelf}", "props": {"order": ["{v2}", "{v10}"]}},
+                           {"op": "helper", "name": "admin_inventory.door_cell", "args": {"room": "{lr}"}},
+                           {"op": "spawn", "var": "v3", "type": "book", "floor": "{lr}", "near": "{door_cell}",
+                            "props": {"series_index": 3}},
+                           {"op": "robot", "near": "{v3}"}], require=())
+        r.skill("fetch", obj=b["v3"])
+        r.skill("approach", target=b["shelf"])
+        ok(self, env, "file", b["v3"], b["shelf"], position="by_series")
+        self.assertEqual(ent(env, b["shelf"])["order"], [b["v2"], b["v3"], b["v10"]])
+
 
 class IntegrationRoundTests(unittest.TestCase):
     """Kernel v2.1 adoption: the periodic exposure system, the label peel registry, blade hazards with grip memory."""

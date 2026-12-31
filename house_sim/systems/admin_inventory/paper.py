@@ -643,10 +643,13 @@ SORT_FIELDS = {"by_date": "date", "by_title": "title", "by_author": "author", "b
 
 
 def _sort_value(rec, field):
+    """What the shelf order compares: numbers as numbers, and before any text."""
     value = rec.get(field)
     if field == "title" and value is None:
         value = rec.get("text") or rec.get("label")
-    return str(value if value is not None else "").lower()
+    if isinstance(value, (int, float)):
+        return 0, value, ""
+    return 1, 0, str(value if value is not None else "").lower()
 
 
 def _filing_index(w, folder, doc_id, position="by_date"):
