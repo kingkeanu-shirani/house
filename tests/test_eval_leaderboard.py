@@ -752,6 +752,22 @@ class ConfigLabellingTests(_TempDirCase):
         self.assertEqual(list(rows), ["llm:anthropic:claude-opus-5-5 [privileged]"])
         self.assertTrue(rows["llm:anthropic:claude-opus-5-5 [privileged]"]["privileged"])
 
+    def test_a_cap_that_only_the_logs_state_is_labelled(self):
+        def label(run_id, log_caps, **run_options):
+            records = mixed_outcomes(2)
+            logs = {r["log"]: {"catalog_id": r["catalog_id"], "caps": log_caps, "steps": []} for r in records[-1:]}
+            (row,) = self._rows(write_run(self.tmp, run_id, records, logs=logs, **run_options))[1].values()
+            return row["track"], row["protocol"], row["episodes"]
+        hidden = {"extra_meta": {"caps": None}}
+        self.assertEqual(label("steps", dict(DEFAULT_CAPS, max_steps=3), **hidden), ("non-standard", "max_steps=3", 6))
+        self.assertEqual(label("two", {"max_consecutive_invalid": 1, "max_sim_s": 60}, **hidden),
+                         ("non-standard", "max_sim_s=60; max_consecutive_invalid=1", 6))
+        self.assertEqual(label("told", dict(DEFAULT_CAPS, max_steps=3), caps={"max_steps": 3}),
+                         ("non-standard", "max_steps=3", 6))
+        # honest: the defaults in the log, and logs from before they carried the caps
+        for name, log_caps in (("defaults", dict(DEFAULT_CAPS)), ("older", None)):
+            self.assertEqual(label(name, log_caps), ("standard", "standard", 6))
+
     def test_agents_with_the_same_success_rate_share_a_rank(self):
         def ranks(*agents):
             runs = [write_run(self.tmp, "run_{}_{}".format(len(agents), agent),

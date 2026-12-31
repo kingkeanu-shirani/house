@@ -955,9 +955,9 @@ run.json, the records and the logs together, and any one of them can only make i
   The CSV has a `camera` column. Submission verification replays each episode in its log's camera mode;
 * done protocol: run.json `caps.require_done`, off if any log says so;
 * the protocol caps that differ from the harness defaults (`max_steps`, `max_sim_s`, `max_wall_s`, `max_tokens`,
-  `max_cost_usd_episode`, `max_consecutive_invalid`), a digest of `agent_options`, and whether the run is complete
-  (`status` complete, nothing skipped, no episode ended by `run_cost_cap`, `episodes_run` == the records in
-  episodes.jsonl).
+  `max_cost_usd_episode`, `max_consecutive_invalid`) in run.json, else in any log; a digest of `agent_options`; and
+  whether the run is complete (`status` complete, nothing skipped, no episode ended by `run_cost_cap`, `episodes_run`
+  == the records in episodes.jsonl).
 
 Every deviation is a label on the row (`random [oracle perception]`, `mock [no require_done, max_steps=4]`,
 `oracle [privileged, incomplete run]`, `llm:... [options 1a2b3c4d]`), so runs of one agent under different configs

@@ -1055,8 +1055,9 @@ def _load_run(path, catalog, specs, sources=None):
                                    path / "episodes.jsonl", len(problems), "; ".join(problems[:5])))
     facts = [_read_log_facts(path, raw) for raw in run["raw_records"]]
     # run-level facts: a run is privileged when run.json, any record or any command log says so (or a log carries
-    # ScriptedOracle details), non-realistic when any of them names another perception mode, and off the done
-    # protocol when any of them turns it off; every episode of the run then carries the same config
+    # ScriptedOracle details), non-realistic when any of them names another perception mode, off the done protocol
+    # when any of them turns it off, and under every cap that run.json or a log states (run.json's value first);
+    # every episode of the run then carries the same config
     known = [f for f in facts if f]
     run["privileged"] = bool(run["privileged"] or any(raw.get("privileged") is True for raw in run["raw_records"])
                              or any(f.get("privileged") is True or f.get("oracle_info") for f in known))
@@ -1065,6 +1066,8 @@ def _load_run(path, catalog, specs, sources=None):
     if run["perception"] == "realistic" and modes:
         run["perception"] = modes[0]
     run["require_done"] = bool(run["require_done"] and all(f.get("require_done") is not False for f in known))
+    caps = {key: value for source in known[::-1] + [run["meta"]] for key, value in protocol_deviations(source)}
+    run["caps"] = [[key, caps[key]] for key in PROTOCOL_CAPS if key in caps]
     episodes = []
     missing_logs = sum(1 for f in facts if f is None)
     for raw, fact in zip(run["raw_records"], facts):
