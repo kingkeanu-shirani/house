@@ -1423,6 +1423,32 @@ class GardenWorkTests(Case):
         self.assertGreater(min(total), 0.4 * sum(total) / len(total))       # no patch stays bare for ever
         self.assertAlmostEqual(sum(total) / len(total), 60.0, delta=9.0)
 
+    def test_what_is_cut_off_a_plant_is_no_longer_on_it(self):
+        cuts = (("prune", {"select": "shape", "fraction": 0.3}, {}),
+                ("prune", {"select": "dead"}, {"branches": [{"id": "b1", "class": "dead", "diam_cm": 1.0}]}),
+                ("deadhead", {}, {"flowers": {"spent": 5}}),
+                ("trim_plant", {"part": "dead_leaves"}, {"leaves": {"healthy": 20, "dead": 4}}),
+                ("trim_plant", {"part": "hedge", "height_m": 0.9}, {}),
+                ("harvest", {"amount_g": 15}, {"foliage_g": 60.0}))
+        for verb, args, props in cuts:
+            y = Yard()
+            y.add("shrub", "shrub", "yard", pos=[7, 7], species="boxwood", mass_kg=3.0, **props)
+            y.hold("shears", "generic_item", label="shears", capabilities=["cut", "snip", "shear"], cut_max_cm=2.0)
+            env = y.env()
+            do(self, env, verb, "shrub", **args)
+            cut = sum(rec["mass_kg"] for rec in env.world.s["entities"].values()
+                      if rec.get("type") == "plant_debris" or rec.get("herb_species"))
+            self.assertGreater(cut, 0.0, verb)
+            self.assertAlmostEqual(ent(env, "shrub")["mass_kg"] + cut, 3.0, places=2, msg=(verb, args))
+
+    def test_leaves_picked_off_the_soil_were_not_on_the_plant(self):
+        y = Yard()
+        y.c["entities"]["pot"]["fallen_leaves"] = 6
+        y.c["entities"]["fern"]["mass_kg"] = 0.5
+        env = y.env()
+        do(self, env, "trim_plant", "fern", part="fallen_leaves", method="pull")
+        self.assertEqual(ent(env, "fern")["mass_kg"], 0.5)
+
     def secured(self, method, **props):
         y = Yard()
         y.add("deco", "lawn_sign", "yard", pos=[6, 7])

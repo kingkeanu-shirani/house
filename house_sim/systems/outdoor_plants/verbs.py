@@ -623,7 +623,8 @@ def prune(ctx):
     pruned_status(w, target, out)
     if removed_kg > 0:
         Gd.debris_into(ctx, {"kind": "trimmings", "kg": removed_kg, "diseased": was_diseased, "green": True,
-                             "thorny": bool(p.get("thorny")), "max_piece_cm": 15.0}, entity_param(ctx, "collect"), label="trimmings")
+                             "thorny": bool(p.get("thorny")), "max_piece_cm": 15.0}, entity_param(ctx, "collect"),
+                         label="trimmings", plant=target)
         sap_on_hands(ctx, p)
     ctx.spend(20.0 + 200.0 * fraction)
     # realistic: whether the plant was diseased (a secret field) and the grader's verdicts are not what a cut shows
@@ -713,7 +714,8 @@ def prune_branches(ctx, pid, rec, tool, trec, select, cut, branch_id):
                  bad_cuts=sum(1 for b in m["branches"] if b.get("bad_cut")), crushed=sum(1 for b in m["branches"] if b.get("crushed")))
     if removed:
         Gd.debris_into(ctx, {"kind": "branches", "kg": 0.3 * len(removed), "diseased": any(b.get("class") == "diseased" and b.get("removed") for b in m["branches"]),
-                             "thorny": bool(p.get("thorny")), "green": True, "max_piece_cm": 60.0}, entity_param(ctx, "collect"), label="cut branches")
+                             "thorny": bool(p.get("thorny")), "green": True, "max_piece_cm": 60.0},
+                         entity_param(ctx, "collect"), label="cut branches", plant=pid)
     out.update(removed=removed, skipped=skipped)
     ctx.spend(25.0 * max(1, len(removed)))
     return out
@@ -758,7 +760,7 @@ def deadhead(ctx):
         C.stat(w, "plant_harm")
     C.set_status(w, target, **values)
     Gd.debris_into(ctx, {"kind": "spent_flowers", "kg": 0.01 * (spent + lost_buds + lost_open), "green": True, "seeding": bool(removed_seedheads) and rec.get("role") == "weed"},
-                   entity_param(ctx, "collect"), label="spent flowers")
+                   entity_param(ctx, "collect"), label="spent flowers", plant=target)
     ctx.spend(4.0 * (spent + lost_buds) + (0 if method == "shear" else 10.0))
     return json.dumps({"removed_spent": spent, "buds_lost": lost_buds}, sort_keys=True)
 
@@ -900,7 +902,8 @@ def trim_plant(ctx):
               "diseased": bool(rec.get("diseased")) or part == "infested", "max_piece_cm": 10.0}
     if part in ("tips", "flower_buds") and P.prof(rec).get("kind") == "herb":
         debris["kind"] = "herb_trimmings"
-    Gd.debris_into(ctx, debris, collect, label="plant trimmings" if part != "dead_leaves" else "dead leaves")
+    Gd.debris_into(ctx, debris, collect, label="plant trimmings" if part != "dead_leaves" else "dead leaves",
+                   plant=None if part == "fallen_leaves" else target)
     if part not in ("dead_leaves", "fallen_leaves"):
         sap_on_hands(ctx, p)                # a live cut bleeds latex on figs, rubber plants and dandelions
     C.set_status(w, target, trimmed=True, dead_leaves=int(leaves.get("dead", 0)), removed_frac=float(m.get("_removed_frac", 0.0)))
@@ -991,7 +994,8 @@ def trim_hedge(ctx, target, rec, collect):
     target_h = float((rec.get("_target") or {}).get("height_m", height))
     C.set_status(w, target, hedge_height_m=pr["height_m"], tapered=float(pr["top_w_m"]) < float(pr.get("base_w_m", 0.8)), height_ok=abs(pr["height_m"] - target_h) <= 0.1, ragged_cm=pr["ragged_cm"])
     length = float(size[0])
-    Gd.debris_into(ctx, {"kind": "hedge_clippings", "kg": 2.0 * length * max(0.05, cut), "green": True, "max_piece_cm": 15.0}, collect, label="hedge clippings")
+    Gd.debris_into(ctx, {"kind": "hedge_clippings", "kg": 2.0 * length * max(0.05, cut), "green": True,
+                         "max_piece_cm": 15.0}, collect, label="hedge clippings", plant=target)
     m["clippings_on_top"] = True if collect is None else False
     ctx.spend(length * (60.0 if not trec.get("powered") else 20.0))
     return json.dumps({"height_m": C.approx(ctx, pr["height_m"], 0.05)}, sort_keys=True)     # by eye, to ~5 cm
@@ -1125,6 +1129,7 @@ def harvest(ctx):
         require(hand is not None, "No free hand for the herbs", "capability")
         eid = C.spawn(w, "generic_item", "robot", eid=w.new_id("herb_bunch"), relation="held", held_hand=hand, **props)
         w.robot_m()["hands"][hand] = eid
+    Gd.cut_from(w, target, take / 1000.0)
     P.plant_status(w, target)
     ctx.spend(5.0 + take / 3.0)
     return json.dumps({"bunch": eid, "grams": C.approx(ctx, round(take, 1), 5.0)}, sort_keys=True)     # judged by eye, to ~5 g

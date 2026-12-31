@@ -1017,11 +1017,19 @@ def require_collector(ctx, collect, volume_l=0.0):
     return "in" if crec.get("container") else "on"
 
 
-def debris_into(ctx, flags, collect, label="pulled weeds", room=None, src=None):
+def cut_from(w, plant, kg):
+    m = w.mut(plant)
+    m["mass_kg"] = round(max(0.01, float(m.get("mass_kg", 0.5)) - kg), 3)
+
+
+def debris_into(ctx, flags, collect, label="pulled weeds", room=None, src=None, plant=None):
     """Put plant debris (aggregate entity) into collect container, a free hand, or drop it. src: the mess location key it
-    came from (default: made by this action, created:<verb>), for the flow into where it lands (6.5)."""
+    came from (default: made by this action, created:<verb>), for the flow into where it lands (6.5). plant: what it was
+    cut from, which weighs so much less."""
     w = ctx.w
     kg = max(0.01, float(flags.get("kg", 0.1)))
+    if plant:
+        cut_from(w, plant, kg)
     src = src or "created:{}".format(getattr(ctx.spec, "name", "outdoor_plants"))
     stream = "trash" if (flags.get("diseased") or flags.get("seeding") and flags.get("invasive") or flags.get("toxic")) else "yard_waste"
     props = {"label": label, "mass_kg": round(kg, 3), "debris": dict(flags), "waste_stream": stream,

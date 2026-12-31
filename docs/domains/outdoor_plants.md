@@ -1293,8 +1293,7 @@ Secondary entries (`outdoor_plants__secondary.jsonl`, owned by other domains) re
 * Kernel v2.1 resolved the old grip limitation: cutting tools carry the `sharp` hazard again (`blade: true` is
   kept as a descriptive flag).
 * Ash has a mass and no volume: any amount of it goes into any container. Cuttings and leaves count 8 L per kg, gutter
-  sludge and silt 1.5 L, whatever they are cut from.
-* A shrub clipped with `part=hedge` loses height, not mass.
+  sludge and silt 1.5 L, whatever they are cut from. What is cut off a plant is taken off its `mass_kg`.
 * `wait` accepts up to 604800 s (7 days); the unit tests still wait in day chunks.
 * Rain/wind see items carried outdoors by people/pets during a long wait at the next 600 s boundary
   (`outdoor_map` cache); robot actions invalidate the cache immediately.
