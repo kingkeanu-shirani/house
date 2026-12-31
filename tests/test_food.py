@@ -9,7 +9,7 @@ import os
 import re
 import unittest
 
-from house_sim.kernel import speech
+from house_sim.kernel import geometry, speech
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import check, digest
 from house_sim.tasks.runner import PlanError, Runner, build
@@ -450,6 +450,28 @@ class Batter(unittest.TestCase):
         grams = out["grams"]
         self.assertGreater((max(grams) - min(grams)) / (sum(grams) / 6), 0.3)
         self.assertTrue(any(food(env2, p)["gap_mm"] < 10 for p in out["pieces"]))
+
+    def test_a_second_batch_lies_beside_the_first(self):
+        def tray_with(*batches):
+            env, b, r = scene([{"op": "spawn", "var": "tray", "type": "baking_sheet", "on": "{counter2}"},
+                               {"op": "spawn", "var": "sheet", "type": "parchment_sheet", "on": "{tray}"}] +
+                              [{"op": "spawn", "var": "d%d" % i, "type": "cookie_dough", "on": "{counter}",
+                                "props": {"food": {"qty_g": 200.0}, "mass_kg": 0.2}} for i in range(len(batches))])
+            r.skill("approach", target=b["tray"])
+            return env, b, [step(env, "shape", b["d%d" % i], b["tray"], form="balls", count=n, spacing_mm=20)
+                            for i, n in enumerate(batches)]
+        env, b, (first, second) = tray_with(4, 4)
+        self.assertTrue(first["ok"] and second["ok"], second["message"])
+        balls = msg_json(first["message"])["pieces"] + msg_json(second["message"])["pieces"]
+        places = [(ent(env, p)["spos"], geometry.footprint_m(ent(env, p))) for p in balls]
+        for i, one in enumerate(places):
+            for two in places[:i]:
+                self.assertFalse(geometry.rect_overlap(*one, *two))
+        self.assertTrue(all(19 <= food(env, p)["gap_mm"] <= 21 for p in balls))
+        env, b, (first, second) = tray_with(48, 48)
+        self.assertTrue(first["ok"], first["message"])
+        self.assertIn("room", second["message"])
+        self.assertIn(b["d1"], env.world.s["entities"])
 
 
 class Measuring(unittest.TestCase):
