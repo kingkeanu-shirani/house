@@ -17,7 +17,7 @@ import warnings
 from pathlib import Path
 from unittest import mock
 
-from house_sim.kernel import plugins
+from house_sim.kernel import geometry, plugins
 from house_sim.kernel.actions import Ctx, motion_record, motion_records
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.phys import impact, lawbook, observe, processes, settle
@@ -711,6 +711,26 @@ class RunawayRollTests(unittest.TestCase):
         ok(self, env, "wait", seconds=60)
         self.assertEqual(env.world.s["entities"]["x"]["location"], "kitchen")
         self.assertEqual((env.world.s["stats"]["phys_rolls"], env.world.s["stats"]["phys_falls"]), (1, 1))
+
+    def test_a_ball_rolls_down_the_tilt_of_its_table(self):
+        """It rolled to the nearest edge, uphill if need be, and lay on any side of the table."""
+        for deg, seconds, side in ((0, 5.0, "right"), (180, 0.0, "left"), (90, 2.0, "below"), (None, 0.0, None)):
+            tilt = {"target": "table", "deg": 1.0}
+            if deg is not None:
+                tilt["direction_deg"] = deg
+            ball = item("table", relation="on", spos=[0.05, 0.36], label="ball", shape="sphere", mass_kg=0.3,
+                        material="rubber", size_m=[0.08, 0.08, 0.08])         # 9 cm from the left edge
+            scene = {"table": make("table", "kitchen", pos=[4, 3]), "x": ball}
+            env = env_of(scene, events=[{"at_s": 1, "effect": "physics.tilt", "args": tilt}])
+            x = lambda: env.world.s["entities"]["x"]
+            while x()["location"] == "table" and env.world.s["time_s"] < 60:
+                ok(self, env, "wait", seconds=1)
+            cells = geometry.footprint(env.world.s["entities"]["table"])
+            self.assertEqual(x()["location"], "kitchen", deg)
+            self.assertGreaterEqual(env.world.s["time_s"], 1.0 + seconds, deg)
+            where = {"right": x()["pos"][0] > max(c[0] for c in cells), "left": x()["pos"][0] < min(c[0] for c in cells),
+                     "below": x()["pos"][1] > max(c[1] for c in cells)}
+            self.assertTrue(side is None or where[side], (deg, x()["pos"]))
 
     def test_who_tilts_a_table_answers_for_what_rolls_slides_and_spills(self):
         """physics.tilt ignored its `by`, unlike physics.bump."""

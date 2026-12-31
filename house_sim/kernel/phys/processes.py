@@ -390,23 +390,25 @@ def _place(rec):
 
 
 def roll_begin(w, eid, values):
-    """Start rolling when the incline beats rolling resistance (else decline): distance to the nearest edge of the
-    surface (statics.edge_margin_m; half the narrower side without a placement) or to the room's downhill edge.
-    Started again where it rolls already it keeps its speed and distance; from another place it starts afresh.
-    Shows in_motion: "rolling"."""
+    """Start rolling when the incline beats rolling resistance (else decline): distance to the edge of the surface down
+    its tilt_dir_deg (the nearest edge when it has none: statics.edge_margin_m; half the narrower side without a
+    placement) or to the room's downhill edge. Started again where it rolls already it keeps its speed and distance;
+    from another place, or tilted another way, it starts afresh. Shows in_motion: "rolling"."""
     state = w.s
     accel = roll_accel(state, eid)
     if accel <= 0:
         return None
     rec = state["entities"][eid]
     at = _place(rec)
-    if values.get("at", at) != at:
+    downhill = finite((state["entities"].get(rec.get("location")) or {}).get("tilt_dir_deg"))
+    if "d" in values and (values.get("at", at) != at or values.get("dir") != downhill):
         values = {}
     on_floor = rec.get("location") in state["rooms"]
     if on_floor:
         distance = _floor_run(state, eid)[0]
     else:
-        margin = finite(statics.edge_margin_m(state, eid))
+        margin = finite(statics.edge_margin_m(state, eid) if downhill is None else
+                        statics.edge_run_m(state, eid, downhill))
         if margin is None:
             top = state["entities"][rec["location"]]
             margin = min((top.get("surface_size_m") or dims(top)[:2])[:2]) / 2.0
@@ -417,12 +419,14 @@ def roll_begin(w, eid, values):
            "d": round(num(values.get("d"), distance), 4), "at": at}
     if values.get("by"):
         out["by"] = values["by"]        # who tilted it (physics.tilt)
+    if downhill is not None:
+        out["dir"] = downhill
     return out
 
 
 def roll_tick(w, eid, dt):
     """Advance the roll by dt (constant acceleration). At the edge the item rolls off its surface (impact.fall,
-    toward the nearest edge, records the fall) or ends against the room's downhill edge (a phys.roll consequence);
+    down the tilt when its direction is known, records the fall) or ends against the room's downhill edge (a phys.roll consequence);
     either way event phys.roll gives the speed there and whether it was a runaway (faster than 1 m/s). The slope law
     counted the roll (phys_rolls) when it started it. A thing picked up or put elsewhere since rolls no further; one
     pushed aside on the same surface rolls on from rest there."""
@@ -460,7 +464,7 @@ def roll_tick(w, eid, dt):
         consequence(w, "phys.roll", eid, who, "{} rolled away".format(eid), ended="floor_edge", **payload)
     else:
         emit_consequence(w, "phys.roll", eid, by=who, ended="fell_off", **payload)
-        impact.fall(w, eid, cause="rolled_off", by=p.get("by"))
+        impact.fall(w, eid, cause="rolled_off", by=p.get("by"), direction=p.get("dir"))
     return False
 
 

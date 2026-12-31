@@ -214,7 +214,7 @@ class FakeImpact(object):
             return True
         return False
 
-    def fall(self, w, eid, height_m=None, cause="fall", at=None, onto=None, by=None):
+    def fall(self, w, eid, height_m=None, cause="fall", at=None, onto=None, by=None, direction=None):
         self.calls.append(("fall", eid, cause, height_m, at))
         rec = w.mut(eid)
         rid, cell = at if at is not None else processes.floor_cell(w.s, eid)
