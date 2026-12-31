@@ -338,7 +338,7 @@ details summary { cursor: pointer; color: var(--muted); }
     if (META.split) badge("split: " + META.split, "bad", META.split === "test");
     if (META.seed_tag) badge(META.seed_tag); else if (META.seed !== undefined) badge("seed " + META.seed);
     if (META.agent) badge("agent: " + META.agent + (META.privileged ? " (privileged)" : ""), "", !!META.privileged);
-    badge(N + " steps" + (META.step_budget ? " / budget " + META.step_budget : ""));
+    badge(META.steps + " steps" + (META.step_budget ? " / budget " + META.step_budget : ""));
     if (META.variant !== undefined && META.variant !== null) badge("variant: " + fmt(META.variant));
     if (META.spec_status && META.spec_status.state && META.spec_status.state !== "n/a") badge("spec " + META.spec_status.state, META.spec_status.passed ? "good" : "", true);
     badge("source: " + (META.source_kind || "") + " " + (META.source || ""));

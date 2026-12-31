@@ -185,8 +185,10 @@ layout   {rooms: {rid: {l, ty, f, o, cols, rows, w, h}},
           floors: [{f, name, W, H, rooms: [[rid, x, y, w, h], ...]}],      # meters
           links: [{id, a, ax, ay, b, bx?, by?, k}],                        # doorway cells in rooms a and b
           stubs?: [rid, ...]}                                              # perceived-only pages (see above)
-steps    [{a, tg?, de?, pa?, ok, ca?, m?, am?, ts?, wl?, dv?}]            # N steps (a phase end: a "phase_done",
-                                                                     #   tg the ended phase, de the next one)
+steps    [{a, tg?, de?, pa?, ok, ca?, m?, am?, ts?, wl?, dv?}]            # N rows (a phase end: a "phase_done",
+                                                                     #   tg the ended phase, de the next one; the
+                                                                     #   declared end: "finish"). meta.steps leaves
+                                                                     #   both out: they cost the agent no step
 frames   N+1 oracle frames, delta-encoded                                  # "both"/"oracle"
 pframes  N+1 perceived frames, delta-encoded                               # realistic, "both"/"perceived"
 evals    N+1 evaluations, delta-encoded {s, g, sc, f, bx, m: {name: [step, t]}, hf, bl, iv, q, rs?} or {na}

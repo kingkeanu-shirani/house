@@ -533,6 +533,7 @@ class ViewerTests(unittest.TestCase):
         # the start, every command and the declared end: what the house does after "done"
         ends = [i for i, step in enumerate(data["steps"]) if step["a"] == "finish"]
         self.assertEqual(ends, [record["steps"]])
+        self.assertEqual(data["meta"]["steps"], record["steps"])        # the declared end is a row, not a step
         self.assertEqual(len(data["frames"]), record["steps"] + 1 + len(ends))
         self.assertEqual(len(data["pframes"]), record["steps"] + 1 + len(ends))
         self.assertEqual(data["meta"]["split"], "dev")
@@ -745,6 +746,7 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual([(s["a"], s.get("tg"), s.get("de")) for s in data["steps"]],
                          [("announce", None, None), ("phase_done", "p1", "p2"), ("announce", None, None),
                           ("phase_done", "p2", None)])
+        self.assertEqual(data["meta"]["steps"], 2)              # of four rows: a phase end costs no step
         self.assertEqual(data["meta"]["phases"], ["p1", "p2"])
         self.assertEqual(data["meta"]["milestones"], ["p1/spoke"])
         evals = viewer.decode_deltas(data["evals"])
