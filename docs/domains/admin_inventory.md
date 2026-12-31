@@ -1126,8 +1126,8 @@ schema-4 evaluation overlays:
 | `napkins` | napkin-holder place / pick-up hooks | napkins of the stacks in the holder (holders only) |
 | `dispensable` | the same hooks | 0 < napkins <= capacity |
 | `overstuffed` | the same hooks; `file` (folders) | napkins > capacity; a folder's sheets > its capacity |
-| `tagged` | `tag_luggage` | a luggage tag attached to the bag |
-| `tag_text` | `tag_luggage` | the attached tag's text (a tag's own text is its own) |
+| `tagged` | `tag_luggage`, `fasten` and `detach` of a luggage tag | a luggage tag attached to the bag |
+| `tag_text` | the same | the attached tag's text (a tag's own text is its own) |
 | `window_address_ok` | window-envelope place hook | a z-folded letter with its address block out is in the window envelope |
 | `label_fits` | `label`, `apply_label`, `remove_label`, and a label that falls off | what every label still on the container says, together, names what is in it and nothing else |
 | `return_label_ok` | `label` with a printed label sheet | the verdict recorded when it went on, while that sheet is still attached |

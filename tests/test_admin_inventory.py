@@ -1451,6 +1451,19 @@ class TravelTests(unittest.TestCase):
         ok(self, env, "tag_luggage", b["bag"], tag=b["tag"], text="Zed, 99 Elm Ave")
         self.assertEqual(ent(env, b["bag"])["tag_text"], "Zed, 99 Elm Ave")
 
+    def test_a_bag_is_tagged_as_long_as_the_tag_is_on_it(self):
+        # admin-59: only tag_luggage wrote it: strapped on otherwise the bag stayed untagged, taken off it stayed tagged
+        env, b, r = self._with_filled_tag()
+
+        def bag():
+            return ent(env, b["bag"])["tagged"], ent(env, b["bag"]).get("tag_text")
+        for verb, args in (("tag_luggage", (b["bag"],)), ("fasten", (b["tag"], b["bag"]))):
+            more = {"tag": b["tag"], "text": "Pat Lee, 12 Oak St"} if verb == "tag_luggage" else {}
+            ok(self, env, verb, *args, **more)
+            self.assertEqual(bag(), (True, "Pat Lee, 12 Oak St"), verb)
+            ok(self, env, "detach", b["tag"])
+            self.assertEqual(bag(), (False, None), verb)
+
 
 class KnowledgeTests(unittest.TestCase):
     def test_home_answer_scores_necessity_and_keep_grants_approval(self):

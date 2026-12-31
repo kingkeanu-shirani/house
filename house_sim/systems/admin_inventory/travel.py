@@ -15,7 +15,7 @@ from ...kernel.phys import impact as phys_impact
 from ...kernel.plugins import after, hook
 from ..core import release_from_hands, subtree_mass
 from .common import admin_facts, ancestors, household, need_tool, units_metric
-from .hardening import reading as hardening_reading
+from .hardening import _kind, derived_tag_text, derived_tagged, reading as hardening_reading
 from .perceive import dumps
 
 WATER_SENSITIVE = ("paper", "cardboard", "fabric", "electronics", "leather")
@@ -86,10 +86,24 @@ def tag_luggage(ctx):
     tm["location"], tm["relation"] = target, "attached"
     tm.pop("held_hand", None)
     tm["tag_text"] = text
-    bm = w.mut(target)
-    bm["tagged"] = True
-    bm["tag_text"] = text
+    _record_tag(w, target)
     return "Tagged {}".format(target)
+
+
+def _record_tag(w, bag):
+    """A bag's record says what the tag on it says (the rule of a schema-4 evaluation)."""
+    m = w.mut(bag)
+    m["tagged"], m["tag_text"] = derived_tagged(w.s, bag), derived_tag_text(w.s, bag)
+
+
+@after("detach", order=75)
+@after("fasten", order=75)
+def _tag_moved(ctx, result):
+    """A luggage tag was strapped to a bag, or taken off the one it was on (paper._remember_origin)."""
+    entities = ctx.w.s["entities"]
+    bag = ctx.data.get("admin_prev_loc") or ctx.args.get("destination")
+    if _kind(entities.get(ctx.args["target"]) or {}, "luggage_tag") and _is_bag(entities.get(bag) or {}):
+        _record_tag(ctx.w, bag)
 
 
 def _closed_round(w, container, bottle):
