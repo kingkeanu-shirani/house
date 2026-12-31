@@ -242,6 +242,13 @@ class FaultRecordTests(FaultTestCase):
         self.assertTrue(records(env)["arm_weak_left"]["detected"])
         self.assertEqual(env.step("_t_log", kind="arm_weak")["message"], "logged")
         self.assertIsNotNone(records(env)["arm_weak_left"]["logged_s"])
+        # "actuator" names a weak arm or leg too, as the refusals do, once the robot knows of it
+        weak = make(latent, perception="realistic")
+        self.assertEqual(weak.step("_t_log", kind="actuator")["message"], "undetected")
+        weak.step("_t_diagnose")
+        self.assertEqual(weak.step("_t_log", kind="actuator")["message"], "logged")
+        self.assertIsNotNone(records(weak)["arm_weak_left"]["logged_s"])
+        self.assertEqual(weak.step("_t_log", kind="sensor")["message"], "unfounded")
         own = env.observe()["robot"]
         self.assertEqual(own["arms"]["left"], "weak")
         # the robot's own log entries (what it wrote, founded or not) and then the detected record, now logged
