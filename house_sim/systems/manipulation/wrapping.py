@@ -78,7 +78,7 @@ def off_the_roll(w, eid, length):
                         "stuff_hollows": {"type": "bool", "default": False}, "method": {"type": "str", "default": "neat", "choices": ["neat", "loose"]},
                         "secure": {"type": "str", "default": "tape_on_wrap", "choices": ["tape_on_wrap", "tape_on_object", "none", "ribbon"]}},
         duration=lambda ctx: ctx.data.get("manip_s", 30.0), energy=0.01, category="physical",
-        inverse=lambda ctx, before: {"action": "unwrap", "target": ctx.args["target"]},
+        inverse=C.undo_by("unwrap", lambda rec: rec.get("wrapped")),
         doc="Wrap an object in a held wrap material (gift paper, bubble wrap, packing paper, tissue, plastic wrap, foil, towel): coverage "
             "comes from the sheet/roll area vs 1.25x the object's surface; layers add padding; stuff_hollows packs glasses and vases inside; "
             "secure with tape on the wrap (taping the object's finish damages it). Food: plastic wrap seals, foil + acid corrodes.")
@@ -478,13 +478,24 @@ def _tape_noise_db(ctx):
     return TAPE_DB["loud"] if _tape_kind(trec) in LOUD_TAPE else TAPE_DB["quiet"]
 
 
+def _untape(ctx, before):
+    """The inverse of tape: off the seam it went on, unless there was tape on that one before."""
+    key = "bottom" if ctx.args["where"] == "bottom_seam" else "top"
+    stuck_up = bool(ctx.args.get("destination"))
+    seam = (before["entity"].get("seams") or {}).get(key) or {}
+    if not stuck_up and seam.get("taped", "none") != "none":
+        return None
+    return {"action": "remove_tape", "target": ctx.args["target"], "angle_deg": 160.0, "speed": "slow",
+            "where": "surface" if stuck_up else key + "_seam"}
+
+
 @action("tape", params={"target": "entity", "tool": "entity", "where": {"type": "str", "default": "top_seam",
                         "choices": ["top_seam", "bottom_seam", "seam", "edge", "wall", "page", "note", "flap", "cover"]},
                         "pattern": {"type": "str", "default": "strip", "choices": ["strip", "h", "l", "patch"]},
                         "destination": "?entity", "smooth": {"type": "bool", "default": True}},
         duration=lambda ctx: 4.0 if ctx.args.get("pattern") != "h" else 9.0, energy=0.003, noise=0.1, category="physical",
         noise_db=_tape_noise_db,
-        inverse=lambda ctx, before: {"action": "remove_tape", "target": ctx.args["target"], "angle_deg": 160.0, "speed": "slow"},
+        inverse=_untape,
         doc="Apply tape from a held roll: seal a box seam (strip, or H = seam plus both edges; bottoms first), mend a torn page (clear), "
             "or tape a held note/item to destination (a wall: painter's tape is safe on paint, packing tape lifts it later). "
             "Twisted/unsmoothed tape does not hold.")

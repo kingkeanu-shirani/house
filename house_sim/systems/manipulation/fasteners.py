@@ -295,10 +295,18 @@ def _takes_a_strap(rec, where):
         bool(rec.get("openable") or rec.get("portable") and rec.get("container"))
 
 
+def _unfasten_again(ctx, before):
+    """The inverse of fasten, unless what it closed was closed (a button or two of it) before."""
+    which, fasteners = ctx.args.get("which"), before["entity"].get("fasteners") or {}
+    if not ctx.args.get("destination") and any(f.get("engaged") for name, f in fasteners.items() if which in (None, name)):
+        return None
+    return {"action": "unfasten", "target": ctx.args["target"], "which": which}
+
+
 @action("fasten", params={"target": "entity", "which": "?str", "start": {"type": "int", "default": 0, "min": 0, "max": 20},
                           "destination": "?entity", "where": "?str:handle|zipper_pull|strap|ring|loop", "force_n": {"type": "number", "default": 25.0, "min": 0, "max": 200}},
         duration=lambda ctx: ctx.data.get("manip_s", 4.0), energy=0.005, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "unfasten", "target": ctx.args["target"], "which": ctx.args.get("which")},
+        inverse=_unfasten_again,
         doc="Close a garment's or item's fasteners (buttons in order starting from hole 'start', buckle until it clicks, clasp, strap), "
             "or strap a held tag/strap to destination (where=handle is secure; a zipper pull is not).")
 def fasten(ctx):
@@ -773,7 +781,8 @@ def _fill_frac(w, eid):
                        "taut": {"type": "bool", "default": True}, "insert_pin": {"type": "bool", "default": True},
                        "compress": {"type": "bool", "default": False}, "force": {"type": "bool", "default": False}},
         duration=lambda ctx: 3.0 + 6.0 * C.num(ctx.args.get("to_frac"), 1.0), energy=0.005, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "unzip", "target": ctx.args["target"]},
+        inverse=lambda ctx, before: {"action": "unzip", "target": ctx.args["target"],
+                                     "to_frac": C.num(before["entity"]["zipper"].get("closed_frac"))},
         doc="Close a zipper to to_frac, holding the fabric taut so nothing snags (separating zippers need the pin in the box first). "
             "An overfull bag needs compress=true (presses the contents; fragile items inside may crush); forcing an overfull or snagged "
             "zipper splits the teeth or tears the fabric.")
@@ -858,7 +867,8 @@ def unzip(ctx):
 @action("snap", params={"target": "entity", "destination": "?entity", "stud": "?int", "socket": "?int",
                         "force_n": {"type": "number", "default": 40.0, "min": 0.0, "max": 300.0}, "corners": "?int"},
         duration=3.0, energy=0.005, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "unsnap", "target": ctx.args["target"]},
+        inverse=lambda ctx, before: None if str(ctx.args.get("stud")) in ((before["entity"].get("snaps") or {}).get("pairs") or {})
+        else {"action": "unsnap", "target": ctx.args["target"], "stud": ctx.args.get("stud")},
         doc="Press a snap closed: a stud into its socket on a garment/cover (stud i belongs in socket i), a held snap lid or marker cap "
             "onto its container (press all corners; only the matching lid seals). Too little force does not engage; off-axis "
             "excess force breaks plastic.")
@@ -960,7 +970,7 @@ def unsnap(ctx):
 @action("velcro", params={"target": "entity", "overlap_frac": {"type": "number", "default": 1.0, "min": 0.0, "max": 1.0},
                           "tension": {"type": "str", "default": "snug", "choices": ["loose", "snug", "tight"]}, "aligned": {"type": "bool", "default": True}},
         duration=2.5, energy=0.002, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "unvelcro", "target": ctx.args["target"]},
+        inverse=C.undo_by("unvelcro", lambda rec: (rec.get("velcro") or {}).get("engaged")),
         doc="Fasten a hook-and-loop strap (shoe strap, cable tie, cuff, coiled-cable strap) with full aligned overlap at snug tension. "
             "Under 60% overlap it pops open on a tug; a tight strap on someone's foot is uncomfortable.")
 def velcro(ctx):
@@ -1030,7 +1040,7 @@ def unvelcro(ctx):
                        "destination": "?entity", "tool": "?entity", "tightness": {"type": "str", "default": "snug", "choices": ["loose", "snug", "tight"]},
                        "press_air": {"type": "bool", "default": False}, "force": {"type": "bool", "default": False}},
         duration=lambda ctx: ctx.data.get("manip_s", 10.0), energy=0.005, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "untie", "target": ctx.args["target"], "method": "pick_apart"},
+        inverse=C.undo_by("untie", lambda rec: any(rec.get(k) for k in ("closure", "knot", "tie", "tied_to")), method="pick_apart"),
         doc="Tie a knot: close a trash/bread bag with its drawstring or flaps (needs headroom), bow laces or a ribbon, bundle papers "
             "with held twine (tool), or tie a plant to a stake (destination; loose figure_eight). Knot strength by type: twist 0.3 kg, "
             "overhand/granny 6 (granny slips), bow 10, double 20, square 25. Pressing air out of a bag with sharp contents punctures it.")
@@ -1245,7 +1255,7 @@ def _untangle(ctx, eid, rec, tangle, method):
 @action("seal", params={"target": "entity", "clear_track": {"type": "bool", "default": True}, "press_air": {"type": "bool", "default": True},
                         "tool": "?entity", "full_length": {"type": "bool", "default": True}},
         duration=5.0, energy=0.003, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "unseal", "target": ctx.args["target"]},
+        inverse=C.undo_by("unseal", lambda rec: rec.get("sealed") or (rec.get("closure") or {}).get("holds")),
         doc="Seal a closure: press a zip-top bag's track closed along its full length (clear crumbs from the track, press out air), "
             "seal a peel-and-seal or gummed envelope flap (gum needs a damp sponge/moistener tool; a soaked flap warps), or close a "
             "resealable package strip. Check the contents are complete before sealing envelopes.")

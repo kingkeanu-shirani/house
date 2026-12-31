@@ -274,9 +274,20 @@ def _gate_latch(ctx, eid, engage, lift):
     return "The latch bar rests on top of the catch ({} it)".format("lifting did not line up" if lift else "it sits low and misses")
 
 
+def _undo_by(verb, unless):
+    """The inverse of latch and unlatch: the other one, or none with the argument `unless` or when the act found the
+    part as it leaves it (only this domain's own marks changed)."""
+    def inverse(ctx, before):
+        own = "entities.{}.".format(ctx.args["target"])
+        if ctx.args.get(unless) or not any(d["path"].startswith(own) and d["path"][len(own)] != "_" for d in ctx.w.changes()):
+            return None
+        return {"action": verb, "target": ctx.args["target"], "part": ctx.args.get("part")}
+    return inverse
+
+
 @action("latch", params={"target": "entity", "part": "?str", "destination": "?entity", "lift": {"type": "bool", "default": False}},
         duration=lambda ctx: 3.0 + ctx.data.get("extra_s", 0.0), energy=0.005, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "unlatch", "target": ctx.args["target"], "part": ctx.args.get("part")} if not ctx.args.get("destination") else None,
+        inverse=_undo_by("unlatch", "destination"),
         doc="Engage a latch: a gate/door latch or bolt (lift=true lifts a sagging gate to line the bar up), part=hasp|drop_bolt|"
             "child_lock|child_stop|guard|tieback(s)|tieback_left|cord|frame|frame_left|tray|brakes|harness|panel|hatch|hold_open, "
             "clasps or snap-lid tabs, or snap a held padlock through a hasp (destination=door/gate/suitcase).")
@@ -348,7 +359,7 @@ def latch(ctx):
 
 @action("unlatch", params={"target": "entity", "part": "?str", "code": "?str"},
         duration=lambda ctx: 3.0 + ctx.data.get("extra_s", 0.0), energy=0.005, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "latch", "target": ctx.args["target"], "part": ctx.args.get("part")} if not ctx.args.get("code") else None,
+        inverse=_undo_by("latch", "code"),
         doc="Release a latch: gate/door latch or bolt, part=hasp|drop_bolt|child_lock|child_stop|guard|tieback(s)|cord|frame|tray|"
             "brakes|panel|hatch|hold_open, clasps or snap tabs; open a padlock with its held key or code=<combination> (three "
             "wrong codes = brute force).")

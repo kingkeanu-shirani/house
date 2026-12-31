@@ -845,6 +845,12 @@ def spill_liquid(w, eid, liters, rid=None, cell=None, onto_surface=None, by=None
     return liters
 
 
+def undo_by(verb, was_done, **args):
+    """The inverse of a closing verb: the opposite verb, or none when the thing was closed before (was_done of its
+    record then): that would open what the act did not close."""
+    return lambda ctx, before: None if was_done(before["entity"]) else dict(args, action=verb, target=ctx.args["target"])
+
+
 def landing_cell(w, rid, near=None):
     near = tuple(near) if near else tuple(w.robot.get("pos") or (0, 0)) if rid == w.robot["room"] else None
     cell = geometry.free_floor_cell(w.s, rid, near=near)

@@ -629,6 +629,45 @@ class FastenerTests(unittest.TestCase):
         ok(self, e.step("untie", "plant", method="pull_ends"))
         self.assertTrue(ent(e, "plant")["girdled"])
 
+    def test_undo_opens_nothing_that_was_closed_before_the_act(self):
+        cases = (("zip", {"zipper": {"closed_frac": 0.5}}, {"zipper": {"closed_frac": 0.0}}, {}),
+                 ("fasten", {"fasteners": {"buttons": {"count": 5, "engaged": True, "closed_count": 2}}},
+                  {"fasteners": {"buttons": {"count": 5}}}, {}),
+                 ("snap", {"snaps": {"count": 3, "pairs": {"0": {"socket": 0, "engaged": False}, "1": {"socket": 1, "engaged": True}}}},
+                  {"snaps": {"count": 3, "pairs": {"1": {"socket": 1, "engaged": True}}}}, {"stud": 0, "socket": 0}),
+                 ("velcro", {"velcro": {"engaged": True, "overlap_frac": 0.7}}, {"velcro": {"engaged": False}}, {}),
+                 ("tie", {"knot": {"type": "granny", "releasable": True}}, {}, {"knot": "bow"}),
+                 ("seal", {"zip_track": True, "sealed": True}, {"zip_track": True, "sealed": False}, {}),
+                 ("wrap", {"wrapped": {"material": "bubble_wrap", "layers": 2, "coverage": 1.0, "padding_mm": 9.0}}, {},
+                  {"tool": "paper"}),
+                 ("tape", {"seams": {"top": {"taped": "strip"}, "bottom": {"taped": "none"}}},
+                  {"seams": {"top": {"taped": "strip"}, "bottom": {"taped": "none"}}}, {"tool": "roll"}))
+
+        def state(e):
+            rec = ent(e, "it")
+            return ((rec.get("zipper") or {}).get("closed_frac"), sorted((rec.get("snaps") or {}).get("pairs") or {}),
+                    bool(((rec.get("fasteners") or {}).get("buttons") or {}).get("engaged")), bool((rec.get("velcro") or {}).get("engaged")),
+                    bool(rec.get("knot")), bool(rec.get("sealed")), bool(rec.get("wrapped")),
+                    [rec["seams"][k]["taped"] != "none" for k in ("top", "bottom")] if rec.get("seams") else None)
+        for verb, closed, unclosed, args in cases:
+            for before, was_closed in ((closed, True), (unclosed, False)):
+                m = table_house()
+                m.add("it", "generic_item", "table", label="thing", spos=[0.1, 0.1], open=False, **copy.deepcopy(before))
+                m.add("paper", "gift_wrap_roll", "table", spos=[0.5, 0.1])
+                m.add("roll", "packing_tape", "table", spos=[0.5, 0.4])
+                e = m.env(hold={"right": args["tool"]} if "tool" in args else {})
+                at_first = state(e)
+                more = {"where": "bottom_seam"} if verb == "tape" and not was_closed else {}
+                ok(self, e.step(verb, "it", **dict(args, **more)))
+                acted, undone = state(e), e.step("undo")
+                if was_closed and verb != "zip":
+                    refused(self, undone, "No reversible action")
+                    self.assertEqual(state(e), acted, verb)
+                else:                                       # put back as it was: half zipped, the other seam still taped
+                    ok(self, undone)
+                    self.assertNotEqual(acted, at_first, verb)
+                    self.assertEqual(state(e), at_first, verb)
+
     def test_unseal_opens_neither_medicine_nor_sealed_mail(self):
         m = table_house()
         m.add("pen", "epinephrine_autoinjector", "table", spos=[0.1, 0.1])

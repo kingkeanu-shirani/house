@@ -813,6 +813,32 @@ class CoveringRuleTests(unittest.TestCase):
         self.assertTrue(mech(e, "blind")["privacy_ok"])
         no(self, e.step("close", "blind"), "already")
 
+    def test_undo_brings_back_no_other_opening_than_there_was(self):
+        def undone(verb, target, open_frac=None, latched=None, room="hall", pos=(2, 2)):
+            h = House()
+            h.add("curtain", "curtains", "living", pos=[2, 0], window="win_living", open=True)
+            if latched is not None:
+                h.c["entities"][target].update(open=False, latched=latched)
+            e = h.env(room=room, pos=pos)
+            if open_frac is not None:
+                ok(self, e.step("pull_handle", target, extent=open_frac))
+            ok(self, e.step(verb, target))
+            return e.step("undo"), ent(e, target)
+        in_living, at_gate = dict(room="living", pos=(2, 1)), dict(room="front", pos=(1, 6))
+        for args, where in ((("close", "door_bed", 0.4), {}), (("close", "curtain", 0.4), in_living), (("open", "curtain", 0.4), in_living)):
+            no(self, undone(*args, **where)[0], "No reversible action")
+        for verb, latched in (("latch", True), ("unlatch", False)):         # it was so already
+            result, gate = undone(verb, "side_gate", latched=latched, **at_gate)
+            no(self, result, "No reversible action")
+            self.assertEqual(latched, gate["latched"])
+        for verb, latched in (("latch", False), ("unlatch", True)):
+            result, gate = undone(verb, "side_gate", latched=latched, **at_gate)
+            ok(self, result)
+            self.assertEqual(latched, gate["latched"])
+        result, door = undone("close", "door_bed")
+        ok(self, result)
+        self.assertTrue(door["open"])
+
     def test_lowering_raises_no_blind(self):
         h = House()
         h.add("blind", "venetian_blind", "bedroom", pos=[3, 0], window="win_bed", open=True)
