@@ -329,6 +329,8 @@ A pass on one of these specs says a little less than its request:
   the home of a thing that lies about (a tablet's side table): it cannot be put back there.
 * Puddles and wet floors out of doors dry at the temperature the outdoor room was built with (21 C in generation 1, the
   start weather in generation 2), not at the weather's; what the robot is shown of the room is the weather's.
+* Some generation-1 flats have a gas furnace or boiler but no gas, so they never heat. The generation-1 digests pin them;
+  a generation-2 house has gas for its heating.
 * `metadata.features` of a generated house also lists drawn rooms that were not built (a half bath in a one-floor house,
   the one of patio and deck not chosen). Nothing reads it, and the generation-1 digests pin it.
 
@@ -386,6 +388,15 @@ Approximations to know about:
   gusts and bumps leave an idle robot's harm flags unchanged); harm flags that domain modules raise directly are
   attributed at each place that raises them. What the robot had set down is no longer its arranging once somebody else
   has moved it, but a thing it packed in or on something keeps its mark when a person carries that off with it.
+* The heat or cold of a room is the robot's when its own action cuts or gives a device's power. A breaker that trips
+  later on a load it plugged in, a gas valve it shut and a strip it switched while the grid was out are not counted.
+* A cord or cable pulls out only when the robot carries one end in its hands: what rides on a cart or on furniture it
+  pushes keeps its plugs and links however far it goes, and a device set down within arm's reach is not measured against
+  its data or charging cable again. The Ethernet cable between modem and router does nothing: the house stays online with
+  it pulled.
+* Old tank water keeps its age and bacteria when it is poured into a jug and back, but not when it goes through a plugged
+  sink or is scooped; boiling it in between does not clean it. Things other than vents recorded under a piece of
+  furniture (a coin under a sofa) still move along when it is pushed.
 * A stack member is judged against the top of the one below it (its declared surface, else its footprint) by the part
   that bears on it (its footprint or its foot); the centre of mass of the members above is not summed, so a stack is
   judged member by member. Folding furniture has its in-use size only through `open` and `open_size_m`.

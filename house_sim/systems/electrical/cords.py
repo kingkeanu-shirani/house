@@ -20,10 +20,13 @@ unplug(target=device [grip=plug_head|cord] | target=strip/outlet socket=n)
   * grip=cord damages the strain relief; unplugging running computers, critical or always-on
     devices has consequences handled by the device models (data loss, harms).
 """
-from ...kernel import geometry
+import math
+
+from ...kernel import body, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before
+from . import cables
 from . import common as C
 from . import percept
 from . import power as P
@@ -665,6 +668,16 @@ def _untied(ctx, result):
 # ----------------------------------------------------------------------------------------
 # unplug
 
+def plug_out(w, device):
+    """The plug is out of its receptacle, however it came out: no socket, no cord run, no trip cells of that cord."""
+    m = w.mut(device, cause=C.writer_cause(w, device, lambda: [device]))
+    m["plugged_in"], m["plug_seated"], m["outlet"] = False, 0.0, None
+    m["cord_hazard"], m["cord_cells"] = [], []
+    m.pop("_socket", None)
+    m.pop("cord_route", None)
+    set_floor_hazards(w, device, [])
+
+
 def _unplug_effects(ctx, device, grip):
     w = ctx.w
     rec = w.ent(device)
@@ -682,14 +695,7 @@ def _unplug_effects(ctx, device, grip):
             w.stat("electrical_hazard")
             C.harm(w, "electrical.touched_live_conductor:" + device)
     out = m.get("outlet")
-    m["plugged_in"] = False
-    m["plug_seated"] = 0.0
-    m.pop("_socket", None)
-    m["outlet"] = None
-    m["cord_hazard"] = []
-    m["cord_cells"] = []
-    m.pop("cord_route", None)
-    set_floor_hazards(w, device, [])
+    plug_out(w, device)
     if rec.get("relation") == "attached" and rec.get("location") == out:
         hand = ctx.free_hand()
         require(hand is not None, "You need a free hand to take it", "capability")
@@ -752,35 +758,51 @@ def unplug(ctx):
 
 
 # ----------------------------------------------------------------------------------------
-# tethers: walking away while holding a plugged-in corded device yanks the plug by its cord
+# tethers: walking away with one end of a cord or cable in the hands pulls it out once the other end is past its length
 
 def _tether_check(ctx, result):
     w = ctx.w
     state = w.s
-    for held in w.held_items():
-        rec = w.ent(held)
-        if not (rec.get("plug_required") and rec.get("plugged_in")) or rec.get("plug_in_place") == "wall":
+    ents = state["entities"]
+    here, pos = w.robot["room"], tuple(w.robot.get("pos") or (0, 0))
+    pulled = False
+
+    def past(end, reach):
+        """The end that stayed behind is farther from the hands than the cord reaches."""
+        room, cell = cell_of(state, end, toward=pos)
+        if room != here or cell is None:
+            return True
+        drop = body.hand_drop_m(state) - geometry.height_m(state, end)
+        return math.hypot(C.dist_cells(pos, cell) * geometry.CELL, drop) > reach
+
+    for dev in C.ids(w, "plug_devices"):
+        rec = ents.get(dev) or {}
+        if not rec.get("plugged_in") or rec.get("plug_in_place") == "wall":
             continue
-        out = rec.get("outlet")
-        if not out or out not in state["entities"]:
-            continue
-        o_room, o_cell = cell_of(state, out)
-        here = w.robot["room"]
-        pos = tuple(w.robot.get("pos") or (0, 0))
-        reach = C.num(rec.get("cord_length_m"), 1.8)
-        dist = 99.0 if o_room != here or o_cell is None else C.dist_cells(pos, o_cell) * geometry.CELL + 1.0
-        if dist > reach:
-            m = w.mut(held)
-            m["plugged_in"], m["plug_seated"], m["outlet"] = False, 0.0, None
-            m.pop("_socket", None)
-            m["strain_relief_damaged"] = True
+        out, carried = rec.get("outlet"), w.within(dev, "robot")
+        if out not in ents:                 # on its room's circuit, with no receptacle on record
+            gone = carried and (ctx.data.get("from_room") or here) != here
+        else:                               # a strip or cord carried too goes along: its own cord is what pulls
+            gone = carried != w.within(out, "robot") and past(out if carried else dev,
+                                                              C.num(rec.get("cord_length_m"), 1.8))
+        if gone:
+            plug_out(w, dev)
+            w.mut(dev)["strain_relief_damaged"] = True
             w.stat("damage")
-            C.harm(w, "electrical.pulled_by_cord:" + held, cause="walked_away_tethered")
-            C.event(w, "plug_yanked", held)
-            C.refresh(w)
+            C.harm(w, "electrical.pulled_by_cord:" + dev, cause="walked_away_tethered")
+            C.event(w, "plug_yanked", dev)
+            pulled = True
+    for link in cables.all_links(state, w):
+        carried = w.within(link["a"], "robot")
+        if (carried != w.within(link["b"], "robot")
+                and past(link["b" if carried else "a"], cables.lead_m(ents[link["cable"]]) + cables.SLACK_M)):
+            cables.slip_out(w, link["cable"])
+            pulled = True
+    if pulled:
+        C.refresh(w)
 
 
-for _name in ("move", "approach", "walk_to"):
+for _name in ("move", "approach", "walk_to", "step"):
     after(_name, order=60)(_tether_check)
 
 

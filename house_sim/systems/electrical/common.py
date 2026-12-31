@@ -395,6 +395,21 @@ def local_seconds(state):
     return now.hour * 3600 + now.minute * 60 + now.second
 
 
+def crossed(now, target_s, dt, offset_s=0.0):
+    """The second-of-day target_s fell in the last dt, which ended at the datetime now, on a clock offset_s ahead. Both
+    ends are kept to the millisecond, as time_s is, so windows that follow each other neither overlap nor leave a
+    gap."""
+    if target_s is None or dt <= 0:
+        return False
+    if dt >= 86400.0:
+        return True
+    end = round(now.hour * 3600 + now.minute * 60 + now.second + now.microsecond / 1e6 + offset_s, 3)
+    start, end = round(end - dt, 3) % 86400.0, end % 86400.0
+    if start <= end:
+        return start < target_s <= end
+    return target_s > start or target_s <= end
+
+
 def dst_shift_s(state, dt):
     """Seconds the wall clock jumped during the last dt (+3600 when daylight saving time began, -3600 when it ended,
     else 0)."""
@@ -491,6 +506,7 @@ PREDICATES = {
     "displays": lambda r: r.get("category") in ("tv", "monitor"),
     "tvs": lambda r: r.get("category") == "tv",
     "cells": lambda r: r.get("category") == "battery",
+    "rugs": lambda r: r.get("category") == "rug",
     "tool_packs": lambda r: str(r.get("part_type", "")).startswith("tool_pack"),
     "workstation": lambda r: r.get("category") == "monitor" or r.get("type") in ("laptop", "laptop_barrel", "computer_mouse", "keyboard"),
 }
@@ -521,6 +537,7 @@ INDEX_READS = {
     "displays": ("category",),
     "tvs": ("category",),
     "cells": ("category",),
+    "rugs": ("category",),
     "tool_packs": ("part_type",),
     "workstation": ("category", "type"),
 }

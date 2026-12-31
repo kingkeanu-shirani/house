@@ -28,7 +28,7 @@ from ...kernel.util import setup_state as _state
 from . import common as C
 from . import furnish as F
 from . import power as P
-from .cords import cell_of, cord_options
+from .cords import cell_of, cord_options, plug_fits
 
 
 def _room(ctx, value):
@@ -249,10 +249,31 @@ def h_devices(ctx, devices, outlet=None, route="along_wall"):
     return out
 
 
+OVERLOAD = 1.3        # of the rating: trips again within 9 minutes; on a British 20 A circuit two 3 kW heaters
+
+
+def _overloading(ctx, breaker, devices):
+    """A breaker that tripped on an overload had more than its rating on it. Where the given loads are less (two 1,500 W
+    heaters are 25 A at 120 V, but 13 A at 230 V) the appliances are the stronger models sold for this house's grid; a
+    plug that does not fit the receptacle becomes the region's."""
+    recs = [ctx.config["entities"][dev] for dev in devices]
+    drawn = sum(C.num(r.get("power_w")) for r in recs)
+    rating_w = C.num(breaker.get("rating_a"), 15.0) * C.voltage(ctx.config)
+    if drawn <= 0:
+        raise SpecError("electrical.overload: the devices need a power_w to have tripped the breaker")
+    for rec in recs:
+        if drawn <= rating_w:
+            rec["power_w"] = round(C.num(rec.get("power_w")) * OVERLOAD * rating_w / drawn, -1)
+        socket = (ctx.config["entities"].get(rec.get("outlet")) or {}).get("socket_type")
+        if rec.get("plug_type") and socket and not plug_fits(rec["plug_type"], socket):
+            rec.update(F.plug_props(ctx.config, grounded=True))
+
+
 @scenario_helper("electrical.overload")
 def h_overload(ctx, room, devices, trip=True, outlet=None):
     """Plug devices (ids) into receptacles of one branch circuit in `room`, switch them on and (optionally) trip the
-    breaker. Receptacles mounted for them join that circuit; floor appliances may stand beside the receptacle they use."""
+    breaker, which their loads then exceed (_overloading). Receptacles mounted for them join that circuit; floor
+    appliances may stand beside the receptacle they use."""
     rid = _room(ctx, room)
     oid = outlet or h_outlet(ctx, rid, free=0)["outlet"]
     bid = ctx.config["entities"][oid].get("circuit") or ctx.config["rooms"][rid].get("circuit")
@@ -267,6 +288,7 @@ def h_overload(ctx, room, devices, trip=True, outlet=None):
         ents[dev]["on"] = True
     if trip and bid:
         b = ents[bid]
+        _overloading(ctx, b, devices)
         b.update(tripped=True, on=True, handle="tripped", trip_count=1, last_trip={"time_s": -60.0, "reason": "overload"})
     F.settle(ctx.config)
     panel = ents[bid].get("panel") if bid else None

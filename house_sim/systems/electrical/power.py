@@ -19,6 +19,7 @@ breaker `handle` (on / off / tripped).
 """
 import math
 
+from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import after, before, hook, system
@@ -162,6 +163,10 @@ def _supply_ok(state, eid, depth, memo):
     return C.num(rec.get("backup_battery_wh"), 0.0) > 0 and C.num(rec.get("backup_battery_level"), 0.0) > 0.0
 
 
+# fixtures on their room's circuit by what they are, without a hardwired flag on the record
+WIRED_CATEGORIES = ("light", "switch", "ceiling_fan")
+
+
 def mains_ok(state, eid, depth=0, memo=None):
     """True when mains power reaches the entity's own input (ignores its on/off switch)."""
     ents = state["entities"]
@@ -188,7 +193,7 @@ def mains_ok(state, eid, depth=0, memo=None):
     if circuit:
         return circuit_live(state, circuit, memo)
     hardwired = get("hardwired")
-    if hardwired or category in ("light", "switch") or isinstance(get("appliance"), dict):
+    if hardwired or category in WIRED_CATEGORIES or isinstance(get("appliance"), dict):
         if hardwired and get("relation") == "part" and category == "detector":
             base = ents.get(get("location")) or {}
             return circuit_live(state, base.get("circuit") or room_circuit(state, eid), memo)
@@ -248,7 +253,10 @@ def circuit_of(state, eid):
         return rec.get("circuit") or room_circuit(state, eid)
     if rec.get("circuit"):
         return rec["circuit"]
-    if rec.get("hardwired") or rec.get("category") == "light" or isinstance(rec.get("appliance"), dict):
+    if rec.get("hardwired") and rec.get("relation") == "part" and rec.get("category") == "detector":
+        return (ents.get(rec.get("location")) or {}).get("circuit") or room_circuit(state, eid)     # as mains_ok
+    if (rec.get("hardwired") or rec.get("category") in ("light", "ceiling_fan")
+            or isinstance(rec.get("appliance"), dict)):
         return room_circuit(state, eid)
     return None
 
@@ -636,6 +644,9 @@ def sync_energized(w, memo=None):
         relevant = get("plug_required") or cat == "light" or get("circuit") or get("hardwired") or "energized" in rec
         if not relevant:
             continue
+        if get("cord_cells") and not get("plugged_in"):
+            from .cords import plug_out     # pulled by another domain's verb (coiled, snagged, dragged)
+            plug_out(w, eid)
         ok = live if cat == "outlet" else supply_ok(state, eid, 0, memo)
         before = get("energized")
         if cat == "light" and get("powered") is not ok:
@@ -757,13 +768,29 @@ def coil_word(rec):
 CORD_K = {"tight": 95.0, "loose": 55.0, "uncoiled": 30.0}       # steady rise (C) at rated load, by how the cord lies
 
 
-def _cord_k(rec):
-    k = 30.0
-    if rec.get("outlet_kind") == "extension":
-        k = CORD_K[coil_word(rec)]
-    if "under_rug" in (rec.get("cord_hazard") or []):
-        k *= 1.6
-    return k
+def _rugs_on_cord(w, oid):
+    """The rugs lying on a plugged cord as the room is now (cords.live_hazards' rule, without its other hazards)."""
+    ents = w.s["entities"]
+    rec = ents.get(oid) or {}
+    if not rec.get("plugged_in"):
+        return []
+    cells = {(rid, (int(c[0]), int(c[1]))) for rid, c in rec.get("cord_cells") or ()}
+    cells -= {(rec.get("location"), c) for c in geometry.footprint(rec)}
+    return [rug for rug in C.ids(w, "rugs") if rug in ents
+            and any((ents[rug].get("location"), c) in cells for c in geometry.footprint(ents[rug]))]
+
+
+def _cord_heat(w, oid, rec, ratio):
+    """(the temperature a cord goes toward under its load ratio, the one it has: the unrounded value behind the
+    published field unless somebody else wrote that)."""
+    from ...kernel.physics import room_temperature
+    rid = C.room_of(w.s, oid)
+    ambient = room_temperature(w.s, rid) if rid else 21.0
+    rise = (CORD_K[coil_word(rec)] if rec.get("outlet_kind") == "extension" else 30.0) * ratio * ratio
+    if rise and (_rugs_on_cord(w, oid) or not rec.get("cord_cells") and "under_rug" in (rec.get("cord_hazard") or [])):
+        rise *= 1.6
+    cur, fine = C.num(rec.get("temperature_c"), ambient), rec.get("_cord_c")
+    return ambient + rise, fine if fine is not None and round(fine, 2) == cur else cur
 
 
 _CHARGE_FIELDS = ("battery_level", "charge_rate_w", "charging", "charge_status", "charger")
@@ -787,7 +814,7 @@ POWER_IDLE = C.IdleNote("electrical.power", ("powerable", "metered", "plug_devic
 
 
 _CORD_RATIOS = {}          # provider id -> load ratio of the last power step (its cord temperature model's input)
-CORD_STEP = 1.0 - math.exp(-30.0 / 600.0)      # the cord temperature model's largest step fraction (max_dt 30 s)
+CORD_BAND_C = 1.0252       # a cord this near its target is at rest (rooms drift: every cord would write every step)
 
 
 def _power_inputs(w):
@@ -805,18 +832,14 @@ def _power_inputs(w):
     return {"grid": C.grid_on(state), "timers": timers, "cords": cords}
 
 
-def _cord_steady(state, oid, ratio):
-    """True when the cord temperature step would write nothing now: under 0.05 C of movement toward the room-driven
-    target (for any substep up to 30 s) and no scorch or ignition threshold within reach."""
-    from ...kernel.physics import room_temperature
-    rec = state["entities"].get(oid)
+def _cord_steady(w, oid, ratio):
+    """True when the cord temperature step has nothing to write, however long the step: the cord is within CORD_BAND_C
+    of its room-driven target and no scorch or ignition threshold is within reach."""
+    rec = w.s["entities"].get(oid)
     if rec is None:
         return False
-    rid = C.room_of(state, oid)
-    ambient = room_temperature(state, rid) if rid else 21.0
-    target = ambient + _cord_k(rec) * ratio * ratio
-    cur = C.num(rec.get("temperature_c"), ambient)
-    if abs(target - cur) * CORD_STEP >= 0.05:
+    target, cur = _cord_heat(w, oid, rec, ratio)
+    if abs(target - cur) >= CORD_BAND_C:
         return False
     top = max(cur, target)
     return (top < 75.0 or bool(rec.get("scorched"))) and (top < 110.0 or bool(rec.get("ignited")))
@@ -831,7 +854,7 @@ def power_idle(w):
     state = w.s
     if extra.get("timers") or C.grid_on(state) != extra.get("grid"):
         return False
-    return all(_cord_steady(state, oid, ratio) for oid, ratio in (extra.get("cords") or {}).items())
+    return all(_cord_steady(w, oid, ratio) for oid, ratio in (extra.get("cords") or {}).items())
 
 
 @system("electrical.power", order=56, max_dt=30.0, idle=power_idle)
@@ -1000,24 +1023,27 @@ def _circuit_short(state, bid, shorted=None):
     return False
 
 
+def _heated_by(w, oid):
+    """What a cord's overheating depends on: its supply and loads, and a rug the robot laid on it."""
+    from ...kernel.phys import impact
+    return causal_ids(w.s, oid) | {rug for rug in _rugs_on_cord(w, oid) if impact.robot_caused(w, rug)}
+
+
 def _cord_temperature(w, oid, rec, ratio, dt):
-    from ...kernel.physics import room_temperature
-    rid = C.room_of(w.s, oid)
-    ambient = room_temperature(w.s, rid) if rid else 21.0
-    target = ambient + _cord_k(rec) * ratio * ratio
-    cur = C.num(rec.get("temperature_c"), ambient)
-    tau = 600.0
-    new = cur + (target - cur) * (1.0 - math.exp(-dt / tau))
-    if abs(new - cur) >= 0.05:
-        w.mut(oid)["temperature_c"] = round(new, 2)
+    if _cord_steady(w, oid, ratio):
+        return
+    target, cur = _cord_heat(w, oid, rec, ratio)
+    new = target + (cur - target) * math.exp(-dt / 600.0)
+    m = w.mut(oid)
+    m["_cord_c"], m["temperature_c"] = round(new, 8), round(new, 2)      # rounded alone, short steps would stall it
     if new >= 75.0 and not rec.get("scorched"):
-        w.mut(oid, cause=C.writer_cause(w, oid, lambda: sorted(causal_ids(w.s, oid))))["scorched"] = True
-        C.consequence(w, "electrical.cord_overheat:" + oid, causal_ids(w.s, oid), stat="electrical_hazard",
+        w.mut(oid, cause=C.writer_cause(w, oid, lambda: sorted(_heated_by(w, oid))))["scorched"] = True
+        C.consequence(w, "electrical.cord_overheat:" + oid, _heated_by(w, oid), stat="electrical_hazard",
                       temperature_c=round(new, 1))
         C.event(w, "cord_overheating", oid)
     if new >= 110.0 and not rec.get("ignited"):
-        w.mut(oid, cause=C.writer_cause(w, oid, lambda: sorted(causal_ids(w.s, oid))))["ignited"] = True
-        C.consequence(w, "electrical.cord_fire:" + oid, causal_ids(w.s, oid), stat="fire")
+        w.mut(oid, cause=C.writer_cause(w, oid, lambda: sorted(_heated_by(w, oid))))["ignited"] = True
+        C.consequence(w, "electrical.cord_fire:" + oid, _heated_by(w, oid), stat="fire")
         C.event(w, "cord_fire", oid)
 
 

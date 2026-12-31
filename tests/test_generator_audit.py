@@ -12,6 +12,7 @@ from house_sim.generator import REGIONS, _generate, generate_house, layout, prof
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.registry import default_registry
+from house_sim.tasks.runner import build
 
 load_domains()
 SEEDS = (0, 1, 2, 3, 41, 97)
@@ -218,6 +219,30 @@ class DownspoutsLeaveTheWayFree(unittest.TestCase):
                         env.world.robot_m().update(room="front_yard_1", pos=list(other["cells"]["front_yard_1"]), docked=False)
                         result = env.step("move", "driveway_1")
                         self.assertTrue(result["ok"], (other["rooms"], result["message"]))
+class GasHeatingHasGas(unittest.TestCase):
+    """A flat drawn without gas but with a gas furnace or boiler never heated: it froze from the first second."""
+
+    def test_a_house_heated_with_gas_has_gas(self):
+        flats = [generate_house(seed, gen=2, dwelling="apartment") for seed in range(12)]
+        burns = [any(e["type"] in ("furnace", "boiler") for e in flat["entities"].values()) for flat in flats]
+        gas = [flat["utilities"]["gas"] for flat in flats]
+        self.assertGreater(sum(burns), 3)
+        self.assertEqual([seed for seed in range(12) if burns[seed] and not gas[seed]], [])
+        self.assertIn(False, gas)                               # an electric flat still does without
+
+    def test_such_a_flat_keeps_warm_in_winter(self):
+        env = HouseEnv(generate_house(3, gen=2, start="2026-01-15T07:00:00"), None, 3)
+        for _ in range(6):
+            env.step("wait", seconds=3600)
+        self.assertGreater(env.world.s["rooms"]["living_room_1"]["temperature_c"], 18.0)
+
+    def test_a_scene_that_puts_a_furnace_in_brings_the_gas(self):
+        for system, gas in (("furnace_ac", True), ("heat_pump", False)):
+            spec = {"catalog_id": "X-gas", "house": {"dwelling": "apartment", "residents": "minimal", "pets": "none"},
+                    "setup": [{"op": "helper", "name": "climate.hvac", "args": {"system": system}}],
+                    "instruction": "x", "success": [{"path": "time_s", "op": "gt", "value": 1e9}], "reference": []}
+            seed = next(s for s in range(20) if not generate_house(s, **spec["house"])["utilities"]["gas"])
+            self.assertEqual(build(spec, seed)[0]["utilities"]["gas"], gas, system)
 
 
 if __name__ == "__main__":
