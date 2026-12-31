@@ -1258,6 +1258,49 @@ class SurfaceTests(unittest.TestCase):
             ok(self, env.step("wait", seconds=7200))
         self.assertEqual(shows, [True, True, True, True, True, False, True])
 
+    def test_spoiled_paint_is_sanded_off_a_patch_and_done_again(self):
+        for state, spoil, word in (({"state": "filled_wet", "dry_at": 1800.0}, ("paint",), "bubbled"),
+                                   ({"state": "sanded"}, ("primer", "paint", "paint"), "lifted")):
+            m = self.wall()
+            m.c["entities"]["wall"]["holes"][0].update(state)
+            env = m.env(pos=(3, 1), hold={"right": "brush", "left": "block"})
+            for can in spoil:
+                ok(self, env.step("paint", "wall", paint=can, spot="h1", tool="brush"))
+            ok(self, env.step("wait", seconds=7200))
+            for can in ("primer", "paint"):                         # painted over: it still shows
+                ok(self, env.step("paint", "wall", paint=can, spot="h1", tool="brush"))
+                ok(self, env.step("wait", seconds=7200))
+            hole = ent(env, "wall")["holes"][0]
+            self.assertTrue(hole[word] and hole["visible"], word)
+            ok(self, env.step("sand", "wall", spot="h1", tool="block"))
+            for can, shows in (("paint", True), ("primer", True), ("paint", False)):    # the bare patch needs its primer
+                ok(self, env.step("paint", "wall", paint=can, spot="h1", tool="brush"))
+                ok(self, env.step("wait", seconds=7200))
+                self.assertEqual(ent(env, "wall")["holes"][0]["visible"], shows, (word, can))
+
+    def test_a_light_sanding_between_two_good_coats_spoils_nothing(self):
+        env = self.wall(holes=((6.0, "sanded"),)).env(pos=(3, 1), hold={"right": "brush", "left": "block"})
+        for can in ("primer", "paint", "paint"):
+            ok(self, env.step("paint", "wall", paint=can, spot="h1", tool="brush"))
+            ok(self, env.step("wait", seconds=7200))
+            ok(self, env.step("sand", "wall", spot="h1", tool="block"))
+        hole = ent(env, "wall")["holes"][0]
+        self.assertEqual((hole["state"], hole["coats"], hole["visible"]), ("painted", 2, False))
+
+    def test_a_lifted_coat_is_sanded_off_the_wall_once_it_is_dry(self):
+        m = self.wall(holes=())
+        m.c["entities"]["paint"]["amount_l"] = 3.7
+        env = m.env(pos=(3, 1), hold={"right": "brush", "left": "block"})
+        for _ in range(2):
+            ok(self, env.step("paint", "wall", paint="paint", area="wall", tool="brush"))
+        self.assertTrue(ent(env, "wall")["paint_lifted"])
+        refused(self, env.step("sand", "wall", tool="block"))                               # still wet
+        ok(self, env.step("wait", seconds=7200))
+        ok(self, env.step("sand", "wall", tool="block"))
+        wall = ent(env, "wall")
+        self.assertEqual((wall.get("paint_lifted"), wall["paint_coats"], wall["paint_coverage"]), (None, 0, 0.0))
+        refused(self, env.step("sand", "wall", tool="block"), "precondition")                 # nothing left to sand
+
     def test_a_wall_is_judged_by_the_coats_on_top(self):
         for cans, coats, right in ((("paint", "paint"), 2, True), (("primer", "paint", "paint"), 2, True),
                                    (("wrongpaint", "paint", "paint"), 2, True),
@@ -1437,6 +1480,21 @@ class SurfaceTests(unittest.TestCase):
 
 # ======================================================================================
 class SharpeningTests(unittest.TestCase):
+    def test_a_rounded_edge_is_whole_again_once_it_is_ground_sharp(self):
+        m = Mini()
+        m.add("chef", "generic_item", "kitchen", pos=[1, 1], label="chef knife", tool_kind="chef_knife", sharpness=0.9, hazards=["sharp"],
+              safe_grips=["handle"], edge_angle_deg=20.0)
+        m.add("stone", "whetstone", "kitchen", pos=[1, 1], wetness=1.0)
+        m.add("pull", "pull_through_sharpener", "kitchen", pos=[1, 1])
+        for tool, few, more in (("stone", dict(angle_deg=20, strokes=1), dict(angle_deg=20, strokes=20)),
+                                ("pull", dict(strokes=1), dict(strokes=6))):
+            env = m.env(room="kitchen", pos=(1, 2), hold={"right": "stone", "left": "pull"})
+            ok(self, env.step("sand", "chef", tool="stone", angle_deg=35, strokes=20))
+            ok(self, env.step("sand", "chef", tool=tool, **few))
+            self.assertTrue(ent(env, "chef")["edge_rounded"], tool)
+            ok(self, env.step("sand", "chef", tool=tool, **more))
+            self.assertNotIn("edge_rounded", ent(env, "chef"), tool)
+
     def test_knives_on_stone_and_pull_through(self):
         m = Mini()
         m.add("chef", "generic_item", "kitchen", pos=[1, 1], label="chef knife", tool_kind="chef_knife", sharpness=0.3, hazards=["sharp"],
