@@ -1707,6 +1707,21 @@ class SightIntegrationTests(unittest.TestCase):
         self.assertEqual(camera.device_frame(env.world.s, "cam_1"), ["ann", "box_1"])
         self.assertEqual(camera.device_frame(env.world.s, "box_1"), [])
 
+    def test_a_camera_shows_a_door_wherever_the_robot_stands(self):
+        """A door has one box, on the robot's side of the wall: the picture of a camera lost it when the robot went out."""
+        scene = {"cam_1": item("lab", size=(0.09, 0.03, 0.03), pos=[3, 4], label="camera", mounted=True,
+                               mount_height_m=1.5, view={"camera": {"hfov_deg": 78, "facing_deg": 0.0}}),
+                 "door_1": {"type": "door", "location": "lab", "connects": ["hall", "lab"], "open": False, "pos": [11, 4]},
+                 "bolt_1": item("door_1", size=(0.1, 0.05, 0.1), relation="part", z_m=1.2, label="deadbolt")}
+        for robot in ({"room": "lab", "pos": [1, 1]}, {"room": "hall", "pos": [2, 1]}):
+            cfg = config(scene, robot=robot)
+            cfg["connections"] = {"c": {"rooms": ["hall", "lab"], "cells": {"lab": [11, 4], "hall": [0, 3]},
+                                        "kind": "doorway", "door": "door_1"}}
+            state = HouseEnv(cfg, seed=0, camera="geometric").world.s
+            self.assertEqual(camera.device_frame(state, "cam_1"), ["bolt_1", "door_1", "light_1"], robot)
+            self.assertEqual(sight.entity_box(state, "door_1").rid, robot["room"])
+        self.assertEqual(sight.entity_box(state, "door_1", rid="lab").x1, 6.0)
+
 
 def door_config(entities=None, door_open=True, doorway=(0, 4), **kw):
     """The lab with its hall door: a hinged door on the lab's west wall at `doorway` swinging into the lab; the robot

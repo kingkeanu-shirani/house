@@ -2665,7 +2665,7 @@ def _watch_specs(w, specs):
             elif target in state["entities"] or target in state.get("people", {}) or target in state.get("pets", {}):
                 f = sight.sees_entity(state, viewer, target)
                 if f > 0.0:
-                    box = sight.entity_box(state, target)
+                    box = sight.entity_box(state, target, rid=viewer.rid)
                     size, centre = max(_box_size(box), sight.lying_length_m(state, target)), _box_centre(box)
                     light = sight.light_at(state, viewer.rid, centre, beams, ambient)
             else:
@@ -3284,7 +3284,7 @@ def device_frame(state, eid):
         fraction = sight.sees_entity(state, viewer, target, geom, cmap)
         if fraction <= 0.0:
             continue
-        box = sight.entity_box(state, target, cmap)
+        box = sight.entity_box(state, target, cmap, viewer.rid)
         if box is None:
             continue
         centre = _box_centre(box)

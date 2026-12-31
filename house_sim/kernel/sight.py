@@ -520,15 +520,29 @@ def _axis_front(deg):
 
 
 # ----- placement: boxes, relations, containers ---------------------------------------------------------------------------
-def entity_box(state, eid, cmap=None):
+def entity_box(state, eid, cmap=None, rid=None):
     """Box(rid, x0, y0, x1, y1, z0, z1, yaw) of an entity, person or pet in its room frame (5.3), or None when it is
     not placed. Room-located: its footprint (xy_m or pos; rot 90/270 swaps the sides) from geometry.height_m up; on a
     surface: the parent's corner plus spos (axes swapped for a parent at rot 90/270, as people.aim_at does), centred
     when spos is absent; in a container: its inner_spos or the deterministic row packing (5.4e); under or behind a
     support: centred under it / in its back gap; hung: below the hook; part/attached: centred in the parent; held: in
-    front of the robot at carry height; carried by a person or pet: at their cell. cmap: children_map(state)."""
-    placed = _place(state, eid, cmap)
+    front of the robot at carry height; carried by a person or pet: at their cell. A door between rooms is on the
+    robot's side of its wall, or on the side of rid when given. cmap: children_map(state)."""
+    placed = _place_in(state, eid, rid, cmap)
     return placed[0] if placed else None
+
+
+def _place_in(state, eid, rid, cmap=None):
+    """_place for a viewer in room rid, whoever that is: a door between rooms, and what is on it, is on the robot's
+    side of its wall (_door_place), so for another viewer it is placed as if the robot stood in the viewer's room."""
+    placed = _place(state, eid, cmap)
+    if rid is not None and placed is not None and placed[0].rid != rid:
+        rec = state["entities"].get(eid)
+        while rec is not None and "connects" not in rec:
+            rec = state["entities"].get(rec.get("location"))
+        if rec is not None and rid in (rec["connects"] or ()):
+            return _place_new(dict(state, robot=dict(state["robot"], room=rid)), eid, None, 0)
+    return placed
 
 
 def _place(state, eid, cmap=None, _depth=0):
@@ -2338,8 +2352,8 @@ def visible_fraction(state, eid, eye, geom=None, vs=None, cmap=None):
     """(fraction, best_point): the mean transmission of an entity's sample points from an eye in any direction
     (heading-independent line of sight), rounded to a quarter, and its best-seen sample (None when nothing is seen).
     Held items are always fully visible to the robot's own cameras; things in other rooms are not visible."""
-    placed = _place(state, eid, cmap)
     rid, _, _, _, ignore = _eye_of(eye)
+    placed = _place_in(state, eid, rid, cmap)
     if placed is None or placed[0].rid != rid:
         return 0.0, None
     box, rel = placed
@@ -2431,7 +2445,7 @@ def sees_entity(state, viewer, eid, geom=None, cmap=None):
     rounded to a quarter (0.0 when it is in another room or out of frame)."""
     if str(getattr(viewer, "kind", "")).startswith("aperture:"):
         return aperture_sees(state, viewer, eid, cmap)      # a viewer outside, looking in through an opening (5.8)
-    placed = _place(state, eid, cmap)
+    placed = _place_in(state, eid, viewer.rid, cmap)
     if placed is None or placed[0].rid != viewer.rid:
         return 0.0
     box, rel = placed
@@ -3030,7 +3044,7 @@ def aperture_sees(state, viewer, eid, cmap=None, world=None):
     opening): the in-frame samples' transmissions through it, times what it passes, rounded to a quarter; 0 when its
     middle stands deeper than 1 m behind daylit glass (_reflects) or in another room."""
     op, factor = viewer_opening(state, viewer)
-    placed = _place(state, eid, cmap)
+    placed = _place_in(state, eid, op and op.room, cmap)
     if op is None or factor <= 0.0 or placed is None or placed[0].rid != op.room:
         return 0.0
     box, rel = placed
