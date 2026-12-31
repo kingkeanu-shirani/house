@@ -1307,17 +1307,20 @@ def fertilize(ctx):
         if float(dose) > target_dose * 1.5:
             issues.append("too_strong")
             P.harm(w, plant_id, 0.15, "fertilizer too concentrated: root burn")
-        last = w.ent(plant_id).get("last_fed_s")
+        now, last = float(w.s.get("time_s", 0.0)), w.ent(plant_id).get("last_fed_s")
         interval = float(pinfo.get("interval_days", 14)) * C.DAY
-        if last is not None and float(w.s.get("time_s", 0.0)) - float(last) < interval * 0.7:
+        portion = last is not None and now - float(last) <= P.SPELL_S       # of the feeding begun at `last`, no new one
+        if last is not None and not portion and now - float(last) < interval * 0.7:
             issues.append("not_due")
-        pm2 = w.mut(plant_id)
-        pm2["last_fed_s"] = w.s.get("time_s", 0.0)
+        if not portion:
+            w.mut(plant_id)["last_fed_s"] = now
         for issue in issues:
             C.stat(w, "fertilizer_" + issue)
         if issues:
             C.stat(w, "chemical_misuse")
-        C.set_status(w, plant_id, fed=True, fed_dose_ml_per_l=round(float(dose), 3), feed_issues=issues,
+        earlier = (w.ent(plant_id).get("_op_status") or {}).get("feed_issues", []) if portion else []
+        C.set_status(w, plant_id, fed=True, fed_dose_ml_per_l=round(float(dose), 3),
+                     feed_issues=issues + [i for i in earlier if i not in issues],
                      dose_ok=abs(float(dose) - target_dose) <= 0.1 * target_dose + 1e-9)
         P.watering_check(w, plant_id, used, before)
         P.plant_status(w, plant_id)

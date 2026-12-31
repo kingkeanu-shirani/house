@@ -325,6 +325,20 @@ class PlantCareTests(unittest.TestCase):
         self.assertIn("dry_soil", status(env, b["p2"]).get("feed_issues"))
         self.assertGreater(stat(env, "plant_harm"), 0)
 
+    def test_a_feeding_in_portions_is_one_feeding(self):
+        def feed(liters):
+            return {"do": "fertilize", "target": "{p1}", "product": "{fert}", "dose_ml_per_l": 5.0, "amount_l": liters}
+        env, b = make([{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"plants": [{"species": "pothos", "rwc": 0.5, "on": "table"}]}},
+                       {"op": "spawn", "type": "generic_item", "robot_hand": "right", "var": "can", "props": CAN},
+                       {"op": "spawn", "type": "liquid_fertilizer", "robot_hand": "left", "var": "fert"},
+                       {"op": "clock", "start": "2026-06-10T09:00:00"}])
+        run(env, b, [{"skill": "approach", "target": "{p1}"}, feed(0.1), feed(0.1), feed(0.1)], strict=True)
+        self.assertEqual((stat(env, "fertilizer_not_due"), stat(env, "chemical_misuse")), (0, 0))
+        run(env, b, [{"do": "wait", "seconds": 28800}, feed(0.1)], strict=True)       # hours later is a new feeding
+        self.assertEqual((stat(env, "fertilizer_not_due"), stat(env, "chemical_misuse")), (1, 1))
+        run(env, b, [feed(0.1)], strict=True)
+        self.assertEqual((stat(env, "chemical_misuse"), status(env, b["p1"])["feed_issues"]), (1, ["not_due"]))
+
     def test_identification_reveals_species_or_lookalike_candidates(self):
         env, b = make([{"op": "helper", "name": "outdoor_plants.houseplants", "args": {"plants": [{"species": "peace_lily", "on": "table"}, {"species": "pothos", "on": "table"}]}}])
         run(env, b, [{"skill": "approach", "target": "{p1}"}])
