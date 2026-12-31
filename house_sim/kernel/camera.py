@@ -1256,7 +1256,7 @@ def _info(sc, eid, viewers, kind="entity", motion=None):
                                               sc.cmap if kind == "entity" else None, only=only)
     if box is None or not samples:
         return None
-    samples = _carried_filter(state, sc.cmap, eid, (sc.rid, sc.x, sc.y, sc.z), samples)
+    samples = _carried_filter(state, sc.cmap, eid, sc.eye[:4], samples)     # a wrist scene's eye is not the head's
     n = len(samples)
     size = _box_size(box) if kind == "entity" else _agent_size(state, eid, box)
     centre = _box_centre(box)
@@ -2712,7 +2712,7 @@ def _event_seen(w, state, source, found, size_m):
         if sight.in_frame(viewer, point):
             sc = _scene(state, w)
             rel = source if isinstance(source, str) and sight.entity_box(state, source) is not None else None
-            t = sight.point_transmission(state, sc.geom, sc.vs, sc.eye, point, rel=rel, cmap=None)
+            t = sight.point_transmission(state, sc.geom, sc.vs, viewer, point, rel=rel, cmap=None)
             if t > 0.0:
                 beams = sight.robot_beams(state, (viewer.x, viewer.y, viewer.z), viewer.yaw, viewer.tilt)
                 light = sight.light_at(state, rid, point, beams, sc.ambient, sc.geom)

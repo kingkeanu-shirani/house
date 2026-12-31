@@ -1147,6 +1147,22 @@ class VisualEventTests(unittest.TestCase):
         self.assertEqual([e["what"] for e in obs["camera"]["events"]], ["a flash"])
         self.assertEqual((obs["camera"]["events"][0]["dist"], obs["camera"]["events"][0]["bearing_deg"]), ("mid", 0.0))
 
+    def test_an_event_behind_the_carried_load_is_missed_as_its_frames_show(self):
+        """The event rule left out the load the robot carries: a spill on floor its frames did not show was seen."""
+        basket = {"basket_1": item("robot", size=(0.6, 0.4, 0.3), label="laundry basket", held_hand="both")}
+        cells = [[4, 4], [5, 4], [6, 4], [7, 4]]
+        seen = {}
+        for hold in (False, True):
+            env = env_of(basket if hold else None, pos=(2, 4),
+                         robot={"hands": {"left": "basket_1", "right": "basket_1"}} if hold else {})
+            env.step("look", target="down")
+            seen[hold] = [camera.sees_event(env.world, at=c, room="lab", z=0.02) for c in cells]
+            if hold:
+                shown = camera.step_view(env).seen["lab"]
+                self.assertEqual(seen[hold], [tuple(c) in shown for c in cells])
+                self.assertTrue(camera.sees_event(env.world, source="basket_1"))    # its own load hides nothing of it
+        self.assertEqual(seen, {False: [True] * 4, True: [False, False, False, True]})
+
     def test_room_mode_logs_the_event_exactly_and_nothing_else(self):
         env = env_of(camera_mode="room")
         env.world.begin()
@@ -1396,6 +1412,18 @@ class SightIntegrationTests(unittest.TestCase):
         self.assertEqual(listed[False], ["toy_1", "toy_2", "toy_3"])
         self.assertEqual(listed[True], ["toy_3"])
         self.assertLess(coverage[True], coverage[False])
+
+    def test_a_carried_basket_hides_nothing_from_the_wrist_camera(self):
+        """What a peek framed was filtered with the load in front of the head, so it was missing from the observation."""
+        scene = {"bin_1": {"type": "box", "location": "lab", "pos": [3, 4], "open": True, "accepts_items": True,
+                           "size_m": [0.4, 0.4, 0.4]},
+                 "ring_1": item("bin_1", relation="in", label="ring"),
+                 "basket_1": item("robot", size=(0.6, 0.4, 0.3), label="laundry basket", held_hand="both")}
+        env = env_of(scene, pos=(2, 4), robot={"hands": {"left": "basket_1", "right": "basket_1"}})
+        self.assertNotIn("ring_1", env.observe()["visible_entities"])
+        self.assertTrue(env.step("peek", target="bin_1", where="inside")["ok"])
+        self.assertIn("ring_1", env.observe()["visible_entities"])
+        self.assertEqual(camera.acuity(env, "ring_1")["view"]["via"], "wrist")
 
     def test_wall_mounted_fixtures_sit_flush_on_their_wall(self):
         """Stage-B review (camera, medium): a switch, outlet, vent, thermostat or window on a south or east wall was
