@@ -2085,7 +2085,7 @@ author no longer classifies). The record names the file the debt is charged to.
 
 | Outcome on held-out seeds | Allowed |
 |---|---|
-| Infeasible seed (setup raised a `SpecError` naming a missing room, fixture or space; a built task already violated at t = 0 is a spec failure) | replaced by the next derived seed; more than 20 % infeasible, replacements included, fails G6 (add `house.require`) |
+| Infeasible seed (setup raised a `SpecError` naming a missing room, fixture or space; a built task already violated at t = 0 is a spec failure) | replaced by the next derived seed of its variant; more than 20 % infeasible, replacements included, fails G6 (add `house.require`) |
 | Initial state or idle pass | 0 |
 | Wrong plan passes, or fails for an unexpected reason | 0 |
 | Battery requirement broken | 0 (rate bounds over V; the battery does not run on H, 16.2) |

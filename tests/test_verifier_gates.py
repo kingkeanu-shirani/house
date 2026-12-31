@@ -499,6 +499,15 @@ class HeldoutStageTests(unittest.TestCase):
         self.assertEqual(len(record["heldout"]["infeasible"]), 4)       # 4 of 12: both replacements failed too
         self.assertFalse(record["gates"]["G6"])
 
+    def test_each_lost_house_of_a_spec_with_variants_is_replaced_by_one_of_its_variant(self):
+        spec = book_spec(variants=[{"title": "a"}, {"title": "b"}, {"title": "c"}])
+        for lost in (1, 2):
+            _, rounds = self.run_full(spec, infeasible=lost, workers=1)
+            first, more = rounds[0][0][1], rounds[1][0][1]
+            self.assertEqual(sorted(spec_mod.variant_index(spec["catalog_id"], s, 3) for s in more),
+                             sorted(spec_mod.variant_index(spec["catalog_id"], s, 3) for s in first[:lost]))
+            self.assertFalse(set(first) & set(more))
+
     def test_a_house_that_starts_solved_is_a_pass(self):
         self.assertTrue(self.run_full(book_spec())[0]["gates"]["G6"])
         record, _ = self.run_full(book_spec(), bad={"initial_fails": False})

@@ -2996,11 +2996,10 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
         hmerged = {"mode": EVAL_GEOM, "trials": held_out(H)}
         infeasible = unbuilt(hmerged["trials"])
         if infeasible:
-            # an infeasible seed is replaced by the next derived seed (16.4)
+            # an infeasible seed is replaced by the next derived seed of its variant (16.4)
             more_stream = private_mod.heldout_stream(spec, key, shash) if not public else \
                 seeds_mod.heldout_stream(spec, shash)
-            extra_seeds = seeds_mod.select_heldout(more_stream, cid, n_variants, n=len(infeasible),
-                                                   skip=set(H))
+            extra_seeds = seeds_mod.replacements(more_stream, cid, n_variants, infeasible, skip=H)
             if extra_seeds:
                 hmerged["trials"] = held_out(H + extra_seeds) if branchy else hmerged["trials"] + held_out(extra_seeds)
         held = _heldout_record(hmerged, public, unbuilt(hmerged["trials"]), len(H))     # the replacements count too

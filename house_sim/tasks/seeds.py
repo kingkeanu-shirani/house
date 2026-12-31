@@ -237,6 +237,20 @@ def select_heldout(stream, catalog_id, n_variants, n=HELDOUT_N, cap=HELDOUT_CAP,
     return out
 
 
+def replacements(stream, catalog_id, n_variants, lost, skip=()):
+    """One more seed of the stream for each lost one, of the same variant, so that every variant keeps its seeds (16.4)."""
+    short = [variant_index(catalog_id, seed, n_variants) for seed in lost]
+    out, skip = [], set(skip)
+    for seed in stream:
+        if not short:
+            break
+        variant = variant_index(catalog_id, seed, n_variants)
+        if seed not in skip and variant in short:
+            short.remove(variant)
+            out.append(seed)
+    return out
+
+
 def heldout_public(spec, spec_hash=None, skip=()):
     """H_pub(spec) (16.1): 10 public held-out seeds with every variant on at least 2 (cap 16)."""
     full, n_variants = _variants(spec)
