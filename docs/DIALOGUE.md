@@ -458,7 +458,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | item | budget | measured |
 |---|---|---|
 | `ask` (subject resolution, fact match, route) | 2 ms | 0.06 ms (a handle), 0.6-0.8 ms (words), up to 1.6 ms (a word naming many things) |
-| `report` | 1 ms | 0.03-0.09 ms |
+| `report` | 1 ms | 0.6-1.2 ms, on one thing or on the whole house, and about 0.03 ms more for each report given before (`tools/sweep_bench.py`; up to 2.2 ms on a busy machine) |
 | `mind.update` per step (900-entity house) | 1.0 ms | 0.15-0.3 ms, plus the perceived set it shares (0.4-1.0 ms) |
 | vocabulary load | 20 ms | about 2 ms |
 

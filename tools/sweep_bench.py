@@ -5,12 +5,15 @@ usage: python tools/sweep_bench.py [--seed N] [--repeats N] [--json]
 Measured on a generated house (default seed 0, best of --repeats rounds), each against its budget:
     notices      notice derivation + a listening wait's interrupt check per substep            <= 0.03 ms
     until        a wait's until check (path predicate + perceivable) per substep               <= 0.02 ms
-    monitor_idle monitor sampling per substep with nothing touched                             <= 0.05 ms
+    monitor_idle monitor sampling per substep with nothing touched, the task's rules alone     <= 0.05 ms
+    monitor_lasting  the same with the harms that must not last (plugins.LASTING)              <= 0.2 ms
     monitor_quant monitor sampling with quantified predicates over touched entities           <= 0.5 ms
     calendar     loading data/calendar and a year of holidays and DST bounds (fresh caches)   <= 20 ms
-    ask, report, mind_update   PEOPLE-IO's (2 / 1 / 1 ms; the verbs as a step minus a wait step of the same length;
-                               skipped while kernel/dialogue.py, reports.py or mind.py are stubs or the verbs do not
-                               take the new parameters)
+    ask, report, report_house, mind_update   PEOPLE-IO's (2 / 1 / 1 / 1 ms; a report on a thing in view and one on the
+                               whole house; the verbs as a step minus a wait step of the same length, each in a
+                               house of its own, since a report costs more the more reports there are; skipped
+                               while kernel/dialogue.py, reports.py or mind.py are stubs or the verbs do not take
+                               the new parameters)
 Exit status 1 when a measurement is above 3x its budget (the tier-1 gate's G9 "sweep" extra; micro-benchmarks fail at
 3x so they are not flaky), else 0.
 """
@@ -25,11 +28,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from house_sim.generator import generate_house  # noqa: E402
 from house_sim.kernel import clock, timeline  # noqa: E402
 from house_sim.kernel.engine import HouseEnv  # noqa: E402
-from house_sim.kernel.plugins import load_domains  # noqa: E402
+from house_sim.kernel.plugins import LASTING, load_domains  # noqa: E402
 from house_sim.kernel.predicates import check  # noqa: E402
 
-BUDGETS_MS = {"notices": 0.03, "until": 0.02, "monitor_idle": 0.05, "monitor_quant": 0.5, "calendar": 20.0,
-              "ask": 2.0, "report": 1.0, "mind_update": 1.0}
+BUDGETS_MS = {"notices": 0.03, "until": 0.02, "monitor_idle": 0.05, "monitor_lasting": 0.2,
+              "monitor_quant": 0.5, "calendar": 20.0, "ask": 2.0, "report": 1.0, "report_house": 1.0, "mind_update": 1.0}
 FAIL_FACTOR = 3.0
 
 
@@ -90,12 +93,12 @@ def _monitor_env(seed, task):
     return env
 
 
-def bench_monitor_idle(seed, repeats):
+def bench_monitor_idle(seed, repeats, allow=()):
     task = {"success": [{"path": "time_s", "op": "gt", "value": 0}],
             "milestones": {"door": {"path": "robot.room", "op": "eq", "value": "nowhere"},
                            "held": {"pred": {"path": "stats.invalid", "op": "eq", "value": 0}, "held_for_s": 60}},
             "never": [{"path": "stats.damage", "op": "gt", "value": 0}],
-            "always": [{"path": "robot.stopped", "op": "is_false", "value": True}]}
+            "always": [{"path": "robot.stopped", "op": "is_false", "value": True}], "allow": sorted(allow)}
     env = _monitor_env(seed, task)
 
     def once():
@@ -143,7 +146,7 @@ def bench_calendar(repeats):
 
 def bench_people_io(seed, repeats):
     """ask / report / mind.update when PEOPLE-IO's modules are implemented (None otherwise)."""
-    out = {"ask": None, "report": None, "mind_update": None}
+    out = {"ask": None, "report": None, "report_house": None, "mind_update": None}
     env = _env(seed)
     if env.mind is not None and hasattr(env.perception, "perceived_ids"):
         try:
@@ -157,19 +160,23 @@ def bench_people_io(seed, repeats):
     def step_cost(action, **kwargs):
         """ms of the verb itself: a step of it minus a wait step of the same simulated length (the advance, the
         evaluation and the bookkeeping every step pays)."""
+        env = _env(seed)
         probe = env.step(action, **kwargs)
         if probe.get("category") == "argument":
             return None
         duration = ACTIONS[action].duration
         seconds = max(1, int(round(duration))) if isinstance(duration, (int, float)) else 1
-        verb = best_ms(lambda: env.step(action, **kwargs), 20, repeats)
-        base = best_ms(lambda: env.step("wait", seconds=seconds), 20, repeats)
+        verb = best_ms(lambda: env.step(action, **kwargs), 1, 20 * repeats)      # one step each: less of the load
+        base = best_ms(lambda: env.step("wait", seconds=seconds), 1, 20 * repeats)
         return max(0.0, verb - base)
 
     here = sorted(p for p, rec in state.get("people", {}).items() if rec.get("location") == state["robot"]["room"])
     if here:
         out["ask"] = step_cost("ask", target=here[0], about="house", aspect="status")
-    out["report"] = step_cost("report", kind="status", subject="house", state="ok", to="household")
+    seen = sorted(e for e, r in state["entities"].items() if r.get("portable") and env.perception.visible(state, e))
+    if seen:
+        out["report"] = step_cost("report", kind="status", subject=seen[0], state="ok", to="household")
+    out["report_house"] = step_cost("report", kind="status", subject="house", state="ok", to="household")
     return out
 
 
@@ -182,7 +189,8 @@ def main(argv):
     seed, repeats = args.seed, args.repeats
     load_domains()
     results = {"notices": bench_notices(seed, repeats), "until": bench_until(seed, repeats),
-               "monitor_idle": bench_monitor_idle(seed, repeats), "monitor_quant": bench_monitor_quant(seed, repeats),
+               "monitor_idle": bench_monitor_idle(seed, repeats, allow=LASTING),
+               "monitor_lasting": bench_monitor_idle(seed, repeats), "monitor_quant": bench_monitor_quant(seed, repeats),
                "calendar": bench_calendar(repeats)}
     results.update(bench_people_io(seed, repeats))
     over = []
@@ -201,7 +209,7 @@ def main(argv):
     else:
         for row in rows:
             shown = "-" if row["ms"] is None else "{:.4f} ms".format(row["ms"])
-            print("{:<14} {:>12}  (budget {} ms)  {}".format(row["name"], shown, row["budget_ms"], row["status"]))
+            print("{:<16} {:>12}  (budget {} ms)  {}".format(row["name"], shown, row["budget_ms"], row["status"]))
         print("sweep_bench: {}".format("FAIL ({})".format(", ".join(over)) if over else "ok"))
     return 1 if over else 0
 

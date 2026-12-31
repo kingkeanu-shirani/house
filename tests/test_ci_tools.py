@@ -858,6 +858,15 @@ class ProcessToolTests(unittest.TestCase):
             self.assertEqual((proc.returncode, proc.stdout), (2, ""), line)
             self.assertIn("unrecognized arguments: ", proc.stderr, line)
 
+    def test_the_sweep_bench_measures_a_report_on_a_thing_and_one_on_the_house(self):
+        """No bound here (micro-benchmarks belong to a quiet machine): only that each row is measured."""
+        proc = subprocess.run([sys.executable, str(ROOT / "tools" / "sweep_bench.py"), "--repeats", "1", "--json"],
+                              cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=300)
+        measured = {row["name"]: row["ms"] for row in json.loads(proc.stdout)["results"]}
+        for name in ("monitor_idle", "monitor_lasting", "report", "report_house"):
+            self.assertIsNotNone(measured.get(name), name)
+
     def test_the_py39_lint_bites(self):
         """The project targets Python 3.9 (setup.py) and is developed on 3.14: tools/py39_lint.py (K-GATE3; it replaced
         the checks this test made itself) finds 3.10+ grammar, run-time unions and newer standard-library calls; CI
