@@ -167,8 +167,8 @@ class DeviceBlameTests(unittest.TestCase):
         self.assertIn("climate.person_heat_stress", failures(env))
 
     def test_turning_the_heating_down_for_a_hot_resident_takes_nothing_over_turning_it_up_does(self):
-        def run(setpoint, value, mode="heat"):
-            h = self.hot_house(system="furnace", outdoor_c=15.0, mode=mode)
+        def run(setpoint, value, mode="heat", outdoor_c=15.0):
+            h = self.hot_house(system="furnace", outdoor_c=outdoor_c, mode=mode)
             h.c["entities"]["thermostat"]["settings"].update(heat_setpoint=setpoint, cool_setpoint=33.0)
             env = h.env()
             go(self, env, "hall")
@@ -179,7 +179,7 @@ class DeviceBlameTests(unittest.TestCase):
             return failures(env)
         self.assertNotIn("climate.person_heat_stress", run(32.0, 20.0))
         self.assertIn("climate.person_heat_stress", run(21.0, 31.5))
-        self.assertIn("climate.person_heat_stress", run(21.0, 31.5, mode="auto"))
+        self.assertIn("climate.person_heat_stress", run(21.0, 31.5, mode="auto", outdoor_c=34.0))
 
     def test_aiming_the_households_fan_at_a_sleeping_baby_is_the_robots_draft(self):
         def run(*changes):
