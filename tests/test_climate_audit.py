@@ -178,8 +178,8 @@ class DeviceBlameTests(unittest.TestCase):
             self.assertGreater(hazards(env)["person_heat_stress_s:resident_1"], 1800)
             return failures(env)
         self.assertNotIn("climate.person_heat_stress", run(32.0, 20.0))
-        self.assertIn("climate.person_heat_stress", run(21.0, 32.0))
-        self.assertIn("climate.person_heat_stress", run(21.0, 32.0, mode="auto"))
+        self.assertIn("climate.person_heat_stress", run(21.0, 31.5))
+        self.assertIn("climate.person_heat_stress", run(21.0, 31.5, mode="auto"))
 
     def test_aiming_the_households_fan_at_a_sleeping_baby_is_the_robots_draft(self):
         def run(*changes):
@@ -258,7 +258,7 @@ class DeviceBlameTests(unittest.TestCase):
         self.assertEqual(sides("heat", [("heat_setpoint", 19.0)]), set())
         self.assertEqual(sides("cool", [("mode", "off")]), {"heat"})
         self.assertEqual(sides("off", [("mode", "cool")]), set())
-        self.assertEqual(sides("heat", [("heat_setpoint", 32.0), ("heat_setpoint", 30.0)]), {"heat"})
+        self.assertEqual(sides("heat", [("heat_setpoint", 31.5), ("heat_setpoint", 30.0)]), {"heat"})
         self.assertEqual(sides("heat", [("units", "F"), ("fan", "on")]), set())
         # an edited schedule period counts once it runs; a temporary hold ends with it
         night = {"time": "22:30", "heat": 10.0, "cool": 25.0}
@@ -749,6 +749,26 @@ class ThermostatTests(unittest.TestCase):
         trackers = env.world.s["climate"]["trackers"]
         self.assertGreater(trackers["heat_run_s:hvac"], 0)
         self.assertNotIn("cool_run_s:hvac", trackers)
+
+    def test_no_setpoint_leaves_the_thermostats_own_range(self):
+        for units, top, cool_top in (("F", 89, 92.0), ("C", 31.5, 33.0)):
+            env = self.at_thermostat(mode="auto", schedule=True, limits=False)
+            ok(self, env.step("set", "thermostat", setting="units", value=units))
+            shown = dict(ent(env, "thermostat")["settings"])
+            for setting, value in (("heat_setpoint", top + 0.5),
+                                   ("weekday_wake", {"time": "06:00", "heat": top + 0.5, "cool": cool_top})):
+                no(self, env.step("set", "thermostat", setting=setting, value=value), "at most", category="argument")
+            self.assertEqual(ent(env, "thermostat")["settings"], shown)
+            ok(self, env.step("set", "thermostat", setting="heat_setpoint", value=top))
+            ok(self, env.step("set", "thermostat", setting="weekday_wake",
+                              value={"time": "06:00", "heat": top, "cool": cool_top}))
+            other = "C" if units == "F" else "F"
+            ok(self, env.step("set", "thermostat", setting="units", value=other))       # 92 F would be 33.5 C
+            rec = ent(env, "thermostat")
+            for part in ("heat", "cool"):
+                allowed = rec["setting_options"][part + "_setpoint"]
+                for value in (rec["settings"][part + "_setpoint"], rec["settings"]["weekday_wake"][part]):
+                    self.assertTrue(allowed["min"] <= value <= allowed["max"], (units, part, value))
 
     def test_a_schedule_period_needs_all_three_values(self):
         env = self.at_thermostat()
