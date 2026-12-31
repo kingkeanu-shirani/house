@@ -558,9 +558,10 @@ class ArrangeTests(_House):
         layout = Placer(config, default_registry(), random.Random(0)).arrange(b["b"], [b["t0"]], gap_m=[0.5, 0.6])
         self.assertEqual(len(layout), fit)                                       # fits only without gaps
         self.assertEqual({sid for _, sid in layout}, {b["t0"]})
-        with self.assertRaises(SpecError):
-            run(self.table_ops(fit + 1, [{"op": "arrange", "items": "{b}", "on": "{t0}"}], tables=2), 0,
-                config=self.house)
+        for on in ("{t0}", ["{t0}", "{t0}"]):           # named twice it holds no more (the second row lay in the first)
+            with self.assertRaises(SpecError):
+                run(self.table_ops(fit + 1, [{"op": "arrange", "items": "{b}", "on": on}], tables=2), 0,
+                    config=self.house)
 
     def test_rejects_bad_arguments(self):
         cases = [{"items": "{b}", "on": "nowhere"}, {"items": "{b}", "on": "{b_1}"}, {"items": ["{t0}"], "on": "{t0}"},

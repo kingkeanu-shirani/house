@@ -132,13 +132,13 @@ class Placer:
         "given" keeps the list order) with random gaps drawn from gap_m = [lo, hi] metres (a random lead gap from
         [0, hi] before the first thing on each surface), each at the surface's middle depth, else at its near or far
         edge, past anything else on it; a thing that no longer fits wraps to the next surface of the list. A pass that
-        runs out of room retries with half the gaps, then with none. Returns [(eid, surface)] in placement order
+        runs out of room retries with half the gaps, then with none. A surface named twice counts once. Returns [(eid, surface)] in placement order
         (left to right, surface by surface), or None when the things do not fit (nothing is changed then). Raises
         ValueError for bad arguments. A shuffled order is a seeded permutation of the sorted ids: it never depends on
         the list order or the roles, and since every pass fills the surfaces in that order, wrapping changes which
         surface a thing lands on, not its chance of a rank."""
         entities = self.c["entities"]
-        items, surfaces = list(items), list(surfaces)
+        items, surfaces = list(items), list(dict.fromkeys(surfaces))      # a surface named twice is still one
         if order not in ARRANGE_ORDERS:
             raise ValueError("arrange: order must be one of " + ", ".join(ARRANGE_ORDERS))
         if not items:
