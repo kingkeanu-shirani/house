@@ -418,16 +418,20 @@ def training_helpers(name="house_training"):
     return module
 
 
-def run_grpo(*options):
+def run_grpo(*options, tokens=3, last=1):
     """training/train_grpo.py for one update of two one-step episodes with stand-ins for torch and transformers (neither
-    is installed here): the first is declared done at once, the second never gets a command out. -> (torch, model,
-    the sampling settings of every reply)."""
+    is installed here): the first is declared done at once, the second never gets a command out. A reply has so many
+    tokens and ends with that one (1: the end token). -> (torch, model, the sampling settings and the messages of every
+    reply)."""
     torch, transformers, used = mock.MagicMock(), mock.MagicMock(), []
     tok = transformers.AutoTokenizer.from_pretrained.return_value
     load = transformers.AutoModelForCausalLM.from_pretrained
     model = load.return_value
     ids = mock.MagicMock(shape=(1, 5))
     ids.to.return_value = ids
+    tok.eos_token_id, out = 1, mock.MagicMock()
+    completion = out.__getitem__.return_value
+    completion.shape, completion.__getitem__.return_value = (1, tokens), last
 
     class Encoding(dict):               # what apply_chat_template returns by default since transformers 5
         def to(self, device):
@@ -436,8 +440,8 @@ def run_grpo(*options):
     def generate(prompt, **settings):
         assert prompt.shape[0] == 1     # a tensor of ids, not an Encoding
         used.append(dict({"temperature": 0.7, "top_k": 20, "top_p": 0.8, "min_p": 0.1, "repetition_penalty": 1.05},
-                         **settings))
-        return mock.MagicMock()         # the model's own generation config holds where the call says nothing
+                         messages=tok.apply_chat_template.call_args[0][0], **settings))
+        return out                      # the model's own generation config holds where the call says nothing
     tok.apply_chat_template.side_effect = lambda messages, return_dict=True, **kw: Encoding() if return_dict else ids
     tok.decode.side_effect = itertools.chain(['{"action": "done"}'], itertools.repeat("no command"))
     model.generate.side_effect = generate
@@ -455,7 +459,7 @@ class TestTrainingHelpers(unittest.TestCase):
     def test_training_prompts_are_the_evaluated_llm_agents_prompts(self):
         ht = training_helpers()
         replies = ['{"action": "look"}', 'not a command', '{"action": "look"}', '{"action": "done"}']
-        agent = ht.policy_agent(lambda messages: replies[min(len(agent.calls), len(replies) - 1)], doc_chars=0)
+        agent = ht.policy_agent(lambda messages: (replies[min(len(agent.calls), len(replies) - 1)], "stop"), doc_chars=0)
         env = HouseTaskEnv(sample_ids()[0])
         total, info = ht.play(env, agent, seed=0)
         self.assertEqual((info["end_reason"], len(agent.calls)), ("done", 4))   # the unusable reply is retried once
@@ -477,7 +481,7 @@ class TestTrainingHelpers(unittest.TestCase):
         options = ht.parse_opts(["doc_chars=0", "history=2", "expected_output_tokens=900", "use_cache=true", "model=x",
                                  "base_url=http://127.0.0.1:1/v1", "provider=anthropic"])
         agents.make_agent("llm:openai-compatible:m@http://127.0.0.1:8000/v1", **options)
-        agent = ht.policy_agent(lambda messages: '{"action": "done"}', **options)
+        agent = ht.policy_agent(lambda messages: ('{"action": "done"}', "stop"), **options)
         self.assertEqual((agent.doc_chars, agent.history_n, agent.cache), (0, 2, None))
         self.assertEqual(ht.play(HouseTaskEnv(sample_ids()[0]), agent, seed=0)[1]["end_reason"], "done")
         self.assertEqual(len(agent.calls), 1)           # the policy in this process answered
@@ -525,6 +529,11 @@ class TestTrainingHelpers(unittest.TestCase):
         for call in torch.log_softmax.call_args_list:
             self.assertIs(call[0][0], logits.__truediv__.return_value)
 
+    def test_a_reply_cut_off_in_grpo_is_named_as_in_an_evaluation(self):
+        for tokens, last, problem in ((256, 7, "max_tokens"), (256, 1, "invalid_json"), (3, 1, "invalid_json")):
+            retry = run_grpo("--max-new-tokens", "256", tokens=tokens, last=last)[2][2]
+            self.assertIn("could not be used ({})".format(problem), retry["messages"][-1]["content"])
+
     def run_sft_dpo(self, *options):
         """training/train_sft_dpo.py on the sample export with stand-ins for its packages (three characters a token)
         -> (the examples it trains on, the length TRL cuts at, what it printed)."""
@@ -571,7 +580,7 @@ class TestTrainingHelpers(unittest.TestCase):
                            verify_now=True, workers=1)
         examples = ht.sft_examples(out / "sft.jsonl", doc_chars=0)
         replies = iter([example["completion"][0]["content"] for example in examples])
-        agent = ht.policy_agent(lambda messages: next(replies), doc_chars=0)
+        agent = ht.policy_agent(lambda messages: (next(replies), "stop"), doc_chars=0)
         with mock.patch.object(run, "episode_nonce", lambda *args, **kw: ""):       # an export's handles
             ht.play(HouseTaskEnv(cid), agent, seed=0)
         self.assertEqual(len(agent.calls), len(examples))

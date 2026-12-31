@@ -53,7 +53,8 @@ def main(argv=None):
                                      pad_token_id=tok.eos_token_id)
             completion = out[:, prompt.shape[1]:]
             steps.append((prompt, completion))
-            return tok.decode(completion[0], skip_special_tokens=True)
+            cut = completion.shape[1] == args.max_new_tokens and completion[0, -1] != tok.eos_token_id
+            return tok.decode(completion[0], skip_special_tokens=True), "length" if cut else "stop"
         return generate
 
     for update in range(args.updates):

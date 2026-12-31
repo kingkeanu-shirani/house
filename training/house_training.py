@@ -31,15 +31,16 @@ def parse_opts(items):
 
 
 def policy_agent(generate, **options):
-    """An LLMAgent whose replies come from generate(messages) -> text in this process. agent.calls lists every
-    request as {"messages", "completion"} (a reply it cannot parse is retried once, as in evaluation). The options are
-    those of --run-agent: one that LLMAgent does not take is ignored, and the model and its endpoint are this process."""
+    """An LLMAgent whose replies come from generate(messages) -> (text, finish_reason) in this process: "length" for a
+    reply cut off at the token limit (the next prompts say so), else "stop". agent.calls lists every request as
+    {"messages", "completion"} (a reply it cannot parse is retried once, as in evaluation). The options are those of
+    --run-agent: one that LLMAgent does not take is ignored, and the model and its endpoint are this process."""
     calls = []
 
     def answer(url, headers, body):
-        text = generate(body["messages"])
+        text, finish = generate(body["messages"])
         calls.append({"messages": body["messages"], "completion": text})
-        return {"choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}], "usage": {}}
+        return {"choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": finish}], "usage": {}}
     agent = LLMAgent(**dict(_accepted(LLMAgent, options), provider="openai-compatible", model="local",
                             base_url=LOOPBACK, transport=FakeTransport(answer), use_cache=False))
     agent.calls = calls
@@ -104,7 +105,7 @@ def _reply(command):
 
 def sft_examples(path, **options):
     """sft.jsonl of an export -> one {"prompt", "completion"} conversation per turn (the reference command)."""
-    agent = policy_agent(lambda messages: "", **options)
+    agent = policy_agent(None, **options)       # renders prompts, asks for no reply
     out = []
     for record in _records(path):
         catalog = catalog_for(record["meta"]["catalog_id"], record["meta"].get("camera"))
@@ -119,7 +120,7 @@ def sft_examples(path, **options):
 
 def dpo_examples(path, **options):
     """pairs_step.jsonl of an export -> {"prompt", "chosen", "rejected"} conversations at each first divergence."""
-    agent = policy_agent(lambda messages: "", **options)
+    agent = policy_agent(None, **options)       # renders prompts, asks for no reply
     out = []
     for record in _records(path):
         context = record["context"]
