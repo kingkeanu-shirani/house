@@ -163,6 +163,26 @@ class NetworkRestartTests(unittest.TestCase):
             ok(self, env, "wait", seconds=300)
             self.assertEqual(ent(env, rt)["power_state"], "off" if broken else "on")
 
+    def test_a_device_without_power_is_not_restarted(self):
+        """As switch_on answers it. The TV stays off, so it draws its standby current when the power is back."""
+        h = House(system=None)
+        h.add("panel", "breaker_panel", "closet", pos=[2, 3], mounted=True)
+        h.add("br", "circuit_breaker", "panel", on=False, panel="panel")
+        h.add("out", "wall_outlet", "living", pos=[7, 6], mounted=True, circuit="br")
+        h.add("tv", "television", "living", pos=[8, 6], plugged_in=True, plug_seated=1.0, outlet="out",
+              power_state="off", on=False)
+        env = h.env()
+        ok(self, env, "approach", "tv")
+        for method in ("hard", "power_cycle"):
+            refused(self, env, "restart_device", "tv", method=method, category="resource")
+        write(env, {"br": {"on": True}})
+        ok(self, env, "wait", seconds=60)
+        self.assertEqual((ent(env, "tv")["on"], ent(env, "tv")["power_state"]), (False, "standby"))
+        self.assertEqual(P.draw_w(env.world.s, "tv"), ent(env, "tv")["standby_w"])
+        ok(self, env, "restart_device", "tv", method="hard")
+        ok(self, env, "wait", seconds=120)
+        self.assertEqual((ent(env, "tv")["on"], ent(env, "tv")["power_state"]), (True, "on"))
+
     def test_only_network_gear_cuts_a_call(self):
         for kind in ("cable_box", "security_camera"):
             env, b, r = build(DESK + [
