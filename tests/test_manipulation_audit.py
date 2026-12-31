@@ -86,9 +86,14 @@ class LiquidAndSealTests(unittest.TestCase):
         m.add("b", "generic_item", "table", label="syrup", squeezable=True, liquid="syrup", capacity_l=0.5,
               liquid_l=0.45, size_m=[0.07, 0.05, 0.2], spos=[0.3, 0.3])
         m.add("bowl", "mixing_bowl", "table", spos=[0.6, 0.1])
+        m.add("mug", "mug", "table", spos=[0.9, 0.1], capacity_l=0.35)
         e = m.env()
-        ok(self, e.step("squeeze", "b", amount_ml=450, destination="bowl"))         # a bowl holds it
-        self.assertEqual((ent(e, "b")["liquid_l"], ent(e, "bowl")["dispensed"], harms(e)), (0.0, {"syrup": 450.0}, {}))
+        ok(self, e.step("squeeze", "b", amount_ml=450, destination="bowl"))         # a bowl holds it, as if poured in
+        self.assertEqual((ent(e, "b")["liquid_l"], ent(e, "bowl")["liquid_l"], ent(e, "bowl")["liquid"], harms(e)),
+                         (0.0, 0.45, "syrup", {}))
+        e = m.env()
+        ok(self, e.step("squeeze", "b", amount_ml=450, destination="mug"))          # a mug what it has room for
+        self.assertEqual((ent(e, "mug")["liquid_l"], stat(e, "spills")), (0.35, 1))
 
     def bowl(self, **props):
         m = table_house()
