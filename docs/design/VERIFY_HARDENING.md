@@ -2069,8 +2069,8 @@ rate-based families (B4 `blind`, B5a, B5b, B5c, B7, B8 `cross`, B11) on `max(3, 
 most 4 (the variant-covering ones first), with a cap of 60 runs. The draft ran them on every held-out seed outside any
 cap, which is 300-450 runs for a 3-4 variant spec with 12-18 held-out seeds (critique cost concern C2); the shares
 those runs estimated are now computed over the 200 audit builds (9.7), so the held-out runs only confirm the
-deterministic part on houses the author did not tune to. H2 and H3 specs use the reduced plans of 22.2 (fewer held-out
-seeds for H3, with the tolerance of 16.4 on those seeds).
+deterministic part on houses the author did not tune to. Not built either: the smaller number of held-out seeds that
+22.2 plans for H3 specs; every tier runs 10 and up to 2 house-feature seeds.
 
 ### 16.3 Skill debt is classified automatically
 
@@ -2093,8 +2093,8 @@ author no longer classifies). The record names the file the debt is charged to.
 | Reference failure classified as skill debt (16.3) | at most 1 of the held-out seeds; 2 or more fail the spec |
 | Harness error | 0 (gate G7) |
 
-Zero failures in 10 seeds bounds a per-seed failure rate below 26 % at 95 % confidence (below 39 % on the 6 seeds of
-an H3 spec); the catalog-wide rate is what the gate tracks.
+Zero failures in 10 seeds bounds a per-seed failure rate below 26 % at 95 % confidence; the catalog-wide rate is what the
+gate tracks.
 
 ---------------------------------------------------------------------------------------------------------------------
 
@@ -2496,7 +2496,7 @@ the tier, so an author cannot buy a reduced plan. Each seed's runs then cost wha
 | B12 mutation seeds | 2 | 2 | 1 | 1 |
 | Waits in battery, must-pass and private runs | fine | fast-forward after the equivalence check (10.5) | same | same |
 | Must-pass seeds (11.4) | 3 (M5: 2) | 3 (M5: 2) | 2 (M5: 1) | 1 |
-| Held-out core trials (16) | 10, plus up to 2 house-feature seeds | same | same | 6 with every variant on at least 2 (8 for a 4-variant spec), at most 1 of them a house-feature seed |
+| Held-out core trials (16) | 10, plus up to 2 house-feature seeds | same | same | same (planned, not built: 6 with every variant on at least 2, 8 for a 4-variant spec, at most 1 of them a house-feature seed) |
 | Held-out rate families (16.2) | at most 4 seeds, cap 60 runs | same | 2 seeds, cap 30 | 2 seeds, cap 20 |
 | Private families (12.2) | cap 30 (about 12) | same | cap 15 (about 10) | cap 10 (about 8) |
 | Look-ahead (6.10) | as triggered, 6 h | same | same | same |
@@ -2505,9 +2505,9 @@ the tier, so an author cannot buy a reduced plan. Each seed's runs then cost wha
 
 Runs a reduced plan leaves out are recorded as `skipped:tier` and are not counted (10.2): the plan is fixed by the tier.
 Tiers drop seeds and sub-policies, never families, so every family that applies still runs at least once per variant;
-the private battery's families and the arithmetic audits of 9.7 are the same in every tier. The H3 held-out bound is
-weaker (zero failures in 6 seeds bounds the per-seed failure rate below 39 % rather than 26 %, 16.4), which is the
-accepted price of a 1 % tier; the catalog-wide rate is what the gate tracks.
+the private battery's families and the arithmetic audits of 9.7 are the same in every tier. The planned 6
+held-out seeds of H3 would give a weaker bound (zero failures in 6 seeds bounds the per-seed failure rate below 39 %
+rather than 26 %, 16.4), the price of a 1 % tier; the catalog-wide rate is what the gate tracks.
 
 ### 22.3 Run model per spec
 

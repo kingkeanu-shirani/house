@@ -865,15 +865,17 @@ What the hardened verification does not solve, and what is still open:
 * **The battery shows that the evaluator rejects its policies, not that no policy can win**; it is privileged and per
   seed.
 * **The held-out stage runs the core trial only.** The rate families that VERIFY_HARDENING 16.2 also asks for on
-  held-out seeds (B4 `blind`, B5, B7, B8 `cross`, B11) are not run there; the `heldout_rate_*` values of
-  `data/verify/budget.json` are unused.
+  held-out seeds (B4 `blind`, B5, B7, B8 `cross`, B11) are not run there. A spec of any length gets 10
+  held-out seeds and up to 2 feature seeds; the design's smaller count for budgets above 24 h (22.2) is not built. So
+  every `heldout_*` value of `data/verify/budget.json` is unused.
 * **A share check counts only the steps that ran.** When the time budget cuts a generated run, "at least 70 % of the
   effectful steps succeeded" (B5a, B7, B8, B10, B13) leaves the cut steps out, so such a run can count as carried out.
 * **Weights, thresholds and the escape prices are judgment** (house_sim/data/verify/escapes.json), to be calibrated
   on the migrated specs; the protect classifier's candidates (house_sim/data/verify/protect_rules.json, 90 % of the
   6,355 analysis items get one) are drafts, not checked mappings.
 * **Cost**: about 17x today's verification per short spec at the full level, 21x on the catalog mix (22.4);
-  reviewer bandwidth for 2,477 new specs is the other bottleneck. Long-horizon specs are checked on fewer seeds.
+  reviewer bandwidth for 2,477 new specs is the other bottleneck. Long-horizon specs get fewer battery and must-pass
+  seeds.
 * **Evidence reuse is a bet** (22.7): a change that leaves every digest unchanged keeps old evidence for up to 14 days,
   and nothing measures how often that is wrong: the design's rolling full run and its replay-miss audit are not built.
   No command stamps a schema-4 record with its evidence block either (`evidence_replay.stamp_evidence` lost its caller
