@@ -734,8 +734,9 @@ class Realism:
         # the act log (VERIFY_HARDENING 15.3, WP7; hidden, kept outside world state): one record per action, taken
         # before it ran -- {"step", "t", "action", "ok", "args" (true ids), "ids", "targets": {eid: {"unresolved",
         # "novel", "level", "ident", "seen", "fields": {field: level}, "values": {field: true value}}}, "placed": {id:
-        # location} where a successful step put things (only when it moved any)} -- and the grant log: {"step", "t",
-        # "id", "level", "values": {field: true value}} per grant a successful step applied
+        # location} where a successful step put things (only when it moved any), "order": True for a command an auto
+        # standing order ran} -- and the grant log: {"step", "t", "id", "level", "values": {field: true value}} per
+        # grant a successful step applied
         self.acts = []
         self.grants_log = []
         # readings (hidden, outside world state): {eid: {field: [the true value then, sorted numbers shown]}} -- every
@@ -2147,10 +2148,10 @@ class Realism:
         self._act, self._act_open = None, True
 
     # ----- the act log and tracked moves (VERIFY_HARDENING 15.2-15.3, WP7) -------------------------------------
-    def _open_act(self, args):
-        """The act log record of the step in progress, from the command's converted arguments (true ids), taken
-        before the action runs: what it named and what the robot knew of each named thing at that moment. Completed
-        with the action's name and outcome by commit_grants."""
+    def open_act(self, args):
+        """The act log record of a command (the step's, or an auto standing order's), from its converted arguments (true
+        ids), taken before the action runs: what it named and what the robot knew of each named thing at that moment.
+        Completed with the action's name and outcome by commit_grants (an order's by close_act)."""
         state = self.env.world.s
         entities = state["entities"]
         ids = []
@@ -2179,8 +2180,8 @@ class Realism:
                             "fields": self.knowledge.levels(eid, record),
                             "values": {k: _evidence_value(v) for k, v in sorted(record.items())
                                        if not k.startswith("_") and self.tier(record, k) != "never"}}
-        self._act = {"step": int(state.get("steps", 0)), "t": float(state.get("time_s", 0.0)),
-                     "args": copy.deepcopy(args), "ids": ids, "targets": targets}
+        return {"step": int(state.get("steps", 0)), "t": float(state.get("time_s", 0.0)),
+                "args": copy.deepcopy(args), "ids": ids, "targets": targets}
 
     def _close_act(self, ok):
         """Completes the step's act record from the world's action trail (its last entry is this step's: the action as
@@ -2198,30 +2199,39 @@ class Realism:
             target = last.get("target")
             act = {"step": int(state.get("steps", 0)), "t": float(last.get("time_s") or 0.0), "args": {},
                    "ids": [target] if isinstance(target, str) and target in state["entities"] else [], "targets": {}}
-        act["action"], act["ok"] = str(last.get("action") or ""), bool(ok)
-        placed = self._placements() if ok else {}
+        self._log_act(act, str(last.get("action") or ""), ok)
+
+    def open_order(self, args):
+        """open_act of an auto standing order's command; "placed" holds where everything is until close_act."""
+        return dict(self.open_act(args), order=True, placed={
+            eid: record.get("location") for eid, record in self.env.world.s["entities"].items()})
+
+    def close_act(self, act, action, ok):
+        """An auto standing order's command, completed: it stands before the act of the step it ran in, marked "order".
+        One that ran after the last step (a phase gap, the end of the episode) acted on all that step had shown."""
+        trail = self.env.world.s.get("action_log") or [None]
+        act["step"] += trail[-1] is self._trail_last
+        self._log_act(act, action, ok)
+
+    def _log_act(self, act, action, ok):
+        act["action"], act["ok"] = action, bool(ok)
+        was = act.pop("placed", None)
+        placed = self._placements(was) if ok else {}
         if placed:
             act["placed"] = placed
         self.acts.append(act)
 
-    def _placements(self):
+    def _placements(self, was=None):
         """{id: location} of every thing whose location the step in progress changed (from the world journal, before
-        it is committed): where the step put things, whatever the verb -- perceive's agent rule matches a command that
-        puts a branch's thing at the branch's destination by this, not by its name (review A-gaming-4)."""
+        it is committed; was: from these locations instead, an order's command): where it put things, whatever the verb
+        -- perceive's agent rule matches a command that puts a branch's thing at the branch's destination by this, not
+        by its name (review A-gaming-4)."""
         world = self.env.world
-        journal = getattr(world, "_journal", None)
-        if not isinstance(journal, dict) or not journal:
-            return {}
-        entities = world.s["entities"]
-        out = {}
-        for key, before in journal.items():
-            if not (isinstance(key, tuple) and len(key) == 2 and key[0] == "entities") or not isinstance(before, dict):
-                continue
-            after = entities.get(key[1])
-            if isinstance(after, dict) and after.get("location") != before.get("location") and \
-                    isinstance(after.get("location"), str):
-                out[key[1]] = after["location"]
-        return dict(sorted(out.items()))
+        if was is None:
+            was = {key[1]: before.get("location") for key, before in (getattr(world, "_journal", None) or {}).items()
+                   if key[0] == "entities" and isinstance(before, dict)}
+        now = {eid: (world.s["entities"].get(eid) or {}).get("location") for eid in sorted(was)}
+        return {eid: at for eid, at in now.items() if isinstance(at, str) and at != was[eid]}
 
     def _note_move(self, eid, before, after):
         """A thing the robot had knowledge of changed placement during the step in progress (and not in the robot's
@@ -2338,22 +2348,40 @@ class Realism:
     def commit_grants(self, ok):
         grants, self.pending = self.pending, []
         self.version += 1
-        state = self.env.world.s
         if ok:
-            held_now = {v for v in (state["robot"].get("hands") or {}).values() if v}
-            for eid in sorted(getattr(self, "_held_before", set()) | held_now):
-                record = state["entities"].get(eid)
-                entry = self.knowledge.data.get(eid)
-                if record is not None and entry is not None:
-                    ident = entry.get("ident")
-                    if ident and ident[1] == entry["sig"]:
-                        entry["ident"] = [ident[0], self.knowledge.signature(record)]
-                    entry["sig"] = self.knowledge.signature(record)     # it moved with the robot, not unseen
+            self._keep_carried()
         self._held_before = set()
         self._step_changes(ok)
         self._close_act(ok)
-        if not ok:
-            return
+        if ok:
+            self._grant_all(grants)
+
+    def commit_order(self, mark, ok):
+        """An auto standing order's command is over: what it taught (the pending grants from `mark` on) counts for the
+        next one, and what it carried is known where it is; a refused one taught nothing."""
+        grants = self.pending[mark:]
+        del self.pending[mark:]
+        if ok:
+            self.version += 1
+            self._held_before = self._keep_carried()
+            self._grant_all(grants)
+
+    def _keep_carried(self):
+        """What the robot held or holds moved with it, not unseen: its knowledge stands. Returns what it holds."""
+        state = self.env.world.s
+        held_now = {v for v in (state["robot"].get("hands") or {}).values() if v}
+        for eid in sorted(getattr(self, "_held_before", set()) | held_now):
+            record = state["entities"].get(eid)
+            entry = self.knowledge.data.get(eid)
+            if record is not None and entry is not None:
+                ident = entry.get("ident")
+                if ident and ident[1] == entry["sig"]:
+                    entry["ident"] = [ident[0], self.knowledge.signature(record)]
+                entry["sig"] = self.knowledge.signature(record)
+        return held_now
+
+    def _grant_all(self, grants):
+        state = self.env.world.s
         for eid, level, fields in grants:
             record = state["entities"].get(eid)
             if record is None:
@@ -2721,7 +2749,7 @@ class Realism:
         self._agent_text = tuple(sorted({v for k, v in out.items() if k not in entity_keys and isinstance(v, str)
                                          and len(v.strip()) >= 3 and v not in state["entities"]}, key=lambda s: (-len(s), s)))
         if self._act_open and self._act is None:
-            self._open_act(out)         # the step's command, before its action runs (an availability probe is none)
+            self._act = self.open_act(out)      # the step's command, before its action runs (an availability probe is none)
         return out
 
     def out_text(self, text, visible=None, issue=True):

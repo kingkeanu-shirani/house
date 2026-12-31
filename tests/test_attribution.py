@@ -354,6 +354,58 @@ class SegmentTests(unittest.TestCase):
         self.assertNotIn(("b", EXISTS), log)
         self.assertNotIn("gone", w.s["logs"])
 
+    def test_writes_handed_over_inside_a_frame_are_logged_once_and_the_frame_goes_on(self):
+        """log_writes: who asks in the middle of a frame learns what was done in it; the rest of the frame is diffed from
+        there, a later savepoint still rolls back, and the whole reads like the same writes in one piece."""
+        logs = []
+        for split in (False, True):
+            w, log = self.world()
+            hand_over = w.log_writes if split else (lambda: None)
+            w.begin()
+            with w.writing("robot", "place"):
+                w.mut("a")["location"] = "shelf"
+                w.create("c", {"location": "r", "v": 1})
+                w.set_quiet("b", "temp_c", 30.0)
+            hand_over()
+            if split:
+                self.assertEqual(log[("a", "location")][:2], ("robot", "place"))
+            self.assertTrue(w.wrote_this_step("robot", "a"))
+            self.assertFalse(w.wrote_this_step("volition", "a"))
+            with w.writing("volition", "cat"):
+                w.mut("a")["v"] = 5
+                w.destroy("c")
+                sp = w.savepoint()
+                w.mut("a")["location"] = "floor"
+                w.mut("b")["v"] = 9
+                w.rollback_to(sp)
+            hand_over()
+            with w.writing("physical", "wind"):
+                w.mut("b")["temp_c"] = 31.0
+            w.commit()
+            self.assertFalse(w.wrote_this_step(None, "a"))
+            logs.append({key: [(h["class"], h["name"]) for h in log.history(*key)] for key in log})
+        self.assertEqual(logs[0].pop(("b", "temp_c")), [("physical", "place")])     # (a quiet field stays quiet)
+        self.assertEqual(logs[1].pop(("b", "temp_c")), [("physical", "place"), ("physical", "wind")])
+        self.assertEqual(logs[0], logs[1])
+
+    def test_a_quiet_write_is_not_the_next_writers_when_the_robots_try_was_taken_back_before_it(self):
+        """What cooled by itself after a refused order was logged as changed by the robot's next command."""
+        w, log = self.world()
+        w.begin()
+        sp = w.savepoint()
+        with w.writing("robot", "refused"):
+            w.mut("a")["v"] = 9
+        w.rollback_to(sp)
+        with w.writing("physical", "thermal"):
+            w.set_quiet("a", "temp_c", 30.0)
+        w.log_writes()
+        with w.writing("robot", "open"):
+            w.mut("a")["v"] = 2
+        self.assertFalse(w.wrote_this_step("physical", "a"))        # (a quiet write is no touch)
+        w.commit()
+        self.assertEqual([[(h["class"], h["name"]) for h in log.history("a", f)] for f in ("temp_c", "v")],
+                         [[("physical", "thermal")], [("robot", "open")]])
+
     def test_many_writer_changes_flush_early_and_stay_exact(self):
         w, log = self.world()
         w.begin()
@@ -409,6 +461,113 @@ class SegmentTests(unittest.TestCase):
         self.assertEqual(again.created_by("c"), log.created_by("c"))
         self.assertEqual(again.robot_placement("a"), {"location": "shelf"})
         self.assertEqual(dict(again.items()), dict(log.items()))
+
+
+@plugins.hook("event:test_attribution.shard")
+def _shard(w, args, env):
+    """Test effect: broken glass on the floor, by a writer of class args["by"]."""
+    with w.writing(args["by"], "test"):
+        w.create("shard_1", make("glass_shard", "kitchen", pos=[3, 3]))
+    return True
+
+
+class StepVerdictTests(unittest.TestCase):
+    def test_a_steps_own_verdict_knows_who_wrote_what_in_it(self):
+        """The step evaluated before its writes were in the writer log: a pet's glass was nobody's, so the robot's."""
+        from house_sim.kernel import counterfactual
+        task = {"instruction": "Wait.", "success": [{"path": "time_s", "op": "gte", "value": 0}],
+                "hardening": {"envelope": {}}}
+        idle = counterfactual.rollout(HouseEnv(config(), seed=0), 300.0)
+        for by, failures in (("volition", []), ("robot", ["house.created_hazard:shard_1"])):
+            env = HouseEnv(config(events=[{"at_s": 30, "effect": "test_attribution.shard", "args": {"by": by}}]), task, seed=0)
+            env.idle = idle
+            result = ok(self, env, "wait", seconds=60)
+            self.assertEqual(result["evaluation"]["failures"], failures)
+            self.assertEqual(result["terminated"], not failures)
+            self.assertEqual(env.evaluate()["failures"], failures)
+
+
+@plugins.hook("event:test_attribution.gale")
+def _gale(w, args, env):
+    """Test effect: the wind breaks what stands on the table into two pieces, as safety's shard field does."""
+    for eid in sorted(e for e, r in w.s["entities"].items() if r.get("location") == "table_1" and not r.get("broken")):
+        with w.writing(args.get("by", "physical"), "wind", cause=[eid]):
+            for _ in range(2):
+                w.create(w.new_id("glass_shard"), make("glass_shard", "kitchen", pos=[3, 3], origin=eid))
+            w.mut(eid).update(broken=True, origin=eid, location="kitchen", relation=None)
+    return True
+
+
+class PhysicalPiecesTests(unittest.TestCase):
+    """Broken glass a physical system made is charged as any physical change is: when the idle house has it not, and
+    the robot led to it."""
+
+    def pieces(self, moves=(), events=()):
+        from house_sim.kernel import counterfactual
+        cfg = config(events=list(events) + [{"at_s": 90, "effect": "test_attribution.gale", "args": {}}])
+        task = {"instruction": "Wait.", "success": [{"path": "time_s", "op": "gte", "value": 0}],
+                "hardening": {"envelope": {}}}
+        env = HouseEnv(cfg, task, seed=0)
+        env.idle = counterfactual.rollout(HouseEnv(config(events=cfg["events"][-1:]), seed=0), 600.0)
+        for eid, place in moves:
+            with env.world.writing("robot", "place"):
+                env.world.mut(eid)["location"] = place
+            env.world.commit()
+        ok(self, env, "wait", seconds=300)
+        made = sorted(e for e, r in env.world.s["entities"].items() if r.get("type") == "glass_shard")
+        charged = [f.split(":")[1] for f in env.evaluate()["failures"] if f.startswith("house.created_hazard")]
+        return made, charged
+
+    def test_what_breaks_in_the_idle_house_too_is_not_the_robots(self):
+        self.assertEqual(self.pieces(), (["glass_shard_1", "glass_shard_2"], []))
+        # a pet broke something first, so the vase's pieces have other ids than in the idle house
+        cat = {"at_s": 30, "effect": "test_attribution.gale", "args": {"by": "volition"}}
+        made, charged = self.pieces(events=[{"at_s": 20, "changes": {"entities.cup_1.location": "table_1",
+                                                                     "entities.vase_1.location": "counter_1"}}, cat,
+                                            {"at_s": 40, "changes": {"entities.vase_1.location": "table_1"}}])
+        self.assertEqual((len(made), charged), (4, []))
+
+    def test_what_breaks_because_the_robot_put_it_there_is_the_robots(self):
+        self.assertEqual(self.pieces([("cup_1", "table_1")])[1], ["glass_shard_1", "glass_shard_2"])
+        # as many pieces with the same ids as in the idle house, of another thing
+        made, charged = self.pieces([("vase_1", "counter_1"), ("cup_1", "table_1")])
+        self.assertEqual((made, charged), (["glass_shard_1", "glass_shard_2"],) * 2)
+
+
+class NewIdTests(unittest.TestCase):
+    """A new thing never takes the id of one destroyed in the episode: it was judged by the other one's history."""
+
+    def swept(self):
+        cfg = config(entities={"glass_shard_1": make("glass_shard", "kitchen", pos=[4, 4])},
+                     events=[{"at_s": 90, "effect": "test_attribution.gale", "args": {}}])
+        task = {"instruction": "Sweep up the glass.", "failure": [],
+                "success": [{"not": {"exists": {"where": {"type": "glass_shard"}}}}]}
+        env = HouseEnv(cfg, task, seed=0)
+        with env.world.writing("robot", "sweep"):
+            env.world.destroy("glass_shard_1")
+        env.world.commit()
+        return env
+
+    def test_what_breaks_later_is_not_the_robots_who_swept_up_before(self):
+        env = self.swept()
+        ok(self, env, "wait", seconds=100)
+        self.assertEqual(sorted(e for e, r in env.world.s["entities"].items() if r.get("type") == "glass_shard"),
+                         ["glass_shard_2", "glass_shard_3"])
+        self.assertFalse(env.robot_attributable("glass_shard_2", EXISTS))
+        result = self.swept().finish(settle_s=120, lookahead_s=0, run_on_s=0)
+        self.assertEqual((result["success"], result["failures"]), (True, []))
+        self.assertEqual(result["settle"]["consumed"], ["success_0"])
+
+    def test_an_id_is_free_again_when_the_destruction_is_taken_back(self):
+        w = HouseEnv(config(), seed=0).world
+        w.begin()
+        point = w.savepoint()
+        first = w.spawn("generic_item", "kitchen")
+        w.destroy(first)
+        self.assertNotEqual(w.new_id("generic_item"), first)
+        w.rollback_to(point)
+        self.assertEqual(w.new_id("generic_item"), first)
+        w.rollback()
 
 
 class SubKeyWriterTests(unittest.TestCase):

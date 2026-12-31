@@ -193,7 +193,9 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
   `dt` = the accumulated time (the system must be correct for that large a dt: closed-form decay, internal
   sub-stepping where thresholds matter). Use it for slow processes (plants, drying, spoilage, compost, weather,
   inventory aging, wear). Keep fast, event-sensitive systems (fire, appliance cycles, pouring, agents walking)
-  per-substep. Kernel thermal now runs every 120 s with exact exponential relaxation.
+  per-substep. Kernel thermal now runs every 120 s with exact exponential relaxation; what changed place, is new or
+  went to another room in the robot's hands since the last run is brought up to date by every settle pass until the
+  next one (`phys.thermal.moved`), so each place counts for the time spent in it.
   Benchmark: `python tools/bench_systems.py 40 0 1 2 3 --domain <name>`; target for the whole engine < 15 ms per
   30 s substep on ~900-entity houses.
 * **Hooks** — `@hook("episode_start")` `fn(w, env)` runs at reset before the baseline (derive fields, refresh flows).
@@ -212,7 +214,8 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
 * **Engine** — notes added with `ctx.note(text)` are appended to the action message. A bounded action trail
   `state["action_log"]` ({step, time_s, action, target, ok}; the last 300 actions and, however old, every accepted
   action on a thing (`engine.ACTION_LOG_CAP`, `world.trim_log`); `target` is the true id in every
-  perception mode, the agent's handle resolved first: phase 1) supports process-order predicates. `wait` accepts up to
+  perception mode, the agent's handle resolved first: phase 1) supports process-order predicates. What a standing order
+  or an undo runs inside a step is on it too, before the step's own entry, which is the last. `wait` accepts up to
   604800 s (7 days). Param `choices` are compared after lowercasing string values — use lowercase choices.
 * **Core actions** — `place` onto the floor picks a reachable cell whose whole footprint fits; `install` accepts
   `orientation`; `set` works without reach for `control_kinds: "app"` settings on `smart`/`remote_status` devices
@@ -1620,9 +1623,13 @@ what each writer class added to a kind of soil on balance. `w.writing(cls, name=
 cause=None)` (context manager), `w.wrote_this_step(cls, eid)` (the running step, before its commit; cls None: any
 writer), `cause=` on `mut / create / destroy / set_quiet`, `w.cause(rid, *ids)`;
 `env.robot_attributable(rid, field=None, t=None, causes=None)` follows a physical write's causes back to the robot.
-`logs.gone` keeps a destroyed entity's last record (`w.gone_record(eid)`). Mess flows: `w.mess_flow(kind, amount,
-src, dst, origin=None, cause=None)` and `w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to
-`logs.mess_flows` (keys `floor:<room>`, `entity:<id>`, `drain:<id>`, `outside:<zone>`, `created:<source>`,
+A frame's writes reach the log at its commit, and before that where `w.log_writes()` hands them over: at the end of an
+action's own effects (what the monitor samples then), before a step's verdict, and before and after each command of an
+auto standing order. `util.command_records(env)` lists what the robot did, its
+standing orders' commands included (the `"orders"` of the step's history record).
+`logs.gone` keeps a destroyed entity's last record (`w.gone_record(eid)`), and `w.new_id` gives none of its ids out
+again. Mess flows: `w.mess_flow(kind, amount, src, dst, origin=None, cause=None)` and
+`w.mess_transform(origins, new_kind, amount, at=None, cause=None)` append to `logs.mess_flows` (keys `floor:<room>`, `entity:<id>`, `drain:<id>`, `outside:<zone>`, `created:<source>`,
 `loss:evaporation`, `loss:consumed:<id>`). `env.finish(settle_s=None, lookahead_s=None, process=None, run_on_s=None) -> evaluation`
 (the declared-done goal, for schema 2 and 3 once what the robot started has met it; the settle window, open while an
 armed auto order has yet to run after done; the look-ahead; `consumed`, `settle`, `lookahead`, `run_on_s` in the result);
@@ -1833,7 +1840,8 @@ carefully also when the rail it inspected is loose.
   for a physical write without a recorded cause; finish's settle rule passes `unknown=False`); a cause record reaches
   the robot when its write of any of the record's fields stood while the citing write was made
   (`world.WriterLog.during(rid, field, t0, t)`, `WriterLog.entry(rid, field, before=None)`). `env.save(path)` stores
-  the idle counterfactual's digest and checkpoint count and the last score; `HouseEnv.load(path, idle=None)` checks a
+  the idle counterfactual's digest and checkpoint count, the last score and whether steps are traced, observed and
+  judged (`engine.STEP_FLAGS`); `HouseEnv.load(path, idle=None)` checks a
   re-attached counterfactual against that digest, and `env.idle` raises `IdleMissing` on a fork that owes one.
   `env.finish` rounds `settle_s`, `lookahead_s` and the end time to the clock's millisecond grid (`CLOCK_DIGITS = 3`).
 * Content (WP4-fix): claim kind `location` (`speech.KINDS`, `speech.FACTUAL`: "the box is in the hall", value the

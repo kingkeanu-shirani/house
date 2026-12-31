@@ -23,11 +23,13 @@ Actions (registration names as before; the new parameters are additive and defau
         queue (default): today's standing order (its commands go to `pending`, run with run_pending). auto: while the
         robot is idle (a wait, a phase gap) the engine runs the commands itself at the substep where the order fires,
         each as a nested action under a World savepoint: a refused command is rolled back alone, logged in
-        `order_log` (stats.order_refusals, never stats.invalid) and ends that firing; other orders go on. An auto
+        `order_log` (stats.order_refusals, never stats.invalid; a forbidden attempt counts in stats.<category>_blocks
+        as a step's does) and ends that firing; other orders go on. An auto
         order that fires during a busy action waits for the next idle moment; one due when a listening wait ends runs
         before the wait gives control back. Limits: 20 commands, max_runs (1; persistent 50), cooldown_s (persistent
         60), expires_s, 500 auto commands per step and simulated hour (a paused firing resumes where it stopped); wait,
-        watch, cancel_watch, run_pending and undo cannot be auto commands. guard: a perceivable predicate checked
+        watch, cancel_watch, run_pending and undo cannot be auto commands; a stopped robot refuses in an order what it
+        refuses as a step (the firing is over, not held). guard: a perceivable predicate checked
         before each command.
     cancel_watch(target), run_pending(): as before.
 
@@ -1081,7 +1083,8 @@ def watch(ctx):
     require(perceivable(ctx.w, condition, realism, ctx.env),
             "Watch only conditions the robot can observe (visible, audible or reported by a connected device)")
     for command in commands:
-        require(isinstance(command, dict) and command.get("action") in ACTIONS and command["action"] not in ("watch", "run_pending"),
+        require(isinstance(command, dict) and isinstance(command.get("action"), str) and command["action"] in ACTIONS
+                and command["action"] not in ("watch", "run_pending"),
                 "Unsupported scheduled command", "argument")
         if mode == "auto":
             require(command["action"] not in AUTO_FORBIDDEN, "An auto standing order cannot {} ({} are not "

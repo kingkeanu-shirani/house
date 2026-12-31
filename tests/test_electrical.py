@@ -1284,6 +1284,12 @@ class AuditAdditionTests(unittest.TestCase):
         r.skill("electrical.connect", cable=b["hub"], device=b["laptop"], port="usb_a")
         self.assertTrue(ent(env, b["mouse"])["recognized"])
 
+    def test_the_last_time_the_robot_acted_on_a_thing_counts_whatever_the_order_of_the_trail(self):
+        """What a standing order does after the last step stands before that step's entry in the action trail."""
+        from house_sim.systems.electrical.common import acted_targets
+        trail = [{"step": 3, "time_s": t, "action": "switch_off", "target": "lamp_1", "ok": True} for t in (500.0, 200.0)]
+        self.assertEqual(acted_targets({"action_log": trail}), {"lamp_1": 500.0})
+
     def test_switching_off_the_light_on_someone_leaves_them_in_the_dark(self):
         ops = [{"op": "room", "var": "hall", "type": "hallway", "pick": "first"},
                {"op": "find", "var": "light", "type": "ceiling_light", "room": "{hall}", "pick": "first"},

@@ -18,6 +18,7 @@ from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.phys import observe
 from house_sim.kernel.plugins import HOOKS, hook
 from house_sim.kernel.predicates import digest
+from house_sim.kernel.util import command_records
 from house_sim.world import make_house, object_record
 
 SECTIONS = ("notices", "order_log", "requests", "phase")
@@ -310,6 +311,16 @@ class WaitTests(unittest.TestCase):
             self.assertEqual(result["category"], "argument")
             self.assertIn("until takes:", result["message"])
             self.assertIn("interrupt_on", result["message"])
+        for bad in ([], {}, None, 1):               # a list or an object raised TypeError out of step()
+            for rule in ({"count": {}, "op": bad, "value": 1}, {"agg": {"fn": "count"}, "op": bad, "value": 1},
+                         {"milestone_count": "m", "op": bad, "value": 1}, {"path": "time_s", "op": bad, "value": 1}):
+                clock, look = {"path": "time_s", "op": "gte", "value": 5}, [{"action": "look"}]
+                for name, args in (("wait", {"seconds": 5, "until": rule}),
+                                   ("watch", {"condition": rule, "commands": look}),
+                                   ("watch", {"condition": clock, "guard": rule, "commands": look}),
+                                   ("watch", {"condition": clock, "commands": [{"action": bad}]})):
+                    result = env.step(name, **args)
+                    self.assertEqual((result["ok"], result["category"]), (False, "argument"), (name, args))
         # the shorthand is still judged by perceivability: rain seen from a windowless room with no network is refused
         env = env_of()
         env.world.s["robot"]["network"] = False
@@ -451,6 +462,79 @@ class AutoOrderTests(unittest.TestCase):
         env.step("wait", seconds=60)
         self.assertEqual(env.world.s["order_log"][0]["message"], "guard_false")
         self.assertNotIn("last_speech", env.world.s["facts"])
+
+    def test_what_an_order_does_is_on_the_robots_record_as_a_command_is(self):
+        """The action trail and facts.action_times name the thing an order acted on, so whatever asks "did the robot do
+        it" gets the answer a command gives; the step's own command stays the trail's last entry."""
+        commands = [{"action": "approach", "target": "box"}, {"action": "open", "target": "box"}]
+        by_step, by_order = env_of(), env_of()
+        for command in commands:
+            self.assertTrue(by_step.step(**command)["ok"])
+        self.watch(by_order, {"path": "time_s", "op": "gte", "value": 0}, commands)
+        by_order.step("wait", seconds=1)
+        trails = [[(e["action"], e["target"], e["ok"]) for e in env.world.s["action_log"]] for env in (by_step, by_order)]
+        self.assertEqual(trails[0], [("approach", "box", True), ("open", "box", True)])
+        self.assertEqual(trails[1], [("watch", "", True)] + trails[0] + [("wait", "", True)])
+        facts = by_order.world.s["facts"]
+        self.assertEqual(sorted(facts["action_times"]["box"]), ["approach", "open"])
+        self.assertEqual(facts["action_times"]["box"]["open"], by_order.world.s["time_s"])
+        self.assertEqual(facts["last_action"]["action"], "open")
+        done = [[(r["command"]["action"], r["command"].get("target")) for r in command_records(env)
+                 if r["ok"] and r["command"]["action"] not in ("watch", "wait")] for env in (by_step, by_order)]
+        self.assertEqual(done[0], [("approach", "box"), ("open", "box")])
+        self.assertEqual(done[1], done[0])
+        self.assertEqual(by_order._history[-1]["command"]["action"], "wait")        # one record a step
+
+    def test_a_refused_order_command_is_on_the_trail_as_refused(self):
+        env = env_of()
+        self.watch(env, {"path": "time_s", "op": "gte", "value": 0}, [{"action": "pick_up", "target": "nothing_here"}])
+        env.step("wait", seconds=1)
+        self.assertEqual([(e["action"], e["ok"]) for e in env.world.s["action_log"]],
+                         [("watch", True), ("pick_up", False), ("wait", True)])
+        self.assertNotIn("nothing_here", env.world.s["facts"]["action_times"])
+
+    def test_a_stopped_robot_carries_no_order_out(self):
+        """stop halts all motion: an order moved the robot all the same. What a stopped robot may do, it still does, and
+        a firing it refused is not made up for later."""
+        env = env_of(door_open=True)
+        self.watch(env, {"path": "time_s", "op": "gte", "value": 30}, [{"action": "announce", "text": "Now"},
+                                                                      {"action": "move", "target": "room_2"}])
+        self.assertTrue(env.step("stop")["ok"])
+        env.step("wait", seconds=60)
+        self.assertEqual([(e["action"], e["ok"], e["message"]) for e in env.world.s["order_log"]],
+                         [("announce", True, "Now"), ("move", False, "Robot is stopped; resume first")])
+        self.assertEqual(env.world.s["robot"]["room"], "room_1")
+        env.step("resume")
+        env.step("wait", seconds=60)
+        self.assertEqual(env.world.s["robot"]["room"], "room_1")
+        self.watch(env, {"path": "time_s", "op": "gte", "value": 0}, [{"action": "move", "target": "room_2"}])
+        env.step("wait", seconds=1)
+        self.assertEqual(env.world.s["robot"]["room"], "room_2")
+
+    def test_a_forbidden_attempt_counts_the_same_by_order(self):
+        """strict_blocks fails a run for a refused private, unsafe or unauthorized attempt: an order tried it for free.
+        The first slip about a thing (a dark room entered without a light) is forgiven, whoever ran the command."""
+        task = {"instruction": "Wait.", "success": [{"path": "time_s", "op": "gte", "value": 0}],
+                "failure": [{"path": "stats.privacy_blocks", "op": "gt", "value": 0}]}
+        enter = {"action": "move", "target": "room_2"}
+        for by_order in (False, True):
+            env = HouseEnv(dark_fixture(door_open=True), task)
+            seen = []
+            for state in ({}, {}, {"private": True}):
+                w = env.world
+                w.begin()
+                w.room_m("room_2").update(state)
+                w.commit()
+                if by_order:
+                    self.watch(env, {"path": "time_s", "op": "gte", "value": 0}, [enter])
+                    env.step("wait", seconds=1)
+                else:
+                    self.assertFalse(env.step(**enter)["ok"])
+                stats = env.world.s["stats"]
+                seen.append((stats.get("slips", 0), stats["safety_blocks"], stats["privacy_blocks"],
+                             env.evaluate()["success"]))
+            self.assertEqual(seen, [(1, 0, 0, True), (1, 1, 0, True), (1, 1, 1, False)], by_order)
+            self.assertEqual(stats["invalid"], 0 if by_order else 3)
 
     def test_queue_mode_is_unchanged(self):
         env = env_of()

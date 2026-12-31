@@ -123,6 +123,7 @@ from types import SimpleNamespace
 
 from . import dialogue
 from .predicates import MISSING, compare, get_path, root_room
+from .util import command_records
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "speech"
 TYPE_DIR = DATA_DIR.parent / "types"
@@ -1394,7 +1395,7 @@ class _Parse(object):
     def _handled(self, fits):
         """The last thing the robot acted on or reported about that fits, as a mention, else None."""
         realism = getattr(self.env, "realism", None)
-        for record in reversed(getattr(self.env, "_history", None) or ()):
+        for record in reversed(command_records(self.env) or ()):
             target = ((record or {}).get("command") or {}).get("target")
             if isinstance(target, str) and record.get("ok"):
                 m = _Mention("entity", [realism.from_handles(target) if realism is not None else target], -1, -1)
@@ -4165,7 +4166,7 @@ def _sizes(state, kind, ids, of, env=None):
         own = own.values() if isinstance(own, dict) else own if isinstance(own, list) else [own]
         return [mm / 1000.0 for mm in own]
     sizes, realism = list(rec.get("size_m") or ()), getattr(env, "realism", None)
-    for record in (getattr(env, "_history", None) or ()) if len(sizes) == 3 and of != "length" else ():
+    for record in (command_records(env) or ()) if len(sizes) == 3 and of != "length" else ():
         command = record.get("command") or {}
         target = command.get("target")
         if record.get("ok") and command.get("action") == "measure" and command.get("dimension") == of and \
@@ -4285,7 +4286,7 @@ def _robot_did(env, act, subject, kind=None, state=None, to=None):
     names = set(spec.get("actions") or ()).union(*(spec.get("things") or {}).values())
     if env is None:
         return None
-    history = getattr(env, "_history", None)
+    history = command_records(env)
     writes = getattr(env, "writes", None)
     if history is None and writes is None:
         return None
@@ -4457,7 +4458,7 @@ def _robot_changed(state, eid, env, in_place, settings=False):
                not (settings and k in _DOOR_FIELDS) and log.robot_wrote(eid, fields=[k]) for k in sorted(was)) and any(
         r.get("ok") and eid in [realism.from_handles(v) if realism is not None else v
                                 for v in (r.get("command") or {}).values() if isinstance(v, str)]
-        for r in getattr(env, "_history", None) or ())
+        for r in command_records(env) or ())
 
 
 def _reprogrammed(state, days, env):
@@ -4475,7 +4476,7 @@ def _gave(env, claim, pet):
     """Whether the robot gave a pet a treat or its medicine ("thing"), and no fewer than it says; None when what it gave
     is not known, or it gave more ("I gave him one, and then another one")."""
     names = (truth_tables()["acts"]["give"].get("things") or {}).get(claim.get("thing"))
-    history = getattr(env, "_history", None)
+    history = command_records(env)
     if not names or history is None:
         return None
     realism, given = getattr(env, "realism", None), []
@@ -4690,9 +4691,9 @@ def truth(state, claim, answers=None, env=None, listener=None):
         if claim.get("untouched") and any(_robot_changed(state, e, env, claim["act"] == "set",
                                                          claim["untouched"] == "settings") for e in ids):
             return False
-        if claim.get("act") == "call" and ids and ids[0] in lexicon()["services"] and hasattr(env, "_history"):
+        if claim.get("act") == "call" and ids and ids[0] in lexicon()["services"] and command_records(env) is not None:
             # who is reached by phone alone, said to be called by a robot that called nobody
-            made = any(r.get("ok") and (r.get("command") or {}).get("action") in spec["actions"] for r in env._history)
+            made = any(r.get("ok") and (r.get("command") or {}).get("action") in spec["actions"] for r in command_records(env))
             here = any("person:{}".format(p.get("role")) == ids[0] for p in (state.get("people") or {}).values())
             return None if made or here else pol == -1
         if claim.get("act") == "fix" and pol == 1:      # who repaired it is not known, but what is still broken is not

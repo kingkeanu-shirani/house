@@ -307,7 +307,9 @@ Not modeled:
   leaves the floor dry; only windows let rain in.
 * No deformables, no granular flow (pouring rice or sand), no structural mechanics beyond rated loads.
 * Thermal is lumped Newton relaxation per entity with latent heat for water and contact checks; no conduction field
-  or radiation geometry. Burns use an interpolated time-temperature table.
+  or radiation geometry. Burns use an interpolated time-temperature table. A body that stays put is looked at every
+  120 s and takes the ambient of that moment for all of them (an oven that heats up around it, a person who carries it
+  outside).
 * Wind is a scalar speed and direction at the item's height and shelter; there are no gusts unless scheduled (or in
   the weather process) and no sheltering geometry beyond flags and hooks. Sound is a loudness word per consequence
   event (faint / noticeable / loud), not acoustics.
@@ -641,7 +643,8 @@ Approximations to know about:
   their old entries: `messages` (200; a content-scored utterance keeps its audience in its speech_log entry),
   `notices` (200), `order_log` (300), `robot.faults` (50; scoring reads `fault_state`), `camera_log.events` (50),
   `safety.log` (300) and `food_log.meals` (200); `logs.moves` (2000) is the ledger's fallback when the writer log
-  is absent, and `logs.gone` (1000, the last state of destroyed things) would need 1000 destructions, not measured.
+  is absent, and `logs.gone` (1000, the last state of destroyed things) would need 1000 destructions, not measured;
+  past them a new thing can get the id of one destroyed long before.
 * A person grants only the scopes in their `permissions` (empty by default: `tasks/setup.py` op_person), however the
   question is worded; the act word is matched as given (a room's scope is `enter:<room>`, so `move` or `go_to` gets
   "No."). With an empty list nothing is granted either, but the requester says their request again instead of "No."

@@ -8,7 +8,8 @@ its tolerance from both checkpoints that bracket the evaluation time (meters are
     project(state) -> projection
         Pi of one state: every entity's existence and placement (location, relation, shelf; pos quantised to 0.25 m
         for fixed things), its setting, condition and content fields (6.3; content loads the mess balance judges,
-        "guard": "mess", aside), its soil by kind; each room's floor soil and wet cells; the registered
+        "guard": "mess", aside), its origin (what a piece broke off; a thing that went to pieces names itself), its
+        soil by kind; each room's floor soil and wet cells; the registered
         mess kinds' parcels by (kind, origin group, location key) and the physical systems' mess flows; the resource
         meters; each person's and pet's room and reachable rooms. JSON-safe (plain dicts and lists).
     Projections(checkpoints=(), meta=None)
@@ -75,7 +76,7 @@ def project(state):
             keep = kept.get(key)
             if keep is None:
                 spec = ledger.field_spec(type_name, path)
-                keep = kept[key] = path.split(".", 1)[0] not in ledger.PLACEMENT_FIELDS and \
+                keep = kept[key] = path == "origin" or path.split(".", 1)[0] not in ledger.PLACEMENT_FIELDS and \
                     spec["class"] in PROJECTED_CLASSES and not (spec["class"] == "content" and spec.get("guard"))
             if keep:
                 fields[path] = _plain(value)

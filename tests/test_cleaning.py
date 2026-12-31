@@ -1233,6 +1233,16 @@ class Appliances(unittest.TestCase):
         self.assertGreater(lab.stat("fire"), 0)
         self.assertEqual(lab.log("fire")[-1]["by"], "robot")
 
+    def test_a_microwave_a_standing_order_starts_is_started_by_the_robot(self):
+        idle = dict(MICROWAVE, appliance={"state": "idle", "program": "cook", "programs": {"cook": {"duration_s": 180}},
+                                          "requires_power": False})
+        lab = Lab(extra={"mw": ("generic_item", "counter", idle), "sp": ("sponge", "mw", {"relation": "in", "wetness": 0.0})})
+        lab.go("mw")
+        lab.do("watch", condition={"path": "time_s", "op": "gte", "value": 0}, mode="auto",
+               commands=[{"action": "start", "target": "mw"}])
+        lab.wait(120)
+        self.assertGreater(lab.stat("fire"), 0)
+
     def test_wet_sponge_in_the_microwave_is_sanitized(self):
         lab = Lab(extra={"mw": ("generic_item", "counter", MICROWAVE),
                          "sp": ("sponge", "mw", {"relation": "in", "wetness": 0.9, "contamination": {"bacteria": 0.8}})})

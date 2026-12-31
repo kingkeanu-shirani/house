@@ -148,6 +148,15 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(digest([e._history[:history], e._undo[:undo]]), recorded)
         self.assertIn("State changed since that action", e.step("undo")["message"])
 
+    def test_what_an_undo_does_is_on_the_robots_record(self):
+        e = HouseEnv(fixture())
+        near(e, "box")
+        self.assertTrue(e.step("open", "box")["ok"])
+        self.assertTrue(e.step("undo")["ok"])
+        self.assertEqual([(a["action"], a["target"]) for a in e.world.s["action_log"]][-3:],
+                         [("open", "box"), ("close", "box"), ("undo", "")])
+        self.assertIn("close", e.world.s["facts"]["action_times"]["box"])
+
     def test_an_event_about_a_thing_that_is_gone_changes_nothing(self):
         """The toy was destroyed before its event fired: the write raised out of env.step."""
         c = fixture()
@@ -293,6 +302,29 @@ class KernelTests(unittest.TestCase):
         self.assertTrue(e.step("run_pending")["ok"])
         self.assertEqual(e.world.s["facts"]["last_speech"]["text"], "Laundry is done.")
 
+    def test_a_deeply_nested_argument_is_refused_like_any_malformed_command(self):
+        """It raised RecursionError out of step() once the step was counted, and left no history record."""
+        def nested(n, wrap, inner):
+            for _ in range(n):
+                inner = wrap(inner)
+            return inner
+        late = {"path": "time_s", "op": "gte", "value": 5}
+        e = HouseEnv(fixture())
+        self.assertTrue(e.step("wait", seconds=60, until=nested(10, lambda c: {"any": [c]}, late))["ok"])
+        for depth in (100, 5000):
+            for action, key, value in (("speak", "text", nested(depth, lambda c: [c], "hi")),
+                                       ("wait", "until", nested(depth, lambda c: {"not": c}, late)),
+                                       ("open", "target", nested(depth, lambda c: [c], "box"))):
+                now = e.world.s["time_s"]
+                result = e.step(action, **{key: value})
+                self.assertEqual((result["ok"], result["category"]), (False, "argument"), result["message"])
+                self.assertEqual(e.world.s["time_s"], now + 1)
+        self.assertEqual((len(e._history), e.world.s["steps"], e.world.s["stats"]["invalid"]), (7, 7, 6))
+        with tempfile.TemporaryDirectory() as folder:
+            e.save_replay(Path(folder) / "r.json")
+            self.assertEqual([r["message"] for r in HouseEnv.replay(Path(folder) / "r.json")._history],
+                             [r["message"] for r in e._history])
+
     def test_persistence_and_replay(self):
         e = HouseEnv(fixture()); near(e, "box"); e.step("open", "box"); e.step("pick_up", "toy")
         with tempfile.TemporaryDirectory() as directory:
@@ -309,6 +341,26 @@ class KernelTests(unittest.TestCase):
             state.write_text(json.dumps(body))
             with self.assertRaises(ValueError):
                 HouseEnv.load(state)
+
+    def test_a_loaded_env_works_out_after_a_step_what_the_saved_one_did(self):
+        """The verifier's envs trace, observe and judge nothing after a step; their forks did all three."""
+        with tempfile.TemporaryDirectory() as directory:
+            path, old = Path(directory) / "state.json", Path(directory) / "old.json"
+            for on in (False, True):
+                e = HouseEnv(fixture(), trace=on, observe_on_step=on)
+                e.judge_steps = on
+                near(e, "box")
+                e.save(path)
+                body = json.loads(path.read_text())
+                for flag in ("trace", "observe_on_step", "judge_steps"):
+                    self.assertIs(body["payload"].pop(flag), on)
+                body["sha256"] = digest(body["payload"], allow_nan=True)
+                old.write_text(json.dumps(body))
+                for env, does in ((e, on), (HouseEnv.load(path), on), (HouseEnv.load(old), True)):
+                    result = env.step("open", "box")
+                    self.assertEqual((result["observation"] is not None, "evaluation" in result,
+                                      "changes" in env._history[-1]), (does,) * 3)
+                    self.assertEqual(digest(env.world.s), digest(e.world.s))
 
     def test_a_command_that_cannot_be_stored_is_refused_and_the_episode_can_be_written(self):
         """json.loads reads NaN, Infinity, a surrogate pair cut in half and integers no float can hold. Each was

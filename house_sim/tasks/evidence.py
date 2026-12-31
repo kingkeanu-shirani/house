@@ -92,8 +92,8 @@ def run_of(env, bindings=None, trace=None):
     from .runner import runner_made
     idx = perceive.index(env)
     rows = [e for e in trace or () if e.get("action") != "phase_done"]
-    made = {act.get("step") for act, entry in zip(idx.acts, rows) if runner_made(entry)} if len(rows) == len(
-        idx.acts) else set()
+    own = [act for act in idx.acts if not act.get("order")]        # (a standing order's commands are no steps)
+    made = {act.get("step") for act, entry in zip(own, rows) if runner_made(entry)} if len(rows) == len(own) else set()
     return read_run(idx, env._baseline, env.world.s, bindings, made, perceive.spoken_answers(env, idx))
 
 

@@ -99,6 +99,10 @@ def _validate_where(where):
             raise ValueError("a selector's {} is a list, not {!r}".format(key, value))
 
 
+def _known_op(rule):
+    return isinstance(rule.get("op"), str) and rule["op"] in OPS       # (a list or object cannot be looked up)
+
+
 def validate_predicate(rule, relative=False):
     if not isinstance(rule, dict):
         raise ValueError("Predicate must be an object")
@@ -127,7 +131,7 @@ def validate_predicate(rule, relative=False):
             if "check" in body:
                 validate_predicate(body["check"], True)
             if key == "count":
-                if set(rule) != {"count", "op", "value"} or rule["op"] not in OPS:
+                if set(rule) != {"count", "op", "value"} or not _known_op(rule):
                     raise ValueError("count needs op and value")
             elif set(rule) != {key}:
                 raise ValueError("Invalid quantified predicate")
@@ -135,7 +139,7 @@ def validate_predicate(rule, relative=False):
     if "agg" in rule:
         _validate_agg(rule["agg"])
         operands = set(rule) - {"agg", "op"}
-        if "op" not in rule or rule["op"] not in OPS or len(operands) != 1 or \
+        if not _known_op(rule) or len(operands) != 1 or \
                 not operands <= {"value", "ref", "ref_agg"}:
             raise ValueError("agg needs op and one of value / ref / ref_agg")
         if "ref_agg" in rule:
@@ -145,7 +149,7 @@ def validate_predicate(rule, relative=False):
         return
     if "milestone_count" in rule:
         if set(rule) != {"milestone_count", "op", "value"} or not isinstance(rule["milestone_count"], str) or \
-                rule["op"] not in OPS:
+                not _known_op(rule):
             raise ValueError("milestone_count needs a milestone name, op and value")
         return
     for key in ("report", "report_set"):
@@ -190,7 +194,7 @@ def validate_predicate(rule, relative=False):
         keys = {"path", "op", "value"}          # is_true / is_false need no value (kernel v3.1)
     if keys not in ({"path", "op", "value"}, {"path", "op", "ref"}):
         raise ValueError("Unknown or malformed predicate: " + json.dumps(rule, default=str)[:200])
-    if not isinstance(rule["op"], str) or rule["op"] not in OPS or not isinstance(rule["path"], str):
+    if not _known_op(rule) or not isinstance(rule["path"], str):
         raise ValueError("Unknown predicate operator: " + str(rule.get("op")))
 
 

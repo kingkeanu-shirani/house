@@ -56,6 +56,20 @@ class CommandLineTests(unittest.TestCase):
         self.assertNotIn("No closing quotation", out.getvalue())
 
 
+    def test_a_session_shows_what_each_step_gives_whoever_saved_the_state(self):
+        from house_sim.kernel.engine import HouseEnv
+        env = HouseEnv(seed=0, trace=False, observe_on_step=False)
+        env.judge_steps = False
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
+            state, commands = Path(folder) / "state.json", Path(folder) / "commands.jsonl"
+            env.save(state)
+            commands.write_text('{"action": "wait"}\n', encoding="utf-8")
+            cli.main(["--load-state", str(state), "--headless", str(commands)])
+        result = json.loads(out.getvalue())
+        self.assertTrue(result["observation"])
+        self.assertIn("evaluation", result)
+
+
 class CheckFileTests(unittest.TestCase):
     def test_a_file_without_specs_is_no_pass(self):
         """A misspelt "specs" key verified nothing and exited 0."""

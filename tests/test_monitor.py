@@ -284,6 +284,29 @@ class LastingTests(unittest.TestCase):
             self.assertEqual(self.run_steps(180, "open").evaluate()["failures"], [])
             self.assertEqual(self.run_steps("open", "close", 180, "open").evaluate()["failures"], ["gas"])
 
+    def test_a_rule_that_asks_who_did_it_knows_of_the_act_at_once(self):
+        """The writer log had the act only at the step's end: the harm began at the next sample, and when that was not
+        an act of the robot's (a refused command's second, the rest of the wait an order ran in) it was nobody's."""
+        def rule(state, baseline, world=None):
+            last = world._env_ref().writes.get(("box", "open")) if world is not None else None
+            return "robot_opened" if state["entities"]["box"]["open"] and last and last[0] == "robot" else None
+        now, opens = {"path": "time_s", "op": "gte", "value": 0}, [{"action": "open", "target": "box"}]
+        inv, lasting = self.rule(rule, 120)
+        with inv, lasting:
+            for way in (("open", ()), ("open", "nothing"), ("watch", ())):
+                for shut, failures in ((60, []), (600, ["robot_opened"])):
+                    env = make_env({}, [{"at_s": shut, "changes": {"entities.box.open": False}}])
+                    env.step("approach", "box")
+                    if way[0] == "watch":
+                        self.assertTrue(env.step("watch", condition=now, commands=opens, mode="auto")["ok"])
+                    else:
+                        self.assertTrue(env.step("open", "box")["ok"])
+                    if way[1]:
+                        self.assertFalse(env.step("open", way[1])["ok"])
+                    env.step("wait", seconds=900)
+                    self.assertFalse(env.world.s["entities"]["box"]["open"])
+                    self.assertEqual(env.evaluate()["failures"], failures, (way, shut))
+
     def test_every_class_of_lasting_harm_has_its_time(self):
         plugins.load_domains()
         self.assertEqual(set(plugins.LASTING.values()), set(plugins.LASTING_S.values()))

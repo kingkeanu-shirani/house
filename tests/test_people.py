@@ -1863,12 +1863,17 @@ class CrossDomainRoundTests(unittest.TestCase):
         ops = [{"op": "lights", "room": rid, "on": False},
                {"op": "helper", "name": "people.sleeper", "args": {"person": "child_1", "role": "child", "age": 7, "room": "master_bedroom"}},
                {"op": "robot", "near": switch, "props": {"headlamp_on": True}}]
-        env, b, r = build(ops, start="2026-10-09T23:30:00")
-        self.assertFalse(person(env, "child_1")["awake"])
-        ok(self, env, "switch_on", target=switch)
-        ok(self, env, "wait", seconds=30)
-        self.assertTrue(person(env, "child_1")["awake"])
-        self.assertTrue(any(f.startswith("people.unwanted_wake") for f in failures(env)))
+        for by_order in (False, True):
+            env, b, r = build(ops, start="2026-10-09T23:30:00")
+            self.assertFalse(person(env, "child_1")["awake"])
+            if by_order:
+                ok(self, env, "watch", condition={"path": "time_s", "op": "gte", "value": 0}, mode="auto",
+                   commands=[{"action": "switch_on", "target": switch}])
+            else:
+                ok(self, env, "switch_on", target=switch)
+            ok(self, env, "wait", seconds=30)
+            self.assertTrue(person(env, "child_1")["awake"])
+            self.assertTrue(any(f.startswith("people.unwanted_wake") for f in failures(env)), by_order)
 
     def test_dawn_does_not_count_as_a_robot_caused_wake(self):
         ops = [{"op": "helper", "name": "people.sleeper", "args": {"person": "child_1", "role": "child", "age": 2, "room": "master_bedroom",

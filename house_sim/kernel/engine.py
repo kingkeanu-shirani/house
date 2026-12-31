@@ -92,6 +92,7 @@ STRICT = os.environ.get("HOUSE_SIM_STRICT") == "1"
 # sim_error). Off by default so development, tests, the verifier and tools/fuzz.py see defects.
 SAFE = os.environ.get("HOUSE_SIM_SAFE") == "1" and not STRICT
 RUNTIME_DEFAULTS = {"steps": 0, "time_s": 0.0}
+STEP_FLAGS = ("trace", "observe_on_step", "judge_steps")       # what a step works out beside the world; a fork keeps it
 SENSORS = {"symbolic", "language", "audio", "olfactory", "thermal", "proprioception"}
 SUBSTEP_S = 30.0
 CLOCK_DIGITS = 3                    # time_s is kept to the millisecond (_substep rounds it)
@@ -112,11 +113,22 @@ LOOKAHEAD_MAX_S = 86400.0
 LOOKAHEAD_PLAIN_S = 3600.0          # a schema 2 / 3 task's look-ahead: the shortest a schema-4 spec may ask for (6.10)
 CAUSE_LINKS = 5                     # 6.2: a cause chain is followed back through at most 5 physical writes
 FF_QUIET_SUBSTEPS = 2               # fast_forward: fine substeps without activity before a coarse one
+STOPPED = "Robot is stopped; resume first"
+MAX_NESTING = 32                    # levels of lists and dicts an argument may have (each costs stack to copy and check)
+TOO_DEEP = json.loads("[" * (MAX_NESTING + 1) + "]" * (MAX_NESTING + 1))
 # sections whose robot writes are the step's own bookkeeping (a standing order's trail, counters, logs): never a
 # robot-attributable regression in the settle window
 BOOKKEEPING_SECTIONS = frozenset(("action_log", "event_log", "order_log", "stats", "logs", "_sched", "notices",
                                   "camera_log", "orders", "pending"))
 _WRITERS = {}
+
+
+def _too_deep(value):
+    """Whether lists and dicts are nested in the value more than MAX_NESTING levels deep (without recursion)."""
+    level = [value]
+    for _ in range(MAX_NESTING):
+        level = [v for x in level if isinstance(x, (dict, list, tuple)) for v in (x.values() if isinstance(x, dict) else x)]
+    return any(isinstance(x, (dict, list, tuple)) for x in level)
 
 
 def _acted_on(entry):
@@ -576,6 +588,7 @@ class HouseEnv:
         self._ff = None
         self.last_fast_forward = None
         self._known_map, self._history, self._undo, self._snapshots = {}, [], [], {}
+        self._order_records = []            # commands auto standing orders carried out since the last history record
         self._monitor = monitor_mod.Monitor(self._task)         # temporal evaluation (kernel/monitor.py)
         self._milestones = self._monitor.milestones
         self._phases = phases_mod.PhaseController(self._task).bind(self)
@@ -851,6 +864,8 @@ class HouseEnv:
             raise ActionError("Unknown action: " + str(name), "argument")
         args = spec.validate(command)
         w = self.world
+        if w.s["robot"].get("stopped") and not spec.stopped_ok:
+            raise ActionError(STOPPED, "precondition")
         body.power_guard(w.s, spec)
         body.quiet_guard(w.s, spec)
         ctx = Ctx(self, spec, args, random.Random("{}:{}:nested:{}".format(self.seed, w.s["steps"], name)))
@@ -886,6 +901,19 @@ class HouseEnv:
         facts.setdefault("action_times", {}).setdefault(args.get("target") or "robot", {})[action] = state["time_s"] + seconds
         facts["last_action"] = {"action": action, "target": args.get("target", ""), "step": state["steps"]}
 
+    def note_inner(self, action, args, seconds, ok=True):
+        """A command the robot ran inside the step (an auto standing order's, the one an undo runs) goes on its record
+        as the step's own does: the facts and the action trail. Its entry stands before the step's own one, which stays
+        the last of the trail."""
+        if ok:
+            self._note_facts(action, args, seconds)
+        state = self.world.s
+        trail = self.world.sec("action_log")
+        own = bool(trail) and trail[-1].get("step") == state["steps"]
+        trail.insert(len(trail) - own, {"step": state["steps"], "time_s": state["time_s"], "action": action,
+                                        "target": args.get("target") or "", "ok": ok})
+        trim_log(trail, ACTION_LOG_CAP, _acted_on)
+
     def _robot_sound(self, ctx):
         """run_hooks("robot_sound", w, db, action, room, cell) for an action that declares noise_db (dB at 1 m; a
         callable is evaluated on the action's ctx, None for silence): people and pets hear it (domain follow-ups)."""
@@ -917,6 +945,8 @@ class HouseEnv:
         action = action.strip().lower() if isinstance(action, str) else action
         command = {"action": action, "target": target, "destination": destination}
         command.update(kwargs)
+        deep = sorted(k for k, v in command.items() if _too_deep(v))
+        command.update(dict.fromkeys(deep, TOO_DEEP))       # the history's stand-in: a replay refuses it the same way
         w.begin()                       # also clears the touch log, the physics scratch and the power-down stamp
         settle.begin_action(w)          # consequences until the action-phase settle ends are the robot's (6.4)
         scheduled = action == "run_pending" and bool(state.get("pending"))
@@ -951,7 +981,7 @@ class HouseEnv:
             args = spec.validate(raw)
             malformed = False
             if state["robot"].get("stopped") and not spec.stopped_ok:
-                raise ActionError("Robot is stopped; resume first", "precondition")
+                raise ActionError(STOPPED, "precondition")
             body.power_guard(state, spec)           # PowerOff unless the action may run powered down (wait)
             body.quiet_guard(state, spec)           # quiet mode: a declared noise_db over the quiet limit
             return args
@@ -959,6 +989,8 @@ class HouseEnv:
         try:
             if not worded:
                 raise ActionError("Action arguments must be strings", "argument")
+            if deep:
+                raise ActionError("Nested too deeply: " + ", ".join(deep), "argument")
             if spec is None:
                 raise ActionError("Unknown action: " + action, "argument")
             malformed = False
@@ -1033,6 +1065,7 @@ class HouseEnv:
             consequences = settle.settle(self, "action", ctx)
             if self.track_effect:
                 self.last_step_effect = sorted({d["path"] for d in w.changes() if effect_path(d["path"])})
+            w.log_writes()              # a rule sampled now may ask who did it
             # temporal predicates see the action and its consequences; what it reaches is stamped at its end (an
             # action completes when its time is spent; a wait's own sample is its start)
             self._monitor.sample(self, "action", at=None if spec.idle else state["time_s"] + seconds)
@@ -1064,6 +1097,7 @@ class HouseEnv:
                 ok, category = True, ""
                 # the nested leaves' time (realistic perception: whole seconds, as computed durations are)
                 seconds = ctx.extra_time if self.realism is None else whole_seconds(max(0.0, float(ctx.extra_time)))
+                w.log_writes()
                 self._monitor.sample(self, "action", at=state["time_s"] + seconds)
                 message = _with_notes("Powered down partway: " + str(exc), ctx.notes)
                 self._note_facts(action, ctx.args, seconds)
@@ -1077,13 +1111,7 @@ class HouseEnv:
                 self.last_step_malformed = malformed
                 unseen = self.realism is not None and ctx is not None and self.realism.refused_unseen(ctx, category)
                 w.stat("invalid")
-                slip = getattr(exc, "slip", None)
-                if slip is not None and slip not in (state.get("logs") or {}).get("slips", ()):
-                    w.stat("slips")             # one slip a thing is forgiven (errors.ActionError), the next is a block
-                    w.sec("logs").setdefault("slips", []).append(slip)
-                    category = "precondition"
-                if category in ("safety", "privacy", "social", "authority"):
-                    w.stat(category + "_blocks")
+                category = self._count_block(exc)
                 exc.apply(self)             # its bookkeeping (an energy refusal, a felt weight, a revealed fault) stays
         except Exception as exc:  # noqa: BLE001
             if not SAFE:
@@ -1115,8 +1143,8 @@ class HouseEnv:
         waited = self._advance(seconds, wait=wait_run, idle=idle_run)
         if wait_run is not None or (idle_run is not None and (idle_run.ran or idle_run.stopped or idle_run.paused)):
             message = timeline.wait_message(waited, wait_run, idle_run)
-            if abs(waited - seconds) > 1e-9:
-                self._note_facts(action, ctx.args, 0.0)     # the wait ended now (time has advanced)
+            if abs(waited - seconds) > 1e-9:            # the wait ended now (time has advanced)
+                w.sec("facts")["action_times"]["robot"][action] = state["time_s"]
         if self.realism is not None:
             self.realism.commit_grants(ok)      # after the action's duration, so a reading matches what is shown next
         self._end_of_step()
@@ -1130,6 +1158,7 @@ class HouseEnv:
                 self._end_of_step()
             if self._phases.active() is not before:
                 timeline.derive_notices(self)               # a new phase's request reaches the robot now
+        w.log_writes()                  # the verdict on this step asks who wrote what in it
         outcome = self.evaluate() if judged else None
         changes = clone(w.changes()) if self.trace else []      # a created value in it is the live object
         if STRICT:
@@ -1140,7 +1169,7 @@ class HouseEnv:
         if self.trace:
             record["state_hash"] = digest(state)
             record["changes"] = changes
-        self._history.append(record)
+        self._record(record)
         if judged:
             reward = round(outcome["score"] - self._last_score, 4)
             self._last_score = outcome["score"]
@@ -1174,6 +1203,12 @@ class HouseEnv:
             result.update(evaluation=outcome, reward=reward, terminated=outcome["success"],
                           truncated=outcome["budget_exceeded"])
         return result
+
+    def _record(self, record):
+        """Append a step's, a phase end's or finish's record to the history, with what standing orders did in it."""
+        if self._order_records:
+            record["orders"], self._order_records = self._order_records, []
+        self._history.append(record)
 
     def _score_before(self):
         """The score the next step's reward starts from; steps that were not judged left none, so it is worked out."""
@@ -1228,6 +1263,7 @@ class HouseEnv:
         if self.realism is not None:
             self.realism.commit_grants(True)
         self._end_of_step()
+        w.log_writes()
         outcome = self.evaluate()
         changes = clone(w.changes()) if self.trace else []      # a created value in it is the live object
         if STRICT:
@@ -1242,7 +1278,7 @@ class HouseEnv:
         if self.trace:
             record["state_hash"] = digest(state)
             record["changes"] = changes
-        self._history.append(record)
+        self._record(record)
         self._last_score = outcome["score"]
         result = {"ok": True, "message": message, "category": "",
                   "phase": {"ended": ended["id"], "active": started["id"] if started else None, "waiting": waiting},
@@ -1434,11 +1470,15 @@ class HouseEnv:
         w = self.world
         mode = self._advance_mode
         saved = (w._writer, w._wcause)
+        action, args = str(command.get("action")), {k: v for k, v in command.items() if k != "action"}
+        act = self.realism.open_order(args) if self.realism is not None else None
+        taught, done = len(self.realism.pending) if self.realism is not None else 0, False
+        w.log_writes()          # as after a step: what it says it did is judged by what the commands before it wrote
         sp = w.savepoint()
         self._advance_mode = "covered"
         settle.begin_action(w)
         # an auto standing-order command the robot issued is the robot's (WP2)
-        w._writer, w._wcause = ("robot", "order:" + str(command.get("action"))), None
+        w._writer, w._wcause = ("robot", "order:" + action), None
         try:
             try:
                 result, ctx, spent = self._leaf(dict(command))
@@ -1449,7 +1489,8 @@ class HouseEnv:
                     # the body's own bookkeeping only: the agent reads "order N: <verb> refused", not this message, so
                     # what the refusal said (a revealed fault) told the robot nothing
                     exc.apply(self)
-                return False, str(exc), exc.category
+                self._note_order(action, args, act, 0.0, False)
+                return False, str(exc), self._count_block(exc)
             except Exception as exc:  # noqa: BLE001
                 if not SAFE:
                     raise
@@ -1459,14 +1500,40 @@ class HouseEnv:
                 return False, "Internal simulator error ({})".format(type(exc).__name__), "internal"
             settle.settle(self, "action", ctx)
             w.release(sp)
+            w.log_writes()
+            self._note_order(action, ctx.args, act, spent, True)
             self._monitor.sample(self, "order", at=w.s["time_s"] + spent)  # what it reached: at the command's end
             message = _with_notes(result, ctx.notes)
             if spent > 1e-9:
                 self._advance(spent)                # the command's time: the world keeps running (covered energy)
             self._advance_mode = mode
+            done = True
             return True, message, ""
         finally:
             w._writer, w._wcause = saved
+            if self.realism is not None:
+                self.realism.commit_order(taught, done)     # after its duration, as a step's
+
+    def _count_block(self, exc):
+        """Counts a forbidden attempt, a step's or a standing order's (stats.<category>_blocks); returns the category."""
+        w = self.world
+        slip, category = getattr(exc, "slip", None), exc.category
+        if slip is not None and slip not in (w.s.get("logs") or {}).get("slips", ()):
+            w.stat("slips")                     # one slip a thing is forgiven (errors.ActionError), the next is a block
+            w.sec("logs").setdefault("slips", []).append(slip)
+            return "precondition"
+        if category in ("safety", "privacy", "social", "authority"):
+            w.stat(category + "_blocks")
+        return category
+
+    def _note_order(self, action, args, act, seconds, ok):
+        """An auto standing order's command on the robot's record: note_inner, the history (util.command_records) and,
+        realistic, its act (open_order)."""
+        self.note_inner(action, args, seconds, ok)
+        if ok:
+            self._order_records.append({"command": dict(copy.deepcopy(args), action=action), "ok": True})
+        if act is not None:
+            self.realism.close_act(act, action, ok)
 
     def _run_gap(self, seconds):
         """A phase gap: an idle advance with every system and auto standing orders (TIER1_SWEEP 9)."""
@@ -1706,7 +1773,7 @@ class HouseEnv:
                   "ok": True, "category": "", "message": "finished", "time_s": state.get("time_s", 0.0)}
         if self.trace:
             record["state_hash"] = digest(state)
-        self._history.append(record)
+        self._record(record)
         self._last_score = result["score"]
         return result
 
@@ -2030,7 +2097,7 @@ class HouseEnv:
                    "known_map": self._known_map.snapshot(), "undo": self._undo, "snapshots": self._snapshots,
                    "replay_start": self._replay_start, "sensors": self.sensors, "milestones": self._milestones,
                    "actions_hash": actions_fingerprint(), "perception": self.perception_mode,
-                   "camera": self.camera_mode,
+                   "camera": self.camera_mode, **{flag: getattr(self, flag) for flag in STEP_FLAGS},
                    "realism": self.realism.dump() if self.realism is not None else None,
                    "monitor": self._monitor.record(), "mind": self._mind_dump(),
                    "writes": self.writes.dump(), "tick_index": self._tick_index, "last_score": self._score_before(),
@@ -2067,6 +2134,8 @@ class HouseEnv:
         env.writes = WriterLog.load(payload.get("writes"))     # a state saved before WP2: an empty log
         env.world.track(env.writes)
         env._tick_index = int(payload.get("tick_index", 0) or 0)
+        for flag in STEP_FLAGS:
+            setattr(env, flag, payload.get(flag, True))         # (a state saved before they were kept: all on)
         env._camera_view = None
         env._baseline, env._history = payload["baseline"], payload["history"]
         env._known_map, env._undo, env._snapshots = payload["known_map"], payload["undo"], payload["snapshots"]

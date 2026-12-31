@@ -48,6 +48,7 @@ import os
 
 from .geometry import CELL, footprint as floor_cells
 from .predicates import MISSING, is_within, root_room
+from .util import command_records
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "verify")
 WATCH_DIR = os.path.join(DATA_DIR, "watch")
@@ -1732,7 +1733,14 @@ class Ledger(object):
             cls = self.log.created_by(eid)
             if cls in ("volition", "setup"):
                 continue
-            if cls is None and not self.diverges(("exists", eid), True):
+            # pieces are judged by the thing they broke off, which names itself as origin once it went to pieces: their
+            # own ids are given out in the order of the breaks, and the robot never wrote them
+            origin = record.get("origin")
+            source, value = ((origin, "origin"), origin) if isinstance(origin, str) else ((eid, "$exists"), True)
+            key = ("exists", eid) if value is True else ("field",) + source
+            if cls != "robot" and not self.diverges(key, value):
+                continue
+            if cls == "physical" and self.log.attributable(*source) is False:
                 continue
             sinks = set(spec[name].get("sinks") or ())
             classes = chain_classes(self.state, eid)
@@ -1951,7 +1959,7 @@ class Ledger(object):
             return True
         realism = getattr(self.env, "realism", None)
         names = (eid, realism.handles.peek(eid)) if realism is not None else (eid,)
-        commands = [step["command"] for step in getattr(self.env, "_history", None) or () if step.get("ok")]
+        commands = [step["command"] for step in command_records(self.env) or () if step.get("ok")]
         last = next((c for c in reversed(commands) if c.get("action") == "place" and c.get("target") in names), None)
         return last is None or last.get("cell") is not None
 
