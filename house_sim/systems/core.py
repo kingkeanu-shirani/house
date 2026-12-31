@@ -1348,8 +1348,15 @@ def end_offer(w, eid, pid):
         w.person_m(pid)["offering"] = None
 
 
+PLACE_RELATIONS = ("on", "in", "hung", "under", "behind")
+
+
 def _pickup_inverse(ctx, before):
     entity = before.get("entity") or {}
+    if entity.get("relation") == "worn" and entity.get("location") == "robot":
+        return {"action": "wear", "target": ctx.args["target"]}
+    if (entity.get("relation") or "on") not in PLACE_RELATIONS:
+        return None             # from a person's hand, off a pet: place does not put it back there
     inverse = {"action": "place", "target": ctx.args["target"], "destination": entity.get("location", "")}
     if entity.get("relation"):
         inverse["relation"] = entity["relation"]
@@ -1399,6 +1406,8 @@ def pick_up(ctx):
         robot["hands"][hand] = target
     w.log_move(target, before, "robot")
     log_mess_move(w, target, before, "robot", before_relation)
+    if before == "robot" and before_relation == "worn":
+        _note_worn(w)
     from ..kernel.realism import TOUCH_FIELDS
     ctx.grant(target, "touch", TOUCH_FIELDS)
     if out is not None:
@@ -1573,7 +1582,7 @@ def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=Non
     return dest
 
 
-@action("place", params={"target": "entity", "destination": "?target", "relation": "?str:on|in|hung|under|behind",
+@action("place", params={"target": "entity", "destination": "?target", "relation": "?str:" + "|".join(PLACE_RELATIONS),
                          "spos": "?list", "cell": "?cell", "shelf": "?int", "orientation": "?str:upright|upside_down|on_side|flat|rotated"},
         duration=2.0, category="physical", inverse=_place_inverse,
         doc="Set a held item on/in/under a destination or on the current room's floor (destination omitted or a room id). spos=[x,y] meters places precisely on a surface; cell=[col,row] on the floor.")
@@ -1889,9 +1898,14 @@ def take_off(ctx):
     w.mut(target).update(relation="held", held_hand=hand)
     r = w.robot_m()
     r["hands"][hand] = target
-    kinds = [w.ent(e).get("gear_kind", w.ent(e).get("type")) for e, rec in w.s["entities"].items() if rec.get("location") == "robot" and rec.get("relation") == "worn" and e != target]
-    r["wearing"] = sorted(set(kinds))
+    _note_worn(w)
     return "Took off " + target
+
+
+def _note_worn(w):
+    """robot.wearing: the kinds of gear the robot has on now."""
+    w.robot_m()["wearing"] = sorted({r.get("gear_kind", r.get("type")) for r in w.s["entities"].values()
+                                     if r.get("location") == "robot" and r.get("relation") == "worn"})
 
 
 # ----------------------------------------------------------------------

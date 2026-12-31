@@ -258,6 +258,38 @@ class KernelTests(unittest.TestCase):
                 self.assertEqual(e.step("undo")["ok"], undone)
                 self.assertEqual(e.world.s["entities"]["box"]["open"], False if undone else "half")
 
+    def test_undo_puts_worn_gear_back_on(self):
+        """The undo placed it with the relation "worn", which place refuses as malformed; and gear taken off by a
+        pick_up still counted as worn."""
+        c = fixture()
+        c["entities"]["gloves"] = object_record("gloves", "robot", portable=True, relation="worn", wearable=True,
+                                                wear_slot="hands", gear_kind="rubber_gloves", mass_kg=0.1,
+                                                size_m=[0.1, 0.1, 0.05])
+        c["robot"] = {"wearing": ["rubber_gloves"]}
+        e = HouseEnv(c)
+        self.assertTrue(e.step("pick_up", "gloves")["ok"])
+        self.assertEqual(e.world.s["robot"]["wearing"], [])
+        self.assertTrue(e.step("undo")["ok"])
+        self.assertEqual(e.world.s["entities"]["gloves"]["relation"], "worn")
+        self.assertEqual(e.world.s["robot"]["wearing"], ["rubber_gloves"])
+
+    def test_a_pick_up_that_place_cannot_reverse_leaves_no_undo(self):
+        """What a person held out: the undo was a place with the relation "held", refused as malformed."""
+        c = fixture()
+        c["people"]["resident_1"].update(location="room_1")
+        c["entities"]["ring"] = object_record("ring", "resident_1", portable=True, relation="held", offered=True,
+                                              mass_kg=0.01, size_m=[0.02, 0.02, 0.01])
+        e = HouseEnv(c)
+        near(e, "resident_1")
+        count = len(e._undo)
+        self.assertTrue(e.step("pick_up", "ring")["ok"])
+        self.assertEqual(len(e._undo), count)
+        near(e, "box")
+        for command in (("open", "box"), ("crouch",), ("place", "ring", "box"), ("pick_up", "ring"), ("undo",)):
+            result = e.step(*command)
+            self.assertTrue(result["ok"], result["message"])
+        self.assertEqual(e.world.s["entities"]["ring"]["location"], "box")
+
     def test_what_an_undo_does_is_on_the_robots_record(self):
         e = HouseEnv(fixture())
         near(e, "box")

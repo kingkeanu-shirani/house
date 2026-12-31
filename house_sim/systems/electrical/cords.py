@@ -709,14 +709,20 @@ def _unplug_effects(ctx, device, grip):
     return out
 
 
+def _unplug_inverse(ctx, before):
+    """None for a thing whose outlet is not on record (a refrigerator, a range): plug_in would ask which one."""
+    device, outlet = ctx.data.get("device"), ctx.data.get("outlet")
+    if not device or not outlet:
+        return None
+    inverse = {"action": "plug_in", "target": device, "destination": outlet}
+    if ctx.data.get("route") in ("direct", "along_wall"):
+        inverse.update(socket=ctx.data.get("socket"), route=ctx.data["route"])
+    return inverse
+
+
 @action("unplug", params={"target": "entity", "socket": "?int", "grip": "?str:plug_head|cord",
                           "coil": "?str:none|loose|over_under|tight"},
-        duration=3.0, energy=0.01, noise=0.02, category="physical",
-        inverse=lambda ctx, before: ({"action": "plug_in", "target": ctx.data["device"], "destination": ctx.data["outlet"],
-                                      "socket": ctx.data.get("socket"), "route": ctx.data.get("route")}
-                                     if ctx.data.get("device") and ctx.data.get("route") in ("direct", "along_wall") else
-                                     ({"action": "plug_in", "target": ctx.data["device"], "destination": ctx.data["outlet"]}
-                                      if ctx.data.get("device") else None)),
+        duration=3.0, energy=0.01, noise=0.02, category="physical", inverse=_unplug_inverse,
         doc="Pull a plug out of its receptacle by the plug head (grip=cord strains and damages the cord). target is the device, or an "
             "outlet/strip with socket=n (pulls whatever is in that socket). On a crowded strip trace the cord first (inspect the device "
             "where=behind). Wall-plugged adapters/chargers come out into a free hand. coil=over_under|loose|tight coils a cord as it "
