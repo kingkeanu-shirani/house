@@ -449,6 +449,23 @@ class TestDoneProtocol(Temp):
         self.assertEqual((rec2["steps"], rec2["end_reason"]), (1, "step_budget"))
 
 
+class TestSelection(unittest.TestCase):
+    def test_a_filter_value_that_matches_nothing_is_named_and_an_empty_list_takes_nothing(self):
+        """--sections kitchen kitchn ran the kitchen without a word, and run(ids=[]) planned every task there is."""
+        records = [record(WET), record(GLASSES)]
+        kind, domain, section = (records[0][k] for k in ("kind", "domain", "section"))
+        for name, good in (("ids", WET), ("kinds", kind), ("domains", domain), ("sections", section[:6].upper())):
+            with self.subTest(name):
+                self.assertIn(records[0], R.select(records, **{name: [good]}))
+                with self.assertRaisesRegex(ValueError, "no authored spec .*: nonesuch$"):
+                    R.select(records, **{name: [good, "nonesuch"]})
+                self.assertEqual(R.select(records, **{name: []}), [])
+                with self.assertRaisesRegex(ValueError, "no specs match"):
+                    R.run("random", "dev", records, None, dry_run=True, verify="none", emit=None, **{name: []})
+        self.assertEqual(R.select(records), records)
+        self.assertEqual(R.select(records, ids=[GLASSES], kinds=[records[1]["kind"]]), [records[1]])
+
+
 class TestInvalidSteps(Temp):
     def test_invalid_json_is_an_invalid_step(self):
         agent = L.MockLLMAgent(responses=["this is not json {", "still {not json", {"action": "done"}])

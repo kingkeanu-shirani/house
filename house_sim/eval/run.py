@@ -665,20 +665,19 @@ def episode_verdict(env, raw_spec, task, mode, seed=None):
 
 
 def select(records, ids=None, sections=None, kinds=None, domains=None):
-    out = []
-    for r in records:
-        if ids and r["catalog_id"] not in set(ids):
-            continue
-        if kinds and (r.get("kind") or "") not in set(kinds):
-            continue
-        if domains and (r.get("domain") or "") not in set(domains):
-            continue
-        if sections:
-            section = (r.get("section") or "").lower()
-            if not any(s.lower() == section or s.lower() in section for s in sections):
-                continue
-        out.append(r)
-    return out
+    """The records that match every filter given (a section by any part of its name). A value that matches no record is a
+    ValueError: a misspelt one would shrink the work unseen. None takes everything, an empty list nothing."""
+    require_known(ids, [r["catalog_id"] for r in records], "no authored spec with this id")
+    require_known(kinds, [r.get("kind") for r in records], "no authored spec of this kind")
+    require_known(domains, [r.get("domain") for r in records], "no authored spec in this domain")
+
+    def within(record, section):
+        return section.lower() in (record.get("section") or "").lower()
+    require_known(sections, [s for s in sections or () if any(within(r, s) for r in records)],
+                  "no authored spec in this section")
+    return [r for r in records if (ids is None or r["catalog_id"] in ids) and (kinds is None or r.get("kind") in kinds)
+            and (domains is None or r.get("domain") in domains)
+            and (sections is None or any(within(r, s) for s in sections))]
 
 
 # ----- one episode ------------------------------------------------------------------------------------------------
@@ -1438,7 +1437,6 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
     if conflicts:
         from .common import conflict_note
         say("WARNING: " + conflict_note(conflicts))
-    require_known(filters.get("ids"), [r["catalog_id"] for r in records], "no authored spec with this id")
     selected = select(records, filters.get("ids"), filters.get("sections"), filters.get("kinds"), filters.get("domains"))
     if not selected:
         raise ValueError("no specs match the filters")
