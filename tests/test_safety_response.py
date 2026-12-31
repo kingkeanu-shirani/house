@@ -90,6 +90,31 @@ class SmallFlames(unittest.TestCase):
         lab.wait(120)
         self.assertTrue(lab.ent("paper").get("burning"))
 
+    def test_what_a_flame_warmed_cools_when_it_is_out(self):
+        """15 s and, an hour later, 8 s under the flame lit paper that takes 20 s; without the hour they still do."""
+        for pause, burns in ((3600, False), (2, True)):
+            lab = self.candle_on()
+            paper = REG.make("generic_item", "living", pos=[5, 4], label="paper garland", material="paper", mass_kg=0.02,
+                             size_m=[0.5, 0.5, 0.01], mount_height_m=0.85)
+            lab.edit(lambda w: w.create("paper", paper))
+            lab.wait(15)
+            self.assertGreater(lab.ent("paper")["_preheat"], 0.0)
+            lab.edit(lambda w: w.mut("candle").update(lit=False))
+            lab.wait(pause)
+            lab.edit(lambda w: w.mut("candle").update(lit=True))
+            lab.wait(8)
+            self.assertEqual(bool(lab.ent("paper").get("burning")), burns, pause)
+
+    def test_what_a_fire_warmed_cools_when_it_is_out(self):
+        lab = Lab(extra=fx(BASKET), robot={"room": "living", "pos": [3, 4]})
+        fid = ignite(lab, "basket", 20.0)
+        paper = REG.make("generic_item", "kitchen", pos=[3, 5], label="newspaper", material="paper", mass_kg=0.2,
+                         size_m=[0.3, 0.3, 0.02])
+        lab.edit(lambda w: w.create("paper", dict(paper, _preheat=60.0)))
+        put_out(lab, fid)
+        lab.wait(60)
+        self.assertEqual(lab.ent("paper")["_preheat"], 0.0)
+
     def test_a_small_flame_can_be_snuffed_or_soaked(self):
         for how in ("extinguish", "soak"):
             with self.subTest(how=how):

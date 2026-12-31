@@ -589,18 +589,23 @@ def _spread(w, fids, dt):
             _preheat(w, eid, q, source, dt)
 
 
+def warm(w, eid, heat):
+    """eid takes `heat` (kJ/m2 above its critical flux) in this substep."""
+    m = w.mut(eid)
+    m["_preheat"] = round(float(m.get("_preheat", 0.0)) + heat, 3)
+    m["_warmed_s"] = C.now(w.s)
+    return m
+
+
 def _preheat(w, eid, q, source, dt):
-    """One item under the flux q for dt: it warms toward ignition above its critical flux and cools below it. It catches
-    from the fire `source` and takes its attribution (what an exogenous fire spreads to stays exogenous)."""
+    """One item under the flux q for dt: it warms toward ignition above its critical flux; below it, it cools
+    (devices.device_system). It catches from the fire `source` and takes its attribution (what an exogenous fire spreads to
+    stays exogenous)."""
     cand = w.s["entities"][eid]
     props = fuel_props(cand)
     if q <= props["q_crit"]:
-        if cand.get("_preheat"):
-            m = w.mut(eid)
-            m["_preheat"] = round(max(0.0, float(m["_preheat"]) - 2.0 * dt), 3)
         return
-    m = w.mut(eid)
-    m["_preheat"] = round(float(m.get("_preheat", 0.0)) + (q - props["q_crit"]) * dt, 3)
+    m = warm(w, eid, (q - props["q_crit"]) * dt)
     m["temperature_c"] = round(min(400.0, max(float(m.get("temperature_c", 21.0)), 21.0 + 8.0 * q)), 2)
     if m["_preheat"] >= props["e_ig"]:
         mine = counts(w.s["entities"][source])

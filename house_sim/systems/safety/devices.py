@@ -96,6 +96,12 @@ def _device_candidate(rec):
     return bool(rec.get("heat_w") or "open_flame" in rec or "flame" in rec or "lit" in rec or rec.get("category") in ("candle", "fire"))
 
 
+@C.per_substep_index("preheated")
+@C.index_reads("_preheat")
+def _preheated(rec):
+    return bool(rec.get("_preheat"))
+
+
 @system("safety.devices", order=305, max_dt=30.0)
 def device_system(w, dt, tick):
     state = C.bind_world(w).s
@@ -118,6 +124,11 @@ def device_system(w, dt, tick):
             if fuel is not None and not energized(w, fuel_id, fuel):
                 w.mut(eid)["fire_class"] = "A"          # de-energized: an ordinary combustibles fire now
                 C.log(w, "fire_deenergized", fire=eid, fuel=fuel_id)
+    # what no flame heated in this substep cools
+    for eid in C.sindex(state, "preheated", _preheated):
+        rec = state["entities"][eid]
+        if rec.get("_warmed_s") != C.now(state):
+            w.mut(eid)["_preheat"] = round(max(0.0, float(rec["_preheat"]) - 2.0 * dt), 3)
 
 
 def _heat_causes(state, eid, rec):
@@ -257,8 +268,7 @@ def _candle(w, eid, rec, dt):
         props = F.fuel_props(orec)
         if q <= props["q_crit"]:
             continue
-        m = w.mut(other)
-        m["_preheat"] = round(float(m.get("_preheat", 0.0)) + (q - props["q_crit"]) * dt, 3)
+        m = F.warm(w, other, (q - props["q_crit"]) * dt)
         if m["_preheat"] >= props["e_ig"]:
             already = bool(orec.get("burnt"))          # mechanisms already scored fabric burnt by this flame
             if isinstance(orec.get("mech"), dict):
