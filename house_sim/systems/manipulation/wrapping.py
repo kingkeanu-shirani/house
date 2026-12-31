@@ -924,7 +924,7 @@ def squeeze(ctx):
         m["wetness"] = round(min(wet, max(0.05, wet * (0.3 if force >= 30 else 0.6))), 3)
         released = (wet - m["wetness"]) * C.num(rec.get("absorb_capacity_l"), 0.1)
         if released > 0.001 and not drec.get("drain"):
-            if drec.get("liquid_container"):
+            if drec.get("liquid_container") or dest and kliquids.holds_liquid(w.s, dest):
                 kliquids.pour_in(w, dest, released, source=eid, by="robot")
             elif dest:
                 dm = w.mut(dest)

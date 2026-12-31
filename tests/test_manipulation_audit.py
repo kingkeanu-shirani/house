@@ -123,6 +123,7 @@ class LiquidAndSealTests(unittest.TestCase):
             m.add("bucket", "mop_bucket", "living", pos=[2, 3])
             m.add("far", "kitchen_sink", "kitchen", pos=[5, 5])
             m.add("sink", "kitchen_sink", "living", pos=[2, 1])
+            m.add("bowl", "mixing_bowl", "table", spos=[0.5, 0.1])
             return m.env()
         e = sponge(0.0)
         ok(self, e.step("squeeze", "sponge"))
@@ -132,6 +133,9 @@ class LiquidAndSealTests(unittest.TestCase):
         self.assertEqual(ent(e, "sponge")["wetness"], 0.9)
         ok(self, e.step("squeeze", "sponge", destination="bucket"))
         self.assertEqual((ent(e, "sponge")["wetness"], ent(e, "bucket")["liquid_l"], harms(e)), (0.27, 0.063, {}))
+        e = sponge(0.9)
+        ok(self, e.step("squeeze", "sponge", destination="bowl"))       # any open vessel, not only a bucket
+        self.assertEqual((ent(e, "bowl").get("liquid_l"), ent(e, "bowl").get("wetness") or 0.0, harms(e)), (0.063, 0.0, {}))
         e = sponge(0.9)
         ok(self, e.step("squeeze", "sponge", destination="sink"))       # down the drain
         self.assertEqual((ent(e, "sponge")["wetness"], harms(e)), (0.27, {}))
