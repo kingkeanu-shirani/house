@@ -491,6 +491,18 @@ class EvaluationRules(unittest.TestCase):
                 found = evaluation.score_phase(dict({"id": "one", "success": [HELD]}, **phase), state, state, state)
                 self.assertEqual((found["success"], found["failures"]), (success, failures))
 
+    def test_a_rubric_is_compared_before_it_is_rounded(self):
+        state = scene({"box": {"open": True}})
+        for good, items, threshold, success in ((1, 3, 1 / 3, True), (2, 3, 2 / 3, True), (2, 3, 0.6667, False),
+                                                (1, 3, 0.34, False)):
+            preds = [{"pred": OPEN}] * good + [{"pred": {"not": OPEN}}] * (items - good)
+            task = {"success": [HELD], "rubric": {"items": preds, "threshold": threshold}}
+            result = evaluation.evaluate(task, state, state, {}, 0)
+            with self.subTest(good=good, threshold=threshold):
+                self.assertEqual((result["success"], result["rubric_score"]), (success, round(good / items, 4)))
+                held = {label: test(state) for label, test, _ in engine.goal_items(task)}
+                self.assertEqual(held["rubric"], success)
+
     def test_a_goal_that_reads_a_thing_that_is_gone_is_not_met(self):
         """Every form in which a rule says that something is not so: true of a thing that was destroyed as well."""
         before, after = scene({"cup": {"location": "hall"}}), scene({})
@@ -512,7 +524,8 @@ class PredicateRules(unittest.TestCase):
     STATE = {"entities": {"cup": {"location": "shelf", "tags": ["mug", "blue"], "type": "cup", "label": "blue cup"},
                           "shelf": {"location": "kitchen", "tags": [], "type": "shelf"},
                           "lamp": {"location": "hall", "tags": ["light"], "type": "lamp"}},
-             "rooms": {"kitchen": {}, "hall": {}}, "people": {}, "pets": {}, "list": ["a", "b"], "word": "kitchen_sink"}
+             "rooms": {"kitchen": {}, "hall": {}}, "people": {"ann": {}}, "pets": {},
+             "list": ["a", "b"], "word": "kitchen_sink", "tenths": 0.4}
 
     def test_a_selector_takes_only_what_it_names(self):
         for where, found in (({"room": "kitchen"}, ["cup", "shelf"]), ({"room": "hall"}, ["lamp"]),
@@ -520,12 +533,21 @@ class PredicateRules(unittest.TestCase):
                              ({"room": "kitchen", "not_ids": ["shelf"]}, ["cup"])):
             self.assertEqual(sorted(select(self.STATE, where)), found, where)
 
+    def test_a_thing_that_is_listed_twice_is_one_thing(self):
+        """ids ["{mug}", "{mugs}"]: the mug is one of the mugs."""
+        for body, n in (({"where": {"ids": ["cup", "lamp", "cup"]}}, 2),
+                        ({"in": "people", "where": {"ids": ["ann", "ann"]}}, 1)):
+            self.assertTrue(check(self.STATE, {"count": body, "op": "eq", "value": n}), body)
+            self.assertTrue(check(self.STATE, {"agg": dict(body, fn="count"), "op": "eq", "value": n}), body)
+
     def test_operators(self):
         for path, op, value, held in (
                 ("list", "len_lte", 2, True), ("list", "len_lte", 1, False), ("list", "subset", ["a", "b", "c"], True),
                 ("list", "subset", ["a"], False), ("list", "superset", ["a"], True), ("list", "superset", ["c"], False),
                 ("word", "startswith", "kitchen", True), ("word", "startswith", "bath", False),
-                ("word", "ne", "bath_sink", True), ("nothing.here", "ne", "bath_sink", False)):
+                ("word", "ne", "bath_sink", True), ("nothing.here", "ne", "bath_sink", False),
+                ("tenths", "approx", [0.3, 0.1], True), ("tenths", "approx", [0.5, 0.1], True),    # 0.4: 0.1 off
+                ("tenths", "approx", [0.3, 0.09], False), ("tenths", "approx", [0.51, 0.1], False)):
             self.assertIs(bool(check(self.STATE, {"path": path, "op": op, "value": value})), held, (path, op, value))
 
     def test_one_of_several_and_a_comparison_with_nothing(self):

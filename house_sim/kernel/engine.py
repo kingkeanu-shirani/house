@@ -1877,9 +1877,10 @@ class HouseEnv:
 
     def _finish_failures(self, at_d, at_f):
         """The run's failures: those at D, then those new at F, except the clock's own (the budget and missed
-        deadlines are judged at D: the settle window is not the robot's time)."""
+        deadlines, also of the phase under way, are judged at D: the settle window is not the robot's time)."""
         out = list(at_d.get("failures") or [])
-        seen = set(out)
+        seen = set(out) | {"phase_failed:" + r["id"] for r in at_f.get("phases") or () if not r["ended"] and
+                           r["failures"] and all(label.startswith("deadline:") for label in r["failures"])}
         for label in at_f.get("failures") or []:
             if label in seen or label == "budget" or str(label).startswith("deadline:"):
                 continue

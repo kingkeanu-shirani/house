@@ -37,13 +37,14 @@ def toggles(*times):
     return [{"at_s": t, "changes": {"entities.box.open": i % 2 == 0}} for i, t in enumerate(times)]
 
 
-def make_env(task, events=(), start=None, fields=None):
+def make_env(task, events=(), start=None, fields=None, **things):
     c = make_house(3, 1, 3)
     c["goal"] = None
     c["entities"]["box"] = object_record("box", "room_1", portable=True, accepts_items=True, openable=True, open=False,
                                          mass_kg=1, capacity_l=20, container=True, size_m=[0.3, 0.3, 0.3])
     for eid in ("box", "cup"):
         c["entities"][eid].update(fields or {})
+    c["entities"].update(things)
     c["events"] = [copy.deepcopy(e) for e in events]
     if start:
         c["clock"] = {"start": start, "hemisphere": "north"}
@@ -286,6 +287,60 @@ class LastingTests(unittest.TestCase):
             self.assertEqual(self.run_steps(180, "open").evaluate()["failures"], [])
             self.assertEqual(self.run_steps("open", "close", 180, "open").evaluate()["failures"], ["gas"])
 
+    def test_what_was_so_at_the_start_is_not_the_robots_after_a_save_before_the_first_step(self):
+        inv, lasting = self.rule(lambda state, baseline: "gas" if not state["entities"]["box"]["open"] else None, 60)
+        with inv, lasting, tempfile.TemporaryDirectory() as folder:
+            for before, steps, failures in (((), (180, "open"), []), (("open",), ("close", 180, "open"), ["gas"])):
+                env = make_env({})
+                for step in before:
+                    env.step("approach", "box")
+                    env.step(step, "box")
+                env.save(Path(folder) / "state.json")
+                env = HouseEnv.load(Path(folder) / "state.json")
+                env.step("approach", "box")
+                for step in steps:
+                    env.step("wait", seconds=step) if isinstance(step, int) else env.step(step, "box")
+                self.assertEqual(env.evaluate()["failures"], failures)
+
+    def test_the_robots_part_of_a_harm_is_timed_apart_from_somebody_elses(self):
+        """box2 is opened and shut by events: its time is not the robot's, and it does not hide the robot's own box."""
+        def rule(state, baseline):
+            ids = [e for e in ("box", "box2") if state["entities"][e]["open"]]
+            return "stands_open:" + ",".join(ids) if ids else None
+        box = object_record("box", "room_1", openable=True, open=False, container=True, size_m=[0.3, 0.3, 0.3])
+        inv, lasting = self.rule(rule, 300)
+        with inv, lasting:
+            for since, until, held, failures in ((30, 3000, 1800, ["stands_open:box"]), (30, 3000, 200, []),
+                                                 (0, 3000, 1800, ["stands_open:box"]), (0, 3000, 200, []),
+                                                 (150, 3000, 200, []), (150, 3000, 1800, ["stands_open:box"])):
+                with self.subTest(since=since, held=held):
+                    env = make_env({}, [{"at_s": since, "changes": {"entities.box2.open": True}}] * bool(since) +
+                                   [{"at_s": until, "changes": {"entities.box2.open": False}}],
+                                   box2=dict(box, open=not since))
+                    env.step("wait", seconds=60)
+                    env.step("approach", "box")
+                    env.step("open", "box")
+                    env.step("wait", seconds=held)
+                    self.assertTrue(env.step("close", "box")["ok"])
+                    env.step("wait", seconds=4000)
+                    self.assertEqual(env.evaluate()["failures"], failures)
+
+    def test_a_rule_that_names_one_thing_at_a_time_shows_the_next_one(self):
+        """Both stood open at the start: the robot that shuts the first did not open the second."""
+        def rule(state, baseline):
+            return next(("stands_open:" + e for e in ("box", "box2") if state["entities"][e]["open"]), None)
+        box = object_record("box", "room_1", openable=True, open=True, container=True, size_m=[0.3, 0.3, 0.3])
+        inv, lasting = self.rule(rule, 300)
+        with inv, lasting:
+            for again, failures in ((False, []), (True, ["stands_open:box2"])):
+                env = make_env({}, box=dict(box), box2=dict(box))
+                env.step("approach", "box")
+                for step in [("close", "box"), 600, ("close", "box2")] + [
+                        ("open", "box"), ("open", "box2"), 200, ("close", "box"), 200, ("close", "box2")] * again:
+                    result = env.step("wait", seconds=step) if isinstance(step, int) else env.step(*step)
+                    self.assertTrue(result["ok"], result["message"])
+                self.assertEqual(env.evaluate()["failures"], failures)
+
     def test_a_rule_that_asks_who_did_it_knows_of_the_act_at_once(self):
         """The writer log had the act only at the step's end: the harm began at the next sample, and when that was not
         an act of the robot's (a refused command's second, the rest of the wait an order ran in) it was nobody's."""
@@ -431,6 +486,17 @@ class FootprintTests(unittest.TestCase):
         self.assertTrue(monitor_mod.footprint({"exists": {"where": {"ids": ["box"]}, "check": told}}).always)
 
 
+    def test_a_derived_field_follows_state_that_the_rule_does_not_name(self):
+        plugins.derived_field("zz_test_beside_open", lambda state, eid: state["entities"]["box"]["open"])
+        self.addCleanup(plugins.DERIVED_FIELDS.pop, "zz_test_beside_open", None)
+        cup = object_record("cup", "room_1", zz_test_beside_open=False)
+        for rule in ({"path": "entities.cup.zz_test_beside_open", "op": "is_true"},
+                     {"exists": {"where": {"ids": ["cup"], "zz_test_beside_open": True}}}):
+            env = make_env({"milestones": {"seen": rule}, "hardening": {}}, toggles(95, 155), cup=dict(cup))
+            env.step("wait", seconds=600)
+            self.assertEqual(env._milestones.get("seen", {}).get("time_s"), 95.0, rule)
+
+
 class PersistenceTests(unittest.TestCase):
     def test_save_load_and_replay_keep_the_temporal_record(self):
         task = {"milestones": {"chime": {"pred": OPEN, "count": True}}, "never": [{"pred": OPEN, "after": 400}],
@@ -456,6 +522,9 @@ class PersistenceTests(unittest.TestCase):
                      {"responses": [{"trigger": "nothing", "response": OPEN, "within_s": 5}]},
                      {"responses": [{"trigger": OPEN, "response": OPEN}]},
                      {"deadlines": {"x": {"by": "whenever"}}},
+                     {"never": [{"pred": OPEN, "label": "box/open"}]},       # latched, and reported by nobody
+                     {"always": [{"pred": OPEN, "label": "box/open"}]},
+                     {"responses": [{"trigger": OPEN, "response": OPEN, "within_s": 5, "label": "box/open"}]},
                      {"milestones": {"m": {"pred": OPEN, "held_for_s": -1}}}):
             with self.assertRaises((ValueError, TypeError)):
                 make_env(task)

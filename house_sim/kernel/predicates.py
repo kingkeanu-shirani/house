@@ -240,7 +240,7 @@ def compare(value, op, expected):
         if op == "not_in": return value not in expected
         if op == "contains": return expected in value
         if op == "not_contains": return expected not in value
-        if op == "approx": return abs(value - expected[0]) <= expected[1]
+        if op == "approx": return abs(value - expected[0]) <= expected[1] + 1e-9     # 0.1 off is 0.1 off
         if op == "between": return expected[0] <= value <= expected[1]
         if op == "len_eq": return len(value) == expected
         if op == "len_gte": return len(value) >= expected
@@ -297,7 +297,7 @@ def select(state, where):
     """Return entity ids matching a selector, in sorted order for determinism."""
     entities = state.get("entities", {})
     ids = where.get("ids")
-    candidates = sorted(ids) if ids is not None else sorted(entities)
+    candidates = sorted(entities if ids is None else set(ids))
     result = []
     for eid in candidates:
         record = entities.get(eid)
@@ -371,7 +371,7 @@ def select_in(state, where_in, where):
         return select(state, where)
     ids = where.get("ids")
     out = []
-    for rid in (sorted(ids) if ids is not None else sorted(records)):
+    for rid in sorted(records if ids is None else set(ids)):
         record = records.get(rid)
         if not isinstance(record, dict):
             continue
@@ -493,7 +493,10 @@ def _order_would(world, body):
     for head in sorted({path.split(".")[0] for path in body["when"]}):
         then[head] = copy.deepcopy(world.get(head) or {})
     for path, value in body["when"].items():
-        set_path(then, path, value)
+        try:
+            set_path(then, path, value)
+        except ValueError:          # the thing it names is gone: no order runs on what cannot be
+            return False
     run = [c.get("action") for order in world.get("orders") or ()
            if not order.get("cancelled") and not order.get("expired") and check(then, order["condition"]) and
            (order.get("guard") is None or check(then, order["guard"]))

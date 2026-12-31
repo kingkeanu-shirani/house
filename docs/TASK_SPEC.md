@@ -200,7 +200,8 @@ Inside a quantifier over entities `"$id"` is the selected one in `about` and `th
 * `held_for_s`: reached at the first sample where the predicate has held continuously that long. `count: true`:
   `count` rising edges and up to 50 `times` (read with `milestone_count`).
 * `never` / `always`: latched the first time the predicate holds / does not hold at a sample inside the window.
-  Failure labels `never:<label or index>`, `always:<label or index>`. The verifier rejects a `never` without an
+  Failure labels `never:<label or index>`, `always:<label or index>` (a label holds no "/": in a phase they are
+  `never:<phase id>/<label>`). The verifier rejects a `never` without an
   `after` window whose predicate already holds in the initial state.
 * Windows: `after` / `until` take a milestone name (open once it is reached / closed once it is reached),
   `"phase:<id>"` (after: from its start; until: to its end; `"phase:<id>:start"` / `":end"` are explicit) or seconds
@@ -265,6 +266,9 @@ request record says `gesture_dropped`). Specs without `request` (schema 2) post 
 * End (`ends`): `"done"` (the harness calls `env.phase_done()` when the agent declares done with phases left; plans
   use `{"phase_done": true}`), `{"at_s": N}` after the phase start or `{"when": P}` (both checked at every substep
   boundary); a phase that exceeds its budget (steps or time) ends as failed at the end of that step.
+* Labels: `phase_failed:<id>` names a phase that ended without success, or one still under way in which something failed
+  (what: its record in `phases`, `never:<id>/<label>`, `deadline:<id>/<name>`, ...). A phase's deadline runs until the
+  phase ends.
 * Gap: `env.phase_done()` runs it at once: the robot is parked on its dock first when `robot` is `"dock"` (only with
   empty hands and not fallen; logged `phase_relocate`), then an idle advance of `gap_s` with every system, auto standing orders and
   the gap's `events` (`at_gap_s` after the gap start). A phase that ended inside a wait has its gap run at the end of
