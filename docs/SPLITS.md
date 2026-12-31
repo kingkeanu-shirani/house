@@ -279,7 +279,7 @@ candidate_records(root=None, only=None)                                # read-on
   A packaged file counts as private:
   * **by name**: `split_key`, `test_manifest.json` or `test_phrasings.json`; anything under `results/`, or under a
     `.house_ai/` or `private_results/` directory at any depth; any path component containing `__PRIVATE`;
-  * **by content**, whatever the file is called:
+  * **by content**, whatever the file is called and also when its text is UTF-16 or UTF-32:
     * it contains the split key (the env key or the key file, compared as hex, case-insensitively);
     * it is a copy of the hidden test manifest (`"format": "house_ai.test_manifest/1"`; not checked in `.md`/`.rst`
       docs, which describe the format);

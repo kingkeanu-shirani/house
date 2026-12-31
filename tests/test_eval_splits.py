@@ -504,6 +504,11 @@ class ManifestBuildTests(Isolated):
         self.assertEqual([e["phrasing"] for e in eps if e["catalog_id"] == PAPER], PRIVATE_PHRASINGS)
         self.assertEqual([e["phrasing"] for e in eps if e["catalog_id"] == SHRED], [None, None])
         self.assertEqual(len(S.episodes("test", self.specs, seeds_per_entry=1)), 2)
+        for split in ("test", "dev", "dev_extra", "train"):
+            for n in (0, -1):                       # a slice to -1 dropped the last seed of every spec unseen
+                with self.assertRaisesRegex(ValueError, "seeds_per_entry must be >= 1"):
+                    S.episodes(split, self.specs, seeds_per_entry=n)
+        self.assertEqual([e["seed"] for e in S.episodes("dev", self.specs[:1], 3)], list(S.DEV_SEEDS[:3]))
         with self.assertRaises(ValueError):
             S.episodes("test", self.specs, perception="oracle")
         extra = example_specs("T-0cd7f8f3019b40-01")
@@ -545,6 +550,24 @@ class ManifestBuildTests(Isolated):
                 self.assertNotIn(str(seed), out)
         for phrasing in PRIVATE_PHRASINGS:
             self.assertNotIn(phrasing, out)
+
+    def test_cli_build_reports_files_it_cannot_use(self):
+        def build(*argv, **kwargs):
+            with mock.patch.object(S, "build_test_manifest", side_effect=AssertionError("the work began")):
+                return run_cli(["--build-test-manifest", "--manifest", str(self.tmp / "m3.json"), "--commitment",
+                                str(kwargs.get("commitment", self.tmp / "c3.json")), "--file"] + [str(a) for a in argv])
+        good, bad = write_examples(self.tmp / "authored"), self.tmp / "bad_specs.json"
+        for specs in ("verified", "candidates"):
+            code, out = build(self.tmp / "nope.json", "--specs", specs)
+            self.assertEqual((code, out.count("\n")), (2, 1), out)
+            self.assertRegex(out, r"^error: .*nope\.json")
+            for text in ('{"specs": [{"title": "x"}]}', '{"specs": 5}', '{"title": "x"}', "[1]", "5"):
+                bad.write_text(text, encoding="utf-8")
+                self.assertEqual(build(bad, "--specs", specs), (2, "error: every spec needs a catalog_id\n"), text)
+            code, out = build(good, good, "--specs", specs)
+            self.assertEqual((code, out[:27]), (2, "error: duplicate catalog_id"), out)
+        code, out = build(good, "--specs", "candidates", commitment=self.tmp)
+        self.assertEqual((code, out[:22]), (2, "error: cannot write to"), out)
 
     def test_cli_build_raises_k_to_cover_every_variant(self):
         manifest_file, commit_file = self.tmp / "m2.json", self.tmp / "c2.json"
@@ -893,6 +916,12 @@ class PackagingTests(Isolated):
                     self.assertNotIn(secret, reason)
             for name in ("reports/public_page.html", "tests/test_fixture.py", "docs/notes.md"):
                 self.assertIn(name, listing["sdist"] + listing["wheel"], name)
+            # what Windows PowerShell 5.1's `>` writes, and its relatives: the same files are private for the same reasons
+            texts = {path: (root / path).read_text(encoding="utf-8") for path in files if not path.endswith(".py")}
+            for encoding in ("utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-8"):
+                for path, text in texts.items():
+                    (root / path).write_bytes(text.encode(encoding))
+                self.assertEqual(S.packaging_audit(root)["reasons"], audit["reasons"], encoding)
             # without the key and the manifest in the home directory, only the key and manifest-seed checks go away
             with fresh_home(self.tmp):
                 reasons = S.packaging_audit(root)["reasons"]

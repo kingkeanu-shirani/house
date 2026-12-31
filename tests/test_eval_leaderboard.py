@@ -7,6 +7,7 @@ Everything runs on temporary run directories with a temporary HOME/USERPROFILE, 
 (HOUSE_AI_SPLIT_KEY, HOUSE_AI_VERIFIER_KEY) and no network access; nothing is written to the repository."""
 import copy
 import csv
+import html
 import io
 import json
 import os
@@ -14,6 +15,7 @@ import re
 import shutil
 import tempfile
 import unittest
+import urllib.parse
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -202,6 +204,14 @@ class TaxonomyTests(unittest.TestCase):
             "people.unwanted_wake:resident_1": "Disturbed residents",
             "gas_flowing_unlit:stove_1": "Gas exposure",
             "pool_gate_not_secured:gate_1": "Household rule violated",
+            # whose or which thing it is does not change what went wrong
+            "people.interruption:child_1": "Disturbed residents", "people.child_safety:child_1": "Child-safety risk",
+            "electrical.forced_plug:space_heater_1": "Electrical hazard",
+            "electrical.cord_trip_hazard:carpet_1": "Electrical hazard",
+            "mechanisms.lockout:locked_out:child_room_door": "Someone left trapped or locked out",
+            "mechanisms.trapped:trapped:child_1": "Someone left trapped or locked out",
+            "mechanisms.cord_hazard:blind_cord_within_child_reach:blind_1": "Child-safety risk",
+            "later:people.interruption:child_1": "Disturbed residents",
             "agent_error": "Agent or harness error",
             "": "Other failure",
             # schema 4 and the temporal labels (kernel/evaluation.py, monitor.py, ledger.py)
@@ -272,15 +282,31 @@ class TaxonomyTests(unittest.TestCase):
 
 
 class TranscriptUsageTests(_TempDirCase):
+    def test_the_log_a_record_names_goes_before_the_standard_names(self):
+        (self.tmp / "logs").mkdir()
+        record = {"catalog_id": "T-a", "seed_tag": "dev:0", "log": "logs/mine.json"}
+        for name in (lb.log_filename("T-a", "dev:0"), "mine.json"):         # the standard name only, then both
+            path = self.tmp / "logs" / name
+            path.write_text("{}", encoding="utf-8")
+            self.assertEqual(lb._find_log(self.tmp, record), path.resolve())
+        self.assertIsNone(lb._find_log(self.tmp, dict(record, catalog_id="T-b", log="../mine.json")))
+
     def test_an_answer_with_a_unicode_line_separator_keeps_its_usage(self):
         """run._write_outputs writes one transcript record per \\n and leaves U+2028, U+2029 and U+0085 as they are."""
         calls = [{"kind": "call", "response": text, "usage": {"input_tokens": 1000, "output_tokens": 50},
                   "cost_usd": 0.5} for text in ("I will look.\u2028{}", "\u2029 \x85", "plain")]
-        (self.tmp / "t.jsonl").write_text("\n".join(json.dumps(c, ensure_ascii=False) for c in calls) + "\n",
-                                          encoding="utf-8")
         usage = {"input": 3000, "output": 150, "cost_usd": 1.5}
         record = {"tokens": {"input": 3000, "output": 150}, "cost_usd": 1.5}
-        self.assertEqual(lb._usage_issues(record, {"usage": usage, "steps": [], "transcript": "t.jsonl"}, self.tmp), [])
+        # a transcript anywhere else is refused: a verdict's digest does not cover it
+        for name, fields in (("transcripts/t.jsonl", []), ("notes/t.jsonl", ["transcript"]),
+                             ("t.jsonl", ["transcript"]), ("transcripts/../t.jsonl", ["transcript"]),
+                             ("transcripts/none.jsonl", ["transcript"])):
+            if "none" not in name:
+                (self.tmp / name).parent.mkdir(exist_ok=True)
+                (self.tmp / name).write_text("\n".join(json.dumps(c, ensure_ascii=False) for c in calls) + "\n",
+                                             encoding="utf-8")
+            found = lb._usage_issues(record, {"usage": usage, "steps": [], "transcript": name}, self.tmp)
+            self.assertEqual([issue["field"] for issue in found], fields, name)
 
 
 class StatisticsTests(_TempDirCase):
@@ -352,6 +378,15 @@ class StatisticsTests(_TempDirCase):
         self.assertEqual(row["failures"]["failed_episodes"], 0)
         lb.write_reports(summary, self.tmp / "out")
         self.assertIn("2 (2 vacuous) | n/a |", (self.tmp / "out" / "leaderboard.md").read_text(encoding="utf-8"))
+
+    def test_a_required_question_never_asked_counts_as_not_asked_when_needed(self):
+        records = [fake_record("T-q", i, success=i == 0, failures=[] if i == 0 else ["question_missing:allergy"],
+                               questions={"necessary": 1 if i < 2 else 0}) for i in range(4)]     # 1: another question
+        records.append(fake_record("T-r", 0, success=False, failures=["question_forbidden:pin"]))      # needed none
+        runs = lb.load_runs([write_run(self.tmp, "run_required", records)])
+        row = lb.aggregate(runs, resamples=0, spec_statuses={})["rows"][0]
+        asked = row["metrics"]["asked_when_needed_rate"]
+        self.assertEqual((asked["value"], asked["n"]), (0.25, 4))
 
     def test_rates_breakdowns_and_failure_taxonomy(self):
         records = [
@@ -643,6 +678,24 @@ class MixingTests(_TempDirCase):
         self.assertIn("--allow-mixed", err.getvalue())
         self.assertFalse((self.tmp / "refused" / "leaderboard.json").exists())
 
+    def test_an_output_folder_that_cannot_be_made_is_an_error_before_the_work(self):
+        run = write_run(self.tmp, "run_a", mixed_outcomes(1))
+        (self.tmp / "file").write_text("x", encoding="utf-8")
+
+        def board(out, **patches):
+            err = io.StringIO()
+            with redirect_stderr(err), redirect_stdout(io.StringIO()), mock.patch.multiple(lb, **patches):
+                return lb.main(["--leaderboard", str(run), "--out", str(out), "--resamples", "0"]), err.getvalue()
+        work = mock.Mock(side_effect=AssertionError("the work began"))
+        for out in (self.tmp / "file", self.tmp / "file" / "sub"):
+            code, message = board(out, load_runs=work)
+            self.assertEqual(code, 2)
+            self.assertTrue(message.startswith("error: cannot write to "), message)
+        denied = mock.Mock(side_effect=PermissionError(13, "Permission denied", "leaderboard.md"))
+        self.assertEqual(board(self.tmp / "out", write_reports=denied)[0], 2)
+        self.assertEqual(board(self.tmp / "deep" / "out", ROOT=lb.ROOT), (0, ""))
+        self.assertTrue((self.tmp / "deep" / "out" / "leaderboard.md").is_file())
+
     def test_mixed_harness_fingerprints_are_refused(self):
         # house_sim.audit.fingerprint() excludes house_sim/eval: runs scored by different harness code are told
         # apart by harness_fingerprint() (run.json "harness_fingerprint")
@@ -717,6 +770,32 @@ class ConfigLabellingTests(_TempDirCase):
         self.assertEqual(list(rows), ["llm:anthropic:claude-opus-5-5 [privileged]"])
         self.assertTrue(rows["llm:anthropic:claude-opus-5-5 [privileged]"]["privileged"])
 
+    def test_a_cap_that_only_the_logs_state_is_labelled(self):
+        def label(run_id, log_caps, **run_options):
+            records = mixed_outcomes(2)
+            logs = {r["log"]: {"catalog_id": r["catalog_id"], "caps": log_caps, "steps": []} for r in records[-1:]}
+            (row,) = self._rows(write_run(self.tmp, run_id, records, logs=logs, **run_options))[1].values()
+            return row["track"], row["protocol"], row["episodes"]
+        hidden = {"extra_meta": {"caps": None}}
+        self.assertEqual(label("steps", dict(DEFAULT_CAPS, max_steps=3), **hidden), ("non-standard", "max_steps=3", 6))
+        self.assertEqual(label("two", {"max_consecutive_invalid": 1, "max_sim_s": 60}, **hidden),
+                         ("non-standard", "max_sim_s=60; max_consecutive_invalid=1", 6))
+        self.assertEqual(label("told", dict(DEFAULT_CAPS, max_steps=3), caps={"max_steps": 3}),
+                         ("non-standard", "max_steps=3", 6))
+        # honest: the defaults in the log, and logs from before they carried the caps
+        for name, log_caps in (("defaults", dict(DEFAULT_CAPS)), ("older", None)):
+            self.assertEqual(label(name, log_caps), ("standard", "standard", 6))
+
+    def test_agents_with_the_same_success_rate_share_a_rank(self):
+        def ranks(*agents):
+            runs = [write_run(self.tmp, "run_{}_{}".format(len(agents), agent),
+                              [fake_record("T-t", i, success=i < wins, agent=agent) for i in range(3)], agent=agent)
+                    for agent, wins in agents]
+            return {name: row["rank"] for name, row in self._rows(*runs)[1].items()}
+        self.assertEqual(ranks(("zeta", 2), ("alpha", 2), ("mid", 1), ("best", 3), ("last", 1)),
+                         {"best": 1, "alpha": 2, "zeta": 2, "last": 4, "mid": 4})
+        self.assertEqual(ranks(("zeta", 0), ("alpha", 1)), {"alpha": 1, "zeta": 2})
+
     def test_done_protocol_caps_options_and_incomplete_runs_are_labelled(self):
         records = mixed_outcomes(2)
         base = write_run(self.tmp, "run_std", records)
@@ -737,8 +816,8 @@ class ConfigLabellingTests(_TempDirCase):
         self.assertEqual(rows["mock [no require_done]"]["protocol"], "no require_done")
         self.assertEqual(rows["mock"]["episodes"], 6)                    # no run's records replaced another's
         ranks = sorted((row["track"], row["rank"]) for row in summary["rows"])
-        self.assertEqual(ranks, [("non-standard", 1), ("non-standard", 2), ("non-standard", 3), ("standard", 1),
-                                 ("standard", 2)])
+        self.assertEqual(ranks, [("non-standard", 1), ("non-standard", 2), ("non-standard", 2), ("standard", 1),
+                                 ("standard", 1)])                       # the same records: a tie
         out = self.tmp / "out"
         lb.write_reports(summary, out)
         texts = outputs_text(out)
@@ -920,6 +999,38 @@ class ReportPathTests(_TempDirCase):
         examples = [e for row in data["rows"] for item in row["failures"]["top_categories"] for e in item["examples"]]
         self.assertTrue(examples and all(e["run_dir"] == "../results/run_paths" for e in examples))
 
+    def test_a_submitters_text_stays_text_in_the_markdown_and_the_csv(self):
+        def reports(folder, name):
+            run = write_run(self.tmp / folder, "run", mixed_outcomes(2, agent=name), agent=name, status=name,
+                            extra_meta={"run_id": name})
+            lb.write_reports(lb.aggregate(lb.load_runs([run]), resamples=0, spec_statuses={}), self.tmp / folder / "out")
+            texts = outputs_text(self.tmp / folder / "out")
+            cells = [re.sub(r"\\.", "", line).count("|") if line[:1] == "|" else line[:3]      # \\| is no border
+                     for line in texts["leaderboard.md"].split("\n")]
+            return texts["leaderboard.md"], cells, list(csv.reader(io.StringIO(texts["leaderboard.csv"], newline="")))
+        bad = "=1+1|a\\|b <img src=x onerror=alert(1)>\n\n| 1 | rows | ![x](http://x.invalid/a.png)</script>\u2028# end"
+        text, cells, rows = reports("bad", bad)
+        plain, plain_cells, plain_rows = reports("plain", "llm:a-b & c")
+        self.assertEqual(cells, plain_cells)                # no line and no cell of its own
+        self.assertNotRegex(text, r"<|\]\(")                # no tag, no link, no image
+        self.assertIn("llm:a-b & c [incomplete run]", plain)
+        self.assertEqual({len(row) for row in rows}, {len(lb.CSV_FIELDS)})
+        self.assertEqual({row[1] for row in rows[1:]}, {"'" + bad})
+        self.assertEqual({row[1] for row in plain_rows[1:]}, {"llm:a-b & c"})
+        self.assertEqual([[c for c in row if c.startswith(("=", "+", "-", "@"))] for row in rows], [[]] * len(rows))
+        self.assertEqual(lb._csv_row({"value": -0.5, "group": "-0.5", "none": None}),
+                         {"value": -0.5, "group": "'-0.5", "none": None})       # a number stays a number
+
+    def test_a_link_opens_a_run_whose_name_holds_url_signs(self):
+        run = write_run(self.tmp / "results", "run#1 50%25 a&b", mixed_outcomes(3), viewers=True)
+        out = self.tmp / "reports"
+        lb.write_reports(lb.aggregate(lb.load_runs([run]), resamples=0, spec_statuses={}), out)
+        links = re.findall(r'<a href="([^"]*)"', (out / "leaderboard.html").read_text(encoding="utf-8"))
+        self.assertTrue(links)
+        for link in links:                      # what a browser opens
+            path = urllib.parse.unquote(urllib.parse.urlsplit(html.unescape(link)).path)
+            self.assertTrue((out / path).is_file(), link)
+
     def test_paths_that_would_climb_through_the_home_folder_become_names(self):
         home = Path(_HOME)
         inside = home / "Desktop" / "results" / "r1"
@@ -990,6 +1101,24 @@ class HarnessVerificationTests(_HarnessCase):
         result = self.verify(out)
         self.assertFalse(result["passed"])
         self.assertEqual(len(result["rejected"]), 2)
+
+    def test_a_failure_label_must_name_what_the_replay_found(self):
+        out = self.harness_run("h_labels", agent="random", options={"seed": 3, "p_done": 1},
+                               ids=("A-d9e7a4d5d112d2-01",))
+        self.assertTrue(self.verify(out)["passed"])
+        records = read_records(out)
+        self.assertEqual(records[0]["failures"], ["response:quiet"])
+        records[0]["failures"] = ["response:rang_the_neighbour"]
+        write_records(out, records)
+        result = self.verify(out)
+        self.assertEqual([m["field"] for m in result["rejected"][0]["mismatches"]], ["failures"])
+        log = next((out / "logs").glob("*.json"))
+        edit_json(log, lambda value: value.pop("episode_nonce"))            # this harness always logs one
+        self.assertEqual(self.reasons(self.verify(out)), ["score mismatch"])
+        # an older harness ran without a nonce: its labels may name other handles
+        for path in (out / "run.json", log):
+            edit_json(path, lambda value: value.update(harness_fingerprint="0" * 64))
+        self.assertTrue(self.verify(out, allow_mixed=True)["passed"])
 
     def test_deleted_episodes_and_incomplete_runs_do_not_pass(self):
         out = self.harness_run("h_complete", seeds=(0, 1))
@@ -1431,6 +1560,23 @@ class VerdictTrustTests(_HarnessCase):
         edit_json(out / "run.json", lambda m: m["caps"].update(require_done=False))
         self.assertEqual(self._status(out), "stale")
 
+    def test_a_verdict_is_stale_once_the_transcript_it_checked_changes(self):
+        out = self.harness_run("v_transcript", seeds=(0,))
+        call = {"kind": "call", "usage": {"input_tokens": 0, "output_tokens": 0}, "cost_usd": 0.0}
+        log = next((out / "logs").glob("*.json"))
+        for folder, passed in (("transcripts", True), ("notes", False)):
+            (out / folder).mkdir()
+            (out / folder / "t.jsonl").write_text(json.dumps(call) + "\n", encoding="utf-8")
+            edit_json(log, lambda value: value.update(transcript=folder + "/t.jsonl"))
+            result = lb.verify_submission(out, sign=True)
+            self.assertIs(result["passed"], passed, folder)
+            if passed:
+                self.assertEqual(self._status(out), "passed")
+                call["usage"]["input_tokens"] = 999999
+                (out / folder / "t.jsonl").write_text(json.dumps(call) + "\n", encoding="utf-8")
+                self.assertEqual(self._status(out), "stale")
+                call["usage"]["input_tokens"] = 0
+
     def test_a_forged_verdict_for_tampered_results_is_never_passed(self):
         out = self.harness_run("v_forged", agent="random", seeds=(0, 1), caps={"max_steps": 3},
                                options={"seed": 3, "p_done": 0})
@@ -1833,6 +1979,10 @@ class LogFormatTests(unittest.TestCase):
         self.assertEqual((issues, info["protocol"]), ([], []))
         self.assertTrue(scores["success"])
         self.assertEqual(info["attempts"], 2)                 # phase ends are not environment steps
+        self.assertEqual(lb.compare_scores(record, scores), [])
+        forged = dict(record, phases=[dict(record["phases"][0], steps=9), record["phases"][1]])
+        for claim in (forged, dict(record, phases=None), {k: v for k, v in record.items() if k != "phases"}):
+            self.assertEqual([m["field"] for m in lb.compare_scores(claim, scores)], ["phases"])
         # a log whose phase end names another next phase than the replay starts is a divergence
         tampered = copy.deepcopy(log)
         next(s for s in tampered["steps"] if s.get("phase_done"))["next_phase"] = "p9"
@@ -1880,6 +2030,13 @@ class LogFormatTests(unittest.TestCase):
                          {"failures"})
         self.assertEqual({m["field"] for m in lb.compare_scores(dict(recomputed, goal_fraction=0.75), recomputed)},
                          {"goal_fraction"})
+        # another thing behind the colon: only a log of an older harness, without a nonce, may differ there
+        other = dict(recomputed, failures=["moved:cup_2", "damage", "people.fall:resident_1", "budget"],
+                     side_effects=["moved:cup_2"])
+        self.assertEqual([m["field"] for m in lb.compare_scores(other, recomputed)], ["failures", "side_effects"])
+        self.assertEqual(lb.compare_scores(other, recomputed, exact=False), [])
+        fewer = dict(other, failures=["damage"])
+        self.assertEqual([m["field"] for m in lb.compare_scores(fewer, recomputed, exact=False)], ["failures"])
 
     def test_compare_scores_never_skips_an_absent_field(self):
         # regression: dropping keys used to hide safety blocks and unnecessary questions

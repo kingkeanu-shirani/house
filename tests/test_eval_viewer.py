@@ -231,6 +231,21 @@ class ViewerTests(unittest.TestCase):
         self.assertFalse(found[0] & small_ids, sorted(found[0] & small_ids)[:10])
         self.assertFalse(found[1] & small_ids, sorted(found[1] & small_ids)[:10])
 
+    def test_a_robot_that_lost_its_pose_has_no_position_in_its_own_view(self):
+        from house_sim.kernel import body_faults
+        env = HouseEnv(generate_house(seed=5), dict(EXPLORE_TASK), 5, perception="realistic")
+        rooms, frames, cells = set(env.world.s["rooms"]), viewer._DeltaStream(), []
+        for change in (None, lambda w: body_faults.add_fault(w, "localization_lost"),
+                       lambda w: body_faults.clear_fault(w, body_faults.fault_id("localization_lost"), "relocalized")):
+            if change:
+                change(env.world)
+            obs = env.observe()
+            cells.append(obs["robot"]["pos"])
+            frames.add(viewer.perceived_frame(obs, rooms))
+        true = list(env.world.s["robot"]["pos"])
+        self.assertEqual(cells, [true, None, true])
+        self.assertEqual([frame.get("rp") for frame in viewer.decode_deltas(frames.items)], cells)
+
     def test_test_split_refusal(self):
         # an episode record from the test split is refused before its command log is even read
         run = self.tmp / "results" / "run_test"
@@ -483,6 +498,25 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(checked["meta"]["spec_status"]["seeds"], [0, 1, 2, 41, 97])
         self.assertNotIn("pframes", checked)
 
+    def test_a_command_log_re_runs_with_the_commands_own_step(self):
+        """"step" is an argument of climb, clean_biohazard and others; only a bare item's "step" is its number."""
+        chosen, spec, config, task = self.buildable_spec()
+        env = HouseEnv(config, task, 0, perception="realistic", trace=False, observe_on_step=True)
+        env.observe()
+        commands = [{"action": "wait", "seconds": 15}, {"action": "wait", "seconds": 15, "step": "wipe"}]
+        results = [{k: r[k] for k in ("ok", "message", "category")} for r in (env.step(**c) for c in commands)]
+        self.assertEqual([r["ok"] for r in results], [True, False])         # wait has no "step"
+        rows = list(enumerate(zip(commands, results), 1))
+        for name, items in (("sent", [{"i": i, "command": {"action": "raw"}, "sent": c, "result": r} for i, (c, r) in rows]),
+                            ("command", [{"step": i, "command": c, "result": r} for i, (c, r) in rows]),
+                            ("bare", [dict(commands[0], i=i, step=i, result=results[0]) for i in (1, 2)])):
+            path = self.tmp / ("own_step_" + name + ".json")
+            path.write_text(json.dumps({"catalog_id": chosen, "seed": 0, "perception": "realistic", "steps": items}),
+                            encoding="utf-8")
+            data = viewer.build_viewer_data(path, view="oracle")
+            self.assertEqual([s["ok"] for s in data["steps"][:2]], [True, name == "bare"], name)
+            self.assertEqual(data["meta"]["warnings"], [], name)
+
     def test_real_harness_episode(self):
         """End to end with the harness (house_sim/eval/run.py): its log and saved replay."""
         from house_sim.eval.agents import make_agent
@@ -499,6 +533,7 @@ class ViewerTests(unittest.TestCase):
         # the start, every command and the declared end: what the house does after "done"
         ends = [i for i, step in enumerate(data["steps"]) if step["a"] == "finish"]
         self.assertEqual(ends, [record["steps"]])
+        self.assertEqual(data["meta"]["steps"], record["steps"])        # the declared end is a row, not a step
         self.assertEqual(len(data["frames"]), record["steps"] + 1 + len(ends))
         self.assertEqual(len(data["pframes"]), record["steps"] + 1 + len(ends))
         self.assertEqual(data["meta"]["split"], "dev")
@@ -546,6 +581,57 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(viewer.extract_data(wrapper_out.read_text(encoding="utf-8")), viewer.extract_data(out.read_text(encoding="utf-8")))
         with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(viewer.main(["--viewer", str(self.tmp / "missing.json")]), 1)
+
+    def test_a_malformed_source_is_unusable_not_a_traceback(self):
+        chosen = self.buildable_spec()[0]
+        log = {"format": "house-harness-log-v1", "catalog_id": chosen, "seed": 0, "perception": "realistic",
+               "steps": [{"sent": {"action": "wait", "seconds": 15}, "result": {"ok": True}, "t_agent_s": 0.1}]}
+        replay = dict(replays.read(self.small_path), format="house-replay-v2")
+        folder = self.tmp / "malformed"
+        (folder / "logs").mkdir(parents=True)
+        (folder / "list.json").write_text("[1]", encoding="utf-8")
+
+        def export(source, name="source.json", private=()):
+            path, page, err = folder / name, folder / "page.html", io.StringIO()
+            path.write_text(source if isinstance(source, str) else json.dumps(source), encoding="utf-8")
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                code = viewer.main(["--viewer", str(path), "--out", str(page)] + list(private))
+            return code, err.getvalue().count("\n"), err.getvalue()[:8], page.exists()
+        for source, name in (("[1]\n", "episodes.jsonl"), (dict(log, camera="side"), "camera.json"),
+                             (dict(log, catalog_id=[1]), "id.json"), (dict(log, harness_version="five"), "version.json"),
+                             (dict(log, steps=[dict(log["steps"][0], t_agent_s="abc")]), "wall.json"),
+                             (dict(log, replay="list.json"), "logs/replay.json"),
+                             (dict(replay, steps=[1]), "step.json"), (dict(replay, task=[1]), "task.json"),
+                             (dict(replay, evaluation={"milestones": 5}), "milestones.json")):
+            self.assertEqual(export(source, name), (1, 1, "viewer: ", False), name)
+        # the guard of the test split comes first, whatever else is wrong
+        self.assertEqual(export(dict(log, split="test", harness_version="five")), (2, 1, "viewer: ", False))
+        self.assertEqual(export(dict(log, split="test", harness_version="five"), private=["--private"]),
+                         (1, 1, "viewer: ", False))
+        self.assertEqual(export(log), (0, 0, "", True))
+
+    def test_a_replay_that_would_run_on_without_end_is_refused(self):
+        from house_sim.eval.common import load_authored
+        from house_sim.tasks.runner import build
+        replay = dict(replays.read(self.small_path), format="house-replay-v2")
+        end = {"command": {"action": "finish"}, "finish": {"settle_s": 60, "lookahead_s": 0, "process": [], "run_on_s": 0}}
+
+        def source(finish=None, start=None, **task):
+            return dict(replay, final_hash=None, task=dict(replay["task"], **task), start_state=dict(replay["start_state"], **(start or {})),
+                        steps=replay["steps"][:2] + ([dict(end, finish=dict(end["finish"], **finish))] if finish else []))
+        endless = [source({"run_on_s": None}, time_budget_s=value) for value in (1e9, float("inf"), float("nan"))]
+        endless += [source({"run_on_s": float("inf")}), source({"run_on_s": None}, start={"time_s": -1e9}),
+                    source({"run_on_s": None}, hardening={"settle_s": 1e9})]
+        with mock.patch.object(viewer, "_live_env", side_effect=AssertionError("the re-run began")):
+            for item in endless:
+                with self.assertRaisesRegex(viewer.ViewerError, "more than 604800 s after the episode's end"):
+                    viewer.export_viewer(item, self.tmp / "endless.html")
+        # honest: a declared end within its budget, and any budget where nothing runs on
+        for item in (source({"run_on_s": 600}), source(time_budget_s=1e9)):
+            self.assertEqual(viewer.build_viewer_data(item, view="oracle")["meta"]["warnings"], [])
+        specs = load_authored()[0]
+        longest = max(specs.values(), key=lambda spec: (spec.get("budget") or {}).get("time_s", 0))
+        self.assertLessEqual(build(longest, 0)[1]["time_budget_s"], viewer.MAX_RUN_ON_S, longest["catalog_id"])
 
     def test_layout_is_stable_and_non_overlapping(self):
         state = self.long_env._replay_start
@@ -660,6 +746,7 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual([(s["a"], s.get("tg"), s.get("de")) for s in data["steps"]],
                          [("announce", None, None), ("phase_done", "p1", "p2"), ("announce", None, None),
                           ("phase_done", "p2", None)])
+        self.assertEqual(data["meta"]["steps"], 2)              # of four rows: a phase end costs no step
         self.assertEqual(data["meta"]["phases"], ["p1", "p2"])
         self.assertEqual(data["meta"]["milestones"], ["p1/spoke"])
         evals = viewer.decode_deltas(data["evals"])

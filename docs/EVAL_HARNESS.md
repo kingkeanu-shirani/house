@@ -960,22 +960,22 @@ run.json, the records and the logs together, and any one of them can only make i
   The CSV has a `camera` column. Submission verification replays each episode in its log's camera mode;
 * done protocol: run.json `caps.require_done`, off if any log says so;
 * the protocol caps that differ from the harness defaults (`max_steps`, `max_sim_s`, `max_wall_s`, `max_tokens`,
-  `max_cost_usd_episode`, `max_consecutive_invalid`), a digest of `agent_options`, and whether the run is complete
-  (`status` complete, nothing skipped, no episode ended by `run_cost_cap`, `episodes_run` == the records in
-  episodes.jsonl).
+  `max_cost_usd_episode`, `max_consecutive_invalid`) in run.json, else in any log; a digest of `agent_options`; and
+  whether the run is complete (`status` complete, nothing skipped, no episode ended by `run_cost_cap`, `episodes_run`
+  == the records in episodes.jsonl).
 
 Every deviation is a label on the row (`random [oracle perception]`, `mock [no require_done, max_steps=4]`,
 `oracle [privileged, incomplete run]`, `llm:... [options 1a2b3c4d]`), so runs of one agent under different configs
-are never merged. Rows are ranked within (split, track): **standard**; **non-standard** (done protocol off, changed
-protocol caps, incomplete runs); **privileged** (a privileged agent or non-realistic perception). The markdown and
-HTML reports and the CLI show a rank only on test-split rows outside the privileged track (the JSON keeps every row's
-rank). The Protocol column lists the deviations, the Episodes column shows `N of M planned` on the rows of a partial
-run (M is the whole run's plan) and how many episodes `--verified-only` left out, and each row lists its runs' status
-and planned / run / skipped counts. Repeated trials of one episode (`--seeds 0 0 0`,
-or the same episodes in two runs of one config) are averaged per episode (each episode weighs the same, the order of
-the records never matters) and reported as `trials` / `repeated_trials`; nothing is "first one wins". Breakdowns
-(kind, section, domain, risk level, fidelity, perception-centric) come from the catalog and the authored spec, never
-from the record.
+are never merged. Rows are ranked by success rate within (split, track), equal rates sharing a rank: **standard**;
+**non-standard** (done protocol off, changed protocol caps, incomplete runs); **privileged** (a privileged agent or
+non-realistic perception). The markdown and HTML reports and the CLI show a rank only on test-split rows outside the
+privileged track (the JSON keeps every row's rank). The Protocol column lists the deviations, the Episodes column shows
+`N of M planned` on the rows of a partial run (M is the whole run's plan) and how many episodes `--verified-only` left
+out, and each row lists its runs' status and planned / run / skipped counts. Repeated trials of one episode
+(`--seeds 0 0 0`, or the same episodes in two runs of one config) are averaged per episode (each episode weighs the
+same, the order of the records never matters) and reported as `trials` / `repeated_trials`; nothing is "first one
+wins". Breakdowns (kind, section, domain, risk level, fidelity, perception-centric) come from the catalog and the
+authored spec, never from the record.
 
 **Vacuous episodes.** On some seed a task can solve itself: a nuisance alarm stops before anyone acts. The harness runs
 the idle robot of every episode (`run.episode_vacuous`: `verify.idle_meets_goal`; a schema-4 spec: its idle
@@ -1037,12 +1037,15 @@ so there only specs with a HARDENED record are corrected, by that share alone.
 * every episode replays within run.json's limits (`episode_limits`: no more environment steps than
   min(task step budget, `caps.max_steps`), none after the simulated time budget or after `max_consecutive_invalid`
   consecutive refusals, a done or a step-budget end only where the harness allows it, nothing logged after the item
-  that ended the episode) and every score field re-scores identically (an absent field is a mismatch);
+  that ended the episode) and every score field re-scores identically (an absent field is a mismatch): the failure
+  labels and side effects with the thing they name, and the phases. Only for a run of an older harness whose log has no
+  episode nonce are the labels compared by what stands before their first `:`, and the phases not at all;
 * every dev or train record's `branch` is the one its seed stages, and `totals.branch_success` is what the replayed
   episodes give. Only a run of an older harness, which needs `--allow-mixed`, may name neither. A record's `camera` is
   its log's;
 * tokens and cost equal the log's usage totals, which cover the per-step usage and add up to the transcript's per-call
-  usage when there is one; kind / section / domain match the catalog and risk level / fidelity the built task;
+  usage when there is one (under `transcripts/`, nowhere else); kind / section / domain match the catalog and risk
+  level / fidelity the built task;
 * the run's code and harness fingerprints equal the current ones (`--allow-mixed` relaxes this and labels the verdict).
 
 Privileged agents and non-realistic perception verify with a warning (the trajectories are legal) and are ranked in
@@ -1062,7 +1065,9 @@ verdict file)", a file for changed content or code as "stale". The file records 
 **Reports** (`write_reports`): leaderboard.md / .csv / .json / .html in `--out` (default `reports/`). Paths in the
 written files are relative to the output directory, or just the run directory's name when the relative path would
 climb through the home folder or cross drives (`portable_path`); no absolute path or user name is written.
-Test-split rows stay aggregate-only.
+Test-split rows stay aggregate-only. A submitter's text (agent name, run id, labels) stays text: escaped in the HTML and
+the Markdown, and a CSV text that a spreadsheet would run as a formula (it starts with `=`, `+`, `-` or `@`) gets an
+apostrophe in front. The JSON holds it as it was written.
 
 Tests: `python -m unittest tests/test_eval_leaderboard.py` (temporary HOME, throwaway split and verifier keys, real
 harness runs tampered in every way listed above).

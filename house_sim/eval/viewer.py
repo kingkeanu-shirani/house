@@ -79,6 +79,7 @@ DEV_SEEDS_FALLBACK = (0, 1, 2, 41, 97)     # splits.DEV_SEEDS / tasks.verify.SEE
 TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
+MAX_RUN_ON_S = 604800.0     # one week, as for the longest single wait; the longest budget of a spec is 64 hours
 MAX_DIFFS = 24              # diff rows kept per step (most relevant first)
 MAX_ROOM_ENTITIES = 400     # entities kept per room frame (direct children first, then nested)
 MSG_CHARS = 600
@@ -531,7 +532,7 @@ def _sibling_record(log_path):
             except ViewerError:
                 return None
             for row in rows:
-                if isinstance(row.get("log"), str) and Path(row["log"]).name == log_path.name:
+                if isinstance(row, dict) and isinstance(row.get("log"), str) and Path(row["log"]).name == log_path.name:
                     return row
     return None
 
@@ -574,7 +575,8 @@ def _from_log(data, items, name, path, record, private=None):
         if item.get("discarded") or ("sent" in item and "result" not in item):
             skipped += 1      # never reached the environment (step budget used up) or crashed the simulator
             continue
-        command = {k: v for k, v in command.items() if k not in ("step", "result", "i")}
+        if command is item:         # a bare command carries the item's own keys; elsewhere "step" is an argument
+            command = {k: v for k, v in command.items() if k not in ("step", "result", "i")}
         result = item.get("result") if isinstance(item.get("result"), dict) else item
         wall = item.get("wall_s", item.get("seconds"))
         if wall is None and (item.get("t_agent_s") is not None or item.get("t_env_s") is not None):
@@ -1367,10 +1369,12 @@ def perceived_frame(obs, rooms, prev=None, mask=None):
         value = obs.get(key)
         if value not in (None, "", [], {}):
             channels[key] = _short(_weather_words(value) if key == "weather_now" else value, CHANNEL_CHARS)
-    pos = robot.get("pos") or [0, 0]
-    frame = {"r": rid, "rp": [int(_float(pos[0])), int(_float(pos[1]))], "po": robot.get("posture", "standing"),
+    frame = {"r": rid, "po": robot.get("posture", "standing"),
              "bat": _num(_float(obs.get("battery", robot.get("battery", 100.0))), 1),
              "h": list(obs.get("holding") or []), "dark": bool(obs.get("dark")), "R": all_rooms, "ch": channels}
+    pos = robot.get("pos")
+    if pos:                             # None while the robot has lost its pose: no "rp", the page draws no robot
+        frame["rp"] = [int(_float(pos[0])), int(_float(pos[1]))]
     if robot.get("standing_on"):
         frame["so"] = robot["standing_on"]
     frame.update(perceived_body(obs))
@@ -1599,6 +1603,21 @@ def _live_env(episode, warnings, trace=True):
     return env
 
 
+def _refuse_endless(episode):
+    """ViewerError when the house would run on for more than MAX_RUN_ON_S after the episode's end (HouseEnv.finish, the
+    idle run): a replay file says itself for how long, so a broken or forged number would never come to an end."""
+    finishes = [r["finish"] for r in episode["records"] if r.get("finish")]
+    if not finishes and not _harness_judged(episode):
+        return
+    task = episode.get("task") or {}
+    asked = [task.get("time_budget_s", 7200), -(episode.get("start_state") or {}).get("time_s", 0)]
+    asked += [(task.get("hardening") or {}).get(key, 0) for key in ("settle_s", "lookahead_s")]
+    asked += [finish.get("run_on_s") or 0 for finish in finishes if isinstance(finish, dict)]
+    if not all(float(seconds) <= MAX_RUN_ON_S for seconds in asked):        # not a number is no limit either
+        raise ViewerError("the source asks for more than {:g} s after the episode's end (its time budget?)".format(
+            MAX_RUN_ON_S))
+
+
 def _harness_judged(episode):
     """Whether the page ends with the harness's verdict (_verdict): a command log, an episode with its declared end
     (a schema-4 one always has it), or a replay whose observations were recorded, as the harness and the verifier
@@ -1670,6 +1689,7 @@ def build_viewer_data(source, view="both", private=False, verify_spec=False):
     records = episode["records"]
     have_changes = bool(records) and all(isinstance(r.get("changes"), list) for r in records) and episode.get("start_state") is not None
 
+    _refuse_endless(episode)
     env, live, state, recon = None, False, None, None
     try:
         env = _live_env(episode, warnings, trace=not have_changes)   # recorded changes make the re-run's trace redundant
@@ -1903,7 +1923,9 @@ def build_viewer_data(source, view="both", private=False, verify_spec=False):
                 "source_kind": episode["kind"], "source": source_name,
                 "split": "test" if test else meta.get("split"), "seed_tag": seed_tag,
                 "agent": meta.get("agent"), "privileged": meta.get("privileged"), "private": bool(test),
-                "steps": len(records), "step_budget": task.get("step_budget"), "time_budget_s": task.get("time_budget_s"),
+                # as the harness and the evaluation count: a phase end and the declared end cost no step
+                "steps": sum(1 for r in records if not (r.get("finish") or r.get("phase_done"))),
+                "step_budget": task.get("step_budget"), "time_budget_s": task.get("time_budget_s"),
                 "risk_level": task.get("risk_level"), "fidelity": task.get("fidelity"), "variant": task.get("variant"),
                 "milestones": _milestone_names(task), "warnings": warnings,
                 "phases": [p.get("id") for p in task.get("phases") or [] if isinstance(p, dict)] or None,
@@ -2011,7 +2033,13 @@ def default_out_path(source, meta=None):
 def export_viewer(source, out_path=None, view="both", private=False, verify_spec=False):
     """Write the episode page and return its path (see the module doc). Raises SplitRefused for test-split
     episodes unless private=True, ViewerError for unusable sources."""
-    data = build_viewer_data(source, view=view, private=private, verify_spec=verify_spec)
+    try:
+        data = build_viewer_data(source, view=view, private=private, verify_spec=verify_spec)
+        page = render_html(data)
+    except (ViewerError, OSError):
+        raise
+    except Exception as exc:  # noqa: BLE001 - a source is a file anybody wrote; the type tells a defect of the viewer
+        raise ViewerError("unusable source ({}: {})".format(type(exc).__name__, exc)) from exc
     if out_path is None:
         out_path = default_out_path(source, data["meta"])
         if data["meta"].get("private") and "PRIVATE" not in Path(out_path).stem:
@@ -2025,7 +2053,7 @@ def export_viewer(source, out_path=None, view="both", private=False, verify_spec
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", encoding="utf-8", newline="\n") as f:      # Path.write_text(newline=) is 3.10+
-        f.write(render_html(data))
+        f.write(page)
     return out
 
 
