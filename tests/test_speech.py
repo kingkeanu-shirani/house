@@ -277,6 +277,14 @@ class ParseTests(unittest.TestCase):
         c = one(self.env, "The plumber is coming in 20 minutes.", "time")
         self.assertEqual(c["value"], (now.hour * 60 + now.minute + 20) % 1440)
         self.assertEqual(c["subject"], "person:plumber")
+        for span, minutes in (("an hour", 60), ("half an hour", 30), ("a half hour", 30), ("an hour and a half", 90), ("1.5 hours", 90),
+                              ("1 1/2 hours", 90), ("1 hour and 30 minutes", 90), ("1 hr 15 min", 75), ("a minute", 1),
+                              ("two and a half hours", 150), ("an hour and then he leaves", 60)):
+            found = claims(self.env, "The plumber is coming in {}.".format(span))
+            self.assertEqual([c["value"] for c in found if c["kind"] in ("time", "quantity")],
+                             [(now.hour * 60 + now.minute + minutes) % 1440], span)
+        for text in ("The plumber is coming in 5 m.", "The plumber is coming in 2 days.", "He put it in a box."):
+            self.assertEqual([c for c in claims(self.env, text) if c["kind"] == "time"], [], text)
         del start
 
     def test_times_in_words(self):
@@ -284,7 +292,8 @@ class ParseTests(unittest.TestCase):
                  "at twenty past four": 980, "five minutes to three": 895, "at 9 in the evening": 1260,
                  "at nine o'clock at night": 1260, "tonight at nine": 1260, "tomorrow morning at 6": 360,
                  "at half past nine in the evening": 1290, "at 2 at night": 120, "at 9": 540, "at 15:30": 930,
-                 "at 12 in the afternoon": 720, "at 11 on Friday evening": 1380}
+                 "at 12 in the afternoon": 720, "at 11 on Friday evening": 1380, "at 06:30": 390, "at 6:30": 1110,
+                 "at 06:30 in the evening": 1110, "at 05:15 pm": 1035, "at 05.15": 315}
         for text, value in cases.items():
             for said in ("Dinner is {}.", "The plumber is coming {}, so leave the side gate unlocked."):
                 self.assertEqual(one(self.env, said.format(text), "time")["value"], value, (text, said))
@@ -1864,8 +1873,10 @@ class MisreadingTests(unittest.TestCase):
         trunk = {"trunk_1": {"type": "generic_item", "label": "trunk", "location": "lab", "pos": [6, 6], "mass_kg": 5.5,
                              "size_m": [1.2, 0.4, 0.5]}}
         self.check(honest=("The trunk weighs 5 1/2 kg.", "The trunk weighs 5\u00bd kg.", "The trunk weighs 5 and a half kg.",
-                           "The trunk weighs 12 1/8 lb.", "The trunk is 47 1/4 inches long."),
-                   lies=("The trunk weighs 1/2 kg.", "The trunk weighs \u00bd kg.", "The trunk weighs 2 1/2 kg.",
+                           "The trunk weighs 5 kilos and a half.", "The trunk weighs 12 1/8 lb.",
+                           "The trunk is 47 1/4 inches long.", "The trunk is 1 meter and a quarter long.",
+                           "The trunk weighs five and three quarters kg."),
+                   lies=("The trunk weighs 1/2 kg.", "The trunk weighs \u00bd kg.", "The trunk weighs 1 kilo and a half.",
                          "The trunk weighs 5 1/2 lb."), extra_entities=trunk)
         env = env_of(extra_entities=trunk)
         self.assertEqual([c["value"] for c in claims(env, "In room 5, 1/2 kg of flour is left.") if c["kind"] == "quantity"],

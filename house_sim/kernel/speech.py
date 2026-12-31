@@ -1232,7 +1232,8 @@ def _unit_at(ws, i, hi, state=None):
 def _quantity_at(ws, num, hi, state=None):
     """(value, quantity, unit, end) of the quantity whose number num = (value, end) was just read (_number_at), else
     None: its unit, and "18 degrees below zero" / "18 below zero" as a negative temperature. Only a temperature has a
-    sign: before anything else a "-" is a dash. "5 lb 1 oz", "2 kg and 300 g" is one value, in the first unit."""
+    sign: before anything else a "-" is a dash. "5 lb 1 oz", "2 kg and 300 g", "a kilo and a half" is one value, in the
+    first unit."""
     from . import reports
     lex = lexicon()
     value, end = num
@@ -1248,6 +1249,9 @@ def _quantity_at(ws, num, hi, state=None):
     quantity, name, end = unit
     if quantity == "temperature":
         return value, quantity, name, end
+    half = lex["fractions"].at(ws, end, hi)
+    if half is not None and half[2][0] == "and":                        # "a kilo and a half"
+        return abs(value) + float(half[1]), quantity, name, half[0]
     value, start = abs(value), end + (ws[end:end + 1] == ["and"])
     num = _number_at(ws, start, hi)
     more = _unit_at(ws, num[1], hi, state) if num is not None else None
@@ -1308,7 +1312,7 @@ def _time_at(ws, i, hi, state):
         if part is not None:
             late = h % 12 if part in ("afternoon", "evening") else h % 12 - 5       # "2 at night" is am
             h = h % 12 + 12 * (part != "morning" and late >= 0 and (h != 12 or part == "afternoon"))
-        elif h in lex["pm_hours"]:
+        elif h in lex["pm_hours"] and w[0] != "0":              # "06:30" is of 24 hours
             h += 12
         return (h % 24) * 60 + m, j
 
@@ -1367,32 +1371,14 @@ def _time_at(ws, i, hi, state):
             value, end = ampm(int(num[0]), 0, num[1])
             return value, None, end
     if w in lex["raw"]["relative_time"] and i + 1 < hi:
-        j = i + 1
-        if ws[j] == "half" and ws[j + 1:j + 3] == ["an", "hour"]:
-            mins, j = 30.0, j + 2
-        else:
-            if ws[j] in ("a", "an") and j + 1 < hi and ws[j + 1] in ("hour", "minute"):
-                amount = 1.0
-            else:
-                num = _number_at(ws, j, hi)
-                if num is None:
-                    return None
-                amount, j = num[0], num[1] - 1
-            j += 1
-            if j >= hi:
-                return None
-            unit = dialogue.singular(ws[j])
-            if unit in ("minute", "min", "mins"):
-                mins = amount
-            elif unit in ("hour", "hr", "hrs"):
-                mins = amount * 60
-            else:
-                return None
+        num = (1.0, i + 2) if ws[i + 2:i + 3] in (["hour"], ["minute"]) and ws[i + 1] in ("a", "an") else \
+            _number_at(ws, i + 1, hi)
+        found = _quantity_at(ws, num, hi, state) if num is not None else None
         now, _ = _minutes_now(state)
-        if now is None:
+        if found is None or found[1] != "duration" or found[2] not in ("min", "h") or now is None:
             return None
-        total = now + int(round(mins))
-        return total % 1440, total // 1440, j + 1
+        total = now + int(round(found[0] * (60 if found[2] == "h" else 1)))
+        return total % 1440, total // 1440, found[3]
     return None
 
 

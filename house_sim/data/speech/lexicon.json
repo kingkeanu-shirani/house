@@ -360,7 +360,7 @@
               "a dozen": 12, "dozen": 12, "a hundred": 100, "a thousand": 1000, "thousand": 1000, "a couple": 2,
               "a pair": 2, "half a dozen": 6},
   "fractions": {"half": 0.5, "a half": 0.5, "and a half": 0.5, "quarter": 0.25, "a quarter": 0.25,
-                "three quarters": 0.75, "a third": 0.3333333333, "two thirds": 0.6666666667, "one half": 0.5,
+                "and a quarter": 0.25, "three quarters": 0.75, "and three quarters": 0.75, "a third": 0.3333333333, "two thirds": 0.6666666667, "one half": 0.5,
                 "one third": 0.3333333333, "one quarter": 0.25},
   "number_scales": {"hundred": 100, "dozen": 12},
   "number_totals": {"thousand": 1000, "million": 1000000},
