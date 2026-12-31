@@ -190,8 +190,10 @@ def expand(spec):
     if "extends" not in spec:
         return merge({}, spec)
     name = spec["extends"]
-    if name not in templates():
-        raise SpecError("Unknown template " + name)
+    if not isinstance(name, str) or name not in templates():
+        raise SpecError("Unknown template {}".format(name))
+    if not isinstance(spec.get("params", {}), dict):
+        raise SpecError("params is an object (not {})".format(type_name(spec["params"])))
     body = templates()[name]
     params = dict(body.get("defaults", {}))
     params.update(spec.get("params", {}))
@@ -231,9 +233,10 @@ def select_variant(spec, index):
     if not 0 <= index < len(variants):
         raise SpecError("{}: no variant {}".format(spec.get("catalog_id"), index))
     variant = variants[index]
+    phrasings = spec.get("phrasings") if isinstance(spec.get("phrasings"), list) else []
     chosen = merge({k: v for k, v in spec.items() if k != "variants"}, variant)
     if "instruction" in variant and not {"phrasings", "+phrasings"} & set(variant) and \
-            variant["instruction"] not in [spec.get("instruction")] + list(spec.get("phrasings") or []):
+            variant["instruction"] not in [spec.get("instruction")] + phrasings:
         chosen.pop("phrasings", None)
     return chosen, index
 
@@ -411,7 +414,7 @@ def schema_problems(spec):
     catalog entry (test specs, custom tasks) are not catalog ids; the compiler refuses authored specs with such ids."""
     problems = []
     raw = spec.get("schema")
-    if "schema" in spec and (isinstance(raw, bool) or raw not in SCHEMAS):
+    if "schema" in spec and (type(raw) is not int or raw not in SCHEMAS):
         problems.append("schema must be 2, 3 or 4")
     cid = spec.get("catalog_id")
     if schema_of(spec) < NEW_SPEC_SCHEMA and isinstance(cid, str):

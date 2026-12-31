@@ -88,7 +88,9 @@ class SchemaTests(unittest.TestCase):
         # a legacy id and an id that is no catalog entry (tests, custom tasks) keep their schema
         self.assertEqual(spec_mod.schema_problems(dict(legacy_form, catalog_id=LEGACY_ID)), [])
         self.assertEqual(spec_mod.schema_problems(dict(legacy_form, catalog_id="T-wp8-book-01")), [])
-        self.assertEqual(spec_mod.schema_problems(dict(base, schema=5)), ["schema must be 2, 3 or 4"])
+        for raw in (5, 4.0, "4"):                   # 4.0 == 4, but schema_of reads whole numbers only
+            self.assertEqual(spec_mod.schema_problems(dict(base, schema=raw, catalog_id="T-wp8-book-01")),
+                             ["schema must be 2, 3 or 4"])
         self.assertEqual(spec_mod.schema_problems(dict(base, schema=True, catalog_id="T-wp8-book-01")),
                          ["schema must be 2, 3 or 4"])
 
@@ -976,6 +978,18 @@ class RunAFindingTests(unittest.TestCase):
                 self.assertTrue(spec_mod.check_structure(spec))
                 self.assertEqual([p for p in lint.run(spec, record) if "could not be checked" in p["message"] and
                                   p["id"] in ("L-ENVELOPE", "L-PROTECT")], [])
+
+    def test_a_malformed_template_call_or_phrasings_beside_variants_is_invalid_never_a_crash(self):
+        spec = {"catalog_id": "T-wp8-book-01", "extends": "t"}
+        with mock.patch.object(spec_mod, "templates", return_value={"t": {"title": "a {{x}}", "defaults": {"x": 1}}}):
+            self.assertEqual(spec_mod.expand(spec)["title"], "a 1")
+            for bad in ({"extends": ["t"]}, {"extends": 5}, {"extends": None}, {"params": 5}, {"params": ["x"]}):
+                with self.subTest(bad=bad), self.assertRaises(SpecError):
+                    spec_mod.expand(dict(spec, **bad))
+        spec = book_spec(phrasings=5, variants=[{"instruction": "Bring the book."}, {"title": "b"}])
+        self.assertIn("phrasings is a list (not number 5)", spec_mod.check_structure(spec))
+        for problem in lint.run(spec, None):
+            self.assertEqual(set(problem), {"id", "severity", "message"})
 
     # A-gaming-13: the bare pattern inv: passed L-EXPECT and matched every invariant label
 
