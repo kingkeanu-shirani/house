@@ -359,7 +359,8 @@ class Mixes(unittest.TestCase):
         e = m.env(room="kitchen", pos=(4, 3), hold={"right": "rag", "left": "jug"})
         wet = ent(e, "rag")["wetness"]
         for verb, thing in (("pour", "jug"), ("empty", "jug"), ("wring", "rag")):
-            self.assertIn("different destination", refused(self, e.step(verb, thing, destination=thing), "argument")["message"])
+            r = refused(self, e.step(verb, thing, destination=thing), "argument")
+            self.assertIn("different destination", r["message"])
         self.assertEqual((ent(e, "jug")["liquid_l"], ent(e, "rag")["wetness"]), (1.5, wet))
         ok(self, e.step("wring", "rag", destination="jug"))
         ok(self, e.step("empty", "jug", destination="kitchen"))
@@ -1124,13 +1125,13 @@ class HotAndCold(unittest.TestCase):
 
 class WaterHeater(unittest.TestCase):
     def test_the_tank_heats_and_cools_the_same_however_the_time_is_cut(self):
-        for start, setpoint, props in ((30.0, 49.0, {"fuel": "electric", "recovery_kw": 4.5, "powered": True}), (60.0, 49.0, {}),
-                                       (45.0, 49.0, {"tankless": True, "broken": False})):
+        for start, props in ((30.0, {"fuel": "electric", "recovery_kw": 4.5, "powered": True}), (60.0, {}),
+                             (45.0, {"tankless": True})):
             ends = []
             for waits in ([600], [1] * 600):
                 m = Mini()
                 m.add("heater", "water_heater", "basement", pos=[3, 3], tank_temp_c=start, tank_l=180.0,
-                      settings={"temp_c": setpoint}, **props)
+                      settings={"temp_c": 49.0}, **props)
                 e = m.env(room="basement", pos=(1, 1))
                 if props.get("tankless"):
                     e.world.sec("utilities")["gas"] = False

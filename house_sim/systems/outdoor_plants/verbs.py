@@ -374,8 +374,8 @@ def wrong_liquid(ctx, liquid, plants, host):
 
 @hook("liquid_on_plant")
 def liquid_on_plant(ctx, target, liters, liquid):
-    """What plumbing_liquids lets go over a plant without water_plant (a wrung cloth, a product's bottle, a foul liquid in
-    oracle mode): the soil takes it and sheds the rest as with water, and a wrong liquid harms what grows there."""
+    """What plumbing_liquids lets go over a plant without water_plant (a wrung cloth, a product's bottle, a foul
+    liquid in oracle mode): the soil takes it and sheds the rest as with water, and a wrong liquid harms the plants."""
     w = ctx.w
     host = P.container_of(w, target) if P.is_plant(w.s["entities"][target]) else target
     rec = w.s["entities"].get(host) or {}

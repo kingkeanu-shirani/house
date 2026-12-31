@@ -1922,8 +1922,10 @@ class Service(unittest.TestCase):
         for waits, sprays in (([90], False), ([1] * 90, False), ([60], True), ([1] * 60, True)):
             with self.subTest(waits=len(waits), seconds=sum(waits)):
                 m = self.counter_house()
-                jug(m, "soda", "counter", liquid="soda", liters=0.5, spos=[0.0, 0.0], open=False, package="bottle", fizz=1.0)
-                glass(m, "beer", "counter", spos=[0.4, 0.0], liquid="beer", liquid_l=0.2, _mix={"beer": 0.2}, foam_l=0.05)
+                jug(m, "soda", "counter", liquid="soda", liters=0.5, spos=[0.0, 0.0], open=False, package="bottle",
+                    fizz=1.0)
+                glass(m, "beer", "counter", spos=[0.4, 0.0], liquid="beer", liquid_l=0.2, _mix={"beer": 0.2},
+                      foam_l=0.05)
                 e = m.env(room="kitchen", pos=[5, 1])
                 ok(self, e.step("pick_up", "soda"))
                 before, foam = e.world.s["time_s"], ent(e, "beer")["foam_l"]
