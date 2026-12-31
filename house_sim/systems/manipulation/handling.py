@@ -28,7 +28,7 @@ import math
 from ...kernel import body as kbody, body_faults, geometry, sight
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import contain, impact as kimpact, statics as kstatics, thermal as kthermal
+from ...kernel.phys import contain, impact as kimpact, processes as kprocesses, statics as kstatics, thermal as kthermal
 from ...kernel.plugins import after, before, hook
 from ..core import check_discard, release_from_hands, support_failed, type_props
 from . import common as C
@@ -383,6 +383,7 @@ def after_placement(ctx, eid, speed=None, kernel_setdown=False):
         if C.num(soil.get("paint")) > 0.1 and C.material(parent) in ("paper", "cardboard", "fabric", "wood", "leather"):
             C.mark_damage(w, loc, "ring_stain", "{} left a ring".format(eid), broken=False)
         if not C.kernel_owns("wet_contact"):
+            kprocesses.cancel(w, "wet_contact", eid)        # it was up: the time begins anew
             kthermal.wet_contact_check(w, eid, loc)
         margin = edge_margin(w, eid)
         if margin is not None:

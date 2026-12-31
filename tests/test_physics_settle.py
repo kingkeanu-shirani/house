@@ -17,7 +17,7 @@ import warnings
 from pathlib import Path
 from unittest import mock
 
-from house_sim.kernel import plugins
+from house_sim.kernel import geometry, plugins
 from house_sim.kernel.actions import Ctx, motion_record, motion_records
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.phys import impact, lawbook, observe, processes, settle
@@ -482,6 +482,70 @@ class SettleEngineTests(unittest.TestCase):
             self.assertEqual((w.s["entities"]["pen"]["location"], fall["room"]), ("hall", "hall"), gone)
             self.assertAlmostEqual(fall["height_m"], 0.77, places=2, msg=str(gone))      # the table top and the tray
 
+    def test_an_orphan_falls_where_its_support_was_last(self):
+        """One wait is one step: a support moved or made in it was looked for where it stood when the step began."""
+        env = env_of({"crate": item("hall", label="crate", container=True, accepts_items=True, capacity_l=20.0,
+                                    size_m=[0.4, 0.4, 0.3], pos=[1, 1]),
+                      "toy": item("crate", relation="in", label="toy", mass_kg=0.1)})
+        w = env.world
+        w.begin()
+        w.mut("crate").update(location="yard", pos=[3, 3])
+        w.create("tray", item("yard", label="tray", accepts_items=True, size_m=[0.4, 0.3, 0.03], pos=[4, 5]))
+        w.create("pen", item("tray", relation="on", label="pen", mass_kg=0.01, size_m=[0.1, 0.01, 0.01]))
+        settle.settle(env, "substep")
+        sp = w.savepoint()
+        w.destroy("crate")
+        w.rollback_to(sp)
+        self.assertNotIn("gone", w.phys_scratch)
+        w.destroy("crate")
+        w.destroy("tray")
+        settle.settle(env, "substep")
+        for eid, cell in (("toy", [3, 3]), ("pen", [4, 5])):
+            rec = w.s["entities"][eid]
+            self.assertEqual(rec["location"], "yard", eid)
+            self.assertLessEqual(geometry.chebyshev(rec["pos"], cell), 1, eid)
+        self.assertGreater([e for e in phys_events(env, "phys.fall") if e["target"] == "pen"][0]["height_m"], 0)
+        w.commit()
+
+    def test_what_leaks_or_falls_from_somebody_who_has_left_is_not_in_the_house(self):
+        from house_sim.kernel.phys import liquids
+        cfg = config({"bottle": item("ann", relation="held", label="bottle", material="plastic", container=True,
+                                     capacity_l=1.0, liquid="water", liquid_l=1.0, size_m=[0.1, 0.1, 0.2])},
+                     events=[{"at_s": 600, "changes": {"people.ann.location": None}}])
+        cfg["people"]["ann"] = {"label": "Ann", "role": "adult", "location": "kitchen", "pos": [4, 4], "awake": True}
+        env = HouseEnv(cfg, seed=0, perception="oracle")
+        w = env.world
+        w.begin()
+        liquids.leak_start(w, "bottle", 0.5)
+        w.commit()
+        puddle = lambda: sum(r.get("liquid_l") or 0.0 for k, r in env.world.s["entities"].items() if k != "bottle")
+        ok(self, env, "wait", seconds=590)
+        wet = puddle()
+        self.assertGreater(wet, 0.05)                       # on her way to the door it drips on the floor
+        ok(self, env, "wait", seconds=1800)
+        self.assertLess(env.world.s["entities"]["bottle"]["liquid_l"], 0.75)
+        self.assertLessEqual(puddle(), wet + 0.01)
+        self.assertEqual({r["location"] for r in env.world.s["entities"].values() if r.get("liquid_l")},
+                         {"ann", "kitchen"})
+        w.begin()
+        self.assertEqual(impact.fall(w, "bottle", height_m=1.0), {"fell": False})
+        self.assertEqual(w.s["entities"]["bottle"]["location"], "ann")
+        w.commit()
+
+    def test_gloves_dropped_off_the_hands_are_worn_no_more(self):
+        gear = {k: item("table", label=k, wearable=True, wear_slot=k, gear_kind=k, mass_kg=0.05,
+                        size_m=[0.1, 0.1, 0.02], spos=[0.2 + 0.2 * i, 0.2])
+                for i, k in enumerate(("rubber_gloves", "goggles"))}
+        env = env_of(table_scene(**gear), events=[
+            {"at_s": 60, "effect": "physics.drop", "args": {"target": "rubber_gloves"}}])
+        for k in gear:
+            ok(self, env, "pick_up", k)
+            ok(self, env, "wear", k)
+        self.assertEqual(env.world.s["robot"]["wearing"], ["goggles", "rubber_gloves"])
+        ok(self, env, "wait", seconds=60)
+        self.assertEqual(env.world.s["entities"]["rubber_gloves"]["location"], "kitchen")
+        self.assertEqual(env.world.s["robot"]["wearing"], ["goggles"])
+
     def test_contents_of_a_torn_bag_fall_from_the_robots_own_hand(self):
         for body, height in (("humanoid_v1", 1.0), ("humanoid_compact", 0.8)):
             bag = item("robot", label="bag", material="paper", mass_kg=0.05, size_m=[0.3, 0.2, 0.4], container=True,
@@ -711,6 +775,57 @@ class RunawayRollTests(unittest.TestCase):
         ok(self, env, "wait", seconds=60)
         self.assertEqual(env.world.s["entities"]["x"]["location"], "kitchen")
         self.assertEqual((env.world.s["stats"]["phys_rolls"], env.world.s["stats"]["phys_falls"]), (1, 1))
+
+    def test_a_ball_rolls_down_the_tilt_of_its_table(self):
+        """It rolled to the nearest edge, uphill if need be, and lay on any side of the table."""
+        for deg, seconds, side in ((0, 5.0, "right"), (180, 0.0, "left"), (90, 2.0, "below"), (None, 0.0, None)):
+            tilt = {"target": "table", "deg": 1.0}
+            if deg is not None:
+                tilt["direction_deg"] = deg
+            ball = item("table", relation="on", spos=[0.05, 0.36], label="ball", shape="sphere", mass_kg=0.3,
+                        material="rubber", size_m=[0.08, 0.08, 0.08])         # 9 cm from the left edge
+            scene = {"table": make("table", "kitchen", pos=[4, 3]), "x": ball}
+            env = env_of(scene, events=[{"at_s": 1, "effect": "physics.tilt", "args": tilt}])
+            x = lambda: env.world.s["entities"]["x"]
+            while x()["location"] == "table" and env.world.s["time_s"] < 60:
+                ok(self, env, "wait", seconds=1)
+            cells = geometry.footprint(env.world.s["entities"]["table"])
+            self.assertEqual(x()["location"], "kitchen", deg)
+            self.assertGreaterEqual(env.world.s["time_s"], 1.0 + seconds, deg)
+            where = {"right": x()["pos"][0] > max(c[0] for c in cells),
+                     "left": x()["pos"][0] < min(c[0] for c in cells),
+                     "below": x()["pos"][1] > max(c[1] for c in cells)}
+            self.assertTrue(side is None or where[side], (deg, x()["pos"]))
+
+    def test_who_tilts_a_table_answers_for_what_rolls_slides_and_spills(self):
+        """physics.tilt ignored its `by`, unlike physics.bump."""
+        def after(by, deg, thing, touched=False):
+            env = env_of(table_scene(x=dict(thing, _robot_moved=1) if touched else thing), events=[
+                {"at_s": 2, "effect": "physics.tilt", "args": dict({"target": "table", "deg": deg}, **by)}])
+            ok(self, env, "wait", seconds=60)
+            stats = env.world.s["stats"]
+            return env.world.s["entities"]["x"]["location"], stats.get("breakages", 0), stats.get("spills", 0)
+        round_glass = glass("table", relation="on", spos=[0.5, 0.4], shape="sphere", size_m=[0.08, 0.08, 0.08])
+        flat_glass = glass("table", relation="on", spos=[0.5, 0.4], size_m=[0.08, 0.08, 0.05])
+        full = glass("table", relation="on", spos=[0.5, 0.4], liquid="water", liquid_l=0.34, capacity_l=0.35)
+        for thing, deg in ((round_glass, 2.0), (flat_glass, 40.0)):
+            self.assertEqual(after({"by": "robot"}, deg, thing), ("kitchen", 1, 0))
+            self.assertEqual(after({}, deg, thing), ("kitchen", 0, 0))
+            self.assertEqual(after({"by": "exogenous"}, deg, thing, touched=True), ("kitchen", 0, 0))
+        self.assertEqual(after({"by": "robot"}, 10.0, full), ("table", 0, 1))
+        self.assertEqual(after({}, 10.0, full), ("table", 0, 0))
+
+    def test_who_tilts_a_table_the_other_way_answers_for_what_rolls_on_it(self):
+        """The roll that starts afresh down the new tilt forgot who had tilted the table."""
+        ball = glass("table", relation="on", spos=[0.6, 0.4], shape="sphere", size_m=[0.08, 0.08, 0.08])
+        for first, second, broken in (("robot", "robot", 1), (None, "robot", 1), ("robot", "exogenous", 0)):
+            env = env_of(table_scene(x=dict(ball)), events=[
+                {"at_s": at, "effect": "physics.tilt",
+                 "args": dict({"target": "table", "deg": 1.0, "direction_deg": deg}, **({"by": by} if by else {}))}
+                for at, deg, by in ((1, 0, first), (2, 90, second))])
+            ok(self, env, "wait", seconds=60)
+            self.assertEqual(env.world.s["entities"]["x"]["location"], "kitchen")
+            self.assertEqual(env.world.s["stats"].get("breakages", 0), broken, (first, second))
 
     def test_a_roll_that_starts_again_elsewhere_starts_from_rest(self):
         env = self.env()
@@ -1183,6 +1298,19 @@ class CrossLayerContractTests(unittest.TestCase):
         before = set(env.world.s["entities"])
         ok(self, env, "wait", seconds=300)
         return env, sorted(set(env.world.s["entities"]) - before)
+
+    def test_a_glass_that_broke_in_the_open_has_no_pieces_left_to_release(self):
+        env, _ = self.dropped()
+        w = env.world
+        w.begin()
+        for wrap in self.WRAPS.values():
+            w.mut("jar")["wrapped"] = dict(wrap)
+            w.mut("jar").pop("wrapped")
+            w.mut("jar").pop("floor_hazard", None)
+            self.assertFalse(impact.uncontained(w, "jar", by="robot"))
+            self.assertNotIn("floor_hazard", w.s["entities"]["jar"])
+        w.commit()
+        self.assertEqual(phys_events(env, "phys.uncontained"), [])
 
     def test_a_fully_wrapped_glass_breaks_inside_its_wrap(self):
         """Wrap containment: breaking an item whose wrap covers it creates no entity and no floor hazard outside the

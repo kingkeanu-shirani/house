@@ -349,8 +349,8 @@ def _inside(state, eid, rid, cell):
 
 def _ring_search(state, eid, rid, base, direction=None):
     """First free floor cell for eid around the base cells, ring by ring: toward `direction` first, then in front of a
-    wall-backed base (beyond its front face), then nearest its middle, then by row and column. The fallback is the
-    first base cell."""
+    wall-backed base (beyond its front face), then nearest its middle, then by row and column; one from which a wide
+    thing does not reach through the wall, if there is any. The fallback is the first base cell."""
     room = state["rooms"][rid]
     base = sorted({tuple(c) for c in base})
     blocked = set(geometry.blocked_cells(state, rid, ignore=(eid,), include_agents=False))
@@ -369,13 +369,16 @@ def _ring_search(state, eid, rid, base, direction=None):
                 cell[1], cell[0])
 
     cols, rows = geometry.grid_size(room)
+    reaches_out = None
     for radius in range(1, max(cols, rows) + 1):
         ring = [c for c in geometry.near_cells(base, room, radius)
-                if c not in own and c not in blocked and _inside(state, eid, rid, c) and
-                min(geometry.chebyshev(c, b) for b in base) == radius]
-        if ring:
-            return list(min(ring, key=key))
-    return list(base[0])
+                if c not in own and c not in blocked and min(geometry.chebyshev(c, b) for b in base) == radius]
+        inside = [c for c in ring if _inside(state, eid, rid, c)]
+        if inside:
+            return list(min(inside, key=key))
+        if ring and reaches_out is None:
+            reaches_out = min(ring, key=key)
+    return list(reaches_out or base[0])
 
 
 def _ray_cell(state, eid, rid, base, direction):
@@ -451,11 +454,11 @@ def _agents_at(state, rid, cells):
 
 
 def _relocate(w, eid, location, relation, cmap=None, pos=None, spos=None, shelf=None):
-    """Move eid (journaled): out of any hand, its placement fields and any pinned height or wall mounting cleared
-    (it rests where it lands), to a new location and relation."""
+    """Move eid (journaled): out of any hand or off the robot that wears it, its placement fields and any pinned height
+    or wall mounting cleared (it rests where it lands), to a new location and relation."""
     state = w.s
     rec = state["entities"][eid]
-    old = rec.get("location")
+    old, worn = rec.get("location"), rec.get("relation") == "worn"
     if old == "robot" and any(v == eid for v in (state["robot"].get("hands") or {}).values()):
         hands = w.robot_m()["hands"]
         for hand in sorted(hands):
@@ -471,6 +474,9 @@ def _relocate(w, eid, location, relation, cmap=None, pos=None, spos=None, shelf=
         m["spos"] = [round(float(spos[0]), 4), round(float(spos[1]), 4)]
     if shelf is not None:
         m["shelf"] = int(shelf)
+    if old == "robot" and worn:
+        from .. import body
+        w.robot_m()["wearing"] = body.worn_kinds(state)
     support.move_child(cmap, eid, old, location)
 
 
@@ -539,6 +545,8 @@ def _break(w, eid, cause, who):
     m["damage"] = current
     inside = contained(m)
     if mode == "shatter":
+        if inside:
+            m["_pieces_in"] = True      # until uncontained lets them out
         if _break_shows(m):
             m["shattered"] = True
         if p.cls in SHARP_CLASSES:
@@ -587,7 +595,8 @@ def uncontained(w, eid, by=None, cmap=None):
     released anything; False when the item is gone, not broken, still contained or its pieces are already out."""
     state = w.s
     rec = state["entities"].get(eid)
-    if rec is None or not rec.get("broken") or contained(rec) or rec.get("_pieces_out"):
+    if rec is None or not rec.get("broken") or contained(rec) or rec.get("_pieces_out") or \
+            rec.get("shattered") and not rec.get("_pieces_in"):         # it shattered in the open and was wrapped later
         return False
     p = support.phys(state, eid)
     mode = break_mode(p) or "crack"
@@ -595,6 +604,7 @@ def uncontained(w, eid, by=None, cmap=None):
         return False                # a crack, a chip or a bruise has no loose pieces to release
     m = w.mut(eid)
     m["_pieces_out"] = True
+    m.pop("_pieces_in", None)
     m["shattered"] = True
     if p.cls in SHARP_CLASSES and m.get("location") in state["rooms"]:
         m["floor_hazard"] = "sharp"
@@ -734,7 +744,8 @@ def fall(w, eid, height_m=None, cause="fall", at=None, onto=None, by=None, direc
     at or next to (a robot drop passes its own cell). direction: room-frame degrees to land toward (default: the side
     it overhangs, when it sticks out past the edge of its surface). Returns {"fell", "height_m", "h_eff_m", "room",
     "cell", "landed_on", "struck", "cause", "by", "outcome"}; {"fell": False} when eid is gone, already fell from this
-    spot this step, or rests on the floor (a floor item falls only when dropped from an explicit height_m, in place)."""
+    spot this step, left the house with somebody, or rests on the floor (a floor item falls only when dropped from an
+    explicit height_m, in place)."""
     state = w.s
     entities = state["entities"]
     rec = entities.get(eid)
@@ -742,7 +753,8 @@ def fall(w, eid, height_m=None, cause="fall", at=None, onto=None, by=None, direc
         return {"fell": False}
     found = support.support_of(state, eid)
     on_floor = found is not None and found[1][0] == "floor" and at is None and onto is None
-    if (on_floor and height_m is None) or not _fall_once(w, eid):
+    if (on_floor and height_m is None) or at is None and onto is None and geometry.left_house(state, eid) or \
+            not _fall_once(w, eid):
         return {"fell": False}          # already down, or already fell from this spot this step
     who = _by(w, eid, by, cmap)
     before = rec.get("location")
@@ -1134,7 +1146,7 @@ def knock(w, eid, accel_g, direction=None, cause="bump", by=None, cmap=None):
     if rec is None or not statics.free_standing(state, eid):
         return result
     if direction is None or direction == "toward_edge":
-        direction = statics.overhang_dir_deg(state, eid)
+        direction = statics.nearest_edge_deg(state, eid)
     lying = rec.get("orientation") == "on_side"
     tip = statics.INF if lying else statics.tip_accel_g(state, eid, axis=direction, cmap=cmap)
     slide = statics.slide_accel_g(state, eid)
@@ -1180,7 +1192,7 @@ def slide(w, eid, accel_g, direction=None, cause="nudge", by=None, cmap=None):
     if rec is None or not statics.free_standing(state, eid):
         return result
     if direction is None or direction == "toward_edge":
-        direction = statics.overhang_dir_deg(state, eid)
+        direction = statics.nearest_edge_deg(state, eid)
     mu = statics.slide_accel_g(state, eid)
     if accel_g <= mu + 1e-9:
         return result
@@ -1279,9 +1291,9 @@ def orphan_law(w, eid, env=None, cmap=None):
             loc in state.get("pets", {}):
         return []
     start = len(consequences(w))
-    journal, gone, view = getattr(w, "_journal", {}), {}, state
-    while loc not in entities and loc not in gone and isinstance(journal.get(("entities", loc)), dict):
-        gone[loc] = journal[("entities", loc)]          # what it stood on may have vanished with it
+    last, gone, view = w.phys_scratch.get("gone", {}), {}, state
+    while loc not in entities and loc not in gone and loc in last:
+        gone[loc] = last[loc]                           # what it stood on may have vanished with it
         loc = gone[loc].get("location")
     if gone:
         view = dict(state, entities=dict(entities, **gone))
@@ -1402,9 +1414,14 @@ def edge_law(w, eid, env=None, cmap=None):
 
 
 def slope_law(w, eid, env=None, cmap=None):
-    """slope (50): on a tilted support or a sloped floor a rolling item starts rolling (the rolling process moves it
+    """slope (50): slope for whatever settles."""
+    return slope(w, eid, cmap=cmap)
+
+
+def slope(w, eid, by=None, cmap=None):
+    """On a tilted support or a sloped floor a rolling item starts rolling (the rolling process moves it
     and drops it at the edge), a tall one tips, a slippery one slides off a tilted support (down its tilt_dir_deg
-    when set; sliding on a sloped floor is not modelled)."""
+    when set; sliding on a sloped floor is not modelled). by: who tilted it (physics.tilt)."""
     state = w.s
     rec = state["entities"].get(eid)
     if rec is None:
@@ -1416,13 +1433,13 @@ def slope_law(w, eid, env=None, cmap=None):
     loc = rec.get("location")
     downhill = support.finite((state["entities"].get(loc) or {}).get("tilt_dir_deg"))
     if verdict == "roll":
-        if once(w, eid, "roll") and _processes().start(w, "rolling", eid):
+        if once(w, eid, "roll") and _processes().start(w, "rolling", eid, **({"by": by} if by else {})):
             w.stat("phys_rolls")        # counted at the start; the process emits phys.roll where the roll ends
-            _record(w, "phys.roll", eid, _by(w, eid, None, cmap), "{} started rolling".format(eid))
+            _record(w, "phys.roll", eid, _by(w, eid, by, cmap), "{} started rolling".format(eid))
     elif verdict == "tip":
-        tip_over(w, eid, "slope", direction=downhill, cmap=cmap)
+        tip_over(w, eid, "slope", direction=downhill, by=by, cmap=cmap)
     elif loc in state["entities"]:
-        fall(w, eid, cause="slid_off", direction=downhill, cmap=cmap)
+        fall(w, eid, cause="slid_off", direction=downhill, by=by, cmap=cmap)
     return _since(w, start)
 
 

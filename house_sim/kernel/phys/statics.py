@@ -225,6 +225,31 @@ def edge_margin_m(state, eid):
     return min(cx, sw - cx, cy, sd - cy)
 
 
+def edge_gaps(state, eid):
+    """[(distance m, room-frame degrees)] from eid's centre of mass to each of the four edges of its surface; [] when
+    eid is not placed on one."""
+    frame = surface_frame(state, eid)
+    if frame is None:
+        return []
+    sw, sd, x0, y0, fw, fd = frame
+    cx, cy = x0 + fw / 2.0, y0 + fd / 2.0
+    yaw = world_yaw(state, state["entities"][eid]["location"])
+    return [(sw - cx, yaw % 360.0), (sd - cy, (yaw + 90.0) % 360.0), (cx, (yaw + 180.0) % 360.0),
+            (cy, (yaw + 270.0) % 360.0)]
+
+
+def nearest_edge_deg(state, eid):
+    """Room-frame direction (degrees) of the edge of its surface that eid is nearest to; None when not placed on one."""
+    return min(edge_gaps(state, eid), default=(0.0, None))[1]
+
+
+def edge_run_m(state, eid, direction_deg):
+    """Distance (m) from eid's centre of mass to the edge of its surface in a room-frame direction (0 past it). None
+    when eid is not placed on a surface."""
+    runs = [(gap, math.cos(math.radians(direction_deg - deg))) for gap, deg in edge_gaps(state, eid)]
+    return min((max(0.0, gap) / toward for gap, toward in runs if toward > 1e-9), default=None)
+
+
 def overhang_frac(state, eid):
     """Fraction (0..1) of eid's footprint beyond the edges of its surface (0 when not placed on one)."""
     frame = surface_frame(state, eid)

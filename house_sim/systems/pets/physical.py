@@ -170,7 +170,7 @@ def knock_off(w, pid, eid):
     room, cells = C.cell_of_entity(state, eid)
     if room and room in state["rooms"]:
         C.move_pet(w, pid, room, near=cells, why="after an item", mode="adjacent")
-    direction = statics.overhang_dir_deg(state, eid)
+    direction = statics.nearest_edge_deg(state, eid)
     result = impact.fall(w, eid, cause="pushed_by_pet", direction=direction)
     C.log(w, "knocked_off", pet=pid, item=eid, outcome=result.get("outcome"), by=result.get("by"))
     return result

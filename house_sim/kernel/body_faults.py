@@ -42,7 +42,8 @@ LEGACY_LOG_KINDS = {
     "low_battery": ((), lambda state: body.gauge(state) <= body.threshold_pct(state, "low") + body.EPS or
                     "battery_low_s" in (body.get(state, "body_log") or {})),
     "fall": ((), lambda state: bool(body.get(state, "fallen")) or (state.get("stats") or {}).get("falls", 0) > 0),
-    "actuator": (("actuator_failed",), lambda state: not body.get(state, "actuator_ok")),
+    "actuator": (("actuator_failed", "arm_weak", "arm_failed", "legs_weak"),
+                 lambda state: not body.get(state, "actuator_ok")),
     "network": (("network_down",), lambda state: not body.get(state, "network")),
     "sensor": (("camera_failed", "mic_failed"),
                lambda state: not all((body.get(state, "sensors") or {}).get(s, True) for s in ("camera", "mics"))),
@@ -432,7 +433,8 @@ def degrade_camera(w, amount=None, clarity=None, cause="", scratch=0.0):
 def normalize_faults(robot, now=0.0):
     """schema.normalize helper: legacy fault-log strings become {"kind", "time_s": None, "legacy": True} (legacy
     dicts stay; without a "detected" key they count as detected); setup faults in robot.fault_state are completed
-    into full records and their effects applied (re-applying an effect is idempotent)."""
+    into full records and their effects applied (re-applying an effect is idempotent), with the faults they bring
+    (FAULT_IMPLIES) unless the setup lists those itself."""
     log = robot.get("faults")
     if log:
         robot["faults"] = [e if isinstance(e, dict) else {"kind": str(e), "time_s": None, "legacy": True}
@@ -440,9 +442,8 @@ def normalize_faults(robot, now=0.0):
     states = robot.get("fault_state") or {}
     if not isinstance(states, dict):
         raise ValueError("robot.fault_state must map fault ids to records")
-    out = {}
-    for key in sorted(states):
-        raw = states[key]
+    out, queue = {}, sorted(states.items())
+    for key, raw in queue:
         if not isinstance(raw, dict):
             raise ValueError("robot.fault_state.{} must be a record".format(key))
         kind, side = raw.get("kind"), raw.get("part")
@@ -454,6 +455,8 @@ def normalize_faults(robot, now=0.0):
                 kind, side = stem, side or hand
         spec = _spec(kind)
         fid = fault_id(kind, side)
+        if fid in out:
+            continue                    # brought by another fault, but the setup lists it itself
         latent = bool(raw.get("latent", False))
         record = _new_record(kind, side if spec["part"] in SIDED_PARTS else spec["part"],
                              severity_or_default(kind, raw.get("severity"), robot), float(raw.get("since_s", now)),
@@ -463,6 +466,8 @@ def normalize_faults(robot, now=0.0):
             spec["apply"](robot, record)
             if "detected" not in raw and _detected_at_onset(spec, robot, record, latent):
                 record.update(detected=True, detected_s=record["since_s"], latent=False)
+            brought, source = FAULT_IMPLIES.get(kind, ((), None))
+            queue += [(k, {"kind": k, "part": side, "source": source, "since_s": record["since_s"]}) for k in brought]
         out[fid] = record
     robot["fault_state"] = out
 
@@ -596,14 +601,14 @@ def _restore_arm(robot, record):
 
 
 def _arm_failed_onset(w, record):
-    """A failing arm drops its item, unless both hands held it and the other arm can carry it alone."""
+    """A failing arm drops its item, unless both hands held it and the other arm can hold it alone."""
     state = w.s
     side = record["part"]
     other = "left" if side == "right" else "right"
     for eid, hands, kg in body.held_loads(state):
         if side not in hands:
             continue
-        if other in hands and kg <= body.capacity_kg(state, other) + body.EPS:
+        if other in hands and kg <= body.hold_capacity_kg(state, other) + body.EPS:
             r = w.robot_m()
             r["hands"] = dict(r["hands"], **{side: None})
             w.mut(eid)["held_hand"] = other
@@ -631,11 +636,6 @@ def _network_up(robot, record):
 
 def _degrade_pack(robot, record):
     robot["battery_health"] = min(float(robot.get("battery_health", 1.0)), float(record["severity"]))
-
-
-def _ingress_onset(w, record):
-    add_fault(w, "camera_failed", source="water")
-    add_fault(w, "actuator_failed", source="water")
 
 
 def _min_field(name):
@@ -667,14 +667,20 @@ register_fault_kind("gripper_slip", "gripper", _noop, detect=LATENT,
                     doc="Grasp friction x 0.6; loads of 1 kg or more may slip out after a walk")
 
 
-def _cut_pad_slips(w, record):
-    if body.fault(w.s, "gripper_slip_" + record["part"]) is None:
-        add_fault(w, "gripper_slip", part=record["part"], source="gripper_cut")
+# kind -> (the kinds its onset brings with it, on the same side for a sided one; the source they are logged with)
+FAULT_IMPLIES = {"water_ingress": (("camera_failed", "actuator_failed"), "water"),
+                 "gripper_cut": (("gripper_slip",), "gripper_cut")}
+
+
+def _implied_onset(w, record):
+    brought, source = FAULT_IMPLIES[record["kind"]]
+    for kind in brought:
+        add_fault(w, kind, part=record["part"], source=source)
 
 
 # a kernel kind since the adoption round (food's request 6): food and cleaning raised the same fault and each
 # registered it when loaded first; their own registrations now find it here and step aside
-register_fault_kind("gripper_cut", "gripper", _noop, onset=_cut_pad_slips,
+register_fault_kind("gripper_cut", "gripper", _noop, onset=_implied_onset,
                     doc="A blade cut a gripper pad (a knife, mandoline, grater or oyster knife slipped into the "
                         "holding hand, or a knife wiped toward its edge): the gashed pad grips worse (a gripper_slip "
                         "fault on that hand) until service replaces it")
@@ -686,6 +692,6 @@ register_fault_kind("battery_degraded", "battery", _degrade_pack, detect=LATENT,
                     doc="Pack state of health at the severity (found by diagnostics or by faster drain)")
 register_fault_kind("battery_overheat", "battery", _noop,
                     doc="Pack above overheat_c: no motion, physical actions or charging until below recover_c")
-register_fault_kind("water_ingress", "body", _noop, onset=_ingress_onset,
+register_fault_kind("water_ingress", "body", _noop, onset=_implied_onset,
                     doc="Water got inside: cameras and actuators fail")
 register_fault_kind("software_stuck", "compute", _noop, doc="Navigation software stuck (remote help clears it)")

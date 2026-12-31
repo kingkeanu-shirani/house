@@ -876,6 +876,20 @@ class FallAndBreakTests(PhysCase):
         s["entities"]["tv"]["size_m"] = [cols * 0.5 + 1.0, 0.08, 0.7]                   # longer than the room
         self.assertEqual(impact.landing_cell(s, "tv", "room", prefer=0.0)[0], 0)
 
+    def test_a_jolt_pushes_toward_the_nearest_edge_of_a_long_table(self):
+        """It pushed away from the middle of the table: along it, where a glass near its long side stayed up."""
+        for rot, spot, deg, fell in ((0, [2.0, 0.68], 90.0, True), (90, [2.0, 0.68], 180.0, True),
+                                     (0, [0.4, 0.04], 270.0, True), (0, [1.16, 0.36], None, False)):
+            s = house()
+            put(s, "table", "table", "room", pos=[1, 1], rot=rot, size_m=[2.4, 0.8, 0.75])
+            put(s, "cup", "mug", "table", relation="on", spos=spot, size_m=[0.08, 0.08, 0.05])
+            if deg is not None:
+                self.assertAlmostEqual(statics.nearest_edge_deg(s, "cup"), deg)
+            self.assertEqual(impact.knock(self.world(s), "cup", 1.2)["fell"], fell, (rot, spot))
+        s = house()
+        put(s, "vase", "vase", "room", pos=[0, 0])
+        self.assertIsNone(statics.nearest_edge_deg(s, "vase"))
+
     def test_landing_spot_toward_the_overhang_and_in_front_of_a_wall(self):
         s = house()
         put(s, "table", "table", "room", pos=[3, 0])                 # 1.2 x 0.8 m against the y = 0 wall: cells x 3-5, y 0-1
@@ -1648,6 +1662,18 @@ class MoreGeometryAndConsequenceTests(PhysCase):
         self.assertTrue(s["entities"]["bucket"]["torn"])
         impact.tear(w, "sack")                                                               # a resting sack splits
         self.assertEqual(s["entities"]["rock"]["location"], "room")
+
+    def test_a_long_thing_lands_inside_the_room(self):
+        for at in (None, ("room", [7, 7])):
+            s = house()                                                                      # 8 x 8 cells
+            put(s, "table", "table", "room", pos=[4, 3])                                     # one free column behind it
+            put(s, "board", "book", "table", relation="on", spos=[0.0, 0.3], size_m=[1.4, 0.3, 0.02])
+            put(s, "cup", "mug", "table", relation="on", spos=[1.0, 0.3])
+            self.assertEqual(impact.landing_cell(s, "cup", "room", prefer=0.0), [7, 3])
+            impact.fall(self.world(s), "board", direction=0.0, at=at, height_m=0.7)
+            cells = geometry.footprint(s["entities"]["board"])
+            self.assertEqual(len(cells), 3)
+            self.assertTrue(all(geometry.in_grid(s["rooms"]["room"], c) for c in cells), cells)
 
     def test_landing_fallbacks(self):
         s = house()

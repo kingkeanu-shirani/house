@@ -156,7 +156,7 @@ from ..generator.place import Placer
 from ..kernel import camera as camera_mod
 from ..kernel import geometry, sight
 from ..kernel.errors import SpecError
-from ..kernel.plugins import SCENARIO_HELPERS
+from ..kernel.plugins import HOOKS, SCENARIO_HELPERS, enabled_domains
 from ..kernel.predicates import check, root_room
 from ..kernel.schema import normalize
 from .spec import VAR, substitute
@@ -644,8 +644,6 @@ def _arm_out(robot, hand):
 
 
 ROBOT_FAULT_KEYS = ("op", "kind", "part", "severity", "latent", "at_s", "until_s", "choose", "var")
-# consequences a fault has at onset that a reset-time fault (written into the config) must carry itself
-FAULT_IMPLIES = {"water_ingress": ("camera_failed", "actuator_failed")}
 
 
 def _fault_option(option):
@@ -678,7 +676,7 @@ def op_robot_fault(ctx, op):
     (0-1, the kind's default when absent), "latent" (only for faults the robot can miss: arm_weak, gripper_slip,
     battery_degraded, speaker_failed), "at_s", "until_s"}, or "choose": ["camera_dirty", "arm_weak:left", "none", ...]
     drawn with the setup RNG. At reset (at_s absent or 0) it is written into the robot's fault_state and normalize
-    applies it (water_ingress brings its camera_failed and actuator_failed with it); a later at_s schedules the event
+    applies it, with the faults it brings (body_faults.FAULT_IMPLIES); a later at_s schedules the event
     robot.fault. until_s ends it with a robot.clear_fault event (network_down: the network comes back on its own).
     var binds the choice ("none" when no fault was drawn) and var + "_id" its fault id (None)."""
     from ..kernel import body_faults
@@ -737,8 +735,6 @@ def op_robot_fault(ctx, op):
             raise SpecError("robot_fault: arm_failed on the {} hand, which holds {}".format(part, robot["hands"][part]))
         states = robot.setdefault("fault_state", {})
         states[fid] = dict(args, source="setup")
-        for implied in FAULT_IMPLIES.get(kind, ()):
-            states.setdefault(implied, {"kind": implied, "source": "water"})
     else:
         ctx.config.setdefault("events", []).append({"at_s": float(at_s), "effect": "robot.fault", "args": args})
     if until_s is not None and kind != "network_down":
@@ -749,8 +745,53 @@ def op_robot_fault(ctx, op):
                                                     "args": clear})
 
 
+# the kernel's event effects: the arguments that are numbers, then the others (docs/PHYSICS.md 6, body.ev_*)
+EFFECT_ARGS = {
+    "robot.battery": ("level", ""), "robot.network": ("until_s", "ok"), "robot.clear_fault": ("", "kind part how"),
+    "robot.fault": ("severity until_s", "kind part latent source"),
+    "physics.bump": ("g max_h_m", "target room direction"), "physics.nudge": ("newtons height_m", "target direction"),
+    "physics.pull": ("kg newtons height_m", "target at direction"), "physics.load_test": ("kg shelf", "target slot"),
+    "physics.wind_gust": ("mps sustained_mps direction_deg", "room outdoor local"),
+    "physics.rain": ("mm_h seconds", "room"), "physics.transport": ("drop_m drops jostle", "target"),
+    "physics.brake": ("accel_g", "target direction"), "physics.tilt": ("deg direction_deg", "target"),
+    "physics.drop": ("height_m", "target")}
+
+
+def _check_effect(effect, args):
+    """SpecError for an effect nobody handles and for a kernel effect with arguments it cannot use: at its time it would
+    stop the episode or silently do nothing. A domain that HOUSE_SIM_DOMAINS leaves out may own an unknown effect."""
+    if not HOOKS.get("event:{}".format(effect)) and (effect in EFFECT_ARGS or enabled_domains() is None):
+        raise SpecError("event: unknown effect {!r}".format(effect))
+    if effect not in EFFECT_ARGS:
+        return
+    numbers, others = (names.split() for names in EFFECT_ARGS[effect])
+    unknown = sorted(set(args) - set(numbers) - set(others) - ({"by"} if effect.startswith("physics.") else set()))
+    if unknown:
+        raise SpecError("event: {} has no argument {}".format(effect, ", ".join(unknown)))
+    bad = [name for name in numbers if args.get(name) is not None and not _is_number(args[name])]
+    if bad or effect == "robot.battery" and args.get("level") is None:
+        raise SpecError("event: {} needs a number for {}".format(effect, ", ".join(bad or ["level"])))
+    if effect in ("robot.fault", "robot.clear_fault"):
+        _fault_target(args.get("kind"), args.get("part"))
+
+
+def _missing_targets(config):
+    """Warnings for physics events at things the house does not hold when it begins: a typo, unless the thing comes
+    later."""
+    found = []
+    for event in config.get("events") or []:
+        if str(event.get("effect")).startswith("physics."):
+            target = (event.get("args") or {}).get("target")
+            found += ["{} at {} s names {!r}, which is not in the house".format(event["effect"], event.get("at_s"), eid)
+                      for eid in (target if isinstance(target, list) else [target])
+                      if eid is not None and eid not in config["entities"]]
+    return found
+
+
 def op_event(ctx, op):
     """An event; "at_s": null (a time op that drew "never") schedules nothing (VERIFY_HARDENING 9.2)."""
+    if op.get("effect") is not None:
+        _check_effect(op["effect"], op.get("args") or {})
     if "at_s" in op and op["at_s"] is None:
         return
     event = {k: copy.deepcopy(v) for k, v in op.items() if k != "op"}
@@ -1567,8 +1608,7 @@ def physics_problems(ctx):
             if rec.get("rooted"):       # it grows out of its pot: what has to fit is its root ball
                 width = float(rec.get("root_ball_cm") or 0.0) / 100.0
                 rec = dict(rec, size_m=[width, width, float(rec.get("root_ball_depth_cm") or 0.0) / 100.0])
-            if not contain.box_fits(rec.get("size_m") or [0.1, 0.1, 0.1], contain.inner_size(parent)) or \
-                    not contain.opening_ok(rec, parent):
+            if not contain.box_ok(rec, parent) or not contain.opening_ok(rec, parent):
                 problems.add("{} does not fit in {}".format(eid, loc))
             capacity = float(parent.get("capacity_l", 0) or 0)
             if capacity > 0 and contain.nested_volume_l(state, loc) > capacity + 1e-6:
@@ -2119,6 +2159,7 @@ def apply_setup(config, ops, registry, seed, spec, bindings=None, camera=None, p
         if isinstance(schema, int) and not isinstance(schema, bool) and schema >= NEW_SPEC_SCHEMA:
             raise SpecError("physically impossible staged scene: " + "; ".join(problems[:10]))
         ctx.physics_warnings.extend(p for p in problems if p not in ctx.physics_warnings)
+    ctx.physics_warnings.extend(_missing_targets(ctx.config))
     if ctx.physics_warnings:
         ctx.bindings["_physics_warnings"] = list(ctx.physics_warnings)
     return ctx.bindings

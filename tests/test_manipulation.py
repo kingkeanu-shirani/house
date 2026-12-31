@@ -2449,6 +2449,20 @@ class AffordanceTests(unittest.TestCase):
             ok(self, e.step("pick_up", "glass"))
             self.assertEqual("ring_stain" in (ent(e, "table").get("damage") or {}), ringed, (seconds, material))
 
+    def test_two_short_stands_of_a_wet_glass_leave_no_ring(self):
+        """The check queued at the first set-down marked the wood ten minutes later, whatever happened in between."""
+        for again, ringed in ((30, False), (660, True)):
+            m = Mini()
+            m.add("table", "table", "living", pos=[1, 1], material="wood")
+            m.add("glass", "generic_item", "living", label="glass of water", material="glass", size_m=[0.07, 0.07, 0.12],
+                  mass_kg=0.3, dripping=True, wetness=0.3)
+            e = m.env(pos=(1, 2), hold={"right": "glass"})
+            for verb, kw in (("place", {"destination": "table"}), ("wait", {"seconds": 60}), ("pick_up", {}),
+                             ("wait", {"seconds": 520}), ("place", {"destination": "table"}),
+                             ("wait", {"seconds": again})):
+                ok(self, e.step(verb, **(kw if verb == "wait" else dict(kw, target="glass"))))
+            self.assertEqual("ring_stain" in (ent(e, "table").get("damage") or {}), ringed, again)
+
     def test_wet_paint_can_rings_the_papers_it_holds_down(self):
         m = Mini()
         m.add("table", "table", "living", pos=[1, 1])

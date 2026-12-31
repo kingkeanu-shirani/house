@@ -374,6 +374,18 @@ class WindLandingTests(unittest.TestCase):
         self.assertEqual(environment._downwind_cell(state, "patio", (5, 2), 0.0, 1.0, "cup_1"), [7, 2])
         self.assertEqual(environment._downwind_cell(state, "patio", (10, 2), 0.0, 3.0, "napkin_1"), [11, 2])  # edge
 
+    def test_a_wide_blown_thing_stops_while_all_of_it_is_clear(self):
+        from house_sim.kernel.phys import environment
+        state = self.state()                                    # 12 x 8 cells
+        state["entities"]["pool"] = {"location": "patio", "pos": [6, 4], "size_m": [1.5, 1.0, 0.3]}      # 3 x 2 cells
+        go = lambda start, direction, meters=4.0: environment._downwind_cell(state, "patio", start, direction, meters,
+                                                                             "pool")
+        self.assertEqual(go((6, 4), 0.0), [9, 4])                       # its east side at the edge
+        self.assertEqual(go((6, 4), 90.0), [6, 6])
+        self.assertEqual(go((9, 2), 180.0), [6, 2])                     # short of the table in [5, 2]
+        self.assertEqual(go((9, 1), 180.0), [6, 1])                     # which its second row would meet
+        self.assertEqual(go((4, 1), 0.0), [9, 1])                       # it lay on that cell already: not pinned
+
 
 if __name__ == "__main__":
     unittest.main()

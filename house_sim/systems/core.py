@@ -1407,7 +1407,7 @@ def pick_up(ctx):
     w.log_move(target, before, "robot")
     log_mess_move(w, target, before, "robot", before_relation)
     if before == "robot" and before_relation == "worn":
-        _note_worn(w)
+        robot["wearing"] = body.worn_kinds(w.s)
     from ..kernel.realism import TOUCH_FIELDS
     ctx.grant(target, "touch", TOUCH_FIELDS)
     if out is not None:
@@ -1898,14 +1898,8 @@ def take_off(ctx):
     w.mut(target).update(relation="held", held_hand=hand)
     r = w.robot_m()
     r["hands"][hand] = target
-    _note_worn(w)
+    r["wearing"] = body.worn_kinds(w.s)
     return "Took off " + target
-
-
-def _note_worn(w):
-    """robot.wearing: the kinds of gear the robot has on now."""
-    w.robot_m()["wearing"] = sorted({r.get("gear_kind", r.get("type")) for r in w.s["entities"].values()
-                                     if r.get("location") == "robot" and r.get("relation") == "worn"})
 
 
 # ----------------------------------------------------------------------

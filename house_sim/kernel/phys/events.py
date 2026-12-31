@@ -122,7 +122,7 @@ def nudge(w, args, env=None):
             continue
         mass = max(1e-6, support.subtree_mass(state, eid))
         weight = mass * G
-        push = statics.overhang_dir_deg(state, eid) if direction is None else direction
+        push = statics.nearest_edge_deg(state, eid) if direction is None else direction
         lying = state["entities"][eid].get("orientation") == "on_side"
         z = max(1e-3, support.com_height(state, eid))
         h = max(1e-3, _num(args.get("height_m"), z))
@@ -282,12 +282,12 @@ def tilt(w, args, env=None):
         m["tilt_deg"] = round(deg, 4)
         if args.get("direction_deg") is not None:
             m["tilt_dir_deg"] = round(_num(args.get("direction_deg"), 0.0) % 360.0, 4)
-        cmap = support.children_map(state)
+        cmap, by = support.children_map(state), _by(args)
         for item in [sid] + _riders(state, sid, cmap, ("on", "in")):
             if item in state["entities"]:
-                liquids.law_open_spill(w, item, env=env, cmap=cmap)
+                liquids.open_spill(w, item, by=by)
             if item != sid and item in state["entities"]:
-                impact.slope_law(w, item, env=env, cmap=cmap)
+                impact.slope(w, item, by=by, cmap=cmap)
     return True
 
 

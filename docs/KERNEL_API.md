@@ -1015,7 +1015,8 @@ exposure), `kernel/proprio.py` (`obs.robot` rendering; wired by BODY-FAULTS) and
 
 **State.** `schema.normalize` builds the robot with `body.apply_profile(config["robot"], state)`: every kernel robot
 field is materialized from its default (profile values, `profile_overrides` applied), the config's own fields win,
-legacy fault strings become `{"kind", "time_s": None, "legacy": True}`, `fault_state` entries of the setup are applied,
+legacy fault strings become `{"kind", "time_s": None, "legacy": True}`, `fault_state` entries of the setup are applied
+with the faults they bring (`water_ingress`: camera and actuators; `gripper_cut`: a slip of that hand),
 `arms_ok` mirrors `arm_health > 0`, and `battery_temp_c` (the start room's temperature, outdoors the weather's),
 `power_state` (off when the gauge starts at 0) and `battery_min_pct` are derived. Kernel fields: `battery` (true state
 of charge, % of `battery_wh` x `battery_health`), `body_profile`, `mass_kg`, `height_m`, `width_m`, `reach_m`,
@@ -1043,8 +1044,8 @@ awake for `auto_standby_s` (60 s), then parked standby (20 W standing) unless a 
 (the camera's, while the head tracks someone); the system also charges from the `robot_charge_source` hooks
 (navigation_robot's dock: 2 %/min; constant current to 80 %, then an exponential constant-voltage taper; no charging
 below 0 C or above 45 C, half rate below 10 C), relaxes the pack temperature toward the room's plus its self-heating,
-restores the network at `network_until_s`, and powers the robot down when the gauge sits at the cutoff (a cold pack,
-a level written directly).
+ends a fault at its `until_s` (and an outage at `network_until_s`), and powers the robot down when the gauge sits at
+the cutoff (a cold pack, a level written directly).
 
 **Power-down and running out.** At the cutoff the robot powers down (`body.power_down`): a controlled crouch (or a
 fall from a climbing aid), held items stay gripped, `stats.power_downs` (and `power_downs_off_dock`), event

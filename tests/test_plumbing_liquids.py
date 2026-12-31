@@ -697,6 +697,27 @@ class Transfers(unittest.TestCase):
         self.assertFalse(lost(10, through="funnel"))
         self.assertFalse(lost(4, wait=700))         # dry before the next one
 
+    def test_a_pour_onto_the_floor_or_a_counter_arrives_however_it_is_cut(self):
+        """Poured by the millilitre nothing arrived: no puddle, no spill."""
+        m = self.kitchen()
+        jug(m, "src", "counter", liters=0.6, spos=[0.0, 0.0], open=True)
+
+        def poured(dest, pours, amount):
+            e = m.env(room="kitchen", pos=[5, 1])
+            ok(self, e.step("pick_up", "src"))
+            for _ in range(pours):
+                ok(self, e.step("pour", "src", dest, amount_l=amount))
+            return sum(ent(e, s)["liquid_l"] for s in spills(e)), e.world.s["stats"].get("spills", 0)
+        for dest in ("kitchen", "counter"):
+            whole = poured(dest, 1, 0.06)[0]
+            cut, counted = poured(dest, 60, 0.001)
+            self.assertAlmostEqual(cut, whole, delta=0.012, msg=dest)
+            self.assertGreaterEqual(counted, 1, dest)
+            self.assertEqual(poured(dest, 1, 0.001), (0, 0), dest)          # a drop is none
+        m.add("cup", "generic_item", "counter", spos=[0.5, 0.0], liquid_container=True, liquid="broth", liquid_l=0.2,
+              capacity_l=0.2, size_m=[0.07, 0.07, 0.1], portable=True, label="cup")
+        self.assertAlmostEqual(poured("cup", 60, 0.001)[0], poured("cup", 1, 0.06)[0], delta=0.012)     # it is full
+
     def test_narrow_neck_needs_a_funnel(self):
         m = self.kitchen()
         jug(m, "src", "counter", liquid="laundry_detergent", liters=0.6, spos=[0.0, 0.0], open=True)
