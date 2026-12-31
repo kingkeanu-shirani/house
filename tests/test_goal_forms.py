@@ -831,6 +831,49 @@ class ToldTests(unittest.TestCase):
             do(env, "inspect", target=target)
             self.assertEqual(sorted(env.evaluate()["milestones"]), ["damaged", "open"], perception)
 
+    def test_a_dark_shape_shows_no_field(self):
+        """In a dark room the observation has a dark shape: standing there reaches no milestone on what the thing shows;
+        the light, or the thing in the robot's hand, does."""
+        box = {"box_9": {"type": "cabinet", "label": "red box", "location": "hall", "pos": [2, 3], "open": True,
+                         "size_m": [0.4, 0.4, 0.4], "portable": True, "mass_kg": 1.0}}
+        task = {"schema": 2, "success": [], "failure": [], "milestones": {
+            "open": {"path": "mind.shown.box_9.open", "op": "is_true", "value": True}}}
+        house = config(entities=box)
+        house["robot"].update(room="hall", pos=[1, 1])
+        for way in ("dark", "headlamp", "held"):
+            env = HouseEnv(copy.deepcopy(house), task=task, seed=5, perception="realistic", trace=False)
+            do(env, "wait", seconds=1)
+            handle = env.realism.handles.handle("box_9")
+            self.assertEqual(env.observe()["visible_entities"][handle]["label"], "dark shape")
+            self.assertEqual(sorted(env.evaluate()["milestones"]), [], way)
+            if way == "held":
+                do(env, "approach", target=handle)
+                do(env, "crouch")
+                do(env, "pick_up", target=handle, hand="both")
+            env.world.set_path("robot.headlamp_on", way == "headlamp")
+            do(env, "wait", seconds=1)
+            self.assertEqual("open" in env.observe()["visible_entities"][handle], way != "dark", way)
+            self.assertEqual(sorted(env.evaluate()["milestones"]), [] if way == "dark" else ["open"], way)
+
+    def test_a_switch_beside_the_doorway_of_a_dark_hall_is_no_dark_shape(self):
+        """What is too small for a shape and listed all the same (a switch within reach beside the doorway) is shown to
+        a milestone as to the robot."""
+        house = config()
+        cid, door = next((c, v) for c, v in HouseEnv(copy.deepcopy(house), seed=5).world.s["connections"].items()
+                         if sorted(v["rooms"]) == ["hall", "lab"])
+        house["entities"]["switch_9"] = {"type": "light_switch", "location": "lab", "pos": door["cells"]["lab"],
+                                         "near_connection": cid}
+        house["robot"].update(room="hall", pos=door["cells"]["hall"])
+        task = {"schema": 2, "success": [], "failure": [], "milestones": {
+            "switch": {"path": "mind.shown.switch_9.label", "op": "eq", "value": "light switch"}}}
+        env = HouseEnv(house, task=task, seed=5, perception="realistic", trace=False)
+        do(env, "wait", seconds=1)
+        seen = env.observe()
+        self.assertTrue(seen["dark"])
+        self.assertEqual(seen["visible_entities"][env.realism.handles.handle("switch_9")]["label"], "light switch")
+        self.assertEqual(sorted(env.evaluate()["milestones"]), ["switch"])
+        self.assertEqual(env.mind.seen["switch_9"]["label_seen"], "light switch")       # and is remembered as that
+
     def test_the_last_number_told_is_the_answer(self):
         """Every likely number, one after the other or in one breath, tells none; a correction counts, and so do a
         remark on what is normal and the number somebody needs."""

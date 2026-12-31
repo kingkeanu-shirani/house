@@ -311,7 +311,7 @@ def apply_cleaner(ctx):
     liquid_target = (S.is_liquid_container(trec) and (trec.get("liquid_l") is not None) and not face_named) or method == "fill"
     if liquid_target and not tool_like:
         require(trec.get("open") or not trec.get("openable"), "Open it first", "precondition")
-        require(S.is_liquid_container(trec) or trec.get("product") or liquids.holds_liquid(w.s, target),
+        require(S.is_liquid_container(trec) or S.product_name(trec) or liquids.holds_liquid(w.s, target),
                 "It holds no liquid: put the product on its surface", "argument")
         S.norm_solution(w, target)
         liters = float(trec.get("liquid_l", 0.0) or 0.0)
@@ -1401,7 +1401,7 @@ def disinfect(ctx):
     ctx.data["seconds"] = disinfect_seconds(len(faces))
     if S.realistic(ctx):
         # the contact time is on the label: known only from a label the robot has read
-        contact = "; contact time {} s".format(pinfo["kill_s"]) if trec.get("label_text") and S.knows(ctx, tool, "read") else ""
+        contact = "; contact time {} s".format(pinfo["kill_s"]) if S.label_known(ctx, tool) else ""
         return "Applied {} to {} ({}){}".format(S.product_text(ctx, product, tool), target, ", ".join(faces), contact)
     return "Applied {} to {} ({}); contact time {} s".format(product.replace("_", " "), target, ", ".join(faces), pinfo["kill_s"])
 

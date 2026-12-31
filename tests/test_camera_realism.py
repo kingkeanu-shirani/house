@@ -445,6 +445,84 @@ class AcuityAndFaceTests(unittest.TestCase):
         self.assertNotIn("label", out["back"][0])
         self.assertNotIn("stain", out["back"][1])
 
+    def test_a_far_look_does_not_tell_what_changed_unseen(self):
+        """Read and inspected, left, changed by somebody else, seen again from too far to make the change out: the record
+        is the same as when nothing changed, whichever field it was; a close look shows the new value."""
+        book = {"label": "atlas", "category": "book", "material": "paper", "locked": False, "text": "Atlas of the World",
+                "crack": "hairline", "_perception": {"glance": ["crack"], "acuity": {"crack": "inspect"}}}
+        changes = {"locked": True, "text": "Another title", "material": "vinyl", "crack": "wide"}
+
+        def back(camera_mode, col, size, **changed):
+            env = env_of({"book": item("lab", (size, 0.05, size), pos=[1, 1], mounted=True, mount_height_m=1.4, **book)},
+                         pos=(2, 1), facing=180.0, camera_mode=camera_mode)
+            env.observe()
+            for action in ("inspect", "read"):
+                result = env.step(action, handle(env, "book"))
+                self.assertTrue(result["ok"], result["message"])
+            move_robot(env, room="hall", pos=(1, 1))
+            for field, value in changed.items():
+                env.world.set_path("entities.book." + field, value)
+            move_robot(env, room="lab", pos=(col, 1), facing=180.0)
+            return env, shown(env, "book")
+
+        for camera_mode, col, size, level in (("geometric", 11, 0.2, "recognize"), ("geometric", 9, 0.3, "identify"),
+                                              ("room", 9, 0.3, None)):
+            env, same = back(camera_mode, col, size)
+            self.assertEqual(info(env, "book")["level"] if level else None, level)
+            for field, value in changes.items():
+                if camera_mode == "room" and field == "crack":
+                    continue                    # at a glance the room camera sees the crack itself
+                self.assertEqual(same[field], book[field], (camera_mode, level))
+                env, now = back(camera_mode, col, size, **{field: value})
+                self.assertEqual(now, same, (camera_mode, level, field))
+                move_robot(env, pos=(2, 1), facing=180.0)
+                for action in ("inspect", "read"):
+                    env.step(action, handle(env, "book"))
+                self.assertEqual(shown(env, "book")[field], value, (camera_mode, level, field))
+
+    def test_a_look_alike_moved_unseen_shows_from_afar_what_its_group_shows(self):
+        """Inspected and read without learning what it is, put elsewhere by somebody, seen again from across the room:
+        nothing of the look before that a look-alike keeps to itself (a date, the colour of its own kind)."""
+        for kind, field, dim in (("expired_medication", "expiration", 1.0), ("glass_cleaner", "color", 0.15)):
+            env = env_of({"bottle": {"type": kind, "label_text": None, "location": "lab", "pos": [1, 1],
+                                     "mounted": True, "mount_height_m": 1.4, "size_m": [0.3, 0.05, 0.3]}},
+                         pos=(2, 1), facing=180.0)
+            env.observe()
+            for action in ("inspect", "read"):
+                result = env.step(action, handle(env, "bottle"))
+                self.assertTrue(result["ok"], result["message"])
+            self.assertTrue(env.realism.unresolved("bottle"))
+            self.assertIsNone(shown(env, "bottle").get(field), kind)
+            for path, value in (("entities.bottle.pos", [1, 2]), ("entities.light_1.dim_level", dim)):
+                env.world.set_path(path, value)
+            move_robot(env, pos=(11, 2), facing=180.0)
+            seen = shown(env, "bottle")
+            self.assertIn(info(env, "bottle")["level"], ("detect", "recognize"), kind)
+            self.assertIsNone(seen.get(field), kind)
+
+    def test_a_doors_lock_is_remembered_until_it_is_looked_at_again(self):
+        for camera_mode in ("room", "geometric"):
+            env = env_of({"door_1": {"type": "door", "location": "lab", "pos": [6, 0], "connects": ["lab", "hall"],
+                                     "open": False, "locked": True, "lockable": True}}, pos=(6, 1), facing=270.0,
+                         camera_mode=camera_mode)
+
+            def locked():
+                return [c.get("locked") for c in env.observe()["connections"] if c.get("door") == handle(env, "door_1")]
+            self.assertEqual(locked(), [None])
+            result = env.step("inspect", handle(env, "door_1"))
+            self.assertTrue(result["ok"], result["message"])
+            self.assertEqual(locked(), [True])
+            env.world.set_path("entities.door_1.locked", False)
+            self.assertEqual(locked(), [True], camera_mode)
+            env.step("inspect", handle(env, "door_1"))
+            self.assertEqual(locked(), [False], camera_mode)
+            env.step("approach", handle(env, "door_1"))
+            for action, args, now in (("lock", {}, True), ("unlock", {}, False),          # what it does itself it knows
+                                      ("turn", {"part": "thumb_turn", "value": "locked"}, True)):
+                result = env.step(action, handle(env, "door_1"), **args)
+                self.assertTrue(result["ok"], result["message"])
+                self.assertEqual((locked(), shown(env, "door_1")["locked"]), ([now], now), (camera_mode, action))
+
 
 # ----- views, blocks, mirrors, hazards ---------------------------------------------------------------------------------
 

@@ -1407,12 +1407,18 @@ def send_down_drain(w, eid, drain_id, source=None):
     glog(w, "item_down_drain", item=eid, drain=drain_id, source=source)
 
 
+def product_name(rec):
+    """The cleaning product a thing holds, or None: other domains' goods (a bag of grass seed) carry a record there."""
+    product = rec.get("product")
+    return product if isinstance(product, str) else None
+
+
 def dispenser(rec):
     """A held bottle a product can be applied from: a cleaning product, a mixed solution (cl_chem) or a refill /
     trigger bottle holding liquid (plain water sprays like any spray). One rule for every member of the spray_bottle
     look-alike group, so apply_cleaner, disinfect and descale answer an unread plain bottle as they answer an unread
     product spray (phase-1 close-out review finding 6)."""
-    return bool(rec.get("product") or rec.get("cl_chem") or
+    return bool(product_name(rec) or rec.get("cl_chem") or
                 (isinstance(rec.get("trigger"), dict) and rec.get("liquid_l") is not None))
 
 
@@ -1626,11 +1632,13 @@ def refuse_unfamiliar(ctx, *eids):
 
 def label_known(ctx, bottle):
     """Oracle: True. Realistic: the bottle carries a printed label the robot has read and still knows (so its
-    product, dilution and contact time are known); an unread or blank-labelled bottle is just a bottle."""
+    product, dilution and contact time are known); an unread or blank-labelled bottle is just a bottle, and so is one
+    with nothing on it but what the robot wrote without knowing it (realism.own_print)."""
     if not realistic(ctx):
         return True
+    from ...kernel.realism import own_print
     rec = ctx.w.s["entities"].get(bottle) if bottle else None
-    return bool(rec and rec.get("label_text") and knows(ctx, bottle, "read"))
+    return bool(rec and own_print(rec).get("label_text") and knows(ctx, bottle, "read"))
 
 
 def product_text(ctx, product, bottle=None):
@@ -1641,10 +1649,7 @@ def product_text(ctx, product, bottle=None):
     if not realistic(ctx):
         return name
     if bottle and bottle in ctx.w.s["entities"]:
-        brec = ctx.w.s["entities"][bottle]
-        if brec.get("label_text") and knows(ctx, bottle, "read"):
-            return name
-        return "what is in " + bottle
+        return name if label_known(ctx, bottle) else "what is in " + bottle
     return "the product"
 
 

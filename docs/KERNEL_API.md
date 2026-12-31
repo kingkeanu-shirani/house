@@ -375,7 +375,8 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 ## v2.6 perception refinements (domain-sweep requests)
 
 * Knowledge: `inspect`/`read` grants (fields=None) raise only what they can reveal -- visible detail to inspect level,
-  read-tier text to read level -- never touch- or measure-gated values; knowledge of things the robot itself carried
+  read-tier text to read level -- never touch- or measure-gated values, nor what the thing keeps to itself as the step
+  ends (a closed jug's contents, a covered slot's item); knowledge of things the robot itself carried
   or set down survives the move (engine calls `realism.begin_step()`); unseen moves still make it lapse.
 * Tiers: type perception blocks override `secret_fields` in realistic mode; file-level `"field_tiers"` in a domain's
   type JSON apply by field name to any entity (fields a domain writes onto others' entities); dotted names

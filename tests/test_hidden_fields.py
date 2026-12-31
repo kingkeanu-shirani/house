@@ -21,8 +21,8 @@ MARKS = ("6173", WORD)
 # hidden by name only, for its word is what a nose tells
 OTHER = dict({name: {} for name in ("buttons", "faucet", "glass_ice_mm", "mech", "mulch", "plumb", "pretreat", "seams",
                                     "soil_faces")},
-             grid=[], timers=[], secret_fields=[], freshness=0.6173, wetness=0.6173, risk=2, age_s=0.0, out_by=0.0,
-             started_s=0.0, hidden=False, odor_kind="smoke")
+             grid=[], timers=[], secret_fields=[], controls=[], opens=[], freshness=0.6173,
+             wetness=0.6173, risk=2, age_s=0.0, out_by=0.0, started_s=0.0, hidden=False, odor_kind="smoke")
 ACTS = ("inspect", "read", "pick_up", "open")
 
 

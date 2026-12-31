@@ -378,18 +378,24 @@ class KernelTests(unittest.TestCase):
                     self.assertEqual(digest(env.world.s), digest(e.world.s))
 
     def test_a_command_that_cannot_be_stored_is_refused_and_the_episode_can_be_written(self):
-        """json.loads reads NaN, Infinity, a surrogate pair cut in half and integers no float can hold. Each was
-        accepted (or raised out of step), and then the episode's replay, saved state or digests could not be written."""
+        """json.loads reads NaN, Infinity, a surrogate pair cut in half, integers no float can hold and lists nested
+        hundreds deep. Each was accepted (or raised out of step), and then the episode's replay, saved state or digests
+        could not be written."""
+        deep = "[" * 500 + "]" * 500
         commands = ('{"action": "remember", "target": "x", "value": NaN}',
                     '{"action": "remember", "target": "x", "value": {"a": [1, 1e999]}}',
                     '{"action": "remember", "target": "x", "value": "cut \\ud83d"}',
                     '{"action": "announce", "text": "Done \\ud83d"}', '{"action": "approach", "target": "\\ud83d"}',
-                    '{"action": "spe\\ud83d"}', '{"action": "look", "pan": 1%s}' % ("0" * 400))
+                    '{"action": "spe\\ud83d"}', '{"action": "look", "pan": 1%s}' % ("0" * 400),
+                    '{"action": "remember", "target": "x", "value": %s}' % deep,
+                    '{"action": "remember", "target": "x", "value": {"a": %s}}' % ("[" * 32 + "]" * 32),
+                    '{"action": "look", "target": %s, "nonsense": %s}' % (deep, deep), '{"action": %s}' % deep)
         for perception in ("oracle", "realistic"):
             e = HouseEnv(fixture(), perception=perception)
             for text in commands:
                 result = e.step(**json.loads(text))
                 self.assertEqual((result["ok"], result["category"]), (False, "argument"), (perception, text))
+            self.assertTrue(e.step("remember", "x", value=json.loads("[" * 32 + "]" * 32))["ok"])
             self.assertTrue(e.step("wait", seconds=5)["ok"])
             self.assertEqual(len(e._history), e.world.s["steps"])
             with tempfile.TemporaryDirectory() as directory:

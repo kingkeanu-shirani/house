@@ -242,6 +242,8 @@ class Mind:
                     self.seen[aid] = {"agent": group, "room": agent.get("location"), "location": agent.get("location"),
                                       "pos": copy.deepcopy(agent.get("pos")), "posture": agent.get("posture"),
                                       "seen_s": t, "ident": "identified", "label_seen": agent.get("label") or aid}
+                    if group == "people" and realism is not None:
+                        self.seen[aid]["label_seen"] = realism.person_label(aid, agent)
                     break
         self.time_s = t
         self.now = frozenset(perceived_ids)
@@ -250,26 +252,29 @@ class Mind:
     def _identity(env, eid, record, dark):
         """(ident, label_seen) of a perceived thing: what the robot could tell it was then."""
         realism = getattr(env, "realism", None)
+        from .perception import SHAPE_M, _max_dim
         held = record.get("location") == "robot"
-        if dark and not held:
+        if dark and not held and _max_dim(record) >= SHAPE_M:       # observe's rule: a small thing it lists it names
             return "shape", "dark shape"
         if realism is None:
             return "identified", record.get("label") or record.get("type")
+        view = None
         if isinstance(env.world.s["robot"].get("view"), dict):
-            info = realism._view_info(eid)
-            level = (info or {}).get("level")
-            if level == "shape":
+            view = (realism._view_info(eid) or {}).get("level")
+            if view == "shape":
                 return "shape", "dark shape"
-            if level == "detect":
-                return "detected", "object"
         level = realism.knowledge.entity_level(eid, record)
         try:
             ident = realism._identify(eid, record, level)[0]
         except Exception:  # noqa: BLE001
             ident = {}
-        from .realism import _unidentified
-        label = ident.get("label") or "object"
-        return ("unresolved" if _unidentified(ident, record) else "identified"), label
+        from .realism import VIEW_LEVELS, _unidentified
+        unresolved = _unidentified(ident, record)
+        if view in ("detect", "recognize"):
+            ident = realism.identity_below(eid, record, VIEW_LEVELS[view], ident, unresolved)
+            if ident == {"label": "object", "kind": "unknown"}:
+                return "detected", "object"
+        return ("unresolved" if unresolved else "identified"), ident.get("label") or "object"
 
     # ----- reads -----------------------------------------------------------------------------------------------
     def view(self):

@@ -17,6 +17,7 @@ from house_sim.kernel import registry as registry_module
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import HOOKS, enabled_domains
 from house_sim.kernel.predicates import digest
+from house_sim.kernel.registry import default_registry
 from house_sim.world import make_house, object_record
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -536,6 +537,11 @@ class KernelRound5RealismTests(unittest.TestCase):
         rec = env.world.s["entities"]["bottle_9"]
         env.step("approach", self.h(env, "counter_1"))
         env.realism.knowledge.grant("bottle_9", rec, realism_module.TOUCH, ["mass_kg"])
+        jar = env.world.s["entities"]["salt_jar_1"]          # an unread look-alike: the felt weight stays when it changes
+        env.realism.knowledge.grant("salt_jar_1", jar, realism_module.TOUCH, ["mass_kg"])
+        felt = self.seen(env, "salt_jar_1")["mass_kg"]
+        env.world.set_path("entities.salt_jar_1.mass_kg", float(jar.get("mass_kg") or 0.0) + 9.0)
+        self.assertEqual(self.seen(env, "salt_jar_1")["mass_kg"], felt)
         self.assertEqual(self.seen(env, "bottle_9")["mass_kg"], "medium")      # 0.58 kg, not 0.08 kg ("light")
         env.realism.knowledge.grant("bottle_9", rec, realism_module.MEASURE, ["mass_kg"])
         self.assertAlmostEqual(self.seen(env, "bottle_9")["mass_kg"], 0.58, places=2)
@@ -553,8 +559,19 @@ class KernelRound5RealismTests(unittest.TestCase):
             env.step("approach", self.h(env, "counter_1"))
             details = json.loads(env.step("inspect", self.h(env, "counter_1"))["message"])
             self.assertEqual(set(details["soil"]), {"crumbs"})
-        finally:
+            # what the look could not show is not remembered either, when the soil changes a little afterwards ...
+            env.world.set_path("entities.counter_1.soil", {"grease": 0.455, "crumbs": 0.1})
+            self.assertEqual(self.seen(env, "counter_1")["soil"], details["soil"])
+            # ... until a look with nothing in the way showed it
+            visible_soil.fields = ()
             HOOKS["perceivable_value"].remove(entry)
+            both = json.loads(env.step("inspect", self.h(env, "counter_1"))["message"])["soil"]
+            self.assertEqual(set(both), {"crumbs", "grease"})
+            env.world.set_path("entities.counter_1.soil", {"grease": 0.46, "crumbs": 0.1})
+            self.assertEqual(self.seen(env, "counter_1")["soil"], both)
+        finally:
+            if entry in HOOKS["perceivable_value"]:
+                HOOKS["perceivable_value"].remove(entry)
 
     # R6 ------------------------------------------------------------------------------------------------------
     def test_r6_dict_fields_render_buckets_and_dotted_rules(self):
@@ -855,6 +872,15 @@ class KernelRound5RedTeamFixTests(unittest.TestCase):
         raw = env.realism.inbound({"target": self.h(env, "counter_1"), "slot": "dishwasher_2"}, entity_keys=("target",))
         self.assertEqual(raw["slot"], "dishwasher_2")
 
+    def test_every_entry_the_robot_writes_down_is_kept(self):
+        counts = {"shelf_1": 3, "shelf_2": 5, "salt_jar_1": 7, "box": 1}
+        env = self.env()
+        env.step("remember", "counts", value=counts)
+        kept = json.loads(env.step("recall", "counts")["message"])["counts"]["value"]
+        self.assertEqual(kept, {"shelf-1": 3, "shelf-2": 5, "salt-jar-1": 7, "box": 1})      # only the jar exists
+        raw = env.realism.inbound({"entries": counts}, action="record_inventory")
+        self.assertEqual(raw["entries"], {"something": 3, "something (2)": 5, "something (3)": 7, "box": 1})
+
     # darkness --------------------------------------------------------------------------------------------------
     def _dark_config(self):
         c = fixture()
@@ -939,6 +965,195 @@ class KernelRound5RedTeamFixTests(unittest.TestCase):
         o = self.env(config=c, mode="oracle")
         o.step("approach", "counter_1")
         self.assertFalse(o.step("read", "note_1")["ok"])
+
+
+class OwnWritingTests(unittest.TestCase):
+    """What the robot wrote on a thing it could not tell from its look-alikes tells it nothing when it reads it back."""
+
+    def env(self, **things):
+        c = fixture()
+        for hand, eid, tool in (("left", "maker_1", "label_maker"), ("right", "blank_1", "label")):
+            c["entities"][eid] = {"type": tool, "location": "robot", "relation": "held", "held_hand": hand}
+            c["robot"].setdefault("hands", {"left": None, "right": None})[hand] = eid
+        for eid, rec in things.items():
+            c["entities"][eid] = dict({"location": "counter_1", "relation": "on"}, **rec)
+        env = HouseEnv(c, seed=0, perception="realistic")
+        self.act(env, "approach", "counter_1")
+        return env
+
+    def act(self, env, name, eid, **args):
+        result = env.step(name, env.realism.handles.handle(eid), **args)
+        self.assertTrue(result["ok"], result["message"])
+        return result["message"]
+
+    def write(self, env, act, eid, **args):
+        tool = "maker_1" if act == "label" else "blank_1"
+        return self.act(env, act, eid, text="Zebra juice", tool=env.realism.handles.handle(tool), **args)
+
+    def seen(self, env, eid):
+        return env.observe()["visible_entities"][env.realism.handles.handle(eid)]
+
+    def test_own_words_on_an_unlabelled_look_alike_do_not_identify_it(self):
+        for act in ("label", "apply_label"):
+            with self.subTest(act):
+                env = self.env(jug_1={"type": "bleach", "label_text": None})
+                self.write(env, act, "jug_1")
+                self.assertEqual(json.loads(self.act(env, "read", "jug_1")), {"label_text": "Zebra juice"})
+                self.write(env, act, "jug_1")                                       # nor when written once more
+                self.act(env, "read", "jug_1")
+                self.assertTrue(env.realism.unresolved("jug_1"))
+                self.assertIn("candidates", self.seen(env, "jug_1"))
+
+    def test_own_words_over_a_label_it_never_read_do_not_identify_it(self):
+        env = self.env()
+        self.write(env, "label", "salt_jar_1", replace=True)
+        self.act(env, "read", "salt_jar_1")
+        self.assertIn("candidates", self.seen(env, "salt_jar_1"))
+
+    def test_the_things_own_print_still_does(self):
+        for told, args in (("read before it wrote", {"replace": True}), ("left on another face", {"face": "lid"})):
+            with self.subTest(told):
+                env = self.env()
+                if args.get("replace"):
+                    self.act(env, "read", "salt_jar_1")
+                self.write(env, "label", "salt_jar_1", **args)
+                env.realism.knowledge.data.clear()          # moved behind its back, say: it has to look again
+                self.assertIn("candidates", self.seen(env, "salt_jar_1"))
+                self.act(env, "read", "salt_jar_1")
+                self.assertEqual(self.seen(env, "salt_jar_1")["label"], "salt jar")
+
+    def test_the_schedule_printed_beside_own_words_still_does(self):
+        for act in ("label", "apply_label"):
+            with self.subTest(act):
+                env = self.env(pills_1={"type": "pet_medication"})     # it has no label_text: its print is the schedule
+                self.assertNotIn("label_text", env.world.s["entities"]["pills_1"])
+                self.write(env, act, "pills_1")
+                self.assertTrue(env.realism.unresolved("pills_1"))
+                self.assertIn("schedule", json.loads(self.act(env, "read", "pills_1")))
+                self.assertFalse(env.realism.unresolved("pills_1"))
+
+    def test_own_words_on_a_cup_do_not_tell_what_was_poured_in(self):
+        cup = dict(object_record("cup", "counter_1", portable=True, size_m=[0.08, 0.08, 0.1]), liquid="bleach",
+                   liquid_l=0.1, capacity_l=0.3, contents_from="jug_1")
+        cup.pop("pos", None)
+        env = self.env(jug_1={"type": "bleach", "label_text": None}, cup_1=cup)
+        self.write(env, "label", "cup_1")
+        self.act(env, "read", "cup_1")
+        self.act(env, "inspect", "cup_1")
+        self.assertNotEqual(self.seen(env, "cup_1").get("liquid", "hidden"), "bleach")
+
+    def test_own_words_on_a_spray_do_not_name_what_it_sprays(self):
+        for own, said in (({"label_text": None}, "what is in"), ({}, "disinfectant to")):      # blank, then as printed
+            for act in ("apply_cleaner", "disinfect"):
+                with self.subTest(act, own=own):
+                    env = self.env(spray_1=dict({"type": "disinfectant_spray"}, **own))
+                    if own:
+                        self.write(env, "label", "spray_1")
+                    self.act(env, "read", "spray_1")
+                    self.act(env, "place", "maker_1", destination=env.realism.handles.handle("counter_1"))
+                    self.act(env, "pick_up", "spray_1")
+                    message = self.act(env, act, "counter_1", tool=env.realism.handles.handle("spray_1"))
+                    self.assertIn(said, message)
+                    self.assertEqual("contact time" in message, act == "disinfect" and not own)
+
+    def test_own_words_on_a_jar_do_not_name_its_layers(self):
+        for text, named in ((None, False), ("", False), ("FLOUR", True)):
+            with self.subTest(text):
+                jar = dict(object_record("jar", "counter_1", portable=True, size_m=[0.1, 0.1, 0.2]), material="glass",
+                           looks_like="white_powder_jar", bulk_store=True, capacity_l=2.0, label_text=text,
+                           layers=[{"product": "bread_flour", "l": 1.0}])
+                jar.pop("pos", None)
+                env = self.env(jar_1=jar)
+                if not named:
+                    self.write(env, "label", "jar_1")
+                self.act(env, "read", "jar_1")
+                layers = json.loads(self.act(env, "inspect", "jar_1", where="closely"))["layers"]
+                self.assertEqual("product" in layers[0], named)
+
+
+class ClosedThingsTests(unittest.TestCase):
+    """What is behind a closed cover, lid or zip shows only once that is open: full and empty look alike."""
+
+    def look(self, things, eid, opened=None):
+        """(message, record) of an inspection of eid, its cover or lid opened first with the `opened` command."""
+        c = fixture()
+        c["entities"].update(json.loads(json.dumps(things)))
+        env = HouseEnv(c, seed=0, perception="realistic")
+        env.realism.handles.salt = ""                        # the same handles in both houses
+        env.realism.handles.load({})
+        handle = env.realism.handles.handle(eid)
+        for act in ["approach"] + ([opened] if opened else []) + ["inspect"]:
+            result = env.step(act, handle)
+            self.assertTrue(result["ok"], result["message"])
+        return env, json.loads(result["message"]), env.observe()["visible_entities"][handle]
+
+    def test_a_closed_device_does_not_tell_what_is_in_its_slots(self):
+        floor, counter = {"location": "room_1", "pos": [4, 4]}, {"location": "counter_1", "relation": "on"}
+        devices = {
+            "bin_1": (dict(floor, type="kitchen_trash_can"), "liner", "trash_liner_13gal", "open"),
+            "dryer_1": (dict(floor, type="clothes_dryer"), "lint_screen", "dryer_lint_screen", "open"),
+            "remote_1": (dict(counter, type="remote_control"), "cell_1", "aaa_battery", "open_cover")}
+        for eid, (device, slot, part, opens) in devices.items():
+            with self.subTest(eid):
+                kind = default_registry().make(device["type"], "room_1")
+                slots = json.loads(json.dumps(kind["slots"]))
+                slots[slot]["item"] = "part_1"
+                full = {eid: dict(device, slots=slots),
+                        "part_1": {"type": part, "location": eid, "relation": "part", "slot": slot}}
+                env, message, record = self.look(full, eid)
+                self.assertEqual((message, record), self.look({eid: device}, eid)[1:])
+                self.assertIn(slot, record["slots"])
+                self.assertNotIn("part_1", env.realism.handles.by_id)
+                env, _, record = self.look(full, eid, opened=opens)
+                self.assertEqual(record["slots"][slot]["item"], env.realism.handles.handle("part_1"))
+        bare = {"dryer_1": dict(devices["dryer_1"][0], slots={})}          # a dryer set up without the slot
+        self.assertEqual(self.look(bare, "dryer_1")[1]["lint_screen"], "missing")
+
+    def test_a_look_at_a_closed_thing_teaches_nothing_for_when_it_is_open(self):
+        """Inspected closed, opened by somebody else, seen from the doorway: as if it had never been inspected, but for
+        what the closed thing showed; inspected open, the contents are known."""
+        jug = {"type": "generic_item", "label": "jug", "category": "jug", "location": "counter_1", "relation": "on",
+               "material": "ceramic", "container": True, "openable": True, "open": False, "liquid": "milk",
+               "liquid_l": 0.63, "fill_level": 0.63, "capacity_l": 1.0, "portable": True, "size_m": [0.2, 0.2, 0.3]}
+        remote = {"type": "remote_control", "location": "counter_1", "relation": "on"}
+        slots = json.loads(json.dumps(default_registry().make("remote_control", "room_1")["slots"]))
+        slots["cell_1"]["item"] = "part_1"
+        things = {"jug_1": jug, "remote_1": dict(remote, slots=slots),
+                  "part_1": {"type": "aaa_battery", "location": "remote_1", "relation": "part", "slot": "cell_1"}}
+        for eid, opens, hidden in (("jug_1", "open", {"liquid"}), ("remote_1", "cover_open", set())):
+            env, _, closed = self.look(things, eid)
+            handle = env.realism.handles.handle(eid)
+            env.step("go_to", "room_2")
+            env.world.set_path("entities.{}.{}".format(eid, opens), True)
+            env.step("go_to", "room_1")
+            shown = env.observe()["visible_entities"][handle]
+            self.assertFalse(hidden & set(shown), eid)
+            if eid == "jug_1":
+                self.assertEqual(shown["fill_level"], "half")
+            else:
+                self.assertEqual(shown["slots"], closed["slots"])
+            env.step("approach", handle)
+            env.step("inspect", handle)
+            shown = env.observe()["visible_entities"][handle]
+            if eid == "jug_1":
+                self.assertEqual(shown["liquid"], "milk")
+                self.assertAlmostEqual(shown["fill_level"], 0.63, delta=0.15)
+            else:
+                self.assertEqual(shown["slots"]["cell_1"]["item"], env.realism.handles.handle("part_1"))
+
+    def test_a_closed_bag_does_not_tell_what_was_packed_or_how_much(self):
+        def case(items):
+            things = {"case_1": {"type": "suitcase", "location": "room_1", "pos": [4, 4], "accepts_items": True,
+                                 "fill_l": 4.0 * len(items), "order": items}}
+            things.update({eid: {"type": "t_shirt", "location": "case_1", "relation": "in"} for eid in items})
+            return things
+        shirts = ["shirt_2", "shirt_1"]
+        env, message, record = self.look(case(shirts), "case_1")
+        self.assertEqual((message, record), self.look(case([]), "case_1")[1:])
+        self.assertFalse(set(shirts) & set(env.realism.handles.by_id))
+        env, _, record = self.look(case(shirts), "case_1", opened="open")
+        self.assertEqual(record["order"], [env.realism.handles.handle(eid) for eid in shirts])
+        self.assertAlmostEqual(record["fill_l"], 8.0, delta=2.0)
 
 
 class KnownMapNotWrittenTests(unittest.TestCase):

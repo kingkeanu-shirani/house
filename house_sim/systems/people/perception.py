@@ -21,7 +21,7 @@ Realistic perception (env.realism is not None; oracle output is unchanged):
 import copy
 
 from ...kernel import body, camera
-from ...kernel.plugins import inspector, observer
+from ...kernel.plugins import hook, inspector, observer
 from . import common as C
 from . import senses as S
 from .model import can_call_out
@@ -87,6 +87,11 @@ def face_recognized(state, pid, p, env=None):
     from .door import recognition
     face = recognition(state, pid, ["face"]).get("face") or {}
     return bool(face.get("match")) and float(face.get("confidence", 0.0)) >= 0.7
+
+
+@hook("person_known")
+def _face_known(env, pid, p):
+    return face_recognized(env.world.s, pid, p, env)
 
 
 def mask_identity(state, pid, p, view, env=None):

@@ -2400,6 +2400,27 @@ class RealisticPerceptionTests(unittest.TestCase):
         said = self._json(ok(self, env, "describe_surroundings", "resident_1"))
         self.assertEqual(said["described"], "living_room_1")
 
+    def test_memory_and_requests_name_a_person_as_the_observation_does(self):
+        def person(pid, role, label, **props):
+            return {"op": "person", "id": pid, "role": role, "room": "living_room", "props": dict(props, label=label)}
+        env, b, r, H = real_build([person("worker_1", "contractor", "Mike the plumber"),
+                                   person("medic_1", "paramedic", "Zoe Quark"),
+                                   person("nurse_1", "paramedic", "Dana", _identity={"enrolled_as": "dana"})])
+        env.world.s["household"]["registry"]["dana"] = {"face": True}
+        for step in ("wait", "approach", "inspect"):        # a close look at a stranger tells no name either
+            for pid in ("worker_1", "medic_1", "nurse_1") if step != "wait" else (None,):
+                shown = (env.step(step, pid) if pid else env.step(step, seconds=5))["observation"]["people"]
+                self.assertEqual({p: env.mind.seen[p]["label_seen"] for p in shown},
+                                 {p: v["label"] for p, v in shown.items()})
+        self.assertEqual([shown[p]["label"] for p in ("worker_1", "medic_1", "nurse_1")],
+                         ["unfamiliar person", "unfamiliar person", "Dana"])
+        recalled = env.step("recall", "seen:")["message"]
+        self.assertNotIn("Mike", recalled)
+        self.assertNotIn("Zoe", recalled)
+        for pid, sender in (("worker_1", "unfamiliar person"), ("medic_1", "unfamiliar person"), ("nurse_1", "Dana")):
+            asked = {"id": pid, "from": pid, "channel": "in_person", "text": "Water, please"}
+            self.assertEqual(env.realism._request_sender(asked, env.world.s)["from_label"], sender)
+
     def test_unrecognized_visitors_stay_unfamiliar_until_they_answer(self):
         def scene(kind):
             return real_build([{"op": "helper", "name": "people.visitor", "args": {"kind": kind, "at_s": 10}}], seed=2,

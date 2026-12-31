@@ -435,6 +435,14 @@ class TestInvalidSteps(Temp):
         self.assertEqual(log["unknown_actions"], 1)
         self.assertEqual(log["steps"][4]["sent"]["target"], '["a", "b"]')
 
+    def test_a_deeply_nested_argument_does_not_void_the_episode(self):
+        script = ScriptAgent([])
+        nested = json.loads("[" * 500 + "]" * 500)
+        replies = [{"action": "remember", "target": "note", "value": nested}, {"action": "done"}]
+        script.act = lambda observation, last_result: replies.pop(0)
+        rec = R.run_episode(record(WET), episode(WET), script, out_dir=self.tmp)
+        self.assertEqual((rec["invalid_steps"], rec["end_reason"]), (1, "done"))
+
 
 class TestCaps(Temp):
     BIG = {"input_tokens": 100000, "output_tokens": 1000, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}

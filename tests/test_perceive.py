@@ -563,6 +563,36 @@ class ReportSupportTests(unittest.TestCase):
         self.assertEqual(len(gaps), 1)
         self.assertIn("is not what its inspection showed", gaps[0]["reason"])
 
+    def test_a_look_founds_only_what_it_showed(self):
+        """A close look at a closed jug, an unread look-alike or a cup filled from one is no evidence of what it kept to
+        itself: not in the grant log, not in what the act log says was known. Opened, or read, it is."""
+        jug = {"type": "generic_item", "label": "jug", "location": "lab", "pos": [2, 1], "material": "ceramic",
+               "container": True, "openable": True, "open": False, "liquid": "milk", "fill_level": 0.63,
+               "liquid_l": 0.63, "capacity_l": 1.0, "portable": True, "size_m": [0.2, 0.2, 0.3]}
+        bleach = bottle("BLEACH", label="bleach spray", category="cleaner", liquid="bleach")
+        cup = {"type": "generic_item", "label": "cup", "location": "lab", "pos": [2, 2], "liquid": "bleach",
+               "contents_from": "b_1", "portable": True, "size_m": [0.1, 0.1, 0.1]}
+        inside = {"liquid": "milk", "fill_level": 0.63}
+        cases = [("jug_1", jug, "inspect", inside, False), ("jug_1", dict(jug, open=True), "inspect", inside, True),
+                 ("b_1", bleach, "inspect", {"label": "bleach spray", "category": "cleaner", "liquid": "bleach"}, False),
+                 ("b_1", bleach, "read", {"label": "bleach spray", "label_text": "BLEACH"}, True),
+                 ("cup_1", cup, "inspect", {"liquid": "bleach"}, False),
+                 ("cup_1", {k: v for k, v in cup.items() if k != "contents_from"}, "inspect", {"liquid": "bleach"}, True)]
+        for camera in ("room", "geometric"):
+            for eid, record, look, facts, founded in cases:
+                env = env_of(dict({"b_1": bleach}, **{eid: record}), camera=camera)
+                handle = h(env, eid)
+                for action in ("approach", look, "approach"):
+                    result = env.step(action, handle)
+                    self.assertTrue(result["ok"], result["message"])
+                env.observe()
+                idx, step = perceive.index(env), env.world.s["steps"] + 1
+                for field, value in facts.items():
+                    case = (camera, eid, look, field)
+                    self.assertEqual(perceive.supports(idx, env, eid, field, value, step) is not None, founded, case)
+                    if not founded:
+                        self.assertFalse(perceive._perceived(idx, env, eid, field, INSPECT, step, idx.acts[-1]), case)
+
 
 TOUCHED = 2
 

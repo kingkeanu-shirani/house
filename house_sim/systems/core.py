@@ -862,10 +862,11 @@ def read(ctx):
         require(w.robot.get("camera_clean", 1.0) >= 0.4, "Camera too dirty to read text; clean the camera", "perception")
         problem = geometry.reach_problem(w.s, target)
         require_access(problem is None or "Crouch" in problem, problem or "", "precondition")
-    from ..kernel.realism import read_tier_fields
+    from ..kernel.realism import own_print, read_tier_fields
     text = {k: copy.deepcopy(record[k]) for k in LEGIBLE if k in record}      # an empty label still reads as blank
-    labelled = bool(any(record.get(k) for k in ("text", "label_text", "name_label")) or record.get("printed"))
-    blank = ("label_text" in record or "text" in record) and not labelled     # a blank label: nothing else is printed
+    own = own_print(record)
+    labelled = bool(any(own.get(k) for k in ("text", "label_text", "name_label")) or record.get("printed"))
+    blank = ("label_text" in own or "text" in own) and not labelled           # a blank label: nothing else is printed
     for k in sorted(read_tier_fields(ctx.env.registry, record) - set(LEGIBLE)) if not blank else ():
         # what a container holds is legible only from a label; a document's own fields (title, date) are its print
         if k in CONTENT_FIELDS and not labelled:
@@ -1911,6 +1912,7 @@ def _lock(ctx, locking):
     require(bool(record.get("locked")) != locking, "It is already " + ("locked" if locking else "unlocked"))
     lock_access(ctx, target, record)
     w.mut(target)["locked"] = locking
+    ctx.grant(target, "inspect", ["locked"])        # what it says it did; what it saw of the lock before is over
     return "{} {}".format("Locked" if locking else "Unlocked", target)
 
 

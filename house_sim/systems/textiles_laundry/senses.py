@@ -24,6 +24,7 @@ Invariants: loose_needle (a needle left outside a pincushion/kit), iron_left_on.
 import copy
 
 from ...kernel import body, camera
+from ...kernel.perception import slot_closed
 from ...kernel.plugins import answerer, before, inspector, invariant, observer
 from ...kernel.predicates import root_room
 from . import model as M
@@ -343,11 +344,12 @@ def laundry_inspector(w, eid, rec, details, ctx):
                     if agent.get("inside") == eid:
                         details["occupant"] = aid
         if kind == "dryer":
-            screen = ((rec.get("slots") or {}).get("lint_screen") or {}).get("item")
-            if screen and w.has(screen) and (rec.get("open") or ((rec.get("slots") or {}).get("lint_screen") or {}).get("access") != "open"):
+            slot = (rec.get("slots") or {}).get("lint_screen") or {}
+            screen = slot.get("item")
+            if screen and w.has(screen) and (rec.get("open") or slot.get("access") != "open"):
                 lint = M.soil_level(w.ent(screen), "lint")
                 details["lint_screen"] = "clean" if lint < 0.1 else ("partly covered" if lint < 0.5 else "clogged")
-            elif not screen:
+            elif not screen and not (realistic and slot_closed(rec, slot)):
                 details["lint_screen"] = "missing"
             if where == "behind":
                 airflow = float(rec.get("vent_airflow", 1.0))
