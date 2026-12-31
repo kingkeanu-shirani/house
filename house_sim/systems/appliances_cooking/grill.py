@@ -137,6 +137,7 @@ def _light_grill_body(ctx):
         require(C.num(trec.get("fuel_kg")) > 0.05, "The propane tank is empty", "resource")
         lit = lit_burners(rec)
         n = int(g.get("burners", 3))
+        require(int(ctx.args.get("burner") or 0) <= n, "This grill has burners 1 to {}".format(n), "argument")
         which = list(range(1, n + 1)) if int(ctx.args.get("burner") or 0) == 0 else [int(ctx.args["burner"])]
         if not rec.get("open"):
             pooled = C.num(hg.get("pooled_l")) + 2.0

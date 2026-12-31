@@ -862,6 +862,38 @@ class GasMemoryTests(unittest.TestCase):
         ok(env, "light_grill", g)
         return harms(env)
 
+    def test_a_grill_has_only_the_burners_it_has(self):
+        kit = Kit("electric_coil")
+        built = B.build_grill(kit.p, "patio", kind="gas", near=[4, 2])
+        g, tank = built["grill"], built["tank"]
+        kit.person("resident_1", "patio", pos=[1, 1])
+        kit.c.update(approvals=["light_grill:" + g], robot={"room": "patio", "pos": [6, 6]})
+        env = kit.env()
+        ok(env, "approach", tank)
+        ok(env, "set", tank, setting="valve", value="open")
+        ok(env, "approach", g)
+        ok(env, "open", g)
+        n = ent(env, g)["grill"]["burners"]
+        self.assertEqual(refused(env, "light_grill", g, burner=n + 1)["category"], "argument")
+        self.assertFalse(ent(env, g).get("lit"))
+        ok(env, "light_grill", g, burner=n)
+        self.assertEqual(ent(env, g)["grill"]["lit"], [n])
+
+    def test_the_gas_of_one_leak_adds_up_whatever_the_waits(self):
+        got = []
+        for step in (5, 30, 600):
+            kit = Kit("gas")
+            bid = kit.k["burner_lf"]
+            env = kit.env()
+            ok(env, "approach", bid)
+            ok(env, "set", bid, setting="heat", value="high")
+            for _ in range(600 // step):
+                wait(env, step)
+            got.append(ent(env, bid)["_burner"]["unlit_l"])
+        self.assertGreater(got[0], 30.0)
+        for litres in got:
+            self.assertAlmostEqual(litres, got[0], delta=0.01, msg=got)
+
     def test_gas_pooled_in_a_grill_airs_out(self):
         flash = ["grill_flash_from_unlit_gas"]
         self.assertEqual(self.grill(True, 0), flash)

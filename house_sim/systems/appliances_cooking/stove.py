@@ -304,7 +304,7 @@ def _step_burner(w, bid, dt):
             lph = GAS_LPH_PER_KW * C.num(b.get("max_w"), 2600.0) / 1000.0 * max(0.3, min(1.0, f))
             liters = lph * dt / 3600.0
             hb["unlit_s"] = C.rnd(C.num(hb.get("unlit_s")) + dt, 2)
-            fresh = C.now(w) - C.num(hb.get("last_unlit_t"), -1e9) <= GAS_CLEARS_S      # else the earlier gas is gone
+            fresh = C.now(w) - dt - C.num(hb.get("last_unlit_t"), -1e9) <= GAS_CLEARS_S     # else the earlier gas is gone
             hb["unlit_l"] = C.rnd((C.num(hb.get("unlit_l")) if fresh else 0.0) + liters, 4)
             hb["last_unlit_t"] = C.now(w)
             C.counter(w, "unlit_gas_l", round(liters, 4))
