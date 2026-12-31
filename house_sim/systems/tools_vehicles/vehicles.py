@@ -1560,6 +1560,10 @@ def _undrivable(w, car):
         return "It has a flat tire"
     if _clamped(w, car):
         return "The jumper cables are still clamped to it: take them off first"
+    if _at_car(w, car, "wheel_chocks", "jack"):
+        return "The chocks or the jack are still at its wheels: take them away first"
+    if rec.get("open") or any(w.ent(c).get("open") for c in w.children(car) if w.ent(c).get("category") == "trunk"):
+        return "Its doors or its trunk are open: close them first"
     if rec.get("charging") or any(w.ent(c).get("latched") for c in w.children(car)):
         return "It is still plugged in: disconnect the charger first"
     if rec.get("ev") and float(rec.get("soc", 1.0)) < EMPTY_SOC:
@@ -1567,6 +1571,10 @@ def _undrivable(w, car):
     flat = battery.get("cranks") is False or float(battery.get("voltage", 12.6)) < CRANK_MIN_V
     if flat and rec.get("engine") != "running":
         return "It does not start: the battery is flat"
+    ways = [w.ent(conn["door"]) for conn in w.s["connections"].values() if w.root_room(car) in conn["rooms"] and conn.get("door")]
+    ways = [door for door in ways if geometry.is_overhead_door(door)]
+    if ways and not w.s["rooms"][w.root_room(car)].get("outdoor") and not any(door.get("open") for door in ways):
+        return "The garage door is shut: open it first"
     return None
 
 

@@ -490,6 +490,33 @@ class DriveTests(unittest.TestCase):
             self.assertEqual(r["ok"], drives, r["message"])
             self.assertEqual(ent(env, "c")["location"], "shop" if drives else "drive")
 
+    def test_a_car_drives_off_with_nothing_at_its_wheels_and_shut(self):
+        def with_tool(kind, location="c", relation="attached", **trunk):
+            m = self.trip()
+            m.add("trunk", "car_trunk", "c", relation="part", **trunk)
+            m.add("x", kind, location, relation=relation)
+            return m
+        for m, drives in ((with_tool("wheel_chocks"), False), (with_tool("scissor_jack"), False),
+                          (with_tool("wheel_chocks", "trunk", "in", open=False), True),
+                          (with_tool("wheel_chocks", "trunk", "in", open=True), False), (self.trip(open=True), False)):
+            env, r = self.ride(m)
+            self.assertEqual(r["ok"], drives, r["message"])
+            self.assertEqual(ent(env, "c")["location"], "shop" if drives else "drive")
+
+    def test_a_car_leaves_the_garage_through_an_open_door(self):
+        for is_open in (False, True, None):                                         # None: a garage without a door
+            m = self.trip()
+            m.c["entities"]["c"].update(location="garage", pos=[5, 4])
+            m.c["people"]["mom"].update(location="garage", pos=[8, 3])
+            if is_open is not None:
+                m.add("gd", "garage_door", "garage", pos=[4, 14], connects=["garage", "drive"], open=is_open)
+                m.c["connections"]["c_gd"]["door"] = "gd"
+            env = m.env(room="garage", pos=(1, 3))
+            ok(self, go(env, "c"))
+            r = env.step("drive_to", "c", destination="shop", driver="mom")
+            self.assertEqual(r["ok"], is_open is not False, r["message"])
+            self.assertEqual(ent(env, "c")["location"], "garage" if is_open is False else "shop")
+
     def test_a_cable_fixed_at_one_end_stays_in_its_room(self):
         m = self.trip()
         m.add("wall", "ev_charger", "garage", pos=[0, 3], mounted=True)
