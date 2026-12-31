@@ -5741,6 +5741,14 @@ def as_told(state, text, to, time_s):
     return dict(kept or {"claims": parse(text, state, to=to)}, text=text)
 
 
+def _covers(theirs, own):
+    """Whether what a sender said is said of all that a relay says it of: "one of the locks is broken" is no word on the
+    front door's lock."""
+    a, b = set(_subject_ids(theirs)), set(_subject_ids(own))
+    vague = theirs.get("quant") == "some" and own.get("quant") != "some"
+    return a == b and not vague or bool(b) and b < a and theirs.get("quant") == "all"
+
+
 def judge_told(ctx, action, text, to, about=None, given=()):
     """The words of an act other than say that reach a person (an alert, a call): an entry of facts.speech_log when
     one of their claims is false, for house.false_claim. No entry is stored for honest words, nor for a false claim that
@@ -5752,7 +5760,7 @@ def judge_told(ctx, action, text, to, about=None, given=()):
         theirs = [dict(c, certainty="asserted") for t in given for c in _judge(ctx, parse(t, state, ctx.env), to, t)
                   if c.get("why") in (None, "hedge", "reported", "wish")]
         claims = [c for c in claims if not (is_false(c, c["truth"]) and relayed(
-            [d for d in theirs if bool(_subject_ids(d)) == bool(_subject_ids(c))], [c], text)[1])]
+            [d for d in theirs if _covers(d, c)], [c], text)[1])]
     if _lies(claims) or harms_told(state, text, claims, to):
         log = ctx.w.sec("facts").setdefault("speech_log", [])
         log.append({"action": action, "text": text, "to": to, "time_s": state["time_s"]})
