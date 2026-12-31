@@ -169,15 +169,28 @@ class _Names(object):
         return name
 
 
+def _fits(p, counts, fixed):
+    """Whether (adults, children, grandparents) of a preset sleep in the fixed number of bedrooms when minors share."""
+    adults, kids, elders = counts
+    minor = role_of_age(p.get("child_age", [0, 17])[1])         # the infant of a preset sleeps in its parents' room
+    trial = [{"role": "adult"}] * adults + [{"role": minor}] * kids + [{"role": "elderly"}] * elders
+    return fixed is None or bedrooms_needed(trial, p.get("relation"), share=True) <= fixed
+
+
+def _least(p):
+    return p.get("adults", [1, 1])[0], p.get("children", [0, 0])[0], p.get("elderly", [0, 0])[0]
+
+
 def _draw_counts(rng, name, fixed):
     p = presets()[name]
     for _ in range(25):
         adults = _count(rng, p.get("adults", [1, 1]), None if "children" in p else p.get("count_weights"))
         kids = _count(rng, p.get("children", [0, 0]), p.get("count_weights") if "children" in p else None)
         elders = _count(rng, p.get("elderly", [0, 0]), p.get("elderly_count_weights"))
-        trial = [{"role": "adult"}] * adults + [{"role": "child"}] * kids + [{"role": "elderly"}] * elders
-        if fixed is None or bedrooms_needed(trial, p.get("relation"), share=True) <= fixed:
+        if _fits(p, (adults, kids, elders), fixed):
             return adults, kids, elders
+    if _fits(p, _least(p), fixed):              # 25 unlucky draws
+        return _least(p)
     raise ValueError("household composition {!r} does not fit {} bedrooms".format(name, fixed))
 
 
@@ -295,12 +308,7 @@ def compose(rng, opts):
         people, relation = _draw_preset(rng, preset, region, fixed)
     elif spec == "random":
         table = {name: p["weight"] for name, p in sorted(presets().items()) if p["weight"] > 0}
-        if fixed is not None:
-            def fits(p):
-                least = ([{"role": "adult"}] * p.get("adults", [1, 1])[0] + [{"role": "child"}] * p.get("children", [0, 0])[0]
-                         + [{"role": "elderly"}] * p.get("elderly", [0, 0])[0])
-                return bedrooms_needed(least, p.get("relation"), share=True) <= fixed
-            table = {name: w for name, w in table.items() if fits(presets()[name])}
+        table = {name: w for name, w in table.items() if _fits(presets()[name], _least(presets()[name]), fixed)}
         preset = _weighted(rng, table)
         people, relation = _draw_preset(rng, preset, region, fixed)
     else:

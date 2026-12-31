@@ -153,6 +153,24 @@ class Composition(unittest.TestCase):
         with self.assertRaises(ValueError):
             profile.compose(random.Random("x"), {"residents": {"composition": "roommates"}, "bedrooms": 1})
 
+    def test_a_preset_that_can_fit_the_bedrooms_is_built_on_every_seed(self):
+        """An infant sleeps in its parents' room, and 25 unlucky draws are no reason to refuse the smallest household."""
+        def compose(seed, beds, residents="random"):
+            return profile.compose(random.Random("profile:{}".format(seed)), {"bedrooms": beds, "residents": residents})
+        for seed in range(50):
+            comp = compose(seed, 1, {"composition": "couple_with_infant"})
+            self.assertEqual([m["role"] for m in comp["people"]], ["adult", "adult", "infant"])
+            for name in ("couple_with_toddler", "couple_with_teens", "couple_with_children"):
+                with self.assertRaises(ValueError):
+                    compose(seed, 1, {"composition": name})
+        comp = compose(18451, 2)
+        self.assertEqual((comp["preset"], [m["id"] for m in comp["people"]]),
+                         ("multigenerational", ["resident_1", "resident_2", "elder_1"]))
+        config, report = generated(3, residents={"composition": "couple_with_infant"}, bedrooms=1, pets="none")
+        homes = {pid: p["home_room"] for pid, p in config["people"].items()}
+        self.assertEqual(set(homes.values()), {"master_bedroom_1"})
+        self.assertTrue(config["people"]["child_1"]["in_bed"].startswith("crib"), report)
+
     def test_a_household_that_fits_when_minors_share_leaves_nobody_without_a_bedroom(self):
         for seed in range(400):
             for beds in (2, 3, 4):
