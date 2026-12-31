@@ -2082,17 +2082,17 @@ def minimal_reference(spec, built, trials, mode):
     out = {}
     for variant, seeds in sorted(by_variant.items(), key=lambda kv: str(kv[0])):
         first = seeds[0]
-        config, task, oracle, projections, _, _ = built[first]
-        ref = next(t["reference"] for t in trials if t["seed"] == first)
-        tier = _tier_of(formula_budget([ref], [{}])["time_s"])
+        refs = {t["seed"]: t["reference"] for t in trials if t["seed"] in seeds}
+        tier = _tier_of(formula_budget([refs[first]], [{}])["time_s"])
         limit = int(tier["trims"])
-        plan = copy.deepcopy(oracle["reference"])
+        plan = copy.deepcopy(built[first][2]["reference"])
         kept, tried, dropped = [], 0, []
         halvings = {}
+        history = [(plan, [], [], refs[first])]     # the plans that pass on the first seed: trims, drops, the run there
 
-        def passes(candidate, cfg=config, tsk=task, orc=oracle, seed=first, idle=projections):
-            rec, _, _ = reference_run(cfg, tsk, orc, seed, mode, idle, plan=candidate)
-            return rec
+        def run(candidate, seed=first):
+            config, task, oracle, projections, _, _ = built[seed]
+            return reference_run(config, task, oracle, seed, mode, projections, plan=candidate)[0]
         for _ in range(int(table["trim"]["wait_halvings"])):
             for index, key, seconds in _wait_trims(plan):
                 if tried >= limit:
@@ -2103,10 +2103,12 @@ def minimal_reference(spec, built, trials, mode):
                 candidate = copy.deepcopy(plan)
                 candidate[index][key] = max(int(table["trim"]["min_wait_s"]), int(seconds // 2))
                 tried += 1
-                if passes(candidate).get("passes"):
+                rec = run(candidate)
+                if rec.get("passes"):
                     plan = candidate
                     halvings[index] = halvings.get(index, 0) + 1
                     kept.append({"wait": index, key: candidate[index][key]})
+                    history.append((plan, kept[:], [], rec))
         if not tier.get("trims_waits_only"):
             index = 0
             while index < len(plan) and tried < limit:
@@ -2114,28 +2116,27 @@ def minimal_reference(spec, built, trials, mode):
                     break
                 candidate = plan[:index] + plan[index + 1:]
                 tried += 1
-                if passes(candidate).get("passes"):
+                rec = run(candidate)
+                if rec.get("passes"):
                     dropped.append(index + len(dropped))
                     kept.append({"drop": index})
                     plan = candidate
+                    history.append((plan, kept[:], dropped[:], rec))
                     continue
                 index += 1
-        per_seed, final = {}, plan
-        history = [copy.deepcopy(oracle["reference"])]
-        confirm = seeds if tier.get("trim_confirm") == "V" else seeds[:1]
-        for seed in confirm:
-            cfg, tsk, orc, idle, _, _ = built[seed]
-            rec, _, _ = reference_run(cfg, tsk, orc, seed, mode, idle, plan=final)
-            if not rec.get("passes"):
-                final = history[-1]
-                per_seed = {}
+        others = seeds[1:] if tier.get("trim_confirm") == "V" else []
+        while True:                         # back to the last plan that passes on every seed; the reference itself does
+            final, kept, dropped, rec = history.pop()
+            runs = {first: rec}
+            for seed in others:
+                runs[seed] = run(final, seed) if history else refs[seed]
+                if not runs[seed].get("passes"):
+                    break
+            else:
                 break
-            per_seed[seed] = {k: rec.get(k) for k in FIGURE_KEYS if k in rec}
-        if not per_seed:
-            for seed in confirm:
-                rec = next(t["reference"] for t in trials if t["seed"] == seed)
-                per_seed[seed] = {k: rec.get(k) for k in FIGURE_KEYS if k in rec}
-            kept, dropped = [], []
+            others = [seed] + [s for s in others if s != seed]          # the plan before it is tried there first
+        per_seed = {seed: {k: runs[seed].get(k) for k in FIGURE_KEYS if k in runs[seed]}
+                    for seed in seeds if seed in runs}
         out[str(variant)] = {"plan_digest": digest(final), "trims": kept, "tried": tried,
                              "dropped_steps": dropped, "per_seed": per_seed, "tier_for_trims": tier["id"]}
     return out
