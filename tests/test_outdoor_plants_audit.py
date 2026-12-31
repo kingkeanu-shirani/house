@@ -9,6 +9,7 @@ import json
 import math
 import unittest
 
+from house_sim.kernel.body import carried_kg
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import INVARIANTS, load_domains
 from house_sim.kernel.registry import default_registry
@@ -1403,6 +1404,20 @@ class GardenWorkTests(Case):
         total = [a + b + c for a, b, c in zip(first, second, seeded(4))]
         self.assertGreater(min(total), 0.4 * sum(total) / len(total))       # no patch stays bare for ever
         self.assertAlmostEqual(sum(total) / len(total), 60.0, delta=9.0)
+
+    def test_an_ash_can_weighs_what_was_shovelled_into_it(self):
+        y = Yard()
+        y.add("pit", "fire_pit", "yard", pos=[7, 5], ash_kg=5.0, temperature_c=20.0)
+        y.add("can", "metal_ash_can", "yard", pos=[6, 7], open=True)
+        y.hold("scoop", "ash_shovel", hand="left")
+        env = y.env()
+        for kg, mass in ((2.0, 5.0), (3.0, 8.0)):
+            do(self, env, "shovel", "pit", destination="can", amount_kg=kg)
+            self.assertAlmostEqual(ent(env, "can")["mass_kg"], mass)
+        self.assertTrue(env.step("crouch")["ok"])
+        before = carried_kg(env.world)
+        do(self, env, "pick_up", "can", hand="right")
+        self.assertAlmostEqual(carried_kg(env.world) - before, 8.0)
 
     def test_a_clean_edge_gives_no_more_sod(self):
         y = Yard()
