@@ -803,7 +803,8 @@ def clear_used_up(w, args):
     entities = w.s["entities"]
     for eid in [v for _, v in sorted(args.items()) if isinstance(v, str) and v in entities]:
         for fid in [eid] + vessel_foods(w.s, eid):
-            if fid in entities and food(entities[fid]) and qty(entities[fid]) <= 0.01 and not entities[fid].get("package"):
+            rec = entities.get(fid) or {}
+            if (food(rec) or {}).get("qty_g") is not None and qty(rec) <= 0.01 and not rec.get("package"):
                 release_from_hands(w, fid)
                 destroy_food(w, fid)
 

@@ -1658,6 +1658,15 @@ class UsedUp(unittest.TestCase):
         r.do("sift", target=b["flour"], destination=b["bowl"])
         self.assertEqual(food(env, b["flour"])["qty_g"], 0.0)
 
+    def test_an_egg_that_states_no_weight_is_not_used_up(self):
+        env, b, r = scene([spawn("bowl", "mixing_bowl", on("counter")), spawn("egg", "coop_egg", inside("bowl")),
+                           spawn("flour", "all_purpose_flour", on("counter"), open=True),
+                           spawn("sieve", "flour_sifter", on("counter"))])
+        r.skill("fetch", obj=b["sieve"])
+        r.do("approach", target=b["bowl"])
+        r.do("sift", target=b["flour"], destination=b["bowl"], amount_g=50)
+        self.assertEqual(ent(env, b["egg"])["location"], b["bowl"])
+
 
 class CrushedCrackers(unittest.TestCase):
     def crush(self, *calls):
