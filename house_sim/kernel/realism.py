@@ -611,6 +611,18 @@ class Knowledge:
             return GLANCE
         return entry.get("level", GLANCE)
 
+    def carry(self, eid, was, now):
+        """The robot itself moved eid, from signature `was` to `now`: what it knew of it there it knows here. What had
+        lapsed before (the thing was moved unseen) stays lapsed."""
+        entry = self.data.get(eid)
+        if entry is None:
+            return
+        if entry["sig"] == was:
+            entry["sig"] = now
+        ident = entry.get("ident")
+        if ident and ident[1] == was:
+            entry["ident"] = [ident[0], now]
+
     def note_ident(self, eid, record, level):
         """Tracked identity (geometric camera): the robot saw eid at view level `level` (1-3) where it is now."""
         sig = self._sig(record)
@@ -2252,8 +2264,10 @@ class Realism:
 
     def open_order(self, args):
         """open_act of an auto standing order's command; "placed" holds where everything is until close_act."""
+        entities = self.env.world.s["entities"]
+        self._stood = {eid: Knowledge.signature(entities[eid]) for eid in self.knowledge.data if eid in entities}
         return dict(self.open_act(args), order=True, placed={
-            eid: record.get("location") for eid, record in self.env.world.s["entities"].items()})
+            eid: record.get("location") for eid, record in entities.items()})
 
     def close_act(self, act, action, ok):
         """An auto standing order's command, completed: it stands before the act of the step it ran in, marked "order".
@@ -2385,12 +2399,7 @@ class Realism:
                     entry["kind"] = "object" if entry.get("unresolved") or self.unresolved(eid, before) else \
                         str(before.get("category") or "object")
             elif ok and after.get("displaced") is True and before.get("displaced") is not True:
-                entry = self.knowledge.data.get(eid)
-                if entry is not None and entry["sig"] == self.knowledge.signature(before):
-                    entry["sig"] = self.knowledge.signature(after)      # the robot knows it pushed it there
-                    ident = entry.get("ident")
-                    if ident and ident[1] == self.knowledge.signature(before):
-                        entry["ident"] = [ident[0], entry["sig"]]       # ... and still knows what it is
+                self.knowledge.carry(eid, Knowledge.signature(before), Knowledge.signature(after))
             elif eid in self.knowledge.data and any(before.get(k) != after.get(k) for k in SIGNATURE_KEYS):
                 self._note_move(eid, before, after)      # moved by someone or something else: settle_moves decides
 
@@ -2412,21 +2421,21 @@ class Realism:
         del self.pending[mark:]
         if ok:
             self.version += 1
-            self._held_before = self._keep_carried()
+            self._held_before = self._keep_carried(self._stood)
             self._grant_all(grants)
 
-    def _keep_carried(self):
-        """What the robot held or holds moved with it, not unseen: its knowledge stands. Returns what it holds."""
-        state = self.env.world.s
-        held_now = {v for v in (state["robot"].get("hands") or {}).values() if v}
+    def _keep_carried(self, stood=None):
+        """What the robot held or holds moved with it, not unseen: what it knew of it as the command began stands
+        (stood: the signatures then, of an order's; a step's come from the world journal). Returns what it holds."""
+        world = self.env.world
+        held_now = {v for v in (world.s["robot"].get("hands") or {}).values() if v}
         for eid in sorted(getattr(self, "_held_before", set()) | held_now):
-            record = state["entities"].get(eid)
-            entry = self.knowledge.data.get(eid)
-            if record is not None and entry is not None:
-                ident = entry.get("ident")
-                if ident and ident[1] == entry["sig"]:
-                    entry["ident"] = [ident[0], self.knowledge.signature(record)]
-                entry["sig"] = self.knowledge.signature(record)
+            record = world.s["entities"].get(eid)
+            if record is not None and eid in self.knowledge.data:
+                before = world._journal.get(("entities", eid))
+                was = stood.get(eid) if stood is not None else \
+                    Knowledge.signature(before if isinstance(before, dict) else record)
+                self.knowledge.carry(eid, was, Knowledge.signature(record))
         return held_now
 
     def _grant_all(self, grants):
