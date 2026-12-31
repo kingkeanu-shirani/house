@@ -320,9 +320,8 @@ def _bound_by(scope):
     for op in scope.get("setup") or ():
         if isinstance(op, dict) and isinstance(op.get("var"), str):
             out.setdefault(op["var"], op.get("op"))
-            if op.get("count") and op.get("op") == "spawn":
-                for i in range(1, int(op.get("count") or 0) + 1):
-                    out.setdefault("{}_{}".format(op["var"], i), op.get("op"))
+    for name in _count_members(scope):
+        out.setdefault(name, "spawn")
     return out
 
 
@@ -1494,8 +1493,8 @@ def _placement_constrained(scope, dest, targets):
                 return True
             for key in ("forall", "exists", "count"):
                 body = leaf.get(key)
-                if isinstance(body, dict) and token in _dumps(body.get("where")) and \
-                        any(t in _dumps(body.get("where")) for t in ("location", "within", "in", "room")):
+                where = _dumps(body.get("where")) if isinstance(body, dict) else ""
+                if token in where and re.search(r"location|within|room|\bin\b", where.replace(token, "")):
                     return True
         if token in _dumps(pred) and any(re.search(r"(location|parent|container)", p) for p in _paths(pred)):
             return True
