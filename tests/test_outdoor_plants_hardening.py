@@ -10,6 +10,7 @@ import copy
 import json
 import os
 import pathlib
+import re
 import unittest
 
 from house_sim.kernel import ledger, plugins, speech
@@ -1154,6 +1155,17 @@ class DocsTests(unittest.TestCase):
         self.assertRegex(text, r"(?m)^#+ .*[Ll]atched fields")
         for name in ("`_op_status`", "`secured`", "`flows`", "`flow_ok`", "`bundle`"):
             self.assertIn("| " + name, text)
+
+    def test_the_domain_doc_names_every_parameter_and_every_invariant(self):
+        text = (ROOT / "docs/domains/outdoor_plants.md").read_text(encoding="utf-8")
+        rows = re.findall(r"(?m)^\| `(\w+)` \| (.*?) \| (?:physical|perception) \| [\d.]+ \|", text)
+        self.assertGreater(len(rows), 25)
+        for verb, params in rows:
+            for name in plugins.ACTIONS[verb].params:
+                self.assertRegex(params, r"\b{}\b".format(name), verb)
+        for name in sorted(plugins.INVARIANTS):
+            if name.startswith("outdoor_plants."):
+                self.assertIn("`{}`".format(name), text)
 
 
 if __name__ == "__main__":
