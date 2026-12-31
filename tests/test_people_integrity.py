@@ -875,6 +875,10 @@ class ThingsInUseTests(unittest.TestCase):
         r.run([{"skill": "people.fetch", "obj": b["plate"]}])
         self.assertIn("people.interference:" + b["plate"], failures(env))
 
+    def test_who_falls_while_eating_uses_the_plate_no_more(self):
+        env, b, r = self.scene(at(60, "people.fall", person="resident_1"))
+        self.assertEqual(self.clear(env, b, r), [])
+
     def test_who_takes_it_out_of_the_robots_hands_frees_them(self):
         """The hands went on holding a thing that a person had taken (and a child had hidden)."""
         for effect, args, there in (("people.use", {"to": "{t}"}, lambda b, e: e["location"] == b["t"]),
@@ -1270,6 +1274,25 @@ class SeatAndStairsTests(unittest.TestCase):
         r.run([{"skill": "people.approach", "target": "elder_1"}])
         ok(self, env, "guide", "elder_1", seat, orient_to=seat, sit=True)
         self.assertEqual(person(env, "elder_1")["seat"], seat)
+
+    def test_who_falls_leaves_the_seat_and_the_bed(self):
+        """A wheelchair its user had slid out of could not be folded: someone was sitting in it."""
+        for fall in (False, True):
+            env, b, r = build([{"op": "helper", "name": "people.brace_scene", "args": {"brakes": "released"}}],
+                              residents=ADULTS2)
+            chair = person(env, "elder_1")["seat"]
+            r.run([{"skill": "people.approach", "target": "elder_1"}])
+            ok(self, env, "ask", "elder_1", topic="permission:assist:elder_1")
+            if fall:                                    # the chair rolls away behind them
+                ok(self, env, "assist_stand", "elder_1", method="brace", joint_mode="locked")
+                self.assertEqual(person(env, "elder_1")["posture"], "fallen")
+                ok(self, env, "set", chair, setting="folded", value=True)
+            else:
+                refused(self, env, "set", chair, setting="folded", value=True)
+        env, b, r = build(sleeper("resident_1", "master_bedroom") + [LIVING, at(5, "people.fall", person="resident_1")],
+                          residents=ADULTS2)
+        ok(self, env, "wait", seconds=10)
+        self.assertFalse(person(env, "resident_1").get("in_bed"))
 
     def test_an_arm_offered_an_hour_ago_does_not_help_on_the_stairs(self):
         for wait_s, fell in ((0, False), (3600, True)):

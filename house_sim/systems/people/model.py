@@ -488,7 +488,12 @@ def person_falls(w, pid, cause, robot_caused=True, count=None, injury=None):
     injury = bool(robot_caused) if injury is None else bool(injury)
     m = w.person_m(pid)
     if not (p.get("posture") == "pinned" and p.get("_trapped_under")):
-        m["posture"] = "fallen"
+        m["posture"] = "fallen"         # on the floor: out of their seat or bed, and done with what they were using
+        m.pop("seat", None)
+        if m.get("in_bed"):
+            m["in_bed"] = None
+        if m.get("using"):
+            stop_using(w, pid)
     m["mood"] = "hurt"
     m["condition"] = m.get("condition") or "fallen"
     if C.role(p) == "elderly" or C.fall_risk(p) >= 0.5:
