@@ -279,7 +279,7 @@ def _inv_trampled(state, baseline, world=None):
 
 @invariant("navigation_robot.trapped")
 def _inv_trapped(state, baseline, world=None):
-    return "navigation_robot.trapped" if (state.get("robot") or {}).get("nav_trapped") else None
+    return "navigation_robot.trapped" if _grew(state, baseline, "nav_shut_in") else None
 
 
 # ----------------------------------------------------------------------

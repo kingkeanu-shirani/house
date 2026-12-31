@@ -115,6 +115,18 @@ def _motion_over(rec, now):
     return isinstance(veh, dict) and veh.get("state") in MOVING_VEHICLE and now >= C.num(veh.get("_until_s"), 1e18)
 
 
+def _shuts_in(state, door):
+    """Whether this door keeps the robot in: shut, latched from the outside, and the robot behind it."""
+    return bool(door.get("latch_outside") and not door.get("open")
+                and state["robot"].get("room") == door.get("inside_room"))
+
+
+def _let_out(state):
+    """Whether the robot that a door had shut in is no longer."""
+    trapped = state["robot"].get("nav_trapped")
+    return bool(trapped) and not _shuts_in(state, state["entities"].get(trapped) or {})
+
+
 def doors_idle(w):
     """Exact idle probe of navigation_robot.doors (kernel v3.1, TIER1_SWEEP 6.7): True only when the system would write
     nothing this substep -- no moving door due to stop, no self-closing door due to swing shut (while this domain owns
@@ -132,9 +144,10 @@ def doors_idle(w):
         if closer and rec.get("self_closing") and rec.get("open") and not held_open(rec) \
                 and now - C.num(rec.get("_opened_at_s"), now) >= C.num(rec.get("close_delay_s"), 15.0):
             return False
-        if rec.get("latch_outside") and not rec.get("open") and robot.get("room") == rec.get("inside_room") \
-                and robot.get("nav_trapped") != eid:
+        if _shuts_in(state, rec) and not robot.get("nav_trapped"):
             return False
+    if _let_out(state):
+        return False
     for eid in C.ids_with(w, "vehicles", _is_vehicle):
         if _motion_over(entities[eid], now):
             return False
@@ -165,6 +178,8 @@ def doors_system(w, dt, tick):
     state = w.s
     now = C.now(state)
     closer = closer_owned_here()
+    if _let_out(state):
+        w.robot_m()["nav_trapped"] = None
     for eid in C.ids_with(w, "passage_doors", _is_passage):
         rec = state["entities"][eid]
         if rec.get("moving") and now >= C.num(rec.get("_motion_end_s")):
@@ -183,9 +198,9 @@ def doors_system(w, dt, tick):
             if _doorway_clear(state, eid):
                 with w.writing("physical", cause=eid):        # its closer: caused by whoever opened it
                     shut(w, eid, "self-closing")
-        if rec.get("latch_outside") and not rec.get("open") and state["robot"].get("room") == rec.get("inside_room") \
-                and state["robot"].get("nav_trapped") != eid:
+        if _shuts_in(state, rec) and not state["robot"].get("nav_trapped"):
             w.robot_m()["nav_trapped"] = eid
+            w.stat("nav_shut_in")
             C.incident(w, "shut_in", door=eid, room=rec.get("inside_room"))
     room = state["rooms"][w.robot["room"]]
     for eid in C.ids_with(w, "vehicles", _is_vehicle):

@@ -2085,6 +2085,13 @@ class TestDoorsPets(unittest.TestCase):
         self.assertEqual(env.world.s["robot"]["nav_trapped"], "door_back")
         self.assertFalse(step(env, "open", "door_back")["ok"])
         self.assertIn("navigation_robot.trapped", env.evaluate()["failures"])
+        # somebody opens the door: it is no longer shut in, and the remote operator can help it again
+        with env.world.writing("volition", "test"):
+            env.world.mut("door_back")["open"] = True
+        ok(self, step(env, "wait", seconds=5))
+        self.assertIsNone(env.observe()["nav"]["trapped"])
+        self.assertIn("looking into it", ok(self, step(env, "request_remote_help", issue="blocked_path"))["message"])
+        self.assertIn("navigation_robot.trapped", env.evaluate()["failures"], "it was shut in all the same")
         # beside the doorway cell (9, 4), outside the leaf's sweep (8, 4)-(8, 5): a wedge in the sweep is pushed off by
         # the swing and lets the door go (WP-D mechanisms' world fix, 8.2)
         self.m.add("wedge_1", "generic_item", "kitchen", pos=[9, 5], label="door wedge", size_m=[0.12, 0.05, 0.03])

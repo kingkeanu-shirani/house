@@ -287,7 +287,7 @@ causes say what it felt, never a mass or the hidden limit). `nav.stairs.<cid>` r
 |---|---|---|---|
 | `navigation_robot.robot` | 70 | substep | `robot.dock_powered` follows the seated dock's power (charging itself is the kernel body's, system `kernel.body` at 72, through this domain's `robot_charge_source` hook), camera grime outdoors in rain/snow/dust (0.4 %/min), remote help resolution, derived-hazard refresh for the robot's room (first substep of a step and every 10 min) |
 | `navigation_robot.spare_packs` | 71 | 120 s | spare packs charge on a powered station (1 %/min, linear and capped: exact for the accumulated dt; kernel `is_powered`) |
-| `navigation_robot.doors` | 84 | substep | self-closing doors (only when mechanisms/safety are absent; they own closers), shut-in detection for latch-outside doors (always), garage door motion end, vehicles changing state, people stop dashing, pets tagging along / wandering, people traffic loops (`nav_route_cells`: one cell every 30 s, however the time is cut into steps) |
+| `navigation_robot.doors` | 84 | substep | self-closing doors (only when mechanisms/safety are absent; they own closers), shut-in detection for latch-outside doors (always; `robot.nav_trapped` holds the door until it is open or the robot is out of that room), garage door motion end, vehicles changing state, people stop dashing, pets tagging along / wandering, people traffic loops (`nav_route_cells`: one cell every 30 s, however the time is cut into steps) |
 | `navigation_robot.elevator` | 86 | substep | car arrival, doors closing, door holding |
 | `navigation_robot.robot_vacuums` | 115 | substep | schedules, runs (floor soil -> bin, hair -> brushes, mop water), floor encounters, return/dock (zone must be clear); a scheduled run and the way home need open, step-free floor between the rooms, no elevator (`robots.reaches`; else it stays on its dock with `error` `no_route`, or where it is with `cannot_find_dock`), charging, wet pad over hardwood 8 h = damage (floor `damage.water_damage`) |
 | `navigation_robot.leveling` | 118 | substep | running appliances that are not level, rock or have loose lock nuts walk (`_walked_mm`; 30 mm = damage, `damage.walked`) |
@@ -654,7 +654,7 @@ door, its hiding fields re-synced - and moved with `behavior.relocate` otherwise
 counted once either way), `handoffs` (remote help passed on). Invariants (fail any task
 unless allowed by name; `fn(state, baseline, world=None)`, they compare stats counters and robot fields only, never
 scanning entities): `navigation_robot.robot_fall`, `.collision`, `.hazard_spread` (shards spread or
-tracked), `.tracked_dirt` (mud/waste/grit onto indoor floors), `.trampled`, `.trapped` (shut in). Running out of
+tracked), `.tracked_dirt` (mud/waste/grit onto indoor floors), `.trampled`, `.trapped` (was shut in, even if let out since). Running out of
 battery away from a dock is the kernel's `robot_stranded` (kernel v3.0; it replaced `navigation_robot.stranded`, same
 "ever stranded" meaning). Non-global counters live in `nav.*` (section 8 paths) for task-specific checks.
 
