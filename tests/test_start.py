@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import runpy
 import shutil
 import subprocess
@@ -81,6 +82,26 @@ class BenchTests(unittest.TestCase):
             info = json.loads((Path(tmp) / "run.json").read_text(encoding="utf-8"))
             self.assertEqual((info["agent"], info["split"], info["verification"]["mode"]),
                              ("random", "dev", "unverified"))
+
+    def test_every_harness_flag_can_follow(self):
+        """bench put its seed 0 and --allow-unverified before the user's flags, which --split train, --seeds-per-entry
+        and --verify-on-the-fly contradict."""
+        def seeds(*flags):
+            status, text, err = call("bench", "--dry-run", "--ids", start.DEMO_TASK, *flags)
+            self.assertEqual((status, err), (0, ""), flags)
+            return re.findall(r"^  {} +(dev:\d+|train)".format(start.DEMO_TASK), text, re.M)
+        self.assertEqual(seeds(), ["dev:0"])
+        self.assertEqual(seeds("--split", "dev"), ["dev:0"])
+        self.assertEqual(seeds("--seeds", "1"), ["dev:1"])
+        self.assertEqual(seeds("--seeds-per-entry", "2"), ["dev:0", "dev:1"])
+        self.assertEqual(seeds("--split", "train"), ["train"])
+        self.assertEqual(seeds("--split=train", "--seeds-per-entry=2"), ["train", "train"])
+        with tempfile.TemporaryDirectory() as tmp:
+            status, _, err = call("bench", "--ids", "T-dd192c914c2116-01", "--verify-on-the-fly", "--verify-seeds", "0",
+                                  "--verify-workers", "1", "--max-steps", "1", "--out", tmp)
+            self.assertEqual(status, 0, err)
+            info = json.loads((Path(tmp) / "run.json").read_text(encoding="utf-8"))
+            self.assertEqual(info["verification"]["mode"], "on_the_fly")
 
     def test_a_language_model_agent_never_starts_by_itself(self):
         """The harness's own guard stands: no call without --allow-network, even with a key in the environment."""

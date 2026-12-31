@@ -74,10 +74,13 @@ def demo(argv):
 def bench(argv):
     parser = hide_arguments(argparse.ArgumentParser(prog="house-ai bench", allow_abbrev=False, add_help=False))
     parser.add_argument("--agent", default="random")
+    parser.add_argument("--split", default="dev")
     args, rest = parser.parse_known_args(argv)
+    named = {word.split("=")[0] for word in rest}
+    seed = ["--seeds", "0"] if args.split == "dev" and "--seeds-per-entry" not in named else []
     # a clone holds no verification evidence (it is generated, never committed), so the run is labelled unverified
-    return harness.main(["--run-agent=" + args.agent, "--split", "dev", "--seeds", "0", "--allow-unverified",
-                         "--ids", *BENCH_TASKS, *rest])
+    label = [] if "--verify-on-the-fly" in named else ["--allow-unverified"]
+    return harness.main(["--run-agent=" + args.agent, "--split", args.split, *seed, *label, "--ids", *BENCH_TASKS, *rest])
 
 
 def main(argv):

@@ -483,8 +483,9 @@ A catalog id authored in more than one `tasks/authored/*.json` file (while an au
 `python -m house_sim demo [--out DIR]` plays one task twice, by its reference plan and by one of its own wrong plans
 (agent `wrong-plan`, privileged), and writes a viewer page for each. `python -m house_sim bench --agent AGENT_SPEC` is
 `--run-agent AGENT_SPEC --split dev --seeds 0 --allow-unverified --ids <eight fixed tasks>`; any flag above can follow
-it, and the guards for language-model agents are the same. `house-ai demo` and `house-ai bench` are the same commands
-of an installed copy. Walkthrough: [QUICKSTART.md](QUICKSTART.md).
+it (another `--split` or `--seeds-per-entry` replaces the seed, `--verify-on-the-fly` replaces `--allow-unverified`), and
+the guards for language-model agents are the same. `house-ai demo` and `house-ai bench` are the same commands of an
+installed copy. Walkthrough: [QUICKSTART.md](QUICKSTART.md).
 
 ### Speed
 
