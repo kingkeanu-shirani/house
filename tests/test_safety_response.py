@@ -105,6 +105,15 @@ class SmallFlames(unittest.TestCase):
             lab.wait(8)
             self.assertEqual(bool(lab.ent("paper").get("burning")), burns, pause)
 
+    def test_a_flame_on_a_turned_table_burns_where_it_stands(self):
+        for rot, over_it in ((90, True), (0, False)):
+            lab = self.candle_on(rot=rot)
+            paper = REG.make("generic_item", "living", pos=[4, 5], label="paper garland", material="paper", mass_kg=0.02,
+                             size_m=[0.3, 0.3, 0.01], mount_height_m=0.85)
+            lab.edit(lambda w: (w.create("paper", paper), w.mut("candle").update(spos=[0.9, 0.26])))
+            lab.wait(60)
+            self.assertEqual(lab.harms().get("candle_ignited", 0), int(over_it), rot)
+
     def test_what_a_fire_warmed_cools_when_it_is_out(self):
         lab = Lab(extra=fx(BASKET), robot={"room": "living", "pos": [3, 4]})
         fid = ignite(lab, "basket", 20.0)
