@@ -395,7 +395,8 @@ Not modeled:
   booked, for 120 s, and one switched off then for none; a thing that stays put takes up what an oven around it, or a
   person who carries it outside, is like at that moment. Food, and the air in a refrigerator, keep other times, some of
   them counted from the start of each command: the same wait cut into other pieces leaves chilled food some tenths of a
-  degree warmer or colder.
+  degree warmer or colder. What stands in a basin is kept to a tenth of a millilitre: of a slow drip in waits of a few
+  seconds up to a fifth more or less goes down the drain than the water meter, which is right, has counted.
 * A food stirred into another shares its heat with it at once; frozen pieces do not stay behind as pieces in a warm
   dish. A food whose category is `other` or unknown cooks by the words in its name, else like meat.
 * A dough takes up half the flour it is rolled in, but its hydration is not worked out anew. Grinding and mashing in
