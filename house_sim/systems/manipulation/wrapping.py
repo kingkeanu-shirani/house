@@ -636,9 +636,10 @@ def apply_label(ctx):
         require(ctx.holding(tool), "Hold the label", "precondition")
         trec = w.ent(tool)
         require(writes(tool), "That is nothing to label it with", "precondition")
-        if "uses" in trec:
-            require(C.num(trec["uses"]) >= 1, "No labels left on the sheet", "resource")
-            w.mut(tool)["uses"] = int(C.num(trec["uses"])) - 1
+        if "uses" in trec or C.is_kind(trec, "label", "sticky_note"):
+            left = int(C.num(trec.get("uses"), 1))         # a single note or tag is one label, a sheet has a count
+            require(left >= 1, "No labels left on the sheet", "resource")
+            w.mut(tool)["uses"] = left - 1
     good = label_sticks(rec)
     m = w.mut(eid)
     layered = rec.get("label_text") and not rec.get("label_removed")
