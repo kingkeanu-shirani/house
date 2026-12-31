@@ -559,8 +559,18 @@ LOOK_MESSAGES = {"forward": "You look ahead", "around": "You look around", "up":
 
 def _view_target(ctx, target):
     """camera.view_target of look and face; with realistic perception a person or pet by name only when the robot can
-    make them out from here (the head turned to "alice" would show which figure she is)."""
-    found = camera.view_target(ctx.w.s, target, ctx.env.perception)
+    make them out from here (the head turned to "alice" would show which figure she is), and a thing out of sight at
+    the "place" where it was last seen (its own would show where it is now); one never seen only when it is on the map
+    (camera.map_fixture)."""
+    state = ctx.w.s
+    seen = (getattr(ctx.env.mind, "seen", None) or {}) if ctx.realistic else {}
+    if ctx.realistic and not (seen.get(target) or {}).get("agent") and \
+            (target in seen or target in state["entities"] and not camera.map_fixture(state, target)) and \
+            not ctx.env.perception.visible(state, target):
+        point = camera.last_seen_point(state, seen, target)
+        require_access(point is not None, "That is not visible here", "perception")
+        return "place", target, point
+    found = camera.view_target(state, target, ctx.env.perception)
     if found is not None and found[0] == "agent" and ctx.realistic and not ctx.env.realism.makes_out(found[1]):
         found = None
     require_access(found is not None, "That is not visible here", "perception")
@@ -584,6 +594,8 @@ def _geometric_look(ctx):
     if point is not None:
         if kind == "entity":
             message = "You look at it"
+        elif kind == "place":
+            message = "You look where you last saw it"
         elif kind == "agent":
             message = "You look at {}".format(named)
         else:
@@ -1432,12 +1444,28 @@ def check_discard(ctx, target, parent):
             "Protected or valuable item must not be discarded", "safety")
 
 
+def _has_room_for(state, dest, record, relation):
+    """Whether a thing fits under or behind a piece of furniture with its thinnest side: under it the open height
+    (camera.under_gap_m, and what something on the wall hangs over the floor), behind it the gap to the wall unless its
+    back stands free. A plant's foliage is no body, and a stated under_clearance_m is judged by admin_inventory."""
+    parent = state["entities"][dest]
+    if parent.get("category") == "plant" or (relation == "under" and parent.get("under_clearance_m") is not None):
+        return True
+    thinnest = min(support.dims(record)) - 1e-6
+    if relation == "behind":
+        return thinnest <= camera._behind_gap_m(state, dest) or camera._back_side_free(state, dest)
+    above_floor = geometry.height_m(state, dest) if parent.get("location") in state["rooms"] else 0.0
+    return thinnest <= camera.under_gap_m(state, dest) + above_floor
+
+
 def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=None, orientation=None):
     """Shared placement logic (also used by domain actions such as stack, load, hang)."""
     w = ctx.w
     state = w.s
     record = w.ent(target)
     robot = state["robot"]
+    require(spos is None or len(spos) >= 2 and all(type(v) in (int, float) for v in spos[:2]),
+            "spos must be [x, y] in meters", "argument")
     if not dest:
         dest = robot["room"]
     if dest in state.get("people", {}):
@@ -1451,8 +1479,10 @@ def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=Non
         require(geometry.in_grid(state["rooms"][dest], cell), "That cell is outside the room")
         require(geometry.chebyshev(cell, robot.get("pos") or [0, 0]) <= geometry.REACH_CELLS, "That spot is out of reach")
         blocked = geometry.blocked_cells(state, dest, ignore=(target,))
-        probe = dict(record, pos=cell)
-        require(not any(c in blocked for c in geometry.footprint(probe)), "Something is in the way there")
+        cells = geometry.footprint(dict(record, pos=cell))
+        require(all(geometry.in_grid(state["rooms"][dest], c) for c in cells),
+                "It would stand half in the wall there: it reaches east and south from the cell")
+        require(not any(c in blocked for c in cells), "Something is in the way there")
         m = w.mut(target)
         m["location"], m["relation"], m["pos"] = dest, "on", cell
         for key in ("spos", "shelf", "held_hand", "held_grip"):
@@ -1477,6 +1507,7 @@ def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=Non
             require(not record.get("needs_hanger") or record.get("on_hanger"), "Put it on a hanger first")
         elif relation in ("under", "behind"):
             require(parent.get("blocks_path") or parent.get("category") in ("furniture", "appliance"), "Nothing to put it {} there".format(relation))
+            require(_has_room_for(state, dest, record, relation), "There is no room for it {} that".format(relation))
         else:
             slot = None if parent.get("accepts_items") or ctx.unresolved(target) or ctx.unresolved(dest) else slot_for(parent, record)
             require(slot is None, "That cannot hold items; install fits it in the slot '{}'".format(slot))

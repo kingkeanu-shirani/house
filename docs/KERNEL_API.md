@@ -217,7 +217,9 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
   perception mode, the agent's handle resolved first: phase 1) supports process-order predicates. What a standing order
   or an undo runs inside a step is on it too, before the step's own entry, which is the last. `wait` accepts up to
   604800 s (7 days). Param `choices` are compared after lowercasing string values — use lowercase choices.
-* **Core actions** — `place` onto the floor picks a reachable cell whose whole footprint fits; `install` accepts
+* **Core actions** — `place` onto the floor picks a reachable cell whose whole footprint fits, and refuses a named cell
+  from which the thing would reach into a wall; `under` / `behind` furniture it needs room for the thing's thinnest side
+  (`camera.under_gap_m`; the gap to the wall, or a back that stands free); `install` accepts
   `orientation`; `set` works without reach for `control_kinds: "app"` settings on `smart`/`remote_status` devices
   when the robot has network; light switches wired to the same lights (3-way, one per doorway in generated houses)
   stay in sync; `core.OBSERVABLE_FIELDS` / `core.AGENT_OBSERVABLE_FIELDS` may be extended by domains for `watch`.
@@ -440,7 +442,8 @@ furnisher that created the entity; a furnisher is done when it owns no audit lin
 * Noise is a fixed draw per (entity, field, knowledge level): moving or waiting does not redraw it; worse
   conditions only coarsen the reading. Lengths ending in `_m` (glance) are camera estimates to ~5 cm.
 * Knowledge that lapses shows the remembered value unless the change is visible at a glance (no change oracle).
-* Doors' `locked` state appears in connections only after the robot inspected or tried the door. People and pets
+* Doors' `locked` state appears in connections only after the robot inspected or tried the door, and with the
+  geometric camera (either perception) `open` only while the door is in view, as its own record shows it. People and pets
   in the dark are shapes; asleep and awake lying look the same ("lying"; pets "resting"; hazard kind "lying").
   Private things look like anything else (v2.9 red-team fix: their text and contents render like anyone's; reading,
   inspecting, opening or taking them is what privacy rules govern).
@@ -921,8 +924,8 @@ frames are not rendered (C4); observing never writes and does not depend on how 
 sight, within 8.7 m, lit to 0.12, C17; the robot's own cell counts), `looked_in` (an open container seen from in
 front or above with at least half of its interior in frame and line of sight through the opening -- the inner floor of
 a top opening, the back of every shelf band of a front opening, `sight.interior_points` -- 32 px or more, lit inside
-to 0.2; a rim in view alone is not a look inside), `sightings` (people, pets and `track_ids` entities:
-first and last time, best level, faces), `captures` (a person doing something private -- `@hook("private_activity")`
+to 0.2; the frames of one inside peek count together; a rim in view alone is not a look inside), `sightings`
+(people, pets and `track_ids` entities: first and last time, best level, faces), `captures` (a person doing something private -- `@hook("private_activity")`
 or the kernel list -- in frame and lit to 0.12 with imaging on, or in the room while the microphones hear
 everything; one per person per private moment, keyed by `camera.capture_key(person, pid)` (public from phase 1; a
 domain that counts its own intrusions keys them the same way so one moment counts once in both camera modes); `@hook("camera_capture") fn(w, info)` decides what it costs, else the
@@ -1361,8 +1364,9 @@ rid)` -> `Aperture` (or None) for connection `cid` seen from room `rid`: see-thr
 gate, garage, elevator_door; not stairs or hatches; both rooms on one floor), the door open or none (a closed glazed
 door passes its `view` porosity as `factor`, an opaque one closes it); the opening is the connection's `width_m`
 (else the door's, else 0.85 m) centred on the doorway cell, clipped to both rooms' walls, from the floor to the
-door's height (2.0 m). Fields: `id`, `rid`, `other`, `nx`/`ny` (rid's inward normal), `wall`, `lo`/`hi` (lateral range),
-`z0`/`z1`, `factor`, the quarter-turn transform of `other`'s frame into `rid`'s (`cos`, `sin`, `bx`/`by` -> `ax`/`ay`:
+door's height (2.0 m). A gate is lower than its opening: over a `gate` connection there is air, a gate in a doorway leaves
+the 2.0 m open, and a closed one passes its porosity below its top only (`into.leaf`, `into.passes`). Fields: `id`,
+`rid`, `other`, `nx`/`ny` (rid's inward normal), `wall`, `lo`/`hi` (lateral range), `z0`/`z1`, `factor`, the quarter-turn transform of `other`'s frame into `rid`'s (`cos`, `sin`, `bx`/`by` -> `ax`/`ay`:
 the rooms abut across the wall, `other`'s doorway cell one cell beyond `rid`'s) and `into` (the `Opening` in `other`'s
 frame). `doorway_views(state, eye)` lists the eye room's apertures; `aperture_wedge(ap, eye)`; `to_room(ap, x, y)` /
 `from_room(ap, x, y)` / `to_room_deg(ap, deg)`. `through_transmission(state, ap, eye, p, rel=None, geom=None,

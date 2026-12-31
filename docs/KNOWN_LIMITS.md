@@ -292,6 +292,9 @@ A pass on one of these specs says a little less than its request:
   gas and a charcoal grill), or two in different rooms, can both stay, and a robot that picks the other one then fails.
 * A thing set down without a named spot lies flush with a corner of the surface. Only the people domain's reach check
   allows for that, so a goal about where on a table a thing stands can turn on whether the robot named the spot.
+* Furniture whose type states no gap under it (a bicycle, a grill, a washing machine on its feet) stands flat on the
+  floor: the robot can put nothing under it, however thin. A child or a pet that hides something under furniture does
+  not ask for room there.
 * Generated outdoor lights: no switch controls the light of a backyard behind a patio or deck (or the only one is in the
   locked shed), of a driveway without a garage and of a pool area, in both generations (docs/GENERATOR.md). A new switch
   moves the pinned layouts and waits for a reviewed re-record.
@@ -440,7 +443,8 @@ read only its own record.
     the left half of the open base, leaves the leaking hot stop a 10-24 px detection draw; asked to step aside, they
     move and it shows).
 * Camera approximations:
-  * an open hinged door is a 4 cm leaf standing at 90 degrees at its hinge jamb (no partly open doors);
+  * an open hinged door is a 4 cm leaf standing at 90 degrees at its hinge jamb (no partly open doors); in a room's
+    corner the grid puts the leaf over the switch beside the doorway, so that leaf is taken not to hide that switch;
   * things in a container are packed in rows from the opening back; an overfull shelf keeps its extra rows at the back,
     or in front of a fitting there (a sink base's stops and trap), where things may share space and then do not hide
     each other (the front row still hides the back); a thing deeper than the room left in front of a fitting overlaps it
@@ -448,7 +452,14 @@ read only its own record.
     0.32 m kibble bag or slow-cooker insert or a 0.33 m electric pressure cooker before a P-trap reaching 0.3 m out of
     a 0.6 m deep base);
   * an inside peek frames a front opening from 0.35 m in front of it (`camera.PEEK_INSIDE_STANDOFF_M`) and a wrist
-    frame sees `deep_m` + 0.15 m, so it sees about 0.8 m into the opening, less than the 1.0 m `deep_m` names;
+    frame sees `deep_m` + 0.15 m, so it sees about 0.8 m into the opening, less than the 1.0 m `deep_m` names (a
+    deeper piece is peeked into but not `looked_in`);
+  * the edge of a yard hides what lies past it like a wall, however low the fence; only over the gate is there air;
+  * a head that tracks somebody who was out of sight turns to them as soon as they are in line of sight again, also
+    outside its frame;
+  * three things are still told without a look: water in the next room through a doorway that has no door
+    (`water_beyond`), a cell taken by somebody who hides (a walk there is refused), and the room a portable thing is in
+    now, by `go_to` once the robot has inspected it, also after somebody moved it;
   * a 0.8 x 0.6 m piece is 2 x 2 cells, so the placer's long-side-to-the-wall rule accepts any wall and the turn is
     drawn (`generator/place.py`). A sink base is turned on its cells when its sink goes on
     (`plumbing_liquids/furnish.py` `_doors_on_wide_face`): its doors are on its 0.8 m face and it is 0.6 m deep

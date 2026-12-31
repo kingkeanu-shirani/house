@@ -46,7 +46,9 @@ that the cat is not hiding in this room. Pets read like an id no pet has; a resi
 a command whatever it names comes first (its form, a stopped or powered-down robot, quiet mode). Three refusals keep
 their reason: `go_to` a thing whose place the robot knows (a locked door on the way), one about a device the verb works
 on over the network from any room (`set` through its app, `print`; a handler names such a thing in
-`ctx.data["reached_unseen"]`), and one about a person reached over a remote channel. `raw_message` (the task runner's
+`ctx.data["reached_unseen"]`), and one about a person reached over a remote channel. `look` and `face` at a thing out of
+sight aim where the robot last saw it (its memory, `camera.last_seen_point`), whether it is still there or not; at one it
+never saw they are refused, unless it is a fixture of the room's map. `raw_message` (the task runner's
 privileged results) keeps the guard's own words.
 
 **The episode nonce** (review H8 / I5). An agent harness gives every episode a secret nonce in its task
@@ -179,7 +181,8 @@ scorched pan) and T-2e07f1f4626671-01 (the level of the bowl).
 
 * Small objects (< 15 cm) can be missed at a glance; the chance rises with distance, clutter on the same surface,
   darkness and tiny size, and is stable per viewpoint. Stepping within a cell, or inspecting the surface or
-  container, finds them.
+  container, finds them. Only what the robot could see there counts as clutter: a thing hidden behind, under or shut in
+  the furniture changes nothing.
 * Look-alike groups (salt/sugar/baking soda jars, similar pill bottles, keys, remotes, unlabeled spray bottles,
   water/vinegar, socks...) show a shared descriptor and a candidate list until resolved by inspect or read as the
   group requires; unlabeled members of read-resolved groups stay unidentified ("unidentified chemical"). Domains add
@@ -648,6 +651,10 @@ kind (hot, wet, lying: a depth image does not show it); other grid hazards are
 listed only on cells a frame of this step surveyed or with a detected source (realistic: after the band). An
 un-inspected mirror looks like a doorway only while it is in frame. `camera_log` (coverage maps, looked-in containers,
 peeks, sightings, captures, events) is world state for evaluators and never appears in observations.
+
+**Connections.** The exits of the room are map: `id`, `to`, `kind`, `width_m`, `cell` and `door` are always listed. A
+door's `open` is what its record in `visible_entities` shows in this observation; while the door is out of view (or too far
+or dark to tell) the key is absent, which means unknown, not closed. The room camera always gives it.
 
 **Tools.** `tools/perception_audit.py --camera geometric` adds the camera leak checks (no `_view` / `camera_log`
 key; only detected things listed, each with a contract `view`; camera and lidar blocks within their contracts; no

@@ -13,6 +13,7 @@ every domain loaded, normal and HOUSE_SIM_STRICT=1.
 """
 import copy
 import json
+import math
 import os
 import random
 import subprocess
@@ -428,6 +429,25 @@ class SeeingTests(unittest.TestCase):
         self.assertEqual(obs["visible_entities"]["wardrobe_1"]["label"], "dark shape")
         self.assertEqual(obs["visible_entities"]["wardrobe_1"]["view"]["via"], "depth")
         self.assertNotIn("pen_1", obs["visible_entities"])
+
+    def test_a_person_on_the_floor_is_as_large_as_one_who_stands(self):
+        def view(posture, light=True, pos=(9, 4), **person):
+            person = dict({"location": "lab", "pos": list(pos), "posture": posture, "facing_deg": 180.0}, **person)
+            env = env_of(pos=(1, 4), facing=0.0, people={"ann": person}, light=light)
+            env.step("look", tilt=-15)
+            return env, (camera.acuity(env, "ann") or {"level": None, "px": 0.0})
+        _, up = view("standing")
+        env, down = view("fallen")                                      # 4 m away in a lit room
+        self.assertEqual((up["level"], down["level"]), ("identify", "identify"))
+        self.assertAlmostEqual(down["px"], up["px"], delta=0.1 * up["px"])
+        self.assertAlmostEqual(camera.face_seen(env, "ann")["px"], down["px"] * camera.FACE_M / 1.67, delta=0.1)
+        _, child = view("lying", role="child", age=4)
+        self.assertLess(child["px"], 0.7 * down["px"])                  # a child is shorter, lying down too
+        for posture in ("standing", "fallen"):                          # in the dark the depth camera shows both
+            env, shape = view(posture, light=False, pos=(6, 4))
+            self.assertEqual(shape["level"], "shape", posture)
+            self.assertIn("ann", env.observe()["people"])
+            self.assertTrue(camera.agent_visible(env.world.s, "ann", env.world))
 
     def test_a_dirty_lens_loses_small_far_things(self):
         scene = {"block_1": item("lab", size=(0.04, 0.04, 0.04), pos=[7, 4], label="block")}
@@ -897,6 +917,50 @@ class WatchTests(unittest.TestCase):
         self.assertIn("bob", env.observe()["people"])
         self.assertFalse(camera.keep_awake(env_of().world))
 
+    def test_tracking_loses_whom_the_robot_cannot_see(self):
+        """The head stays where they were last seen, so its pose does not tell where they went, and turns to them again
+        when they come back into sight."""
+        ward = {"ward": item("lab", (0.5, 1.5, 2.0), pos=[6, 0], blocks_path=True)}
+
+        def head(env):
+            pose = env.observe()["camera"]["pose"]
+            return round((pose["facing_deg"] + pose["pan_deg"]) % 360.0, 1)
+
+        def after(env, pos, **person):
+            env.world.begin()
+            env.world.person_m("ann").update(person, pos=pos)
+            env.world.commit()
+            env.step("wait", seconds=60)
+            return head(env)
+        env = env_of(ward, pos=(3, 4), people={"ann": {"location": "lab", "pos": [8, 4]}})
+        self.assertTrue(env.step("look", "ann", track=True)["ok"])
+        seen = after(env, [8, 5])
+        self.assertAlmostEqual(seen, math.degrees(math.atan2(1, 5)), delta=0.1)
+        self.assertEqual([after(env, p) for p in ([8, 0], [9, 1])], [seen, seen])         # behind the wardrobe
+        self.assertGreaterEqual(env.world.s["camera_log"]["max_gap_s"]["ann"], 120)       # nobody watches her there
+        self.assertAlmostEqual(after(env, [8, 8]), math.degrees(math.atan2(4, 5)), delta=0.1)
+        seen = head(env)
+        self.assertEqual(after(env, [8, 2], concealed=True), seen)                        # she hides
+        self.assertEqual(env.observe()["camera"]["tracking"], ["ann"])
+
+    def test_a_cat_in_the_dark_is_neither_shown_nor_followed(self):
+        """In the dark the depth camera shows shapes of 0.4 m and more: a cat (0.25 m) is none, a large dog is."""
+        for pet, shown in (({"species": "cat"}, False), ({"species": "dog", "size": "large"}, True)):
+            env = env_of(pos=(3, 4), pets={"tom": dict(pet, location="lab", pos=[8, 4])})
+            self.assertTrue(env.step("look", "tom", track=True)["ok"])
+            heads = []
+            for pos in ([8, 4], [8, 6]):
+                env.world.begin()
+                env.world.mut("light_1")["on"] = False
+                env.world.pet_m("tom")["pos"] = pos
+                env.world.commit()
+                env.step("wait", seconds=60)
+                pose = env.observe()["camera"]["pose"]
+                heads.append(pose["facing_deg"] + pose["pan_deg"])
+                self.assertEqual("tom" in env.observe()["pets"], shown)
+                self.assertEqual(camera.agent_visible(env.world.s, "tom", env.world), shown)
+            self.assertEqual(heads[0] != heads[1], shown)
+
     def test_a_long_geometric_wait_keeps_the_touch_log_bounded(self):
         env = HouseEnv(seed=0, camera="geometric", observe_on_step=False)
         w = env.world
@@ -1031,6 +1095,38 @@ class WatchTests(unittest.TestCase):
         # stage-B review (camera, low): the time is what was observed between evaluations (30 s, 60 s, 90 s: 60 s),
         # never an interval credited ahead of time (it read 90 s with last_s at 90)
         self.assertEqual((entry["last_s"], entry["robot_in_view_s"]), (90.0, 60.0))
+
+    def test_a_view_watch_needs_light_an_open_eye_and_enough_pixels(self):
+        ann = {"person": "ann"}
+        viewers = {"ann": ann, "corner": {"room": "lab", "cell": [2, 5], "yaw": 0.0}, "cam": {"entity": "cam_1"},
+                   "night_cam": {"entity": "cam_2"}, "street": {"aperture": "window_1"}}
+        camera_at = dict(size=(0.09, 0.03, 0.03), pos=[2, 4], mounted=True, mount_height_m=1.5)
+        scene = {"gift_1": item("lab", size=(0.3, 0.3, 0.3), pos=[5, 3], mounted=True, mount_height_m=1.2),
+                 "pin_1": item("lab", size=(0.003, 0.003, 0.003), pos=[5, 5], mounted=True, mount_height_m=1.4),
+                 "cam_1": item("lab", view={"camera": {"hfov_deg": 78, "facing_deg": 0.0}}, **camera_at),
+                 "cam_2": item("lab", view={"camera": {"hfov_deg": 78, "facing_deg": 0.0, "ir": True}}, **camera_at),
+                 "window_1": {"type": "window", "category": "window", "location": "lab", "pos": [5, 0], "mounted": True,
+                              "mount_height_m": 0.9, "size_m": [1.0, 0.1, 1.2], "covered": 0.0}}
+
+        def seen(light, awake=True, **robot):
+            cfg = config(scene, pos=(6, 6), facing=249.0, light=light,
+                         people={"ann": {"location": "lab", "pos": [2, 1], "facing_deg": 0.0, "awake": awake}},
+                         camera_log={"watch_specs": {k: {"viewer": v, "targets": ["gift_1", "pin_1", "robot"]}
+                                                     for k, v in viewers.items()}})
+            cfg["clock"] = {"start": "2026-06-15T23:00:00"}
+            cfg["robot"].update(robot)
+            env = HouseEnv(cfg, seed=0, camera="geometric")
+            env.step("wait", seconds=60)
+            watch = env.world.s["camera_log"]["watch"]
+            self.assertTrue(all(e["clear"] == (not e["visible"]) for e in watch.values()))
+            self.assertEqual("gift_1" in camera.device_frame(env.world.s, "cam_1"), "gift_1" in watch["cam"]["visible"])
+            return {k: watch[k]["visible"] for k in viewers}
+        both = ["gift_1", "robot"]
+        self.assertEqual(seen(True), dict.fromkeys(viewers, both))
+        self.assertEqual(seen(True, awake=False), dict(dict.fromkeys(viewers, both), ann=[]))
+        self.assertEqual(seen(False), dict(dict.fromkeys(viewers, []), night_cam=["robot"]))    # a warm shape
+        # the robot's own lamp shows the robot and what it lights
+        self.assertEqual(seen(False, headlamp_on=True), dict.fromkeys(viewers, both))
 
 
 # ----- visual events (8.6) ------------------------------------------------------------------------------------------
@@ -1389,6 +1485,19 @@ class SightIntegrationTests(unittest.TestCase):
         same()
         self.assertEqual(w.s["entities"]["wardrobe_1"]["pos"], [5, 4])
 
+    def test_a_step_nobody_looked_in_is_not_missed(self):
+        """Every begin() starts a new touch log: what was written in one that was never read still counts."""
+        env = env_of({"wardrobe_1": {"type": "wardrobe", "location": "lab", "pos": [5, 4]},
+                      "cabinet_h": {"type": "cabinet", "location": "hall", "pos": [1, 1]}})
+        w = env.world
+        sight.occ_sig(w.s, "lab", w)
+        for eid in ("wardrobe_1", "cabinet_h"):
+            w.begin()
+            w.mut(eid)["pos"] = [2, 3]
+            w.commit()
+        for rid in ("lab", "hall"):
+            self.assertEqual(sight.occ_sig(w.s, rid, w), sight.occ_sig(w.s, rid), rid)
+
     def test_parts_and_things_inside_are_judged_on_their_first_hop(self):
         """K-CAM (adoption round, C9): the domains write parts (a freezer compartment, an oven cavity) and things
         inside furniture every substep. Inside or part of an entity a thing is no occluder source whatever its fields,
@@ -1453,6 +1562,42 @@ class SightIntegrationTests(unittest.TestCase):
         w.rollback()
         same()
 
+    def test_whoever_hides_leaves_no_echo_and_no_shadow(self):
+        """A hidden person or pet is hidden in every channel: the lidar and what is seen past them are as without them."""
+        toy = {"toy": item("lab", (0.3, 0.3, 0.1), pos=[9, 4]), "sofa": item("lab", (1.0, 0.5, 0.8), pos=[5, 0])}
+        for group, who, hides in (("pets", {"species": "dog", "size": "large"}, {"hiding_under": "sofa"}),
+                                  ("people", {}, {})):
+            hides = dict(hides, concealed=True)
+
+            def channels(**where):
+                env = env_of(toy, pos=(3, 4), **{group: {"x": dict(who, location="lab", **where)}})
+                obs = env.observe()
+                self.assertIn("toy", obs["visible_entities"])
+                return "x" in obs[group], obs["lidar"]["ranges_m"], camera.step_view(env).entities["toy"]["px"]
+            hidden = channels(pos=[6, 4], **hides)
+            self.assertFalse(hidden[0])
+            self.assertEqual(hidden, channels(pos=[1, 9], **hides))
+            for shown in ({}, dict(hides, revealed=True)):
+                here = channels(pos=[6, 4], **shown)
+                self.assertTrue(here[0])
+                self.assertEqual(here[1][0], 1.25)                                  # 1.25 m ahead to their cell
+                self.assertLess(here[2], hidden[2])                                 # and they stand before the toy
+
+    def test_what_somebody_who_hides_carries_is_hidden_with_them(self):
+        things = {"toy": item("x", relation="held"), "bag": item("x", relation="held", accepts_items=True),
+                  "key": item("bag", relation="on"), "sofa": item("lab", (1.0, 0.5, 0.8), pos=[5, 0])}
+        for group, who in (("pets", {"species": "dog", "size": "large"}), ("people", {})):
+            for mode in ("geometric", "room"):
+                for hides, shown in (({}, True), ({"concealed": True}, False),
+                                     ({"concealed": True, "revealed": True}, True)):
+                    if hides and group == "pets":
+                        hides = dict(hides, hiding_under="sofa")
+                    env = env_of(things, pos=(3, 4), facing=0.0, camera_mode=mode,
+                                 **{group: {"x": dict(who, location="lab", pos=[9, 4], **hides)}})
+                    obs = env.observe()
+                    self.assertEqual([k in obs["visible_entities"] for k in ("toy", "key")], [shown] * 2,
+                                     (group, mode, hides))
+
     def test_lidar_reads_walls_and_furniture_and_needs_depth(self):
         scene = {"wardrobe_1": {"type": "wardrobe", "location": "lab", "pos": [6, 4], "rot": 90}}
         env = env_of(scene, pos=(3, 4), facing=0.0)
@@ -1483,7 +1628,7 @@ class SightIntegrationTests(unittest.TestCase):
         camera.note_peek(env.world, "box_1", "inside")
         step.end()
         self.assertIn("box_1:inside", state["camera_log"]["peeked"])
-        self.assertIn("box_1", state["camera_log"]["looked_in"])
+        self.assertNotIn("box_1", state["camera_log"]["looked_in"])     # no frame showed its inside
 
     def test_device_feeds(self):
         scene = {"cam_1": item("lab", size=(0.09, 0.03, 0.03), pos=[11, 4], label="webcam", mounted=True,
@@ -1699,6 +1844,37 @@ class DoorwayTests(unittest.TestCase):
         room = HouseEnv(door_config(people=ann), seed=0)
         self.assertIsNone(camera.step_view(room))                            # room mode: no step view at all
         self.assertEqual(camera.through_doorways(room), [])
+
+    def test_whether_a_door_is_open_is_told_only_while_it_is_in_view(self):
+        def doors(perception, mode, is_open, facing):
+            cfg = door_config(door_open=is_open, facing=facing)
+            cfg["robot"]["pos"] = [2, 4]
+            obs = HouseEnv(cfg, seed=0, camera=mode, perception=perception).observe()
+            conn, = [c for c in obs["connections"] if c["to"] == "hall"]
+            self.assertEqual(conn.pop("door") in obs["visible_entities"], mode == "room" or facing == 180.0)
+            return conn
+        for perception in ("oracle", "realistic"):
+            self.assertEqual([doors(perception, "geometric", o, 180.0).get("open") for o in (True, False)],
+                             [True, False])
+            away = [doors(perception, "geometric", o, 0.0) for o in (True, False)]
+            self.assertEqual(away[0], away[1])
+            self.assertNotIn("open", away[0])
+            self.assertEqual((away[0]["kind"], away[0]["cell"]), ("doorway", [0, 4]))       # the map stays
+            self.assertEqual([doors(perception, "room", o, 0.0)["open"] for o in (True, False)], [True, False])
+
+    def test_a_person_behind_a_garden_gate_is_seen_over_it(self):
+        def beyond(pos=(1, 2), **gate):
+            cfg = door_config(people={"ann": {"location": "hall", "pos": list(pos)}}, facing=180.0)
+            door = cfg["connections"]["hall__lab"]["door"]
+            cfg["connections"]["hall__lab"]["kind"] = "gate"
+            cfg["entities"][door] = dict({"type": "gate", "location": "lab", "connects": ["lab", "hall"],
+                                          "pos": cfg["entities"][door]["pos"]}, **gate)
+            cfg["robot"]["pos"] = [2, 4]
+            return sorted(camera.step_view(HouseEnv(cfg, seed=0, camera="geometric")).beyond["people"])
+        self.assertEqual(beyond(open=True), ["ann"])
+        self.assertEqual(beyond(open=False), ["ann"])
+        self.assertEqual(beyond(open=False, size_m=[1.0, 0.05, 2.2], view={"porosity": 0.0}), [])   # a tall board gate
+        self.assertEqual(beyond(pos=(0, 5), open=True), [])                  # beside the opening: the fence
 
     def test_a_control_beside_the_doorway_is_listed_when_a_frame_sees_it(self):
         """CAM-RUNTIME not_done: a switch by the doorway in the next room was actionable through wrist access but

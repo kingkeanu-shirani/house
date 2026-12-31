@@ -293,6 +293,27 @@ class PlacementTests(unittest.TestCase):
         b = sight.entity_box(self.st, "p1")
         self.assertEqual((b.x0, b.y0, b.z1), (2.5, 2.5, 1.67))
 
+    def test_a_part_is_at_its_own_height_and_so_is_what_it_holds(self):
+        self.s.add("dresser", "dresser", pos=[4, 0], size_m=[1.0, 0.5, 0.9])
+        for k, z in enumerate((0.62, 0.38, 0.14)):
+            self.s.add("drawer%d" % k, "drawer", "dresser", relation="part", z_m=z, size_m=[1.0, 0.45, 0.18], open=True)
+            self.s.add("sock%d" % k, "generic_item", "drawer%d" % k, relation="in", size_m=[0.1, 0.1, 0.05])
+            part, sock = sight.entity_box(self.st, "drawer%d" % k), sight.entity_box(self.st, "sock%d" % k)
+            self.assertEqual((part.z0, part.z1), (z, round(z + 0.18, 3)))
+            self.assertTrue(part.z0 <= sock.z0 and sock.z1 <= part.z1)
+
+    def test_a_freezer_is_seen_into_from_above_at_the_bottom_of_a_fridge_and_from_the_front_at_its_top(self):
+        for k, (kind, z, h) in enumerate((("refrigerator", 0.05, 0.68), ("top_freezer_refrigerator", 1.3, 0.45))):
+            self.s.add("fridge%d" % k, kind, pos=[4 * k + 1, 0], size_m=[0.84, 0.74, 1.78])
+            self.s.add("freezer%d" % k, "freezer_drawer", "fridge%d" % k, relation="part", z_m=z,
+                       size_m=[0.84, 0.7, h], open=True)
+            self.s.add("peas%d" % k, "generic_item", "freezer%d" % k, relation="in", size_m=[0.2, 0.2, 0.35])
+        self.assertEqual([[self.s.vis(e, c, r) > 0.0 for r in (1, 5)] for e, c in (("peas0", 1), ("peas1", 5))],
+                         [[True, False], [True, True]])     # the drawer: only from close by, over its rim
+        for k in (0, 1):
+            self.st["entities"]["freezer%d" % k]["open"] = False
+            self.assertEqual(self.s.vis("peas%d" % k, 4 * k + 1, 1), 0.0)
+
     def test_fronts_follow_explicit_views_walls_corners_centre_and_parents(self):
         self.s.add("ward", "wardrobe", pos=[4, 0])
         self.s.add("south", "cabinet", pos=[4, 10])
@@ -470,6 +491,72 @@ class OcclusionTests(unittest.TestCase):
         self.assertEqual(s.vis("sock", 6, 8), 1.0)                       # the far side, looking down from 0.9 m
         self.assertEqual(s.vis("shoe", 6, 8), 0.0)                       # tucked against the near wall
         self.assertEqual(s.vis("sock", 6, 9, "kneeling"), 0.0)          # too shallow from 0.6 m
+
+    def _best(self, s, eid, cells):
+        return max(s.vis(eid, c, r, p) for c, r in cells for p in ("standing", "crouching", "kneeling"))
+
+    def test_what_lies_on_or_in_something_in_a_cabinet_is_seen_through_the_cabinets_opening_only(self):
+        s = Scene(12, 12)
+        s.add("cab", "cabinet", pos=[4, 0], size_m=[1.0, 0.5, 0.9], open=True)
+        s.add("plate", "box", "cab", relation="in", size_m=[0.25, 0.25, 0.02], inner_spos=[0.0, 0.1], shelf=1)
+        s.add("cake", "generic_item", "plate", relation="on", size_m=[0.1, 0.1, 0.06])
+        s.add("tub", "box", "cab", relation="in", size_m=[0.2, 0.2, 0.08], inner_spos=[0.6, 0.1], shelf=1, open=True)
+        s.add("apple", "generic_item", "tub", relation="in", size_m=[0.08, 0.08, 0.08])
+        front, side = [(4, 4), (5, 4), (5, 6)], [(1, 0), (9, 0)]
+        for eid in ("plate", "cake", "tub", "apple"):
+            self.assertGreater(self._best(s, eid, front), 0.0, eid)
+            self.assertEqual(self._best(s, eid, side), 0.0, eid)
+        s.state["entities"]["cab"]["open"] = False
+        for eid in ("cake", "apple"):
+            self.assertEqual(self._best(s, eid, front), 0.0, eid)
+        # a tall thing before the plate hides what is on it, as it hides the plate
+        s.state["entities"]["cab"]["open"] = True
+        s.add("carton", "box", "cab", relation="in", size_m=[0.5, 0.05, 0.4], inner_spos=[0.0, 0.0], shelf=1)
+        self.assertEqual(self._best(s, "cake", front[:1]), 0.0)
+
+    def test_what_a_part_of_a_larger_body_holds_is_seen_and_what_its_door_shuts_in_is_not(self):
+        s = Scene(12, 12)
+        s.add("chest", "dresser", pos=[4, 0])
+        s.add("drawer", "drawer", "chest", relation="part", open=True, size_m=[0.7, 0.4, 0.2], z_m=0.35)
+        s.add("sock", "generic_item", "drawer", relation="in", size_m=[0.1, 0.1, 0.05], inner_spos=[0.3, 0.25])
+        near = [(4, 2), (5, 2)]
+        self.assertGreater(self._best(s, "sock", near), 0.0)
+        s.state["entities"]["drawer"]["open"] = False
+        self.assertEqual(self._best(s, "sock", near), 0.0)
+        s.add("washer", "dishwasher", pos=[8, 0], open=True)
+        s.add("cup", "detergent_cup", "washer", relation="part", open=True, z_m=0.4)
+        s.add("pod", "generic_item", "cup", relation="in", size_m=[0.03, 0.03, 0.02])
+        near = [(8, 2), (9, 2)]
+        self.assertGreater(self._best(s, "pod", near), 0.0)
+        s.state["entities"]["washer"]["open"] = False
+        self.assertEqual(self._best(s, "pod", near), 0.0)
+
+    def test_a_ceiling_camera_does_not_see_into_a_closed_tin_by_the_open_tray_in_it(self):
+        s = Scene(12, 12)
+        s.add("tab", "side_table", pos=[8, 4], size_m=[0.6, 0.6, 0.6])
+        s.add("tin", "box", "tab", size_m=[0.4, 0.3, 0.2], open=False)
+        s.add("tray", "box", "tin", relation="in", size_m=[0.2, 0.15, 0.08], open=True)
+        s.add("ring", "generic_item", "tray", relation="in", size_m=[0.1, 0.05, 0.05])
+        s.add("cam", "generic_item", pos=[8, 6], size_m=[0.1, 0.1, 0.1],
+              view={"camera": {"facing_deg": 270.0, "height_m": 1.8, "tilt_deg": -40.0}})
+        cam = sight.device_viewer(s.state, "cam")
+        self.assertEqual((sight.sees_entity(s.state, cam, "tin"), sight.sees_entity(s.state, cam, "ring")), (1.0, 0.0))
+        s.state["entities"]["tin"]["open"] = True
+        self.assertGreater(sight.sees_entity(s.state, cam, "ring"), 0.0)
+
+    def test_nobody_sees_into_a_closed_box_that_somebody_carries(self):
+        s = Scene(12, 12)
+        s.state["people"]["p1"] = {"location": "r", "pos": [8, 6], "posture": "standing"}
+        s.state["robot"]["pos"] = [6, 6]
+        s.add("lid", "box", size_m=[0.4, 0.3, 0.3], open=False)
+        s.add("tray", "box", "lid", relation="in", size_m=[0.2, 0.15, 0.08], open=True)
+        s.add("ring", "generic_item", "tray", relation="in", size_m=[0.1, 0.05, 0.05])
+        eye = sight.Eye("r", 3.5, 1.0, 1.5, ())                                   # another viewer, not the robot
+        for carrier in ("p1", "robot"):
+            for is_open in (False, True):
+                s.state["entities"]["lid"].update(location=carrier, relation="held", open=is_open)
+                self.assertEqual([sight.visible_fraction(s.state, e, eye)[0] for e in ("lid", "tray", "ring")],
+                                 [1.0, float(is_open), float(is_open)], (carrier, is_open))
 
     def test_a_part_above_the_rim_is_hidden_by_the_near_wall_from_an_eye_below_the_rim(self):
         s = Scene(10, 10)
@@ -649,6 +736,70 @@ class OcclusionTests(unittest.TestCase):
             for p in ((3.25, 3.25, 1.0), (1.25, 2.25, 1.0), (2.25, 2.25, 1.0)):
                 self.assertEqual(sight.point_transmission(s.state, geom4, vs4, far, p), 0.0)
             self.assertEqual(sight.lidar_ring(s.state, far, 30.0, geom4)[0], 2.5)    # into the layer at y 2.0
+
+    def test_a_desk_hides_a_share_of_what_stands_under_it_and_all_of_what_stands_behind_it(self):
+        s = Scene(8, 8)
+        s.add("desk", "desk", pos=[2, 4], size_m=[1.5, 0.5, 0.75])                              # y 2.0-2.5
+        s.add("toy", "generic_item", "desk", relation="under", size_m=[0.15, 0.15, 0.15])
+        s.add("bin", "box", "desk", relation="under", size_m=[0.3, 0.3, 0.3], open=True, spos=[0.3, 0.25])
+        s.add("umbrella", "generic_item", "bin", relation="in", size_m=[0.1, 0.1, 0.5])
+        s.add("ball", "generic_item", pos=[3, 5], size_m=[0.15, 0.15, 0.15])                    # the floor behind it
+        geom = sight.room_geom(s.state, "r")
+
+        def seen(y, z):
+            eye = sight.Eye("r", 1.75, y, z, ("robot",))
+            return [sight.visible_fraction(s.state, e, eye)[0] for e in ("toy", "ball")] + \
+                [sight.point_transmission(s.state, geom, sight.viewshed(geom, eye), eye, (1.75, 2.25, 0.02))]
+        self.assertEqual(seen(0.75, 0.55), [0.5, 0.0, 0.4])             # its panels let 40 % of the view pass
+        self.assertEqual(seen(1.85, 0.12), [0.5, 0.0, 0.4])             # the wrist at its edge
+        self.assertEqual(seen(2.25, 1.5), [0.0, 0.0, 0.0])              # through its top: nothing
+        self.assertGreater(sight.visible_fraction(s.state, "umbrella", sight.Eye("r", 1.3, 0.75, 0.6,
+                                                                                  ("robot",)))[0], 0.0)
+        s.state["entities"]["desk"]["view"] = {"below_porosity": 0.0}   # closed down to the floor
+        self.assertEqual([sight.visible_fraction(s.state, "toy", sight.Eye("r", 1.75, y, 0.12, ("robot",)))[0]
+                          for y in (0.75, 1.85)], [0.0, 0.0])
+
+    def test_an_eye_straight_above_a_point_does_not_see_through_what_stands_between(self):
+        s = Scene(8, 8)
+        s.add("bin", "box", pos=[3, 4], size_m=[0.4, 0.4, 0.4], open=True)                      # x 1.5-1.9, y 2.0-2.4
+        s.add("key", "generic_item", "bin", relation="under", size_m=[0.08, 0.08, 0.02])
+        s.add("sock", "generic_item", "bin", relation="in", size_m=[0.1, 0.1, 0.05], inner_spos=[0.15, 0.15])
+        s.add("tab", "table", pos=[5, 4], size_m=[1.0, 1.0, 0.75])
+        s.add("ball", "generic_item", "tab", relation="under", size_m=[0.08, 0.08, 0.08])
+        s.add("cup", "generic_item", "tab", size_m=[0.08, 0.08, 0.1])
+        seen = {}
+        for eid in ("key", "sock", "ball", "cup"):
+            box = sight.entity_box(s.state, eid)
+            x, y = (box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0
+            for off in (0.0, 0.03, 0.06):
+                seen[eid, off] = sight.visible_fraction(s.state, eid, sight.Eye("r", x + off, y, 1.5, ("robot",)))[0]
+        self.assertEqual(seen, {(e, off): float(e in ("sock", "cup")) for e in ("key", "sock", "ball", "cup")
+                                for off in (0.0, 0.03, 0.06)})
+        geom = sight.room_geom(s.state, "r")                                      # a floor cell under a table, too
+        above = sight.Eye("r", 2.75, 2.25, 1.5, ("robot",))
+        self.assertEqual(sight.point_transmission(s.state, geom, sight.viewshed(geom, above), above,
+                                                  (2.75, 2.25, 0.02)), 0.0)
+
+    def test_an_open_door_in_a_corner_does_not_hide_the_switch_beside_its_doorway(self):
+        # the grid puts the corner doorway, its open leaf (flat against the north wall) and its switch into one cell
+        s = Scene(8, 8)
+        s.state["rooms"]["h"] = {"size_m": [3.0, 4.0], "type": "hallway"}
+        s.state["connections"]["c1"] = {"rooms": ["r", "h"], "cells": {"r": [0, 0], "h": [5, 0]}, "door": "d1"}
+        s.add("d1", "door", "r", pos=[0, 0], connects=["r", "h"], swing_into="r", open=False)
+        s.add("switch", "light_switch", pos=[0, 0], near_connection="c1", mounted=True, mount_height_m=1.2)
+        s.add("hook", "generic_item", pos=[1, 0], size_m=[0.08, 0.02, 0.1], mounted=True, mount_height_m=1.2)
+        cells = [(c, r) for c in range(1, 8) for r in range(1, 8)]
+        self.assertGreater(min(s.vis(e, c, r) for c, r in cells for e in ("switch", "hook")), 0.0)
+        s.state["entities"]["d1"]["open"] = True
+        self.assertGreater(min(s.vis("switch", c, r) for c, r in cells), 0.0)
+        self.assertEqual(max(s.vis("hook", c, r) for c, r in cells), 0.0)       # anything else there is behind the leaf
+        # a leaf that stands out into the room is not over the switch: it hides it as it hides everything
+        s.state["connections"]["c1"]["cells"]["r"] = s.state["entities"]["d1"]["pos"] = [0, 4]
+        s.state["entities"]["switch"]["pos"] = [0, 3]
+        s.add("lamp", "generic_item", pos=[0, 3], size_m=[0.08, 0.02, 0.12], mounted=True, mount_height_m=1.2)
+        seen = [(s.vis("switch", c, r), s.vis("lamp", c, r)) for c in range(1, 8) for r in range(8)]
+        self.assertTrue(all(a == b for a, b in seen))
+        self.assertEqual(min(a for a, _ in seen), 0.0)
 
     def test_an_eye_on_a_cell_boundary_keeps_finite_slopes(self):
         # a device camera can sit exactly on a grid line; the first crossed cell then starts at distance 0
@@ -1117,6 +1268,17 @@ class GlareTests(unittest.TestCase):
         s.state["entities"]["win"]["covered"] = 1.0
         self.assertFalse(sight.glare(s.state, v, person, radius_m=0.25, light=0.3)["backlit"])
 
+    def test_a_lit_thing_is_not_backlit_by_its_own_light_but_by_what_is_behind_it(self):
+        s = Scene(8, 8)
+        v = head("r", 0.25, 1.75, 1.3, 0.0, 0.0)
+        source = {"x": 2.15, "y": 1.65, "z": 1.35, "radius_m": 0.15, "level": 0.8, "kind": "lamp", "id": "near"}
+        backlit = lambda eid, *more: sight.glare(s.state, v, (2.0, 1.65, 1.5), 0.15, 0.3,       # noqa: E731
+                                                 [source] + list(more), eid)["backlit"]
+        self.assertFalse(backlit("near"))
+        self.assertTrue(backlit("cup"))                         # a cup before the lamp
+        self.assertTrue(backlit("near", dict(source, x=4.0, kind="window", id="win")))   # the lamp before a window
+        self.assertTrue(backlit("win", dict(source, x=2.2, kind="window", id="win")))    # the day is behind a window
+
     def test_glossy_surfaces_mirror_a_light_into_the_camera_only_at_the_mirror_angle(self):
         s = Scene(12, 8)
         s.add("table", "table", pos=[2, 4], size_m=[1.0, 1.0, 0.75])          # x 1.0-2.0, y 2.0-3.0
@@ -1200,6 +1362,13 @@ class LidarTests(unittest.TestCase):
         self.assertIsNone(sight.lidar_ring(s.state, eye, 0.0)[12])
         turned = sight.lidar_ring(s.state, eye, 90.0)                        # sectors turn with the body
         self.assertEqual((turned[0], turned[6], turned[12], turned[18]), (0.75, None, 0.75, 1.75))
+
+    def test_beside_a_corner_doorway_only_the_beam_through_the_doorways_own_wall_goes_out(self):
+        s = Scene(12, 10)
+        s.state["connections"]["c1"] = {"rooms": ["r", "h"], "cells": {"r": [0, 0], "h": [3, 1]}, "door": None}
+        for row, north, west in ((0, 0.25, None), (4, 2.25, 0.25)):                # the doorway is in the west wall
+            ring = sight.lidar_ring(s.state, s.eye(0, row), 0.0)
+            self.assertEqual((ring[18], ring[12]), (north, west), row)
 
 
 class ViewpointTests(unittest.TestCase):
@@ -1405,6 +1574,28 @@ class ApertureTests(unittest.TestCase):
         s.state["connections"]["c"]["kind"] = "doorway"
         s.state["rooms"]["h"]["floor"], s.state["rooms"]["r"]["floor"] = 1, 0
         self.assertIsNone(sight.doorway_aperture(s.state, "c", "r"))
+
+    def test_over_a_gate_there_is_air_not_a_lintel(self):
+        s = TwoRooms()
+        s.door(category="gate", size_m=[0.9, 0.05, 1.2], view={"porosity": 0.5})
+        eye = s.eye(2, 5)                                                   # 1.25 m from the gate, level with it
+        head, knee = (2.25, 1.75, 1.6), (2.25, 1.75, 0.5)                   # somebody 0.75 m behind it
+
+        def seen(p):
+            ap = sight.doorway_aperture(s.state, "c", "r")
+            return sight.through_transmission(s.state, ap, eye, p)
+        for kind, sky in (("gate", 1.0), ("doorway", 0.0)):                 # in a doorway the wall is above 2 m
+            s.state["connections"]["c"]["kind"] = kind
+            s.state["entities"]["d"].update(open=True, view={"porosity": 0.5})
+            self.assertEqual((seen(head), seen((2.25, 1.75, 3.5))), (1.0, sky))
+            s.state["entities"]["d"]["open"] = False
+            self.assertEqual((seen(head), seen(knee)), (1.0, 0.5))         # over it, and between its slats
+            s.state["entities"]["d"]["view"] = {"porosity": 0.0}
+            self.assertEqual((seen(head), seen(knee)), (1.0, 0.0))         # boards: over it only
+        s.state["entities"]["d"]["size_m"] = [0.9, 0.05, 1.8]
+        self.assertEqual((seen(head), seen(knee)), (0.0, 0.0))             # too high to see over
+        s.state["entities"]["d"]["category"] = "door"
+        self.assertIsNone(sight.doorway_aperture(s.state, "c", "r"))       # a door fills its frame
 
     def test_through_the_doorway_the_view_meets_both_rooms_occluders(self):
         s = TwoRooms()

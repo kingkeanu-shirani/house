@@ -2,8 +2,8 @@
 (docs/design/TIER1_SWEEP.md sections 7 and 16.1; TIER1_INTEGRATION.md 1.9 rule 5 and 1.14).
 
     Mind = {"map":   {rid: {"label", "type", "exits", "connections", "seen_s"}},
-            "seen":  {id: {"room", "location", "relation", "pos", "spos", "shelf", "seen_s", "ident", "label_seen",
-                           "kind_seen"}},
+            "seen":  {id: {"room", the BELIEF_FIELDS (location, relation, pos, spos, ...), "seen_s", "ident",
+                           "label_seen", "kind_seen"}},
             "snapshots": {name: {"room", "time_s", "entities": {eid: {location, relation, spos, pos, shelf,
                                                                       orientation, open, on}}}},
             "prior": {"from_s", "source"}}
@@ -35,7 +35,9 @@ import datetime
 from . import clock
 from .predicates import root_room
 
-BELIEF_FIELDS = ("location", "relation", "pos", "spos", "shelf")
+# everything that places a thing, its size included: where the robot looks for one it lost sight of (camera.last_seen_point)
+BELIEF_FIELDS = ("location", "relation", "pos", "spos", "shelf", "xy_m", "rot", "size_m", "z_m", "mounted",
+                 "mount_height_m")
 SNAPSHOT_FIELDS = ("location", "relation", "spos", "pos", "shelf", "orientation", "open", "on")
 GROUPS = ("people", "pets")
 FORMAT = "house-mind-v1"

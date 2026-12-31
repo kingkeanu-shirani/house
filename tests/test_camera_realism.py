@@ -285,6 +285,43 @@ class BandTests(unittest.TestCase):
                    for i in range(9))
         self.assertLessEqual(hits, 9)
 
+    def test_what_nobody_sees_does_not_decide_which_small_things_are_found(self):
+        def world(mode, relation=None):
+            shelf = item("lab", (1.0, 0.4, 1.0), pos=[5, 0], surface=True, accepts_items=True, openable=True,
+                         open=False, blocks_path=True)
+            ents = {"bit_{}".format(i): item("shelf", (0.06, 0.06, 0.06), relation="on") for i in range(5)}
+            ents.update({"more_{}".format(i): item("shelf", (0.06, 0.06, 0.06), relation=relation)
+                         for i in range(6 if relation else 0)})
+            ents["spare"] = item("lab", (0.06, 0.06, 0.06), pos=[11, 9])
+            return env_of(dict(ents, shelf=shelf), pos=(5, 1), facing=270.0, camera_mode=mode)
+
+        def found(env):
+            state, realism, out = env.world.s, env.realism, []
+            for cell in [(c, r) for c in range(1, 11) for r in range(3, 9)]:
+                state["robot"]["pos"] = list(cell)
+                for eid in ("bit_{}".format(i) for i in range(5)):
+                    rec = state["entities"][eid]
+                    if env.camera_mode == "geometric":
+                        view = {"level": "detect", "px": 20.0, "via": "head"}
+                        out.append(realism.geo_detected(state, eid, rec, view))
+                    else:
+                        out.append(not realism.missed(state, eid, rec, {"dist": 5, "light": 0.8, "m": 1.0}))
+            return out
+        for mode in ("room", "geometric"):
+            alone = found(world(mode))
+            for hidden in ("behind", "under", "in"):                        # in: shut in
+                self.assertEqual(found(world(mode, hidden)), alone, (mode, hidden))
+            self.assertLess(sum(found(world(mode, "on"))), sum(alone))      # clutter in view still hides things
+            # inspecting the shelf finds them all, until something the robot could see there changes
+            env = world(mode)
+            self.assertTrue(env.step("inspect", handle(env, "shelf"))["ok"])
+            for relation, sure in ((None, True), ("behind", True), ("under", True), ("in", True), ("on", False)):
+                if relation:
+                    env.world.begin()
+                    env.world.mut("spare").update(location="shelf", relation=relation)
+                    env.world.commit()
+                self.assertEqual(all(found(env)), sure, (mode, relation))
+
     def test_a_small_thing_is_sure_near_and_unsure_far(self):
         near = env_of({"bead": wall_item(3, size=0.04, label="bead")})
         far = env_of({"bead": wall_item(10, size=0.04, label="bead")})
@@ -653,6 +690,17 @@ class PeopleTests(unittest.TestCase):
         self.assertIn("ann_1", lit.observe()["people"])
         details = json.loads(lit.step("inspect", "ann_1")["message"])
         self.assertEqual(details.get("activity"), "reading")
+
+    def test_a_lit_television_in_a_dim_room_shows_that_it_is_on(self):
+        make = default_registry().make
+        for on in (False, True):
+            env = env_of({"stand": make("table", "lab", pos=[6, 3], size_m=[0.4, 1.2, 0.5]),
+                          "tv": make("television", "stand", on=on, power_state="on" if on else "off",
+                                     display="showing news" if on else ""),
+                          "dim": make("ceiling_light", "lab", pos=[0, 9], on=True, mounted=True, mount_height_m=2.4,
+                                      brightness=0.3)}, light=False, facing=0.0, pos=(3, 4))
+            env.step("look")
+            self.assertIs(shown(env, "tv").get("on"), on)
 
     def test_a_person_the_camera_identifies_is_read_by_inspect_as_the_observation_shows_her(self):
         """Stage-B fix round: inspect follows the observation's identify level (64 px, light 0.2, not backlit), not the
