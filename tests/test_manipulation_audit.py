@@ -116,6 +116,29 @@ class LiquidAndSealTests(unittest.TestCase):
         ok(self, e.step("squeeze", "box"))
         self.assertEqual((ent(e, "box")["flattened"], harms(e)), (True, {}))
 
+    def test_a_sponge_is_wrung_out_over_what_is_in_reach(self):
+        def sponge(wetness):
+            m = table_house()
+            m.add("sponge", "sponge", "table", spos=[0.1, 0.1], wetness=wetness, absorb_capacity_l=0.1)
+            m.add("bucket", "mop_bucket", "living", pos=[2, 3])
+            m.add("far", "kitchen_sink", "kitchen", pos=[5, 5])
+            m.add("sink", "kitchen_sink", "living", pos=[2, 1])
+            return m.env()
+        e = sponge(0.0)
+        ok(self, e.step("squeeze", "sponge"))
+        self.assertEqual(ent(e, "sponge")["wetness"], 0.0)              # a dry one gives nothing and stays dry
+        e = sponge(0.9)
+        refused(self, e.step("squeeze", "sponge", destination="far"))
+        self.assertEqual(ent(e, "sponge")["wetness"], 0.9)
+        ok(self, e.step("squeeze", "sponge", destination="bucket"))
+        self.assertEqual((ent(e, "sponge")["wetness"], ent(e, "bucket")["liquid_l"], harms(e)), (0.27, 0.063, {}))
+        e = sponge(0.9)
+        ok(self, e.step("squeeze", "sponge", destination="sink"))       # down the drain
+        self.assertEqual((ent(e, "sponge")["wetness"], harms(e)), (0.27, {}))
+        e = sponge(0.9)
+        ok(self, e.step("squeeze", "sponge"))                           # over nothing it still runs onto the floor
+        self.assertEqual(stat(e, "spills"), 1)
+
     def bowl(self, **props):
         m = table_house()
         m.add("bowl", "generic_item", "table", label="bowl", category="bowl", liquid_container=True, liquid="soup",

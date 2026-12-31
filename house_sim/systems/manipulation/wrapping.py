@@ -785,8 +785,8 @@ def _stays_on_l(w, dest):
                            "destination": "?entity"},
         duration=3.0, energy=0.005, category="physical", operates=True,
         doc="Apply controlled compression: dispense amount_ml from a tube/bottle (cap must be off) onto destination "
-            "(without one it runs out where it is), press an empty carton/box/bag flat once its seams are open, or "
-            "press air out of a bag. "
+            "(without one it runs out where it is), press an empty carton/box/bag flat once its seams are open, "
+            "press air out of a bag, or wring out a sponge or cloth over destination. "
             "Squeezing a full package crushes the contents; capped tubes burst at the seam; pressurised cans and "
             "glass must never be crushed.")
 def squeeze(ctx):
@@ -889,14 +889,16 @@ def squeeze(ctx):
             C.break_item(w, eid, "squeezed")
         return "It gave way under the pressure"
     if wringable(rec):
+        dest = ctx.args.get("destination")
+        drec = ctx.obj(dest, touch=True) if dest else {}
         wet = C.num(rec.get("wetness"))
         m = w.mut(eid)
-        m["wetness"] = round(max(0.05, wet * (0.3 if force >= 30 else 0.6)), 3)
+        m["wetness"] = round(min(wet, max(0.05, wet * (0.3 if force >= 30 else 0.6))), 3)
         released = (wet - m["wetness"]) * C.num(rec.get("absorb_capacity_l"), 0.1)
-        dest = ctx.args.get("destination")
-        over_drain = dest in w.s["entities"] and (w.ent(dest).get("drain") or w.ent(dest).get("liquid_container")) if dest else False
-        if released > 0.001 and not over_drain:
-            if dest in w.s["entities"]:
+        if released > 0.001 and not drec.get("drain"):
+            if drec.get("liquid_container"):
+                kliquids.pour_in(w, dest, released, source=eid, by="robot")
+            elif dest:
                 dm = w.mut(dest)
                 dm["wetness"] = round(min(1.0, C.num(dm.get("wetness")) + 0.4), 3)
             else:
