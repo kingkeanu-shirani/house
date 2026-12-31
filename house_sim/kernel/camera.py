@@ -1105,8 +1105,9 @@ def _surface_top(state, eid, rec):
 
 def can_see(state, eid, world=None, perception=None):
     """Action-level visibility in geometric mode (9.3): L0 (perception.contained) and (held; or with imaging on,
-    detectable from the current eye at any pan, tilt or body yaw, or reachable by the wrist camera; or with imaging
-    off, a map fixture while the robot is powered). Deterministic; memoized per World and mutation count."""
+    detectable from the current eye at any pan, tilt or body yaw, or reachable by the wrist camera, or a control of
+    the next room beside the doorway the robot is at; or with imaging off, a map fixture while the robot is powered).
+    Deterministic; memoized per World and mutation count."""
     rec = state["entities"].get(eid)
     if rec is None:
         return False
@@ -1122,7 +1123,7 @@ def can_see(state, eid, world=None, perception=None):
     if not perception.contained(state, eid):
         ok = False
     elif sc.imaging:
-        ok = _head_detectable(sc, eid) or wrist_access(state, eid)[0]
+        ok = _head_detectable(sc, eid) or wrist_access(state, eid)[0] or geometry.at_threshold(state, eid)
     else:
         ok = sc.on and map_fixture(state, eid)
     sc.can[eid] = ok
@@ -1649,7 +1650,7 @@ def through_doorways(env):
 
 def _near_controls(state, rid, world=None):
     """Ids of the controls mounted beside a doorway of room rid in the room next door (near_connection: a light
-    switch, a garage-door button), which the robot reaches from the threshold (geometry.reach_problem)."""
+    switch, a garage-door button), which the robot reaches from the threshold (geometry.at_threshold)."""
     entities = state["entities"]
     if world is not None and hasattr(world, "static_index"):
         ids = world.static_index("camera.near_controls", lambda r: bool(r.get("near_connection")))
@@ -2832,7 +2833,7 @@ def in_frame(state, eid, world=None, current_pose=False):
         # a control beside a doorway in the room next door that the robot may act on: in frame through the doorway
         placed = sight.entity_box(state, eid, sc.cmap)
         if placed is None or placed.rid == sc.rid or not sc.imaging or _masked(state, placed.rid) or \
-                eid not in _near_controls(state, sc.rid, world) or geometry.reach_problem(state, eid) is not None:
+                eid not in _near_controls(state, sc.rid, world) or not geometry.at_threshold(state, eid):
             return False
         carried = sight.carried_view(state, sc.cmap)
         for ap in sc.apertures:

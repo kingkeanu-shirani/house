@@ -393,8 +393,8 @@ class Perception:
         if "connects" in entity and room in entity["connects"]:
             return True
         if entity.get("near_connection") and entity.get("location") != room:
-            from .geometry import reach_problem
-            if reach_problem(state, eid) is None:
+            from .geometry import at_threshold
+            if at_threshold(state, eid):
                 return True
         approvals = state.get("approvals", [])
         # privacy hides what a private thing holds in oracle observations only: with realistic perception an open
@@ -459,8 +459,8 @@ class Perception:
         if "connects" in entity and room in entity["connects"]:
             return True
         if entity.get("near_connection") and entity.get("location") != room:
-            from .geometry import reach_problem
-            if reach_problem(state, eid) is None:
+            from .geometry import at_threshold
+            if at_threshold(state, eid):
                 return True
         private_hides = getattr(self.env, "realism", None) is None
         approvals = state.get("approvals", [])

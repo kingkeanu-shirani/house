@@ -454,6 +454,21 @@ def robot_reach_m(state, standing=False):
     return reach
 
 
+def at_threshold(state, eid):
+    """True when the robot is at the open doorway that the control eid (a light switch) of the next room is beside."""
+    robot = state["robot"]
+    conn = state.get("connections", {}).get(state["entities"].get(eid, {}).get("near_connection") or "")
+    if not conn or robot.get("room") not in conn.get("cells", {}):
+        return False
+    room = anchor(state, eid)[0]
+    if room == robot["room"] or room not in conn["rooms"]:
+        return False
+    if chebyshev(tuple(robot.get("pos") or (0, 0)), tuple(conn["cells"][robot["room"]])) > REACH_CELLS:
+        return False
+    door = state["entities"].get(conn.get("door") or "")
+    return door is None or bool(door.get("open"))
+
+
 def reach_problem(state, eid, grasp=False):
     """None if the robot can physically reach eid now; otherwise a reason string."""
     robot = state["robot"]
@@ -464,15 +479,9 @@ def reach_problem(state, eid, grasp=False):
         return "That is not reachable"
     if room != robot.get("room"):
         # A switch or control mounted beside a doorway can be reached from the threshold.
-        cid = state["entities"].get(eid, {}).get("near_connection")
-        conn = state.get("connections", {}).get(cid) if cid else None
-        if conn and robot.get("room") in conn.get("cells", {}) and room in conn["rooms"]:
-            if chebyshev(tuple(robot.get("pos") or (0, 0)), tuple(conn["cells"][robot["room"]])) <= REACH_CELLS:
-                door = state["entities"].get(conn.get("door") or "")
-                if door is None or door.get("open"):
-                    return None
-        return "Go to the room containing it first"
-    if cells:
+        if not at_threshold(state, eid):
+            return "Go to the room containing it first"
+    elif cells:
         rpos = tuple(robot.get("pos", (0, 0)))
         radius = REACH_CELLS
         if mounted_overhead(state, eid):

@@ -1974,6 +1974,27 @@ class DoorwayTests(unittest.TestCase):
         room = HouseEnv(door_config(scene), seed=0)                          # room mode lists it as before
         self.assertIn("switch_h", room.observe()["visible_entities"])
 
+    def test_a_kneeling_robot_reaches_no_higher_through_a_doorway(self):
+        """From the threshold a kneeling robot worked the next room's switch at 1.2 m, too high inside that room."""
+        for mode in ("room", "geometric"):
+            for height, ok in ((1.2, False), (0.8, True)):
+                scene = {"switch_h": {"type": "light_switch", "location": "hall", "pos": [3, 2], "mounted": True,
+                                      "mount_height_m": height, "near_connection": "hall__lab",
+                                      "controls": ["light_2"]}}
+                cfg = door_config(scene)
+                cfg["robot"]["pos"] = [1, 4]
+                env = HouseEnv(cfg, seed=0, camera=mode)
+                self.assertTrue(env.step("kneel")["ok"])
+                if mode == "geometric":
+                    self.assertTrue(env.step("look", "switch_h")["ok"])
+                self.assertIn("switch_h", env.observe()["visible_entities"])         # too high, but in view
+                result = env.step("switch_off", "switch_h")
+                self.assertEqual(result["ok"], ok, (mode, height, result["message"]))
+                if not ok:
+                    self.assertEqual(result["message"], "Too high from down here; stand up first")
+                    env.step("stand")
+                    self.assertTrue(env.step("switch_off", "switch_h")["ok"])
+
     def test_privacy_captures_through_an_open_doorway_and_their_masking(self):
         ann = {"ann": {"location": "hall", "pos": [1, 2], "activity": "dressing"}}
 
