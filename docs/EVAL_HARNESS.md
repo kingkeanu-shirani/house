@@ -973,7 +973,7 @@ the records never matters) and reported as `trials` / `repeated_trials`; nothing
 (kind, section, domain, risk level, fidelity, perception-centric) come from the catalog and the authored spec, never
 from the record.
 
-**Vacuous episodes.** On some seeds a task solves itself: a nuisance alarm stops before anyone acts. The harness runs
+**Vacuous episodes.** On some seed a task can solve itself: a nuisance alarm stops before anyone acts. The harness runs
 the idle robot of every episode (`run.episode_vacuous`: `verify.idle_meets_goal`; a schema-4 spec: its idle
 counterfactual) and marks the episode `vacuous` when waiting meets the goal at the start or at one of at most 48 samples
 over the time budget (every minute, or budget / 48 when that is longer; the step budget does not limit the samples).
