@@ -835,6 +835,14 @@ class InventoryTests(unittest.TestCase):
             refused(self, env, verb, category="argument", **args)
         self.assertEqual(shop["open"], {milk: 2})
 
+    def test_a_vowel_sign_is_a_part_of_the_name(self):
+        """Hindi for water and to drink, Thai for water and rice field: they differ in signs that are no letters."""
+        from house_sim.systems.admin_inventory.common import slug
+        names = ["\u092a\u093e\u0928\u0940", "\u092a\u0940\u0928\u093e", "\u0e19\u0e49\u0e33", "\u0e19\u0e33"]
+        self.assertEqual([slug(name) for name in names], names)
+        self.assertEqual(slug("Cafe\u0301 au lait"), slug("CAF\u00c9 (au lait)"))      # one accent, typed two ways
+        self.assertEqual([slug(text) for text in ("\u2764\ufe0f", "_-_", None)], ["", "", ""])    # a heart is no name
+
     def test_a_partial_purchase_keeps_what_was_said_of_it(self):
         # admin-29: with bought less than qty the substitution and the note were dropped
         env, b, r = build(SHELF, require=())

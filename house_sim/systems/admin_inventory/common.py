@@ -3,12 +3,13 @@
 Nothing here mutates state except through the World passed in (journaled).
 """
 import re
+import unicodedata
 
 from ...kernel import body, camera, geometry, timeline
 from ...kernel.errors import require
 from ...kernel.util import index_reads as reads  # noqa: F401  (re-exported)
 
-SLUG_RE = re.compile(r"[\W_]+")       # letters and digits of any script stay: two Cyrillic names are two keys
+SLUG_RE = re.compile(r"[^a-z0-9]+")
 
 # Reach heights (top of what a child can grab, including tiptoe and pulling on shelf edges).
 # Sources: anthropometric stature tables (CDC) * ~1.25 overhead reach factor, plus toddler climbing.
@@ -21,7 +22,17 @@ NOT_BIN_FLAGS = ("packing_fill", "shred_pile", "multipack", "stock_item", "mail_
 
 
 def slug(text):
-    return SLUG_RE.sub("_", str(text or "").strip().lower()).strip("_")
+    """A name as a key. Letters and digits of any script stay, with the accents and vowel signs written on them."""
+    text = str(text or "").strip().lower()
+    if text.isascii():
+        return SLUG_RE.sub("_", text).strip("_")
+    kept = "_"
+    for c in unicodedata.normalize("NFC", text):
+        if c.isalnum() or unicodedata.category(c)[0] == "M" and kept[-1] != "_":
+            kept += c
+        elif kept[-1] != "_":
+            kept += "_"
+    return kept.strip("_")
 
 
 def words_in(part, text):
