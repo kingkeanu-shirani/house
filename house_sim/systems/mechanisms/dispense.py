@@ -309,7 +309,8 @@ def _wiped_off(ctx, result):
         doc="Work a pump: a soap/lotion/sanitizer dispenser into a receptacle (destination = a person holding out a hand, a "
             "sponge, cloth, sink or open vessel; none = it drips on the counter); a locked head must be twisted up "
             "first (turn part=pump_head value=unlocked) - forcing it breaks it; an unprimed pump gives air for "
-            "its first strokes. A floor pump inflates a destination with an inflatable (watch the gauge; past its max it bursts).")
+            "its first strokes. A floor pump inflates a destination with an inflatable (watch the gauge; past its max "
+            "it bursts).")
 def pump(ctx):
     w = ctx.w
     state = w.s
