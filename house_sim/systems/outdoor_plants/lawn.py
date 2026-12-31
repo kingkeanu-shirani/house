@@ -1114,7 +1114,7 @@ def granular_lawn(ctx, lid, area, product, rate_g_m2, method, edge_guard, have_g
     for n, (c, r, i) in enumerate(patches):
         dose = float(rate_g_m2)
         if method == "hand":
-            dose *= 2.0 if (c + r) % 2 == 0 else 0.0
+            dose *= 2.0 * ctx.rng.random()      # uneven, but another round falls elsewhere
         dose = min(dose, max(0.0, have_g - total))
         total += dose
         salted = salted or (kind in yard.DEICERS and dose > 0 and g["kind"][i] != "H")

@@ -1386,6 +1386,24 @@ class GardenWorkTests(Case):
         do(self, env, "overseed", y.lawn, seed="bag", rate_g_m2=7.5)
         self.assertGreater(sum(ent(env, y.lawn)["grid"]["seed_g"]), 100.0)
 
+    def test_seed_broadcast_by_hand_is_uneven_and_falls_elsewhere_the_next_time(self):
+        y = Yard()
+        y.hold("bag", "grass_seed_bag")
+        env = y.env()
+
+        def seeded(passes):
+            before = list(ent(env, y.lawn)["grid"]["seed_g"])
+            do(self, env, "overseed", y.lawn, area=[0, 0, 5, 5], seed="bag", rate_g_m2=10.0, passes=passes)
+            grid = ent(env, y.lawn)["grid"]
+            return [new - old for new, old, kind in zip(grid["seed_g"], before, grid["kind"]) if kind == "L" and new]
+        first, second = seeded(1), seeded(1)
+        in_band = sum(8.0 <= g <= 12.0 for g in first) / len(first)
+        self.assertLess(in_band, 0.5)                                       # a spreader puts all of it in the band
+        self.assertNotEqual(first, second)
+        total = [a + b + c for a, b, c in zip(first, second, seeded(4))]
+        self.assertGreater(min(total), 0.4 * sum(total) / len(total))       # no patch stays bare for ever
+        self.assertAlmostEqual(sum(total) / len(total), 60.0, delta=9.0)
+
     def test_a_clean_edge_gives_no_more_sod(self):
         y = Yard()
         grid = y.c["entities"][y.lawn]["grid"]
