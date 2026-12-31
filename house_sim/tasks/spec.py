@@ -827,13 +827,15 @@ def unread_problems(spec):
 
 
 def variant_key_problems(spec):
-    """A wrong plan's "variants" names variants the spec has; a variant carries only spec keys, "+<key>" appends,
-    "name" and "branch" (any schema: merge would keep a misspelt key nothing reads)."""
+    """A wrong plan's "variants" names variants the spec has, one of them a variant that gets the plan (else it never
+    runs); a variant carries only spec keys, "+<key>" appends, "name" and "branch" (any schema: merge would keep a
+    misspelt key nothing reads)."""
+    variants = [(i, v) for i, v in enumerate(spec.get("variants") or ()) if isinstance(v, dict)]
     n = len(spec.get("variants") or ())
     problems = []
-    lists = [spec.get("wrong")] + [v.get(k) for v in spec.get("variants") or () if isinstance(v, dict)
-                                   for k in ("wrong", "+wrong")]
-    for items in lists:
+    lists = [([i for i, v in variants if "wrong" not in v], spec.get("wrong"))] + [
+        ([i], v.get(k)) for i, v in variants for k in ("wrong", "+wrong")]
+    for getting, items in lists:
         for item in items or ():
             values = item.get("variants") if isinstance(item, dict) else None
             if isinstance(values, list) and any(isinstance(v, int) and not isinstance(v, bool) and v >= n
@@ -842,6 +844,9 @@ def variant_key_problems(spec):
                     item.get("name"), n)
                 if problem not in problems:
                     problems.append(problem)
+            elif isinstance(values, list) and values and not any(i in values for i in getting):
+                problems.append("wrong plan {!r} never runs: it names the variants {}, and only the variants {} get it"
+                                .format(item.get("name"), values, getting))
     for index, variant in enumerate(spec.get("variants") or ()):
         if not isinstance(variant, dict):
             problems.append("variant {} is an object".format(index))

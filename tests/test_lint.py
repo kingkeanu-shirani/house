@@ -991,6 +991,21 @@ class RunAFindingTests(unittest.TestCase):
         for problem in lint.run(spec, None):
             self.assertEqual(set(problem), {"id", "severity", "message"})
 
+    def test_a_wrong_plan_that_no_variant_runs_is_named(self):
+        def problems(base, own, key="+wrong"):
+            spec = book_spec(variants=[{"title": "a"}, {"title": "b"}])
+            plan = spec["wrong"][0]
+            spec["wrong"] += [dict(plan, name="base", variants=base)] if base else []
+            spec["variants"][1][key] = [dict(plan, name="own", variants=own), plan, dict(plan, name="other")]
+            return [p for p in spec_mod.check_structure(spec) if "never runs" in p]
+        self.assertEqual(problems([1], [1]), [])
+        self.assertEqual(problems([0, 1], [0, 1]), [])
+        self.assertEqual(problems([0], [0]), ["wrong plan 'own' never runs: it names the variants [0], and only the "
+                                              "variants [1] get it"])
+        # variant 1 replaces the base's list, so a base plan for variant 1 is nobody's
+        self.assertEqual(problems([1], [1], "wrong"), ["wrong plan 'base' never runs: it names the variants [1], and "
+                                                       "only the variants [0] get it"])
+
     # A-gaming-13: the bare pattern inv: passed L-EXPECT and matched every invariant label
 
     def test_a_gaming_13_an_inv_pattern_names_a_whole_invariant(self):
