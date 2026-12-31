@@ -1072,6 +1072,26 @@ class HotAndCold(unittest.TestCase):
                                        liters + (given - beside) / 1000.0, delta=0.002)
 
 
+class WaterHeater(unittest.TestCase):
+    def test_the_tank_heats_and_cools_the_same_however_the_time_is_cut(self):
+        for start, setpoint, props in ((30.0, 49.0, {"fuel": "electric", "recovery_kw": 4.5, "powered": True}), (60.0, 49.0, {}),
+                                       (45.0, 49.0, {"tankless": True, "broken": False})):
+            ends = []
+            for waits in ([600], [1] * 600):
+                m = Mini()
+                m.add("heater", "water_heater", "basement", pos=[3, 3], tank_temp_c=start, tank_l=180.0,
+                      settings={"temp_c": setpoint}, **props)
+                e = m.env(room="basement", pos=(1, 1))
+                if props.get("tankless"):
+                    e.world.sec("utilities")["gas"] = False
+                for seconds in waits:
+                    wait(self, e, seconds)
+                ends.append(ent(e, "heater")["tank_temp_c"])
+            with self.subTest(start=start, props=props):
+                self.assertGreater(abs(ends[0] - start), 0.1)
+                self.assertAlmostEqual(ends[0], ends[1], delta=0.1)
+
+
 class DocumentedVerbs(unittest.TestCase):
     def test_a_dispenser_fill_stops_at_the_line_or_the_brim(self):
         def level(**kw):
