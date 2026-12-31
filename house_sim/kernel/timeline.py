@@ -1165,7 +1165,7 @@ def fire_orders(env):
     realism = getattr(env, "realism", None)
     now = state["time_s"]
     for i, order in enumerate(state.get("orders", [])):
-        if order.get("fired") and not order.get("persistent"):
+        if order.get("fired") and not order.get("persistent") and not order.get("due"):
             continue
         expires = order.get("expires_s")
         if expires is not None and now >= float(order.get("created_s", 0.0)) + float(expires) - 1e-9:

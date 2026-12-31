@@ -468,6 +468,20 @@ class AutoOrderTests(unittest.TestCase):
         self.assertEqual(env.world.s["order_log"][0]["t"], start)
         self.assertFalse(env.world.s["orders"][0]["due"])
 
+    def test_a_firing_that_waits_for_an_idle_moment_is_dropped_when_its_order_expires(self):
+        """A one-shot order ran long after it had expired; a persistent one did not."""
+        for persistent in (False, True):
+            for busy_until, runs in ((30, 1), (100, 0)):
+                with self.subTest(persistent=persistent, busy_until=busy_until):
+                    env = env_of()
+                    self.watch(env, {"path": "time_s", "op": "gte", "value": 5}, [{"action": "announce", "text": "x"}],
+                               persistent=persistent, expires_s=60)
+                    while env.world.s["time_s"] < busy_until:
+                        env.step("look")
+                    env.step("wait", seconds=5)
+                    self.assertEqual(len(env.world.s.get("order_log", ())), runs)
+                    self.assertEqual(bool(env.world.s["orders"][0].get("expired")), not runs)
+
     def test_max_runs_cooldown_and_expiry(self):
         toggles = [{"at_s": t, "changes": {"entities.box.open": i % 2 == 0}} for i, t in enumerate(range(15, 1200, 60))]
         env = env_of(events=toggles)
