@@ -438,7 +438,10 @@ Approximations to know about:
 * A cord or cable pulls out only when the robot carries one end in its hands: what rides on a cart or on furniture it
   pushes keeps its plugs and links however far it goes, and a device set down within arm's reach is not measured against
   its data or charging cable again. The Ethernet cable between modem and router does nothing: the house stays online with
-  it pulled.
+  it pulled. Jumper cables clamped to a car and the connector of a car's wall charger stay in their room, but inside it
+  their length is asked only when a clamp or the connector goes on.
+* A car leaves a garage only through an open garage door, but comes home into the garage through a shut one: whoever
+  drives is taken to work the opener. A wheel that was taken off cannot be put back on: only a compact spare is mounted.
 * Old tank water keeps its age and bacteria when it is poured into a jug and back, but not when it goes through a plugged
   sink or is scooped; boiling it in between does not clean it. Things other than vents recorded under a piece of
   furniture (a coin under a sofa) still move along when it is pushed.
