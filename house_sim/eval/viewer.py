@@ -544,6 +544,8 @@ def _from_log(data, items, name, path, record, private=None):
     if record is None:
         record = _sibling_record(path)
     meta = _merge_meta(record, data.get("episode"), data.get("meta"), data)
+    if record is not None and record.get("success") is not None:
+        meta["success"] = record["success"]     # the claim the leaderboard counts; what happened is the log's to say
     records, done, skipped = [], False, 0
     for item in items:
         if not isinstance(item, dict):

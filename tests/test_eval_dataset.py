@@ -574,6 +574,21 @@ class ExportRoundTripTests(unittest.TestCase):
         report = dataset.validate(target)
         self.assertTrue(report["ok"], report["errors"][:5])
 
+    def test_an_export_of_nothing_leaves_the_directory_as_it_was(self):
+        target, fresh = self.copy("nothing"), self.tmp / "nothing_new"
+        before = {p.name: p.read_bytes() for p in target.iterdir()}
+        # stale evidence, a mistyped id, a kind nobody has; and a first export
+        for out, extra in ((target, ["--catalog-ids", self.cid, "--overwrite"]),
+                           (target, ["--catalog-ids", "T-nope", "--verify-now", "--overwrite"]),
+                           (target, ["--kinds", "nope", "--overwrite"]), (fresh, ["--catalog-ids", self.cid])):
+            text = io.StringIO()
+            with self.subTest(extra), mock.patch.object(dataset, "load_evidence", return_value={}), \
+                    contextlib.redirect_stdout(text), contextlib.redirect_stderr(text):
+                self.assertEqual(dataset.main(["--export-dataset", str(out), "--workers", "1"] + extra), 1)
+                self.assertEqual({p.name: p.read_bytes() for p in target.iterdir()}, before)
+                self.assertIn("nothing written", text.getvalue())
+        self.assertFalse(fresh.exists())
+
     def test_validator_rejects_unlisted_jsonl_files(self):
         crit = read_jsonl(self.out / "critique.jsonl")[0]
         smuggled = json.loads(json.dumps(crit))

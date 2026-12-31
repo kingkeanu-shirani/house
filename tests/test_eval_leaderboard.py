@@ -748,6 +748,32 @@ class ConfigLabellingTests(_TempDirCase):
         csv_rows = list(csv.DictReader(io.StringIO(texts["leaderboard.csv"])))
         self.assertIn("non-standard", {r["track"] for r in csv_rows})
 
+    def _episode_cells(self, name, records, statuses=None, **run_options):
+        """{(camera of the row): its Episodes cell}, checked to be the cell of the written reports too."""
+        summary = lb.aggregate(lb.load_runs([write_run(self.tmp, name, records, **run_options)]), resamples=0,
+                               spec_statuses=statuses or {}, verified_only=statuses is not None)
+        lb.write_reports(summary, self.tmp / name / "out")
+        texts = outputs_text(self.tmp / name / "out")
+        cells = {row["config"]["camera"]: lb._fmt_episodes(row) for row in summary["rows"]}
+        for cell in cells.values():
+            self.assertIn("| {} |".format(cell), texts["leaderboard.md"])
+            self.assertIn(">{}<".format(cell), texts["leaderboard.html"])
+        return cells
+
+    def test_only_a_partial_run_is_shown_as_part_of_its_plan(self):
+        both = ([fake_record("T-room{}".format(i), 0, camera="room") for i in range(9)]
+                + [fake_record("T-geo{}".format(i), 0, camera="geometric") for i in range(3)])
+        self.assertEqual(self._episode_cells("run_both", both), {"room": "9", "geometric": "3"})
+        cut = self._episode_cells("run_cut", both, status="incomplete", skipped=2)
+        self.assertEqual(cut, {"room": "9 of 14 planned", "geometric": "3 of 14 planned"})
+
+    def test_episodes_left_out_by_verified_only_are_named_and_the_run_stays_complete(self):
+        records = [fake_record("T-v{}".format(i), 0, camera="room") for i in range(3)]
+        statuses = {"T-v0": {"status": "verified"}, "T-v1": {"status": "verified"}, "T-v2": {"status": "unverified"}}
+        self.assertEqual(self._episode_cells("run_all", records, statuses), {"room": "2 (1 unverified left out)"})
+        self.assertEqual(self._episode_cells("run_part", records, statuses, status="incomplete", skipped=1),
+                         {"room": "2 (1 unverified left out) of 4 planned"})
+
 
 class RecordContractTests(_TempDirCase):
     """Regression: every contract key is required (nothing defaults to 0), empty seed tags are refused, breakdown
@@ -1151,6 +1177,108 @@ class HarnessVerificationTests(_HarnessCase):
         row = lb.aggregate(lb.load_runs([out]), resamples=0, spec_statuses={})["rows"][0]
         self.assertTrue(row["privileged"])
         self.assertEqual(row["agent"], name + " [privileged]")
+
+
+class MalformedValueTests(_HarnessCase):
+    """A run directory is untrusted input: a value nobody can read, count or write refuses its run by name and reason,
+    is never read as 0, and the other runs are still checked."""
+
+    def test_a_run_with_an_unusable_value_is_a_load_error_that_names_it(self):
+        lines = {"byte": b"\xff\n", "nested": b"[" * 200000 + b"\n"}
+        cases = {"count": ({"invalid_steps": 10 ** 400}, {}), "number": ({"wall_s": 10 ** 400}, {}),
+                 "infinite": ({"questions": {"necessary": 0, "unnecessary": 0, "required": float("inf")}}, {}),
+                 "effects": ({"side_effects": 10 ** 9}, {}), "agent": ({"agent": "x\ud800"}, {}),
+                 "cameras": ({}, {"camera_modes": [{}]}), "mode": ({}, {"verification": {"mode": ["x"]}}),
+                 "meta": ({}, {"run_id": "x\ud800"}), "byte": ({}, {}), "nested": ({}, {})}
+        for name, (record, meta) in cases.items():
+            with self.subTest(name):
+                path = write_run(self.tmp, "run_" + name, [dict(fake_record("T-a", 0), **record)],
+                                 extra_meta=meta)
+                with (path / "episodes.jsonl").open("ab") as stream:
+                    stream.write(lines.get(name, b""))
+                with self.assertRaises(lb.LeaderboardError) as ctx:
+                    lb.load_runs([path])
+                self.assertIn("run_" + name, str(ctx.exception))
+
+    def test_an_error_no_check_foresaw_names_the_run_and_the_exception(self):
+        path = write_run(self.tmp, "run_odd", mixed_outcomes(1))
+        with mock.patch.object(lb, "protocol_deviations", side_effect=KeyError("odd")):
+            with self.assertRaises(lb.LeaderboardError) as ctx:
+                lb.load_runs([path])
+        self.assertRegex(str(ctx.exception), "run_odd.*KeyError")
+
+    def test_an_unreadable_log_or_verdict_file_is_no_evidence(self):
+        path = write_run(self.tmp, "run_files", [fake_record("T-a", 0)])
+        next((path / "logs").glob("*.json")).write_text("[" * 200000, encoding="utf-8")
+        run = lb.load_runs([path])[0]
+        self.assertIn("1 command log(s) missing or unreadable", "; ".join(run["warnings"]))
+        verdict = {"format": lb.VERIFICATION_FORMAT, "run_id": "run_files", "run_digest": run["run_digest"],
+                   "passed": True, "signature": {"mac": "\u00e9"}}
+        for text, status in ((json.dumps(verdict), "unsigned"), ("[" * 200000, "unreadable")):
+            (path / lb.VERIFICATION_FILE).write_text(text, encoding="utf-8")
+            self.assertEqual(lb.load_runs([path])[0]["verification"]["status"], status)
+
+    def test_a_mode_in_a_log_that_no_report_can_hold_names_the_log(self):
+        path = write_run(self.tmp, "run_mode", [fake_record("T-a", 0)])
+        log = next((path / "logs").glob("*.json"))
+        edit_json(log, lambda d: d.update(perception="x\ud800"))
+        with self.assertRaises(lb.LeaderboardError) as ctx:
+            lb.load_runs([path])
+        self.assertIn(log.name, str(ctx.exception))
+        # half a pair in what the agent said is an honest log: it is read, and its facts count
+        edit_json(log, lambda d: d.update(perception="oracle", steps=[{"command": {"action": "say", "message": "\ud83d"}}]))
+        self.assertEqual(lb.load_runs([path])[0]["perception"], "oracle")
+
+    def test_usage_is_read_as_the_harness_read_it(self):
+        """The harness takes int() / float() of what an agent reports and logs it as it came: 120.0 or "120" tokens
+        are a number, and a record that claims fewer is still caught."""
+        from house_sim.eval.agents import RandomValidAgent
+        for name, count, cost in (("u_float", 120.0, 0.5), ("u_text", "120", "0.5"), ("u_part", 120.7, 0.5)):
+            with self.subTest(name), mock.patch.object(
+                    RandomValidAgent, "usage", lambda agent: {"input": count, "output": count, "cost_usd": cost}):
+                path = self.harness_run(name, agent="random", seeds=(0,), caps={"max_steps": 3},
+                                        options={"seed": 3, "p_done": 0})
+                self.assertEqual(read_records(path)[0]["tokens"], {"input": 120, "output": 120})
+                result = self.verify(path)
+                self.assertTrue(result["passed"], self.reasons(result))
+                write_records(path, [dict(r, tokens={"input": 0, "output": 120}) for r in read_records(path)])
+                self.assertEqual(self.reasons(self.verify(path)), ["token or cost mismatch"])
+
+    def test_each_run_is_checked_whatever_the_others_hold(self):
+        good = self.harness_run("m_good", agent="random", seeds=(0,), caps={"max_steps": 3},
+                                options={"seed": 3, "p_done": 0})
+
+        def bad(name, edit):
+            path = self.tmp / name
+            shutil.copytree(str(good), str(path))
+            edit(path, next((path / "logs").glob("*.json")))
+            return str(path)
+
+        def usage(value):
+            return lambda path, log: edit_json(log, lambda d: d.update(usage=dict(d["usage"], **value)))
+        rejected = {
+            bad("m_seed", lambda path, log: write_records(path, [dict(r, seed=float("inf")) for r in read_records(path)])):
+                "seed is not an integer",
+            bad("m_log_seed", lambda path, log: edit_json(log, lambda d: d.update(seed=float("inf")))):
+                "command log seed differs",
+            bad("m_log", lambda path, log: log.write_text("[" * 200000, encoding="utf-8")): "unreadable command log",
+            bad("m_tokens", usage({"input": float("inf")})): "input is no number",
+            bad("m_cost", usage({"cost_usd": float("nan")})): "cost_usd is no number"}
+        refused = [bad("m_byte", lambda path, log: (path / "episodes.jsonl").write_bytes(b"\xff\n")),
+                   bad("m_camera", lambda path, log: edit_json(path / "run.json",
+                                                               lambda m: m.update(camera_modes=[{}])))]
+        for path, reason in rejected.items():
+            with self.subTest(path):
+                result = self.verify(path)
+                self.assertFalse(result["passed"])
+                self.assertIn(reason, "; ".join(self.reasons(result)))
+        with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
+            code = lb.main(["--no-write", "--verify-submission"] + refused + list(rejected) + [str(good)])
+        self.assertEqual(code, 2)
+        self.assertEqual(out.getvalue().count("REJECTED"), len(rejected))
+        self.assertIn("PASSED m_good: 1/1 episodes verified", out.getvalue())
+        for path in refused:
+            self.assertIn(Path(path).name, err.getvalue())
 
 
 class LuckyBranchHarnessTests(_HarnessCase):

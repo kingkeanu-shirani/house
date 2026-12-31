@@ -1152,7 +1152,8 @@ def export(out_dir, formats=FORMATS, split="train", seeds_per_entry=2, max_pairs
 
     out_dir must be missing or empty. overwrite=True replaces a previous export there: manifest.json and every
     <format>.jsonl (including formats not written this time) are deleted first; a directory holding anything else
-    is refused, so the result never mixes files from different exports.
+    is refused, so the result never mixes files from different exports. An export without a single record writes nothing
+    and leaves the directory as it was (the returned manifest says why).
 
     Only specs with current passing verification are used: evidence in reports/verification.jsonl for the current
     code fingerprint and spec hash, or, with verify_now=True, house_sim.tasks.verify.verify_many on the dev seeds now
@@ -1242,9 +1243,6 @@ def export(out_dir, formats=FORMATS, split="train", seeds_per_entry=2, max_pairs
                          "formats": formats, "spec_hash": shash, "fingerprint": current, "harness_fingerprint": harness,
                          "perception_fingerprint": perception_fp})
     results = _run_jobs(jobs, workers, progress)
-    _check_out_dir(out, overwrite)          # again: something may have been written there meanwhile
-    _clear_dataset_files(out)               # manifest first, then every format file (also those not rewritten now)
-    out.mkdir(parents=True, exist_ok=True)
     per_format, skipped, warnings = {f: [] for f in formats}, [], Counter()
     entries, dropped = OrderedDict(), 0
     for result in results:
@@ -1253,7 +1251,7 @@ def export(out_dir, formats=FORMATS, split="train", seeds_per_entry=2, max_pairs
         dropped += result["dropped"]
         for fmt in formats:
             per_format[fmt].extend(result["records"][fmt])
-    manifest_formats, size = {}, {"total_records": 0, "total_bytes": 0, "mean_record_bytes": {}, "max_record_bytes": {}}
+    kept = {}
     for fmt in formats:
         unique, seen, duplicates = [], set(), 0
         for record in per_format[fmt]:
@@ -1266,7 +1264,15 @@ def export(out_dir, formats=FORMATS, split="train", seeds_per_entry=2, max_pairs
         capped = 0
         if fmt in PAIR_FORMATS and max_pairs is not None:
             unique, capped = _cap(unique, int(max_pairs))
-        info = _write_jsonl(out / (fmt + ".jsonl"), unique)
+        kept[fmt] = unique, duplicates, capped
+    anything = any(unique for unique, _, _ in kept.values())
+    if anything:                                # else a previous export stays: there is nothing to put in its place
+        _check_out_dir(out, overwrite)          # again: something may have been written there meanwhile
+        _clear_dataset_files(out)               # manifest first, then every format file (also those not rewritten now)
+        out.mkdir(parents=True, exist_ok=True)
+    manifest_formats, size = {}, {"total_records": 0, "total_bytes": 0, "mean_record_bytes": {}, "max_record_bytes": {}}
+    for fmt, (unique, duplicates, capped) in kept.items():
+        info = _write_jsonl(out / (fmt + ".jsonl") if anything else os.devnull, unique)
         manifest_formats[fmt] = {"file": fmt + ".jsonl", "records": len(unique), "bytes": info["bytes"], "sha256": info["sha256"],
                                  "duplicates_removed": duplicates, "capped": capped}
         size["total_records"] += len(unique)
@@ -1296,7 +1302,8 @@ def export(out_dir, formats=FORMATS, split="train", seeds_per_entry=2, max_pairs
                   "drop_kinds": sorted(DROP_LEAKS), "episodes_dropped": dropped, "warnings": dict(warnings)},
         "provenance": PROVENANCE, "license": LICENSE,
     }
-    (out / MANIFEST).write_text(json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    if anything:
+        (out / MANIFEST).write_text(json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
     return manifest
 
 
@@ -1885,7 +1892,8 @@ def _parser():
 
 
 def _print_manifest(manifest, out):
-    print("dataset written to {} (code {}, harness {}, perception {})".format(
+    done = "dataset written to {}" if manifest["size"]["total_records"] else "no records: nothing written, {} is as it was"
+    print((done + " (code {}, harness {}, perception {})").format(
         out, manifest["code_fingerprint"][:12], manifest["harness_fingerprint"][:12], manifest["perception_fingerprint"][:12]))
     ver = manifest["verification"]
     print("  specs: {} selected, {} verified ({}), {} exported".format(manifest["counts"]["entries_selected"], len(ver["verified"]),

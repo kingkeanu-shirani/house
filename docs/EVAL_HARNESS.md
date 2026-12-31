@@ -926,7 +926,11 @@ python -m house_sim --verify-submission RUN_DIR [RUN_DIR ...] [--allow-mixed] [-
 ```
 
 Everything inside a run directory (run.json, episodes.jsonl, logs, transcripts, `submission_verification.json`) is
-treated as untrusted input written by the submitter.
+treated as untrusted input written by the submitter. A value that cannot be read, counted or written (an infinite
+count, broken UTF-8, half a surrogate pair anywhere but in what the agent said, nesting too deep to read) refuses its run
+with the reason and is never read as 0; an error no check foresaw does too, with its type. Usage figures are read as the
+harness reads an agent's (`int()` / `float()`). `--verify-submission` then goes on with the other runs (exit 0 when
+all passed, 1 when one was rejected, 2 when one could not be checked).
 
 **Loading** (`load_runs`). Runs with different code fingerprints (`house_sim.audit.fingerprint()`, simulation code
 and data only), harness fingerprints (`harness_fingerprint()`, the digest of `house_sim/eval/**`), test commitment
@@ -959,8 +963,9 @@ Every deviation is a label on the row (`random [oracle perception]`, `mock [no r
 are never merged. Rows are ranked within (split, track): **standard**; **non-standard** (done protocol off, changed
 protocol caps, incomplete runs); **privileged** (a privileged agent or non-realistic perception). The markdown and
 HTML reports and the CLI show a rank only on test-split rows outside the privileged track (the JSON keeps every row's
-rank). The Protocol column lists the deviations, the Episodes column shows `N of M planned` for partial runs, and
-each row lists its runs' status and planned / run / skipped counts. Repeated trials of one episode (`--seeds 0 0 0`,
+rank). The Protocol column lists the deviations, the Episodes column shows `N of M planned` on the rows of a partial
+run (M is the whole run's plan) and how many episodes `--verified-only` left out, and each row lists its runs' status
+and planned / run / skipped counts. Repeated trials of one episode (`--seeds 0 0 0`,
 or the same episodes in two runs of one config) are averaged per episode (each episode weighs the same, the order of
 the records never matters) and reported as `trials` / `repeated_trials`; nothing is "first one wins". Breakdowns
 (kind, section, domain, risk level, fidelity, perception-centric) come from the catalog and the authored spec, never
