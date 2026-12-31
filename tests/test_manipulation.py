@@ -2958,6 +2958,13 @@ class CrossDomainRoundTests(unittest.TestCase):
             x0, y0 = MC.floor_xy(rec)
             swept = path_cells(rec, x0, y0, out["target"][0] * MC.CELL, out["target"][1] * MC.CELL)
             self.assertTrue(all(geometry.chebyshev(c, (4, 5)) > 1 for c in swept), out)
+        # nor over a rug, which curls up under what slides across it
+        m = Mini()
+        m.add("chair", "chair", "living", pos=[4, 5])
+        m.add("rug", "rug", "living", pos=[2, 5], size_m=[0.5, 1.5, 0.01])
+        ctx = SetupCtx(m.c, default_registry(), random.Random(3), 3, {})
+        ways = {SCENARIO_HELPERS["manipulation.clear_target"](ctx, item="chair")["target_direction"] for _ in range(20)}
+        self.assertEqual(ways, {"north", "south", "east"})
         # walls of furniture on every side: the chair is moved somewhere with a straight run
         m = Mini()
         m.add("chair", "chair", "living", pos=[4, 5])
