@@ -1234,8 +1234,10 @@ class LidTests(unittest.TestCase):
         h = House()
         h.add("jar", "screw_lid_jar", "counter", liquid="water", liquid_l=0.3)
         h.add("bead", "generic_item", "jar", relation="in", label="bead", size_m=[0.01, 0.01, 0.01])
+        h.add("bag", "generic_item", "counter", label="cloth bag", container=True, accepts_items=True, soft_sided=True,
+              capacity_l=15.0, size_m=[0.4, 0.3, 0.4])
         turned = [("set_orientation", {"orientation": "upside_down"}), ("flip", {}), ("shake", {}),
-                  ("tilt", {"angle_deg": 85})]
+                  ("tilt", {"angle_deg": 85}), ("pack", {"destination": "bag"})]
         for verb, args in turned + [("walk_to", {"cell": [1, 4]})]:
             for turns in ((0.9,), (0.9, -1.0), ()):                          # loosened; and tightened again; untouched
                 e = h.env(room="kitchen", pos=(1, 1))

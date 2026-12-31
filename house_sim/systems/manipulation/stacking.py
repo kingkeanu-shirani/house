@@ -36,7 +36,7 @@ import math
 from ...kernel import body as kbody, geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import contain, impact as kimpact, statics as kstatics, support as ksupport
+from ...kernel.phys import contain, impact as kimpact, liquids as kliquids, statics as kstatics, support as ksupport
 from ...kernel.plugins import ACTIONS, AFTER, BEFORE, hook, system
 from ..core import check_discard, fit_instead, place_item, release_from_hands, shelf_index, support_failed, take_hold
 from . import common as C
@@ -1123,7 +1123,7 @@ def register_packed(ctx, eid, container, orientation=None):
                 kimpact.crush(w, other, load)
     # unsealed liquids leak onto the contents when packed on their side or upside down (the kernel's tip rule while the
     # open_spill law is deferred; it spills them at settle once active) or squeezed into a soft-sided bag
-    if C.num(rec.get("liquid_l")) > 0 and not C.container_closed(rec):
+    if C.num(rec.get("liquid_l")) > 0 and not kliquids.leak_tight(rec):
         if orientation == "on_edge" or orientation in ("on_side", "upside_down") and not C.kernel_owns("open_spill"):
             C.spill_liquid(w, eid, C.tip_spill_l(rec, orientation), onto_surface=container)
         elif orientation == "flat" or crec.get("soft_sided"):
