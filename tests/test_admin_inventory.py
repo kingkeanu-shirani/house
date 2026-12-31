@@ -960,6 +960,18 @@ class RestockTests(unittest.TestCase):
         self.assertEqual(ent(env, out["took"])["sheets_count"], 50)
         self.assertEqual(ent(env, b["ream"])["units_count"], 450)
 
+    def test_sheets_taken_off_a_damp_stack_are_damp(self):
+        # admin-24: they were dry and flat, and fed a printer that jams on the stack they came from
+        for var, type_, props in (("stack", "paper_stack", {"crumpled": True}), ("ream", "paper_ream", {"open": True})):
+            env, b, r = build(DESK_DOC[:1] + [{"op": "spawn", "var": var, "type": type_, "on": "{desk}",
+                                               "props": dict({"wetness": 0.6}, **props)}, {"op": "robot", "near": "{desk}"}])
+            took = msg(ok(self, env, "take_unit", b[var], count=5))["took"]
+            self.assertEqual((ent(env, took)["wetness"], ent(env, took)["crumpled"]), (0.6, var == "stack"))
+        env, b, r = build(DESK_DOC[:1] + [{"op": "spawn", "var": "stack", "type": "paper_stack", "on": "{desk}"},
+                                          {"op": "robot", "near": "{desk}"}])
+        took = msg(ok(self, env, "take_unit", b["stack"], count=5))["took"]
+        self.assertFalse(ent(env, took).get("wetness") or ent(env, took)["crumpled"])
+
     def _holder(self, remaining):
         return build([{"op": "room", "var": "bath", "type": "bathroom"},
                       {"op": "spawn", "var": "holder", "type": "toilet_paper_holder", "mount": "{bath}", "height": 0.66,
