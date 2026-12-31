@@ -848,8 +848,9 @@ def ambient_light(state, rid, world=None):
     """perception.light_level of a room, through a World-kept list of its windows and lights (in state order, so the
     sums are bit-identical) instead of a scan of every entity; with a World memoized exactly on everything
     light_level reads: the clock's daylight value, the house power, the room's outdoor flag, the @hook("light_level")
-    answers and a light epoch from the touch log (sight.light_epoch: no window, light or thing they rest on written,
-    created or destroyed since; TIER1_INTEGRATION 3.4, the camera's per-substep watch)."""
+    answers, the rooms the robot, the people and the pets are in (a lit lamp goes with whoever carries it) and a light
+    epoch from the touch log (sight.light_epoch: no window, light or thing they rest on written, created or destroyed
+    since; TIER1_INTEGRATION 3.4, the camera's per-substep watch)."""
     from .perception import light_level
     if world is None or getattr(world, "s", None) is not state:
         return light_level(state, rid)
@@ -860,8 +861,10 @@ def ambient_light(state, rid, world=None):
     from . import clock
     room = state["rooms"].get(rid) or {}
     hooked = tuple(repr(v) for v in run_hooks("light_level", state, rid)) if HOOKS.get("light_level") else ()
+    carriers = [state["robot"].get("room")] + [a.get("location") for group in ("people", "pets")
+                                               for a in state.get(group, {}).values()]
     key = (token, clock.daylight(state), state.get("utilities", {}).get("power", True), bool(room.get("outdoor")),
-           hooked)
+           hooked, carriers)
     memo = _AMBIENT.get(world)
     if memo is None:
         memo = _AMBIENT[world] = {}
@@ -2884,10 +2887,13 @@ def _entity_signature(w, state, eid):
     depth camera and power, the lens, the room's ambient light (exact memo), daylight, house power, haze and floor,
     the robot's lights, the thing's own chain (_chain_signature), the approvals and visible_veto answers (L0), and the
     domain hooks' answers that may change unseen: light_at at the thing, sun_beam at each eye of the step,
-    bright_sources of the room."""
+    bright_sources of the room. None (never memoized) for a thing of another room: seen through a doorway it depends
+    on that room's light, occluders and people too, and anything further away is turned down at once."""
     from . import clock
     robot = state["robot"]
     rid = robot.get("room")
+    if root_room(state, eid) != rid:
+        return None
     view = robot.get("view") or {}
     room = state["rooms"].get(rid) or {}
     entities = state["entities"]

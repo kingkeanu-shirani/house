@@ -1568,8 +1568,10 @@ class SightIntegrationTests(unittest.TestCase):
         scene = {"table_1": {"type": "table", "location": "lab", "pos": [6, 6], "surface": True, "accepts_items": True},
                  "lamp_1": {"type": "table_lamp", "location": "table_1", "on": True, "category": "light"},
                  "window_1": {"type": "window", "category": "window", "location": "lab", "pos": [5, 0],
-                              "mounted": True, "mount_height_m": 0.9, "size_m": [1.0, 0.1, 1.2], "covered": 0.0}}
-        env = env_of(scene)
+                              "mounted": True, "mount_height_m": 0.9, "size_m": [1.0, 0.1, 1.2], "covered": 0.0},
+                 "lantern_1": {"type": "table_lamp", "location": "ann", "on": True, "category": "light",
+                               "battery_powered": True}}
+        env = env_of(scene, people={"ann": {"location": "lab", "pos": [3, 3]}})
         w = env.world
 
         def same():
@@ -1582,6 +1584,8 @@ class SightIntegrationTests(unittest.TestCase):
         w.mut("window_1")["covered"] = 1.0
         same()
         w.mut("table_1").update(location="hall", pos=[1, 1])         # the lamp rides along to the hall
+        same()
+        w.person_m("ann").update(location="hall", pos=[1, 2])        # and the lantern with whoever carries it
         same()
         w.set_scalar("time_s", w.s.get("time_s", 0.0) + 6 * 3600)      # the clock moves on: daylight changes
         same()
@@ -1921,6 +1925,12 @@ class DoorwayTests(unittest.TestCase):
         self.assertEqual((view["via"], view["dist"]), ("head", "within reach"))
         self.assertTrue(camera.in_frame(w.s, "switch_h", w))
         self.assertEqual(camera.acuity(env, "switch_h")["level"], "identify")
+        self.assertEqual(camera.entity_view_now(env, "switch_h")["level"], "identify")
+        w.begin()
+        w.mut("light_2")["on"] = False                  # the timeline's view goes dark with the switch's own room
+        w.commit()
+        self.assertIsNone(camera.acuity(env, "switch_h"))
+        self.assertIsNone(camera.entity_view_now(env, "switch_h"))
         far = doorway_env(entities=scene, pos=(6, 4))                        # out of reach: not a candidate at all
         self.assertFalse(camera.can_see(far.world.s, "switch_h", far.world))
         self.assertNotIn("switch_h", far.observe()["visible_entities"])
