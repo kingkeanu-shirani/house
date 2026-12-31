@@ -429,8 +429,8 @@ Entries about asking, telling, remembering and who asked use the canonical forms
 
 ## Recipes for the sweep's entry patterns (kernel v3.1; docs/TASK_SPEC.md, docs/DIALOGUE.md)
 
-Mark new specs `"schema": 3` (generation-2 houses, agent-legal waits, a default requester, the dialogue and report
-lints). Temporal keys, requests, phases and waits are in docs/TASK_SPEC.md ("Temporal keys", "Requests", "Phases",
+Mark new specs `"schema": 4` (all that schema 3 turns on: generation-2 houses, agent-legal waits, the dialogue and report
+lints; and the hardened verification, docs/TASK_SPEC.md "Schema 4"). Temporal keys, requests, phases and waits are in docs/TASK_SPEC.md ("Temporal keys", "Requests", "Phases",
 "Waiting and standing orders"); questions, reports and memory in docs/DIALOGUE.md. The patterns that recur across the
 catalog (TIER1_SWEEP 23):
 

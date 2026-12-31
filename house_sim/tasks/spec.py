@@ -21,7 +21,7 @@ A spec (one per catalog entry, authored in tasks/authored/*.json):
 Kernel v3.1 (TIER1_SWEEP 16.5; docs/TASK_SPEC.md):
   "schema": 3                          a spec authored under tier 1: generation-2 houses ("house": {"gen": 1|2}
                                        overrides), agent-legal waits in plans (wait_until compiles to wait(until=)),
-                                       the notice bus, a default requester, the schema-3 lints
+                                       the notice bus, the schema-3 lints
   "request": {"from", "channel", "room", "gesture", "relayed_by", "subject", "phrasings_by_role"}
   "never", "always", "responses"       temporal keys (kernel/monitor.py); "+never" etc. append in templates/variants
   "milestones": {name: P | {"pred": P, "held_for_s": N} | {"pred": P, "count": true}}

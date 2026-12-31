@@ -15,8 +15,7 @@ that spec only:
   environment refuses when P is not perceivable ("privileged wait");
 * the notice bus (`notices` in the state: doorbells, alarms, speech and people coming and going reach the robot as
   notices, `obs.notices`);
-* a default requester when the spec names none (the first adult resident, in person when they share the robot's
-  room, else through the app);
+* the default requester ("Requests" below) becomes the user simulator's requester too, who stays up and stays put;
 * the schema-3 lints: the physics setup lint is an error, a geometric spec needs a camera wrong plan, idle checks
   stop early once success is impossible (`decided: "fail"`), the reference run must pass the dialogue lints
   (docs/DIALOGUE.md "Spec scoring and lints"), and with realistic perception scored typed reports need perceived
@@ -235,7 +234,9 @@ as speech to the robot in `messages` (`speaker` = `from` or `relayed_by`, `to: "
 speaker in the robot's room, phone / app / text the robot's network, a note is read, not heard). `note` (channel note
 only) names the written note, an entity: `obs.request` shows its handle. A gesture fires people's `people.point`
 effect at once, so the request's first observation shows it (without the people domain the gesture is dropped and the
-request record says `gesture_dropped`). Specs without `request` (schema 2) post nothing.
+request record says `gesture_dropped`). A spec of any schema that names no `request` gets a default requester: the
+person the setup made the requester, else the first adult resident (else the first person), in person when they share the
+robot's room, else through the app. Only a house without people posts nothing.
 
 ## Phases (several requests in one episode, `kernel/phases.py`)
 
