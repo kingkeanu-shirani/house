@@ -13,6 +13,7 @@
   SURVEY    the canonical survey of the budget's explore allowance (VERIFY_HARDENING 17): every room nearest first,
             look around in each; with places, the search baseline's walk (open, inspect, no stop at the item);
             deterministic, independent of the order given, best-effort unless strict
+  STEPS     a foreach goes over what its variable holds, one id as well as a list; a wait_until ends at its max_s
 
 Every scenario runs in both perception modes and, where the camera matters, both camera modes. Each BINDING, PUT
 (unlock, free hand, close), WINDERS (loose rail) and SURVEY test fails on the tree before WP11.
@@ -25,6 +26,7 @@ from unittest import mock
 
 from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import SKILLS, load_domains
 from house_sim.kernel.predicates import digest
 from house_sim.kernel.registry import default_registry
@@ -665,6 +667,42 @@ class SurveyTests(unittest.TestCase):
 
     def test_survey_is_registered(self):
         self.assertIn("survey", SKILLS)
+
+
+class PlanStepTests(unittest.TestCase):
+    def test_foreach_goes_over_one_bound_id_as_over_a_list(self):
+        # a spawn with a drawn count binds one id on the seeds where the count is 1
+        for held, times in ((["mug"], 1), ("mug", 1), (["mug", "mug"], 2), ([], 0), (None, 0)):
+            for strict in (True, False):
+                with self.subTest(held=held, strict=strict):
+                    env = Home().env()
+                    runner(env, {"mugs": held}, strict=strict).run(
+                        [{"foreach": "{mugs}", "as": "m", "steps": [{"do": "inspect", "target": "{m}"}]}])
+                    self.assertEqual([row.get("target") for name, row in actions(env) if name == "inspect"],
+                                     ["mug"] * times)
+
+    def test_foreach_over_what_is_no_list_says_so(self):
+        for wrong in ("mugs", "{n}", 3, {"mug": 1}):
+            with self.subTest(foreach=wrong), self.assertRaises(SpecError):
+                runner(Home().env(), {"mugs": ["mug"], "n": 2}, strict=False).run(
+                    [{"foreach": wrong, "as": "m", "steps": [{"do": "wait", "seconds": 1}]}])
+
+    def test_a_wait_until_ends_at_its_max_s_whatever_poll_s_is(self):
+        never = {"path": "time_s", "op": "gte", "value": 1e9}
+        for poll, waited in ((20, 60), (0, 5), (-5, 5)):
+            with self.subTest(poll_s=poll):
+                env = Home().env()
+                start = env.world.s["time_s"]
+                run = runner(env, strict=False)
+                do, waits = run.do, []
+
+                def counted(action, **args):
+                    waits.append(args["seconds"])
+                    self.assertLess(len(waits), 100, "the wait does not end")
+                    return do(action, **args)
+                run.do = counted
+                run.run([{"wait_until": never, "max_s": waited, "poll_s": poll}])
+                self.assertEqual(env.world.s["time_s"] - start, waited)
 
 
 if __name__ == "__main__":

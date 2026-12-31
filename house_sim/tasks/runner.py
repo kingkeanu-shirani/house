@@ -837,8 +837,10 @@ class Runner:
         for raw in steps:
             if "foreach" in raw:
                 items = substitute(raw["foreach"], self.bindings)
-                if isinstance(items, str):
-                    items = self.bindings.get(items.strip("{}"), [])
+                if isinstance(items, str) and items in self.bindings.values():
+                    items = [items]                     # a spawn whose drawn count is 1 binds one id, not a list
+                if not isinstance(items, (list, tuple, type(None))):
+                    raise SpecError("foreach goes over a list or what a variable holds, not {!r}".format(items))
                 for item in items or []:
                     self.bindings[raw["as"]] = item
                     self.run(raw["steps"])
@@ -913,7 +915,7 @@ class Runner:
                 raise SpecError("Unknown plan step: {}".format(step))
 
     def _wait_until(self, step):
-        limit, poll, waited = float(step.get("max_s", 3600)), int(step.get("poll_s", 60)), 0.0
+        limit, poll, waited = float(step.get("max_s", 3600)), max(1, int(step.get("poll_s", 60))), 0.0
         if self.schema >= 3:
             # an agent-legal wait: the environment refuses a condition the robot cannot observe
             seconds = max(1, min(MAX_WAIT_S, int(limit)))

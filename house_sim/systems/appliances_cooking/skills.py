@@ -518,6 +518,7 @@ def watch_pot(r, pot, burner, done_c, low="low", poll_s=15, max_s=2400, tell=Non
     """Stay with the pot and look at it every poll_s: turn the heat down when foam rises, turn it off at done_c, tell
     the person. (done_c is the author's threshold on the true temperature; the look shows an agent the steam.)"""
     S.approach(r, pot)
+    poll_s = max(1, int(poll_s))
     waited = 0
     lowered = False
     while waited < max_s:
@@ -528,7 +529,7 @@ def watch_pot(r, pot, burner, done_c, low="low", poll_s=15, max_s=2400, tell=Non
         if rec.get("foam_level") in ("rising", "near_rim") and not lowered:
             r.do("set", target=burner, setting="heat", value=low)
             lowered = True
-        r.do("wait", seconds=int(poll_s))
+        r.do("wait", seconds=poll_s)
         waited += poll_s
     if off_when_done:
         r.do("set", target=burner, setting="heat", value="off")
