@@ -76,6 +76,11 @@ def catches(rec):
     return holds_liquid(rec) and PL.mouth_up(rec)
 
 
+def lets_in(rec, inside=False):
+    """catches, and what falls on it gets in: it is not shut, or that falls from a thing inside it already."""
+    return catches(rec) and (inside or not PL.container_closed(rec))
+
+
 def is_basin(rec):
     return C.num(rec.get("basin_l")) > 0
 

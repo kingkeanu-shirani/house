@@ -288,7 +288,7 @@ def spill_near(w, eid, parcel, why):
     name = L.parcel_name(parcel)
     unknown = unidentified(parcel)
     C.plog(w, "spilled", near=eid, liters=C.rnd(parcel["liters"], 4), why=why, liquid=name)
-    if surface and w.ent(surface).get("container") and L.catches(w.ent(surface)):
+    if surface and w.ent(surface).get("container") and L.lets_in(w.ent(surface), w.ent(eid).get("relation") == "in"):
         over = L.add(w, surface, parcel)
         return spill_near(w, surface, over, why) if over else surface
     if why == "pour":
@@ -1340,7 +1340,7 @@ def open_drain_spigot(ctx, eid):
     below = None
     for child in w.children(C.room_of(w, eid)) if C.room_of(w, eid) else []:
         crec = w.ent(child)
-        if L.catches(crec) and crec.get("pos") and crec.get("pos") == rec.get("pos"):
+        if L.lets_in(crec) and crec.get("pos") and crec.get("pos") == rec.get("pos"):
             below = child
     parcel = L.take(w, eid, have)
     if below:

@@ -628,6 +628,40 @@ class WaterOnFloors(unittest.TestCase):
             with self.subTest(hold=hold):
                 self.assertAlmostEqual(run(hold), 0.8, delta=0.03)
 
+    def test_drips_run_off_a_lid(self):
+        for name, props, where, caught in (("open box", {"openable": True, "open": True}, "on", 0.5),
+                                           ("bucket", {}, "on", 0.5),
+                                           ("closed box", {"openable": True, "open": False}, "on", 0.0),
+                                           ("closed box", {"openable": True, "open": False}, "in", 0.5),
+                                           ("pot with its lid on", {"lid_on": True}, "on", 0.0)):
+            with self.subTest(under=name, where=where):
+                m = Mini()
+                m.add("box", "generic_item", "kitchen", pos=[5, 5], label=name, container=True, accepts_items=True,
+                      liquid_container=True, capacity_l=8.0, material="plastic", waterproof=True, surface=True,
+                      size_m=[0.3, 0.3, 0.3], **props)
+                m.add("umb", "generic_item", "box", relation=where, spos=[0.0, 0.0], label="wet umbrella", portable=True,
+                      mass_kg=0.5, drip_lpm=0.1, drip_left_l=0.5, material="plastic", size_m=[0.1, 0.1, 0.1])
+                e = m.env(room="kitchen", pos=(3, 3))
+                wait(self, e, 600)
+                box = ent(e, "box")
+                beside = sum(ent(e, s)["liquid_l"] for s in spills(e)) + (box.get("pooled_l") or 0.0)
+                self.assertAlmostEqual(box.get("liquid_l") or 0.0, caught, delta=0.02)
+                self.assertAlmostEqual(beside, 0.5 - caught, delta=0.02)
+
+    def test_what_runs_over_beside_a_lid_stays_out_of_the_box(self):
+        for opened in (True, False):
+            m = Mini()
+            m.add("box", "generic_item", "kitchen", pos=[4, 3], label="box", container=True, surface=True, openable=True, open=opened,
+                  accepts_items=True, liquid_container=True, capacity_l=8.0, material="plastic", size_m=[0.3, 0.3, 0.6])
+            glass(m, "g", "box", relation="on", capacity_l=0.2)
+            vessel(m, "jug", "kitchen", liters=0.8)
+            e = m.env(room="kitchen", pos=(3, 3), hold={"right": "jug"})
+            ok(self, e.step("pour", "jug", destination="g", amount_l=0.6))
+            inside = ent(e, "box").get("liquid_l") or 0.0
+            beside = sum(ent(e, s)["liquid_l"] for s in spills(e))
+            self.assertGreater(inside if opened else beside, 0.35)
+            self.assertLess(beside if opened else inside, 0.05)
+
     def test_a_held_thing_dripping_on_a_wood_floor_harms_it_as_a_lying_one_does(self):
         damage = []
         for hold in (None, {"right": "umb"}):
