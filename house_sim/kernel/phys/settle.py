@@ -45,7 +45,7 @@ from ..predicates import MISSING
 from . import impact, lawbook, liquids, observe, support, thermal
 
 SIG_FIELDS = ("location", "relation", "shelf", "spos", "pos", "orientation", "rot", "open", "mass_kg", "liquid_l",
-              "food_g", "hopper_g", "litter_kg", "size_m", "anchored", "secured", "tilt_deg")
+              "size_m", "anchored", "secured", "tilt_deg")
 OPEN_AT = SIG_FIELDS.index("open")     # an open / close alone is structural (laws look at it) but arranges nothing
 BUDGET = 64
 CONSUMER = "settle"
