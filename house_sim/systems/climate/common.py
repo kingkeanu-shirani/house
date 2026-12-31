@@ -264,7 +264,7 @@ def by_word(robot):
 
 def tracker(w, name, amount):
     s = sec(w)
-    s["trackers"][name] = rnd(num(s["trackers"].get(name)) + amount, 4)
+    s["trackers"][name] = rnd(num(s["trackers"].get(name)) + amount, 9)
     return s["trackers"][name]
 
 

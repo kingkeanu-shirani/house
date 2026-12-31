@@ -1118,6 +1118,21 @@ class ShortStepTests(unittest.TestCase):
         self.assertAlmostEqual(rain1, rain, delta=0.0005)
         self.assertAlmostEqual(heat1, heat, delta=0.2)
 
+    def test_condensate_on_the_floor_adds_up_in_any_step(self):
+        def run(seconds):
+            h = House(system=None)
+            h.c["rooms"]["basement"]["humidity"] = 0.40
+            h.add("dehu", "dehumidifier", "basement", pos=[4, 4], on=True, hose="hose",
+                  settings={"target_rh": 30, "fan": "low", "drain": "hose"})
+            h.add("hose", "drain_hose", "basement", pos=[5, 5], tethered_to="dehu")
+            env = h.env()
+            for _ in range(1200 // seconds):
+                env.step("wait", seconds=seconds)
+            return env.world.s["climate"]["trackers"]["condensate_on_floor_l:hose"]
+        litres = run(1200)
+        self.assertGreater(litres, 0.02)
+        self.assertAlmostEqual(run(1), litres, delta=0.02 * litres)
+
     def test_the_energy_ledger_books_a_small_draw_in_any_step(self):
         def run(seconds):
             h = House(system=None, people=False)
