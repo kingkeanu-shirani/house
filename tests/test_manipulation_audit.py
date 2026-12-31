@@ -1202,7 +1202,7 @@ class ToldFromAfarTests(unittest.TestCase):
     CASES = (("open", "back", {"back": {"locked": True}}, "locked"),
              ("open", "back", {"back": {"_mech": {"stuck": "swollen"}}}, "will not budge"),
              ("open", "envelope", {"envelope": {"sealed": True}}, "sealed"),
-             ("close", "box", {"thing": {"volume_l": 5.0}}, "ulge"),
+             ("close", "box", {"thing": {"volume_l": 5.0, "size_m": [0.2, 0.2, 0.2]}}, "ulge"),
              ("pick_up", "chair", {"ann": {"seat": "chair", "posture": "sitting"}}, "sitting on it"))
 
     def step(self, verb, target, changes, pos, perception):
@@ -1244,7 +1244,8 @@ class OneVolumeRuleTests(unittest.TestCase):
               size_m=[0.5, 0.4, 0.6], pos=[2, 4], mass_kg=2.0, **dict({"openable": True, "open": True}, **props))
         for i in range(count):
             extra = {"relation": "in"} if inside else {"spos": [0, 0]}
-            m.add("i%d" % i, kind, "hamper" if inside else "table", volume_l=10.0, mass_kg=0.5, **extra)
+            m.add("i%d" % i, kind, "hamper" if inside else "table", volume_l=10.0,
+                  size_m=[0.25, 0.2, 0.2], mass_kg=0.5, **extra)
         return m.env(pos=(2, 3))
 
     def test_a_hamper_of_towels_is_filled_closed_and_carried(self):
@@ -1279,7 +1280,7 @@ class OneVolumeRuleTests(unittest.TestCase):
         m.add("box", "generic_item", "living", label="box", container=True, accepts_items=True, openable=True, open=True,
               capacity_l=81.0, size_m=[0.46, 0.46, 0.42], inner_size_m=[0.45, 0.45, 0.4], pos=[2, 4])
         for i in range(5):
-            m.add("i%d" % i, "generic_item", "box", volume_l=10.0, relation="in")
+            m.add("i%d" % i, "generic_item", "box", volume_l=10.0, size_m=[0.25, 0.2, 0.2], relation="in")
         m.add("paper", "generic_item", "table", label="crumpled paper", void_fill=True, volume_l=20.0,
               size_m=[0.4, 0.4, 0.3])
         e = m.env(pos=(2, 3))
