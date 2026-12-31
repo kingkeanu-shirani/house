@@ -563,12 +563,13 @@ class SubmissionRules(Folder):
 
     def test_the_cost_adds_up_from_the_transcript(self):
         call = {"kind": "call", "usage": {"input_tokens": 100, "output_tokens": 10}, "cost_usd": 0.5}
-        (self.tmp / "t.jsonl").write_text("\n".join([json.dumps(call)] * 2), encoding="utf-8")
+        (self.tmp / "transcripts").mkdir()
+        (self.tmp / "transcripts" / "t.jsonl").write_text("\n".join([json.dumps(call)] * 2), encoding="utf-8")
         for tokens, cost, ok in (((200, 20), 1.0, True), ((100, 20), 1.0, False), ((200, 10), 1.0, False),
                                  ((200, 20), 0.5, False)):
             usage = {"input": tokens[0], "output": tokens[1], "cost_usd": cost}
             rec = {"tokens": {"input": tokens[0], "output": tokens[1]}, "cost_usd": cost}
-            found = lb._usage_issues(rec, {"usage": usage, "steps": [], "transcript": "t.jsonl"}, self.tmp)
+            found = lb._usage_issues(rec, {"usage": usage, "steps": [], "transcript": "transcripts/t.jsonl"}, self.tmp)
             self.assertEqual(found == [], ok, (tokens, cost))
 
     def test_a_test_episode_is_replayed_under_its_secret_nonce(self):

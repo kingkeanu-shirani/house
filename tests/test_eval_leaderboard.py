@@ -293,11 +293,18 @@ class TranscriptUsageTests(_TempDirCase):
         """run._write_outputs writes one transcript record per \\n and leaves U+2028, U+2029 and U+0085 as they are."""
         calls = [{"kind": "call", "response": text, "usage": {"input_tokens": 1000, "output_tokens": 50},
                   "cost_usd": 0.5} for text in ("I will look.\u2028{}", "\u2029 \x85", "plain")]
-        (self.tmp / "t.jsonl").write_text("\n".join(json.dumps(c, ensure_ascii=False) for c in calls) + "\n",
-                                          encoding="utf-8")
         usage = {"input": 3000, "output": 150, "cost_usd": 1.5}
         record = {"tokens": {"input": 3000, "output": 150}, "cost_usd": 1.5}
-        self.assertEqual(lb._usage_issues(record, {"usage": usage, "steps": [], "transcript": "t.jsonl"}, self.tmp), [])
+        # a transcript anywhere else is refused: a verdict's digest does not cover it
+        for name, fields in (("transcripts/t.jsonl", []), ("notes/t.jsonl", ["transcript"]),
+                             ("t.jsonl", ["transcript"]), ("transcripts/../t.jsonl", ["transcript"]),
+                             ("transcripts/none.jsonl", ["transcript"])):
+            if "none" not in name:
+                (self.tmp / name).parent.mkdir(exist_ok=True)
+                (self.tmp / name).write_text("\n".join(json.dumps(c, ensure_ascii=False) for c in calls) + "\n",
+                                             encoding="utf-8")
+            found = lb._usage_issues(record, {"usage": usage, "steps": [], "transcript": name}, self.tmp)
+            self.assertEqual([issue["field"] for issue in found], fields, name)
 
 
 class StatisticsTests(_TempDirCase):
@@ -1456,6 +1463,23 @@ class VerdictTrustTests(_HarnessCase):
         # run.json edited after verification (agent name, done protocol)
         edit_json(out / "run.json", lambda m: m["caps"].update(require_done=False))
         self.assertEqual(self._status(out), "stale")
+
+    def test_a_verdict_is_stale_once_the_transcript_it_checked_changes(self):
+        out = self.harness_run("v_transcript", seeds=(0,))
+        call = {"kind": "call", "usage": {"input_tokens": 0, "output_tokens": 0}, "cost_usd": 0.0}
+        log = next((out / "logs").glob("*.json"))
+        for folder, passed in (("transcripts", True), ("notes", False)):
+            (out / folder).mkdir()
+            (out / folder / "t.jsonl").write_text(json.dumps(call) + "\n", encoding="utf-8")
+            edit_json(log, lambda value: value.update(transcript=folder + "/t.jsonl"))
+            result = lb.verify_submission(out, sign=True)
+            self.assertIs(result["passed"], passed, folder)
+            if passed:
+                self.assertEqual(self._status(out), "passed")
+                call["usage"]["input_tokens"] = 999999
+                (out / folder / "t.jsonl").write_text(json.dumps(call) + "\n", encoding="utf-8")
+                self.assertEqual(self._status(out), "stale")
+                call["usage"]["input_tokens"] = 0
 
     def test_a_forged_verdict_for_tampered_results_is_never_passed(self):
         out = self.harness_run("v_forged", agent="random", seeds=(0, 1), caps={"max_steps": 3},

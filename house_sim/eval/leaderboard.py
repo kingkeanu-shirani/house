@@ -2304,9 +2304,10 @@ def _usage_issues(rec, log, run_dir):
     transcript = log.get("transcript")
     if isinstance(transcript, str) and transcript:
         path = _inside(run_dir, transcript)
-        if path is None or not path.is_file():
+        # where the harness writes it, and all run_digest covers: elsewhere it could change after a signed verdict
+        if path is None or not path.is_file() or not _within(path, Path(run_dir) / "transcripts"):
             out.append({"field": "transcript", "claimed": transcript, "recomputed": None,
-                        "detail": "the transcript the log references is missing"})
+                        "detail": "the log references no file under transcripts/"})
             return out
         t_in = t_out = calls = 0
         t_cost = 0.0
