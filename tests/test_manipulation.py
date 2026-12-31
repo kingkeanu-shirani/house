@@ -1932,6 +1932,26 @@ class SqueezeTearTests(unittest.TestCase):
         self.assertAlmostEqual(ent(e, sheet)["sheet_area_m2"], 0.12, places=3)
         self.assertAlmostEqual(ent(e, "foil")["length_m"], 9.6, places=3)
 
+    def test_what_comes_off_a_roll_no_longer_weighs_on_it(self):
+        m = Mini()
+        m.add("table", "table", "living", pos=[1, 1])
+        m.add("box", "box", "table", spos=[0.1, 0.1], open=False)
+        m.add("paper", "gift_wrap_roll", "table", spos=[0.5, 0.1])
+        m.add("film", "stretch_wrap_roll", "table", spos=[0.5, 0.1], length_m=10.0, mass_kg=0.1)
+        m.add("strip", "packing_tape", "table", spos=[0.5, 0.1], length_m=10.0, mass_kg=0.05)
+        for eid, whole, length in (("paper", 0.5, 8.0), ("film", 0.1, 10.0), ("strip", 0.05, 10.0)):
+            e = m.env(hold={"right": eid})
+            ok(self, e.step("tear", eid, length_m=length))
+            sheet = ent(e, e.world.s["robot"]["hands"]["left"])["mass_kg"]
+            left = ent(e, eid)["mass_kg"]
+            self.assertAlmostEqual(left + sheet, whole, places=3)
+            self.assertTrue(sheet > 0.0 and left > 0.0, (eid, sheet, left))       # the core is left
+        for verb, tool in (("tape", "strip"), ("wrap", "paper")):
+            e = m.env(hold={"right": tool})
+            before = ent(e, tool)["mass_kg"]
+            ok(self, e.step(verb, "box", tool=tool))
+            self.assertLess(ent(e, tool)["mass_kg"], before, verb)
+
 
 # ======================================================================================
 def _setup(m, ops):

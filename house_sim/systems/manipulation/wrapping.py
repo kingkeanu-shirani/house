@@ -62,6 +62,18 @@ def _available_area(rec):
     return _unfolded_area(rec)
 
 
+def off_the_roll(w, eid, length):
+    """length metres come off a roll, and what they weigh (kg, returned) with them: a tenth of the roll is its core."""
+    rec = w.ent(eid)
+    have, mass = C.num(rec.get("length_m"), 50.0), C.num(rec.get("mass_kg"))
+    kg = min(C.num(rec.get("sheet_mass_kg_per_m2"), 0.08) * length * C.num(rec.get("width_m"), 0.3),
+             0.9 * mass * length / max(have, 0.01))
+    m = w.mut(eid)
+    m["length_m"] = round(have - length, 3)
+    m["mass_kg"] = round(mass - kg, 5)
+    return round(kg, 4)
+
+
 @action("wrap", params={"target": "entity", "tool": "entity", "layers": {"type": "int", "default": 1, "min": 1, "max": 6},
                         "stuff_hollows": {"type": "bool", "default": False}, "method": {"type": "str", "default": "neat", "choices": ["neat", "loose"]},
                         "secure": {"type": "str", "default": "tape_on_wrap", "choices": ["tape_on_wrap", "tape_on_object", "none", "ribbon"]}},
@@ -91,9 +103,8 @@ def wrap(ctx):
     if trec.get("length_m") is not None and trec.get("width_m") is not None:
         width = C.num(trec["width_m"])
         length_needed = need / max(0.05, width)
-        have = C.num(trec["length_m"])
-        used = min(have, length_needed)
-        w.mut(tool)["length_m"] = round(have - used, 3)
+        used = min(C.num(trec["length_m"]), length_needed)
+        off_the_roll(w, tool, used)
         coverage = min(1.0, used * width / need * 1.0) if need > 0 else 1.0
         if C.num(w.ent(tool)["length_m"]) <= 0.01:
             w.mut(tool)["empty"] = True
@@ -493,7 +504,7 @@ def tape(ctx):
     w_, d_, h_ = C.dims(rec)
     length = {"strip": w_ + 2 * 0.08, "H": w_ + 2 * (d_ + 2 * 0.08), "L": w_ + h_, "patch": 0.1}.get(pattern, w_)
     require(C.num(trec.get("length_m"), 50.0) >= length, "Not enough tape left on the roll", "resource")
-    w.mut(tool)["length_m"] = round(C.num(trec.get("length_m"), 50.0) - length, 2)
+    off_the_roll(w, tool, length)
     smooth = ctx.args.get("smooth")
     dest = ctx.args.get("destination")
     if dest:
@@ -964,12 +975,12 @@ def tear(ctx):
         hands = C.free_hands(w)
         require(hands, "No free hand for the sheet", "capability")
         width = C.num(rec.get("width_m"), 0.3)
-        w.mut(eid)["length_m"] = round(have - length, 3)
+        mass = off_the_roll(w, eid, length)
         if C.realistic(ctx):
             ctx.grant(eid, "inspect")      # tearing a sheet off is a close look at the roll (and the sheet says what it is)
         props = {"label": "sheet of " + str(rec.get("wrap_material") or rec.get("label", "paper")), "category": "sheet",
                  "wrap_material": rec.get("wrap_material"), "sheet_area_m2": round(length * width, 4), "size_m": [round(width, 3), round(length, 3), 0.001],
-                 "mass_kg": round(C.num(rec.get("sheet_mass_kg_per_m2"), 0.08) * length * width, 4), "volume_l": 0.05, "material": rec.get("material", "paper"),
+                 "mass_kg": mass, "volume_l": 0.05, "material": rec.get("material", "paper"),
                  "relation": "held", "held_hand": hands[0]}
         if rec.get("tape_kind"):
             props["tape_kind"] = rec["tape_kind"]

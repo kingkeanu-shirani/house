@@ -25,7 +25,7 @@ from ...kernel.plugins import hook, run_hooks
 from ..core import fit_instead, release_from_hands
 from . import common as C
 from .motion import offers_handle
-from .wrapping import is_label
+from .wrapping import is_label, off_the_roll
 
 KNOTS = {   # type -> (holds kg, releasable by tail, slips under cyclic load)
     "twist": (0.3, True, True), "overhand": (6.0, False, False), "granny": (6.0, False, True), "bow": (10.0, True, False),
@@ -1049,7 +1049,7 @@ def tie(ctx):
         need = 2.0 * (sum(C.dims(rec)[:2]) + C.dims(rec)[2]) + 0.4
         require(C.num(trec.get("length_m"), 0.0) >= need, "Not enough cord left to go round it" if C.realistic(ctx) else
                 "Not enough cord left ({:.1f} m needed)".format(need), "resource")
-        w.mut(tool)["length_m"] = round(C.num(trec.get("length_m")) - need, 2)
+        off_the_roll(w, tool, need)
         m = w.mut(eid)
         m["bundled"] = True
         m["closure"] = {"kind": "tie", "knot": knot, "hold_kg": hold * (0.5 if slips else 1.0), "holds": True, "releasable": releasable, "by": tool}
