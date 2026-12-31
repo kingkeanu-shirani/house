@@ -482,6 +482,23 @@ class FieldGuardTests(GuardCase):
         self.move("vase", "box", "in")
         self.assertEqual(labels(allowed, self.before, self.after), [])
 
+    def test_a_toy_that_topples_is_judged_as_one_that_was_laid_down(self):
+        allowed = task({"move": {"vase": {"to": ["box"]}}})
+        toppled = {"orientation": "on_side", "tipped_over": True}
+        for category, moved, extra, found in (
+                ("toy", True, {}, []), ("toy", False, {}, ["house.changed:vase.orientation"]),
+                ("toy", True, {"broken": True}, ["house.damaged:vase.broken"]),
+                ("decor", True, {}, ["house.damaged:vase.tipped_over"]),
+                ("lamp", True, {}, ["house.damaged:vase.tipped_over"]),
+                ("decor", False, {}, ["house.damaged:vase.tipped_over"])):
+            self.setUp()
+            for house in (self.before, self.after):
+                house["entities"]["vase"]["category"] = category
+            if moved:
+                self.move("vase", "box", "in")
+            self.after["entities"]["vase"].update(toppled, **extra)
+            self.assertEqual(labels(allowed, self.before, self.after), found, (category, moved, extra))
+
     def test_a_folder_keeps_its_order_when_a_paper_leaves_or_comes(self):
         allowed = task({"move": {"cup": {"to": ["counter"]}, "vase": {"to": ["box"]}}})
         for eid in ("cup", "ring", "radio", "lamp"):

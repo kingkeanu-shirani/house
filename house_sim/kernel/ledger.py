@@ -59,6 +59,7 @@ TYPES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 PLACEMENT_FIELDS = ("location", "relation", "shelf", "pos", "spos", "facing", "facing_deg", "orientation", "cell",
                     "slot")
 WRONG_WAY_UP = ("upside_down", "on_side", "tipped")      # orientations in which things do not stand by themselves
+LIES_AS_WELL = ("toy", "pool_toy")      # categories that a fall onto the side does no harm (a spill or a break shows)
 POS_TOL_M = 0.25
 DEFAULT_TOL = 1e-6
 SOIL_EPS = 1e-3
@@ -1321,7 +1322,8 @@ class Ledger(object):
                     out.append(f)
                     continue
                 if cls == "condition":
-                    if not worse(spec, b, a) or head == "contamination" and self._was_there(eid, path, a):
+                    if not worse(spec, b, a) or head == "contamination" and self._was_there(eid, path, a) or \
+                            path == "tipped_over" and before.get("category") in LIES_AS_WELL:
                         continue
                     f = Finding("house.damaged", eid, path, _plain(b), _plain(a))
                     f.allowed_by = self._change_allowed(damages, path, "damage")
@@ -1348,8 +1350,9 @@ class Ledger(object):
     def _turned_over(self, eid, before, after, changes):
         """A thing left upside down or on its side, or turned over by a flip, which where it is (placement) does not
         show. Not judged: how a thing lies in the new place the job gives it, dishes and food (a glass dries upside
-        down), what has a field of its own for it (tipped_over, a rake's tines), and schema 2 / 3."""
-        if self.legacy or after.get("tipped_over") or after.get("tines"):
+        down), what has a field of its own for it (tipped_over, a rake's tines), and schema 2 / 3. A toy that toppled
+        (LIES_AS_WELL) is judged here, as one that was laid down."""
+        if self.legacy or after.get("tines") or after.get("tipped_over") and before.get("category") not in LIES_AS_WELL:
             return []
         if not same_placement(placement(before), placement(after)) and any(
                 self._entry_for(self.envelope.get(name), eid) for name in ("move", "deliver", "consume")):
