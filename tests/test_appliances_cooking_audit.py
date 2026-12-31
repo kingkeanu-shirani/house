@@ -579,6 +579,46 @@ class FreezerTests(unittest.TestCase):
                 if with_tray:
                     self.assertGreater(ent(env, "tray")["liquid_l"], 0.1)
 
+    def test_frost_and_meltwater_do_not_depend_on_how_the_robot_waits(self):
+        """10 min cut into 1 s waits: the frost of an open freezer, and what a thawing one leaves on the floor or in the
+        tray, are those of one long wait (a change smaller than the last kept digit, or a droplet, was lost)."""
+        def after(cut, off, tray=False):
+            kit, z = freezer_kit(8.0)
+            if tray:
+                kit.item("tray", z, relation="in", shelf=3, material="plastic", size_m=[0.45, 0.35, 0.04], mass_kg=0.6,
+                         accepts_items=True, container=True, capacity_l=3.5, drip_tray=True, liquid_container=True, liquid_l=0.0)
+            env = kit.env()
+            ok(env, "approach", z)
+            ok(env, "open", z)
+            if off:
+                ok(env, "switch_off", z)
+                ok(env, "defrost", z)
+            for _ in range(600 // cut):
+                wait(env, cut)
+            floor = sum(r.get("liquid_l", 0.0) for r in env.world.s["entities"].values() if r.get("type") in ("spill", "puddle"))
+            return ent(env, z)["frost_mm"], floor + (ent(env, "tray")["liquid_l"] if tray else 0.0)
+        for off, tray in ((False, False), (True, False), (True, True)):
+            with self.subTest(off=off, tray=tray):
+                (frost, water), (frost_1, water_1) = after(600, off, tray), after(1, off, tray)
+                self.assertGreater(abs(frost - 8.0), 0.05)
+                self.assertAlmostEqual(frost_1, frost, delta=0.02)
+                self.assertAlmostEqual(water_1, water, delta=0.02)
+                self.assertEqual(water > 0.15, off)
+
+    def test_meltwater_runs_past_a_closed_lid(self):
+        kit, z = freezer_kit(8.0)
+        for eid, is_open in (("shut_box", False), ("open_box", True)):
+            kit.item(eid, z, relation="in", shelf=1, material="plastic", size_m=[0.2, 0.15, 0.08], mass_kg=0.2, container=True,
+                     accepts_items=True, capacity_l=0.4, liquid_container=True, liquid_l=0.0, openable=True, open=is_open)
+        env = kit.env()
+        ok(env, "approach", z)
+        ok(env, "open", z)
+        ok(env, "switch_off", z)
+        ok(env, "defrost", z)
+        wait(env, 2 * 3600)
+        self.assertEqual((ent(env, "shut_box")["liquid_l"], ent(env, "open_box")["liquid_l"]), (0.0, 0.4))
+        self.assertGreater(ent(env, z)["_defrost"]["floor_l"], 1.0)
+
     def test_only_someone_who_may_decide_grants_the_defrost(self):
         for who, granted in (({"role": "child", "age": 3, "authority": 0}, False), ({}, True)):
             with self.subTest(granted):
