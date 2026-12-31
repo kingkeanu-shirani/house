@@ -9,7 +9,7 @@ import unittest
 from house_sim.kernel import geometry
 from house_sim.kernel.plugins import ACTIONS
 from house_sim.systems.safety import evac as EV
-from tests.test_safety import BASKET, EXT, REG, Lab, fx, held, ignite, rebuild, shatter
+from tests.test_safety import BASKET, EXT, REG, Lab, fx, held, ignite, rebuild, shatter, stove
 
 AIR = {"smoke": 0.0, "co": 0.0, "gas": 0.0, "odor": {}, "toxic": {}, "dT": 0.0}
 CAT = {"cat": {"label": "the cat", "species": "cat", "location": "living", "pos": [4, 4], "posture": "sitting",
@@ -676,6 +676,28 @@ class FightingFire(unittest.TestCase):
         lab.edit(lambda w: w.mut("ext").update(agent_left_kg=0.0))
         ignite(lab, "basket", 15.0)
         self.assertIn("Aimed jug at", lab.ok("aim", "basket", point="base")["message"])
+
+
+class Smothering(unittest.TestCase):
+    def test_a_lid_that_is_too_small_stays_in_the_hands_that_hold_it(self):
+        for hand in ("left", "both"):
+            for diameter, out in ((0.1, False), (0.3, True)):
+                with self.subTest(hand=hand, out=out):
+                    extra = stove({}, burning=True)
+                    extra["lid"][2]["lid_diameter_m"] = diameter
+                    lab = Lab(extra=extra, robot={"room": "kitchen", "pos": [3, 3]})
+                    held(lab, "lid", "left")
+                    lab.config["entities"]["lid"]["held_hand"] = hand
+                    if hand == "both":
+                        lab.config["robot"]["hands"]["right"] = "lid"
+                    rebuild(lab)
+                    fid = ignite(lab, "pan", 10.0)
+                    lab.ok("approach", fid)
+                    before = dict(lab.s["robot"]["hands"])
+                    lab.ok("smother", fid, tool="lid")
+                    self.assertEqual(lab.ent(fid)["stage"] == "out", out)
+                    self.assertEqual(lab.s["robot"]["hands"], {"left": None, "right": None} if out else before)
+                    self.assertEqual(lab.ent("lid").get("held_hand"), None if out else hand)
 
 
 class GasKnob(unittest.TestCase):
