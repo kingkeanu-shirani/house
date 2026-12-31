@@ -3,6 +3,7 @@ keep working (the right way to do the job, or the harm that must still be charge
 
 Scenes reuse tests/test_appliances_cooking.py's Kit; every domain is loaded (plugs and strips are electrical's).
 """
+import json
 import random
 import unittest
 
@@ -385,6 +386,35 @@ class CoffeeTests(unittest.TestCase):
         self.assertAlmostEqual(ent(env, "cup")["liquid_l"], 0.036, places=4)
         self.assertAlmostEqual(ent(env, "em")["liquid_l"], 0.15 - 0.036 - 0.03, places=4)
         ok(env, "pick_up", "cup")                                       # one shot does not make the cup too hot to hold
+
+    def test_a_shot_by_seconds_has_the_same_bounds(self):
+        """Untamped, 18 g let 4.5 g through in a second: 120 s would be half a litre out of a machine that stops at 120 g."""
+        env = self.espresso(1.5)
+        shot = ent(env, ent(env, "em")["slots"]["group"]["item"])["espresso"]
+        poke(env, ent(env, "em")["slots"]["group"]["item"], espresso=dict(shot, tamped=False))
+        for args in ({"seconds": 120}, {"seconds": 27}, {"seconds": 8, "yield_g": 36}):
+            with self.subTest(args):
+                self.assertEqual(refused(env, "brew", "em", **args)["category"], "argument")
+        self.assertEqual((ent(env, "em")["liquid_l"], ent(env, "cup")["liquid_l"]), (1.5, 0.0))
+        self.assertEqual(json.loads(ok(env, "brew", "em", seconds=8)["message"])["yield_g"], 36.0)
+
+    def test_steam_only_warms_milk(self):
+        """Milk hotter than the target is not cooled by the wand; cold milk still comes out just above the target."""
+        for start, goal, end in ((57.0, 35.0, 57.0), (75.0, 60.0, 75.0), (4.0, 60.0, 62.0)):
+            with self.subTest(start=start, goal=goal):
+                kit = Kit("electric_coil")
+                B.build_espresso(kit.p, "counter_1", eid="em", water_l=1.5)
+                kit.c["entities"]["em"]["on"] = True
+                kit.item("pitcher", "counter_2", label="milk pitcher", material="stainless_steel", liquid_container=True,
+                         liquid="milk", liquid_l=0.2, capacity_l=0.6, size_m=[0.12, 0.09, 0.11], mass_kg=0.25)
+                env = kit.env()
+                wait(env, 600)
+                hold(env, "pitcher")
+                ok(env, "approach", "em")
+                poke(env, "pitcher", temperature_c=start)
+                info = json.loads(ok(env, "steam_milk", "pitcher", "em", temp_c=goal, wipe=False)["message"])
+                self.assertAlmostEqual(info["temp_c"], end, delta=0.3)
+                self.assertEqual(info["scalded"], end > 70.0)
 
     def test_a_shot_too_big_for_the_cup_runs_over(self):
         env = self.espresso(1.5)

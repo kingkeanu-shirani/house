@@ -375,8 +375,11 @@ def _espresso_shot(ctx, target, rec):
     flow *= 18.0 / max(7.0, dose)
     target_yield = C.num(ctx.args.get("yield_g"), 0.0) or 0.0
     if ctx.args.get("seconds"):
+        require(not target_yield, "Give yield_g or seconds, not both", "argument")
         secs = C.num(ctx.args.get("seconds"))
         yield_g = flow * secs
+        require(5.0 <= yield_g <= 120.0, "A shot is 5 to 120 g: at this flow that many seconds give {}".format(
+            "more" if yield_g > 120.0 else "less"), "argument")
     else:
         yield_g = target_yield or 36.0
         secs = yield_g / flow
@@ -484,7 +487,8 @@ def _steam_milk_body(ctx):
     require(C.num(prec.get("liquid_l")) > 0.05 and "milk" in str(prec.get("liquid") or ""), "Pour milk into the pitcher first", "precondition")
     goal = float(ctx.args.get("temp_c") or 60.0)
     t0 = C.liquid_c(prec, 4.0)
-    final = min(80.0, goal + 2.0)
+    aim = min(80.0, goal + 2.0)
+    final = max(t0, aim)                # steam only heats
     m = w.mut(pitcher)
     C.set_liquid_c(m, final)
     info = {"temp_c": round(final, 1), "scalded": final > 70.0, "foamed": True, "watery": not ctx.args.get("purge_before", True)}
@@ -508,7 +512,7 @@ def _steam_milk_body(ctx):
         # steamed by feel through the pitcher: a touch bucket, not the exact milk temperature or a scald verdict; the
         # time taken is the usual time from fridge-cold milk to the target, to the half minute, so the clock does not
         # time how cold this milk actually was
-        ctx.data["seconds"] = P.coarse_seconds(25.0 + max(0.0, final - 4.0) * 0.6, 30.0)
+        ctx.data["seconds"] = P.coarse_seconds(25.0 + max(0.0, aim - 4.0) * 0.6, 30.0)
         ctx.grant(pitcher, "touch", ["temperature_c"])
         return json.dumps({"pitcher": P.touch_temp(ctx, pitcher, final), "foamed": True, "watery": info["watery"]})
     return json.dumps(info)
