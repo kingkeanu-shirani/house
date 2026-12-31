@@ -1282,9 +1282,9 @@ def orphan_law(w, eid, env=None, cmap=None):
             loc in state.get("pets", {}):
         return []
     start = len(consequences(w))
-    journal, gone, view = getattr(w, "_journal", {}), {}, state
-    while loc not in entities and loc not in gone and isinstance(journal.get(("entities", loc)), dict):
-        gone[loc] = journal[("entities", loc)]          # what it stood on may have vanished with it
+    last, gone, view = w.phys_scratch.get("gone", {}), {}, state
+    while loc not in entities and loc not in gone and loc in last:
+        gone[loc] = last[loc]                           # what it stood on may have vanished with it
         loc = gone[loc].get("location")
     if gone:
         view = dict(state, entities=dict(entities, **gone))

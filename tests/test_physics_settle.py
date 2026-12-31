@@ -482,6 +482,31 @@ class SettleEngineTests(unittest.TestCase):
             self.assertEqual((w.s["entities"]["pen"]["location"], fall["room"]), ("hall", "hall"), gone)
             self.assertAlmostEqual(fall["height_m"], 0.77, places=2, msg=str(gone))      # the table top and the tray
 
+    def test_an_orphan_falls_where_its_support_was_last(self):
+        """One wait is one step: a support moved or made in it was looked for where it stood when the step began."""
+        env = env_of({"crate": item("hall", label="crate", container=True, accepts_items=True, capacity_l=20.0,
+                                    size_m=[0.4, 0.4, 0.3], pos=[1, 1]),
+                      "toy": item("crate", relation="in", label="toy", mass_kg=0.1)})
+        w = env.world
+        w.begin()
+        w.mut("crate").update(location="yard", pos=[3, 3])
+        w.create("tray", item("yard", label="tray", accepts_items=True, size_m=[0.4, 0.3, 0.03], pos=[4, 5]))
+        w.create("pen", item("tray", relation="on", label="pen", mass_kg=0.01, size_m=[0.1, 0.01, 0.01]))
+        settle.settle(env, "substep")
+        sp = w.savepoint()
+        w.destroy("crate")
+        w.rollback_to(sp)
+        self.assertNotIn("gone", w.phys_scratch)
+        w.destroy("crate")
+        w.destroy("tray")
+        settle.settle(env, "substep")
+        for eid, cell in (("toy", [3, 3]), ("pen", [4, 5])):
+            rec = w.s["entities"][eid]
+            self.assertEqual(rec["location"], "yard", eid)
+            self.assertLessEqual(geometry.chebyshev(rec["pos"], cell), 1, eid)
+        self.assertGreater([e for e in phys_events(env, "phys.fall") if e["target"] == "pen"][0]["height_m"], 0)
+        w.commit()
+
     def test_contents_of_a_torn_bag_fall_from_the_robots_own_hand(self):
         for body, height in (("humanoid_v1", 1.0), ("humanoid_compact", 0.8)):
             bag = item("robot", label="bag", material="paper", mass_kg=0.05, size_m=[0.3, 0.2, 0.4], container=True,

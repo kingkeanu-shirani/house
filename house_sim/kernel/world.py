@@ -1327,6 +1327,7 @@ class World:
         if self._layers and "order" not in self._layers[-1]:
             self._layers[-1]["order"] = list(self.s["entities"])
         del self.s["entities"][eid]
+        self.phys_scratch.setdefault("gone", {})[eid] = record      # where it was: impact.orphan_law
         self._structural((eid,))
 
     # ----- other keyed collections -----------------------------------
