@@ -771,7 +771,8 @@ def zip_(ctx):
     eid = ctx.args["target"]
     rec = ctx.obj(eid, touch=True)
     zipper = _zipper(rec)
-    to = C.num(ctx.args.get("to_frac"), 1.0)
+    shut = C.num(zipper.get("closed_frac"))
+    to = max(C.num(ctx.args.get("to_frac"), 1.0), shut)     # it only closes: unzip opens
     if zipper.get("separating") and not zipper.get("pin_in"):
         if not ctx.args.get("insert_pin"):
             zipper.update(closed_frac=to, meshed=False, skewed=True)
@@ -801,7 +802,7 @@ def zip_(ctx):
                 C.break_item(w, child, "compressed_in_overfull_bag")
     snag_risk = rec.get("loose_lining") or any(w.ent(c).get("near_zipper") for c in w.children(eid)) or fill > 0.95
     if snag_risk and not ctx.args.get("taut"):
-        zipper.update(closed_frac=round(min(to, 0.6), 2), snagged=True)
+        zipper.update(closed_frac=round(max(min(to, 0.6), shut), 2), snagged=True)
         w.mut(eid)["zipper"] = zipper
         if ctx.args.get("force"):
             C.mark_damage(w, eid, "fabric_torn", "zipper forced over caught fabric")
@@ -811,8 +812,8 @@ def zip_(ctx):
         return "Fabric caught in the teeth at {:.0%}".format(zipper["closed_frac"])
     zipper.update(closed_frac=to, snagged=False, meshed=True)
     w.mut(eid)["zipper"] = zipper
-    if rec.get("openable"):
-        w.mut(eid)["open"] = to < 0.98
+    if rec.get("openable") and to >= 0.98:
+        w.mut(eid)["open"] = False
     return "Zipped {} to {:.0%}".format(eid, to)
 
 

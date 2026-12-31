@@ -391,6 +391,21 @@ class FastenerTests(unittest.TestCase):
         ok(self, e.step("unzip", "case", to_frac=0.5))
         self.assertEqual((ent(e, "case")["zipper"]["closed_frac"], ent(e, "case")["open"]), (0.5, True))
 
+    def test_zip_never_opens_a_bag(self):
+        e = self.suitcase(6.0)
+        ok(self, e.step("zip", "case", to_frac=0.7))
+        ok(self, e.step("zip", "case", to_frac=0.3))
+        self.assertEqual((ent(e, "case")["zipper"]["closed_frac"], ent(e, "case")["open"]), (0.7, True))
+        ok(self, e.step("zip", "case"))
+        ok(self, e.step("zip", "case", to_frac=0.0))
+        self.assertEqual((ent(e, "case")["zipper"]["closed_frac"], ent(e, "case")["open"]), (1.0, False))
+        m = table_house()
+        m.add("case", "bag", "table", spos=[0.1, 0.1], openable=True, open=False, locked=True, zipper={"closed_frac": 1.0})
+        e = m.env()
+        refused(self, e.step("unzip", "case"), "locked")
+        e.step("zip", "case", to_frac=0.0)
+        self.assertFalse(ent(e, "case")["open"])
+
     def test_buttons_start_at_a_hole_the_shirt_has(self):
         m = table_house()
         m.add("shirt", "generic_item", "table", label="shirt", spos=[0.1, 0.1], fasteners={"buttons": {"count": 5}})
