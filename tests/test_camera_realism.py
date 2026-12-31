@@ -768,6 +768,23 @@ class DeterminismTests(unittest.TestCase):
             outs.add(proc.stdout.strip().splitlines()[-1])
         self.assertEqual(len(outs), 1)
 
+    def test_the_first_look_into_a_room_names_its_door_as_every_later_look_does(self):
+        # a door behind the robot gets its handle from the connection the observation lists: an answer or an app about
+        # it names it by that handle at once, not "something" the first time
+        scene = config({"door_1": {"type": "door", "location": "hall", "pos": [3, 0], "open": True}})
+        scene["rooms"]["hall"]["exits"].append("den")
+        scene["rooms"]["den"] = {"size_m": [2.0, 3.0], "type": "office", "exits": ["hall"]}
+        scene["connections"] = {
+            "c1": {"rooms": ["hall", "lab"], "kind": "doorway", "cells": {"hall": [0, 3], "lab": [11, 3]}},
+            "c2": {"rooms": ["den", "hall"], "kind": "door", "door": "door_1", "cells": {"den": [0, 3], "hall": [3, 0]}}}
+        env = HouseEnv(scene, seed=0, perception="realistic", camera="geometric")
+        env.world.s["facts"]["last_answer"] = {"about": "door_1", "aspect": "open", "value": True}
+        first = move_robot(env, room="hall", pos=(2, 3), facing=180.0)["observation"]
+        door = next(c["door"] for c in first["connections"] if c["id"] == "c2")
+        self.assertNotIn(door, first["visible_entities"])
+        self.assertEqual(first["last_answer"]["about"], door)
+        self.assertEqual(digest(first), digest(env.observe()))
+
     def test_replay_reproduces_the_realistic_geometric_episode(self):
         env = HouseEnv(generate_house(3), seed=3, perception="realistic", camera="geometric")
         rid = env.world.s["robot"]["room"]

@@ -3580,6 +3580,14 @@ class Realism:
             obs["messages"] = messages
         if isinstance(obs.get("notices"), list):
             obs["notices"] = [self._render_notice(n) for n in obs["notices"] if isinstance(n, dict)]
+        # first what issues handles, so that a channel names a door or window that this observation shows first
+        for key in ("visible_entities", "connections", "robot", "holding", "grid", "people", "pets"):
+            obs[key] = self.out_obj(obs[key], visible=perceived_ids, issue=True)
+        km = env._known_map.get(robot_room)
+        if km is not None:
+            # issues handles for the current room's door ids in their established order (the map itself is
+            # env.mind.map, which observing does not write: kernel v3.1)
+            self.out_obj(km, visible=perceived_ids, issue=True)
         # channels and messages: ids of things not perceived become 'something' (the camera and lidar blocks too)
         channels = {k: v for k, v in obs.items() if k not in ("visible_entities", "room", "connections", "robot", "holding",
                                                                "grid", "people", "pets", "room_id")}
@@ -3592,15 +3600,8 @@ class Realism:
                             self.out_obj(m, visible=perceived_ids, issue=False) for m in value]
             else:
                 obs[key] = self.out_obj(value, visible=perceived_ids, issue=False)
-        for key in ("visible_entities", "connections", "robot", "holding", "grid", "people", "pets"):
-            obs[key] = self.out_obj(obs[key], visible=perceived_ids, issue=True)
         obs["room"] = self.out_obj(self.perceive_room(robot_room, obs.get("room") or {}), visible=perceived_ids, issue=False)
         obs["perception"] = "realistic"
-        km = env._known_map.get(robot_room)
-        if km is not None:
-            # issues handles for the current room's door ids in their established order (the map itself is
-            # env.mind.map, which observing does not write: kernel v3.1)
-            self.out_obj(km, visible=perceived_ids, issue=True)
         if self.record_observations:
             self.observed.append(shared_copy(obs))
             if isinstance(self.observed, ObservationLog):
