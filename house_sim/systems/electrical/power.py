@@ -1061,6 +1061,15 @@ def _cord_temperature(w, oid, rec, ratio, dt):
 # ----------------------------------------------------------------------------------------
 # guards on core switch actions for breakers and strips
 
+@before("set", order=44)
+def _timer_times(ctx):
+    rec = ctx.w.s["entities"].get(ctx.args.get("target")) or {}
+    if rec.get("category") == "outlet_timer" and ctx.args.get("setting") in ("on_time", "off_time"):
+        hm = C.parse_hhmm(ctx.args.get("value"))
+        require(hm is not None, "Timer times are 24-hour HH:MM", "argument")
+        ctx.args["value"] = "{:02d}:{:02d}".format(*hm)
+
+
 @before("switch_on", order=40)
 def _breaker_switch_on_guard(ctx):
     rec = ctx.w.s["entities"].get(ctx.args.get("target"))

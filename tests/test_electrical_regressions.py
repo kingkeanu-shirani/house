@@ -725,6 +725,21 @@ class ReceptacleTests(unittest.TestCase):
         self.assertTrue(ent(env, b["dry"])["fried"])
         self.assertTrue(has_harm(env, "overvoltage"))
 
+    def test_a_plug_in_timer_takes_only_a_24_hour_time(self):
+        h = House(system=None, start="2026-10-09T18:30:00")
+        h.add("out", "wall_outlet", "living", pos=[7, 6], mounted=True)
+        h.add("timer", "outlet_timer", "out", relation="attached", plugged_in=True, plug_seated=1.0, outlet="out",
+              settings={"mode": "auto", "on_time": "20:00", "off_time": "23:00"})
+        env = h.env()
+        ok(self, env, "approach", "timer")
+        for setting in ("on_time", "off_time"):
+            for value in ("6:00 pm", "25:00", "18", 7, [18, 0], None, "\u00b2:30"):
+                refused(self, env, "set", "timer", setting=setting, value=value, category="argument")
+        self.assertFalse(P.provider_output_live(env.world.s, "timer"))
+        ok(self, env, "set", "timer", setting="on_time", value="6:00")
+        self.assertEqual(ent(env, "timer")["settings"], {"mode": "auto", "on_time": "06:00", "off_time": "23:00"})
+        self.assertTrue(P.provider_output_live(env.world.s, "timer"))
+
 
 class CordTests(unittest.TestCase):
     FAN = {"label": "desk fan", "power_w": 40.0, "plug_required": True, "plugged_in": False, "plug_type": "type_a",
