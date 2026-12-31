@@ -195,6 +195,8 @@ def water_plant(ctx):
         elif srec.get("rose"):
             flow = "trickle" if flow == "can" else flow
     rate = POUR_LPS.get(flow, 0.15)
+    if kind == "hose":
+        rate = min(rate, H.hose_lpm(w, src) / 60.0 or rate)     # an open end gives no more than what runs out of it
     minutes = ctx.args.get("minutes")
     amount = ctx.args.get("amount_l")
     until = ctx.args.get("until")

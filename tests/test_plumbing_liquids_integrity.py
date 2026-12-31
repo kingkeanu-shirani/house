@@ -910,6 +910,7 @@ class Hoses(unittest.TestCase):
     def test_what_a_plant_gets_from_a_running_hose_is_drawn_once(self):
         for end in ("open", "trigger"):
             for verb, target, args, given in (("water_plant", "pot", {"amount_l": 3.0}, 3.0),
+                                              ("water_plant", "pot", {"amount_l": 10.0, "flow": "full"}, 10.0),
                                               ("clear_grate", "grate", {"method": "flow_test"}, 5.0)):
                 with self.subTest(end=end, verb=verb):
                     m = hose_house("yard")

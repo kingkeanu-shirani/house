@@ -316,9 +316,9 @@ An order-1 before hook on all 30 verbs (`hardening.unfamiliar_first`): an unfami
 * `mow` with `area` "lawn" (or none) mows the lawn's patches, as its doc says; it used to run over every bed in the yard and kill what grew there. A rectangle over a bed still does.
 * `rake` of a bed heaps its leaves beside it, `rake` onto a bed leaves them on the bed (`debris_kg`), a surface raked into a full bag keeps what did not fit, a cover lifted with debris on it drops it on the ground, `dig` turns a bed's leaves in (`_turned_in_kg`): each used to make the mass vanish.
 * Lifting a staked, pinned, weighted or stacked thing ends what held it. The cord of `tie_down` and the stake of `stake`
-  leave the hand and are attached to what they hold: one holds one thing, `detach` takes it back.
-* Water drawn through the hose counts on the house meter, once: out of a running open end a plant gets part of the flow,
-  the rest runs onto the ground.
+  leave the hand and are attached to what they hold: one holds one thing, `detach` takes it back and ends the hold.
+* Water drawn through the hose counts on the house meter, once: out of a running open end a plant gets part of the flow
+  (never more than runs: `flow=full` or a spigot opened a little takes as long as it takes), the rest runs onto the ground.
 
 ## 0f. Audit fixes (2026-12-22)
 
