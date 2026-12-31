@@ -9,6 +9,7 @@ import types
 import unittest
 
 from house_sim.generator import REGIONS, _generate, generate_house, layout, profile
+from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.registry import default_registry
@@ -222,6 +223,22 @@ class DownspoutsLeaveTheWayFree(unittest.TestCase):
 
 
 class MountsHangWhereTheyCanBeUsed(unittest.TestCase):
+    def test_wall_cabinets_that_move_with_a_counter_hang_on_a_free_stretch_of_wall(self):
+        """An appliance took a counter's end, and the cabinet over it moved over its neighbour, a window or off the wall."""
+        flat = {"floors": 2, "bathrooms": 1, "residents": "none", "region": "eu"}
+        for seed, opts in ((690628, flat), (9, {}), (41, {})):
+            house = _generate(seed, gen=2, **opts)
+            hung = {e: r for e, r in house["entities"].items() if r["location"] == "kitchen_1" and r.get("mounted")
+                    and r.get("pos") and r["type"] in ("upper_cabinet", "window", "range_hood")}
+            cabinets = [e for e in hung if hung[e]["type"] == "upper_cabinet"]
+            self.assertEqual(len(cabinets), 2, seed)
+            cols, rows = geometry.grid_size(house["rooms"]["kitchen_1"])
+            for cabinet in cabinets:
+                cells = set(geometry.footprint(hung[cabinet]))
+                self.assertTrue(any(x in (0, cols - 1) or y in (0, rows - 1) for x, y in cells), (seed, cabinet, cells))
+                self.assertEqual([e for e in hung if e != cabinet and cells & set(geometry.footprint(hung[e]))], [], seed)
+            self.assertIn("refrigerator", [t for r in house["entities"].values() for t in [r["type"]] + r["is_a"]])
+
     def test_a_night_light_hangs_in_reach_or_not_at_all(self):
         """In a full bedroom it hung behind the bed and the closet, where nobody could switch it."""
         child = [{"id": "resident_1", "role": "adult"}, {"id": "child_1", "role": "child", "age": 5}]

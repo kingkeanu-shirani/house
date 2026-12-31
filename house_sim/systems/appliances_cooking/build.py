@@ -442,6 +442,27 @@ def _chain(ents, eid):
     return out
 
 
+def _hangs_free(p, room, mount, cell):
+    """Whether the mount fits on that cell: its whole footprint in the room and at a wall, no other deep mount there at
+    its height."""
+    def span(r):
+        low, size = C.num(r.get("mount_height_m")), r.get("size_m") or [0.1, 0.1, 0.1]
+        return low, low + C.num(size[2]), min(C.num(size[0]), C.num(size[1]))
+    ents = p.c["entities"]
+    cells = set(geometry.footprint(dict(ents[mount], pos=list(cell))))
+    low, top, depth = span(ents[mount])
+    gc, gr = geometry.grid_size(p.c["rooms"][room])
+    if not all(0 <= x < gc and 0 <= y < gr for x, y in cells) or \
+            not any(x in (0, gc - 1) or y in (0, gr - 1) for x, y in cells):
+        return False
+    for k in geometry.room_entities(p.state(), room):
+        if k != mount and ents[k].get("mounted") and ents[k].get("pos") and cells & set(geometry.footprint(ents[k])):
+            o_low, o_top, o_depth = span(ents[k])
+            if min(depth, o_depth) >= 0.1 and o_low < top and low < o_top:
+                return False
+    return True
+
+
 def _counter_end(p, room, type_name, eid=None, **props):
     """Kitchens with no free wall: the appliance takes the end of a counter run (the counter gets shorter, keeping at
     least 1 m). The appliance occupies exactly the cells the counter gave up, so routes and approaches stay as they
@@ -504,10 +525,14 @@ def _counter_end(p, room, type_name, eid=None, **props):
                 saved_kids, dropped = _respot_or_move(p, room, cid, kids, shift, axis=idx)
                 moved_mounts = {}
                 free_kept = sorted(c for c in kept if not _low_mounts_over(p, room, [c], height))
+                # generation 1 is pinned: there a cabinet may land over a window, a neighbour or off the wall (KNOWN_LIMITS)
+                gen2 = ((p.c.get("household") or {}).get("profile") or {}).get("gen") == 2
                 for m in _low_mounts_over(p, room, cut, height):
-                    if free_kept:
+                    spot = next((c for c in free_kept if not gen2 or _hangs_free(p, room, m, c)), None)
+                    if spot is not None:            # else it stays over the cut, and this end is not taken
                         moved_mounts[m] = list(ents[m]["pos"])
-                        ents[m]["pos"] = list(free_kept.pop(0))
+                        ents[m]["pos"] = list(spot)
+                        free_kept.remove(spot)
                 new_id = eid or p.new_id(type_name)
                 ents[new_id] = rec
                 if not wall_conflicts(p, room, cut, height) and not_worse_since(p, room, before, [new_id]):
