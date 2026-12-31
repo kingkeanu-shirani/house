@@ -678,8 +678,9 @@ def apply_to_floor(ctx, floor_id, product, amount, strength, classes, bottle=Non
     applied = m.setdefault("cl_applied", [])
     S.watch(w, "chem", floor_id)
     per_cell = amount / max(1, len(chosen))
+    wet_until = t + float(pinfo.get("wet_s", 300.0)) * S.wet_share(amount)
     for key in chosen:
-        applied.append({"p": product, "by": S.actor(w), "face": "cell:" + key, "t": t, "wet_until": t + float(pinfo.get("wet_s", 300.0)),
+        applied.append({"p": product, "by": S.actor(w), "face": "cell:" + key, "t": t, "wet_until": wet_until,
                         "s": S.rnd(strength, 3), "ml": S.rnd(per_cell, 2)})
     E.check_chemicals(w, floor_id, classes, product)
     S.add_residue(w, floor_id, classes, 0.2, cells=chosen)
@@ -758,7 +759,8 @@ def disinfect_cells(ctx, target):
     return chosen
 
 
-def disinfect_floor(ctx, target, product, strength, tool, bottle=None):
+def disinfect_floor(ctx, target, product, strength, bottle, classes, ml):
+    """Wet a patch of floor (or a spill) with the `ml` of a disinfectant that came out of the bottle."""
     w = ctx.w
     rec = w.ent(target)
     if rec.get("category") == "spill":
@@ -774,15 +776,15 @@ def disinfect_floor(ctx, target, product, strength, tool, bottle=None):
         return spill_disinfect_text(ctx, product, bottle)
     chosen = disinfect_cells(ctx, target)
     ctx.data["cl_cells"] = len(chosen)
-    classes = E.dispensed_classes(w.ent(tool), product, strength)
     E.react(w, target, classes, cell_faces(chosen))
     pinfo = M.PRODUCTS[product]
     t = S.now(w)
     m = w.mut(target)
     S.watch(w, "chem", target)
+    wet_until = t + float(pinfo.get("wet_s", 600)) * S.wet_share(ml)
     for key in chosen:
-        m.setdefault("cl_applied", []).append({"p": product, "by": S.actor(w), "face": "cell:" + key, "t": t, "wet_until": t + float(pinfo.get("wet_s", 600)),
-                                               "s": S.rnd(strength, 3), "kill_s": pinfo["kill_s"]})
+        m.setdefault("cl_applied", []).append({"p": product, "by": S.actor(w), "face": "cell:" + key, "t": t,
+                                               "wet_until": wet_until, "s": S.rnd(strength, 3), "kill_s": pinfo["kill_s"]})
     E.check_chemicals(w, target, classes, product)
     S.add_residue(w, target, classes, 0.3, cells=chosen)
     ctx.data["seconds"] = floor_disinfect_seconds(len(chosen))

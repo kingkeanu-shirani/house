@@ -784,6 +784,25 @@ class GermsDieWhereTheyAreTreated(unittest.TestCase):
         lab.wait(60)
         return lab.ent("floor_kitchen")["contamination"]["biohazard"]
 
+    def test_the_last_drop_of_a_bottle_disinfects_nothing(self):
+        germs = {"contamination": {"bacteria": 0.8}}
+        for ml, dead in ((100.0, True), (10.0, True), (0.1, False)):
+            for verb in ("disinfect", "apply_cleaner"):
+                for target, face, where in (("counter", "main", {}), ("floor_kitchen", "cell:4,3", {"cells": [[4, 3]]})):
+                    lab = Lab(counter="quartz", extra={"d": ("disinfectant_spray", "kitchen", NEAR)},
+                              props={target: dict(germs, cont_faces={face: {"bacteria": 0.8}})})
+                    S.set_product_ml(lab.w, "d", ml)
+                    lab.hold("d")
+                    if where:
+                        lab.do("crouch")
+                    else:
+                        lab.go(target)
+                    said = lab.do(verb, target=target, tool="d", **where)["message"]
+                    self.assertEqual("ran dry" in said, verb == "disinfect" and not dead, said)
+                    lab.wait(700)
+                    left = (lab.ent(target).get("cont_faces") or {}).get(face, {}).get("bacteria", 0.0)
+                    self.assertEqual(left < 0.01, dead, (ml, verb, target, left))
+
     def test_one_floor_cell_does_not_disinfect_the_others(self):
         self.assertEqual(self._floor([[3, 3]]), 0.9)
         self.assertLess(self._floor([[3, 3], [6, 3]]), 0.01)

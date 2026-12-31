@@ -1157,6 +1157,12 @@ def give_product(w, tool, ml):
                                   for p, v in sorted(load.items())}
 
 
+def wet_share(ml):
+    """The share of its wet time a product has on a face (or a patch of floor) that got `ml` of it: too little dries
+    before the label's contact time."""
+    return min(1.0, ml / 8.0 + 0.4)
+
+
 def holds_product(rec):
     """Whether a tool or a vessel holds more of a product than the trace a used-up cloth keeps."""
     return any(ready_ml(p, ml) > 2.0 * TRACE_ML for p, ml in (rec.get("cl_chem") or {}).items())

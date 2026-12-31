@@ -511,7 +511,7 @@ def apply_to_face(ctx, target, product, amount, strength, classes, method, bottl
         m = w.mut(target)
         applied = m.setdefault("cl_applied", [])
         S.watch(w, "chem", target)
-        applied.append({"p": product, "by": S.actor(w), "face": face, "t": t, "wet_until": t + wet_s * min(1.0, amount / 8.0 + 0.4),
+        applied.append({"p": product, "by": S.actor(w), "face": face, "t": t, "wet_until": t + wet_s * S.wet_share(amount),
                         "s": S.rnd(strength, 3), "ml": S.rnd(amount, 1), "method": method})
         S.add_residue(w, target, classes, 0.3)
         E.check_chemicals(w, target, classes, product, face)
@@ -1376,8 +1376,9 @@ def disinfect(ctx):
     require(rec is not None, "That is not visible here", "perception")
     if S.is_floor(rec) or S.is_stairs(rec) or rec.get("category") == "spill":
         from . import floors
-        result = floors.disinfect_floor(ctx, target, product, strength, tool, bottle=tool)
-        _use_disinfectant(w, tool, trec, 1)
+        classes = E.dispensed_classes(trec, product, strength)
+        ml = _use_disinfectant(ctx, tool, trec, 1)
+        result = floors.disinfect_floor(ctx, target, product, strength, tool, classes, ml)
         S.use_sheets(w, tool, ctx.data.get("cl_cells", 1))
         return result
     E.reach_target(ctx, target, tool)
@@ -1386,8 +1387,7 @@ def disinfect(ctx):
     faces = E.parse_faces(ctx, rec, ctx.args.get("face"), "disinfect", held=target in w.held_items())
     classes = E.dispensed_classes(trec, product, strength)
     cloth = carried(trec)               # it wets face after face until it is dry
-    if not cloth:
-        _use_disinfectant(w, tool, trec, len(faces))
+    ml = DISINFECT_ML if cloth else _use_disinfectant(ctx, tool, trec, len(faces))
     pinfo = M.PRODUCTS[product]
     t = S.now(w)
     rid = w.root_room(target) or w.robot["room"]
@@ -1403,7 +1403,7 @@ def disinfect(ctx):
             drop_loose(ctx, target, result["loose"], capture=result["capture"], tool=tool, area=E.area_of(rec))
             E.accidental_input(w, target)
         E.check_chemicals(w, target, classes, product, face)
-        wet_s = float(pinfo.get("wet_s", 600.0))
+        wet_s = float(pinfo.get("wet_s", 600.0)) * S.wet_share(ml)
         if method == "wipe" and S.tool_spec(trec).get("kind") not in ("wipe",):
             wet_s *= min(1.0, ready / 20.0)
         if E.hot_surface(w, target)[0]:
@@ -1411,14 +1411,14 @@ def disinfect(ctx):
         m = w.mut(target)
         S.watch(w, "chem", target)
         m.setdefault("cl_applied", []).append({"p": product, "by": S.actor(w), "face": face, "t": t, "wet_until": t + wet_s, "s": S.rnd(strength, 3),
-                                               "ml": 10.0, "method": method, "kill_s": pinfo["kill_s"]})
+                                               "ml": S.rnd(ml, 1), "method": method, "kill_s": pinfo["kill_s"]})
         E.check_face_liquid(w, target, face, 0.6 if method == "spray" else 0.3, classes, product)
         S.add_residue(w, target, classes, 0.4)
         if cloth:
             S.give_product(w, tool, DISINFECT_ML - S.WIPE_ML)       # with what the wiping pass left there
     stands_on(w, target, product, classes)
     if method == "spray":
-        overspray(ctx, target, product, 10.0, classes)
+        overspray(ctx, target, product, ml, classes)
     S.add_fumes(w, rid, float(pinfo.get("fumes", 0.0)) * 0.1 * len(faces))
     ctx.data["seconds"] = disinfect_seconds(len(faces))
     if S.realistic(ctx):
@@ -1436,12 +1436,20 @@ def disinfect_seconds(faces):
 DISINFECT_ML = 10.0      # what one wetting of a face (or a floor patch) takes from a bottle
 
 
-def _use_disinfectant(w, tool, trec, applications):
-    """Take what the applications used out of a bottle, a refill or a loaded cloth (wipes count their sheets)."""
+def _use_disinfectant(ctx, tool, trec, applications):
+    """Take what the applications use out of a bottle, a refill or a loaded cloth (wipes count their sheets): the ml
+    that each of them gets."""
+    w, times = ctx.w, max(1, applications)
+    if S.tool_spec(trec).get("kind") == "wipe":
+        return DISINFECT_ML
     if carried(trec):
-        S.give_product(w, tool, DISINFECT_ML * max(1, applications))
-    elif S.tool_spec(trec).get("kind") != "wipe":
-        take_from_bottle(w, tool, DISINFECT_ML * max(1, applications))
+        ready = sum(S.ready_ml(p, ml) for p, ml in sorted((trec.get("cl_chem") or {}).items()))
+        S.give_product(w, tool, DISINFECT_ML * times)
+        return min(DISINFECT_ML, ready / times)
+    ml = take_from_bottle(w, tool, DISINFECT_ML * times)[0] / times
+    if ml < DISINFECT_ML:
+        ctx.note("the bottle ran dry")
+    return ml
 
 
 def carried(trec):
@@ -1460,7 +1468,7 @@ def _disinfect_with_other(ctx, target, tool, trec, product, strength):
         from . import floors
         if rec.get("category") == "spill":
             ctx.obj(target, touch=True)
-            _use_disinfectant(w, tool, trec, 1)
+            _use_disinfectant(ctx, tool, trec, 1)
             S.use_sheets(w, tool)
             m = w.mut(target)
             m.setdefault("cl_applied", []).append({"p": product, "by": S.actor(w), "face": "main", "t": S.now(w), "wet_until": S.now(w) + 600,
@@ -1469,17 +1477,17 @@ def _disinfect_with_other(ctx, target, tool, trec, product, strength):
             ctx.data["seconds"] = floors.SPILL_DISINFECT_S
             return floors.spill_disinfect_text(ctx, product, tool)
         keys = floors.disinfect_cells(ctx, target)
-        _use_disinfectant(w, tool, trec, 1)
+        ml = _use_disinfectant(ctx, tool, trec, 1)
         S.use_sheets(w, tool, len(keys))
-        message = floors.apply_to_floor(ctx, target, product, DISINFECT_ML, strength, classes, bottle=tool, keys=keys)
+        message = floors.apply_to_floor(ctx, target, product, ml, strength, classes, bottle=tool, keys=keys)
         ctx.data["seconds"] = floors.floor_disinfect_seconds(len(keys))
         return message
     E.reach_target(ctx, target, tool)
     wipe_like = S.tool_spec(trec).get("kind") in ("wipe", "cloth", "towel", "sponge", "paper") or ctx.args.get("method") == "wipe"
     faces = E.parse_faces(ctx, rec, ctx.args.get("face"), "disinfect", held=target in w.held_items())
-    _use_disinfectant(w, tool, trec, len(faces))
+    ml = _use_disinfectant(ctx, tool, trec, len(faces))
     S.use_sheets(w, tool, len(faces))
-    apply_to_face(ctx, target, product, DISINFECT_ML, strength, classes, "squeeze" if wipe_like else "spray", bottle=tool)
+    apply_to_face(ctx, target, product, ml, strength, classes, "squeeze" if wipe_like else "spray", bottle=tool)
     ctx.data["seconds"] = disinfect_seconds(len(faces))
     return "Applied {} to {} ({})".format(S.product_text(ctx, product, tool), target, ", ".join(faces))
 
