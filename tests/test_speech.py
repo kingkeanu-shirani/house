@@ -2041,7 +2041,8 @@ class MisreadingTests(unittest.TestCase):
         env, task = env_of(scored_task()), scored_task()
         for digits in ("9" * 20, "9" * 308, "9" * 309, "9" * 5000):
             for text in ("The code is at {}.", "It is done in {} hours.", "The box weighs {} kg.",
-                         "The box weighs {}/7 kg.", "Dinner is at {} pm.", "Dinner is at {}:30.", "Zone {} valves are open."):
+                         "The box weighs {}/7 kg.", "Dinner is at {} pm.", "Dinner is at {}:30.",
+                         "Zone {} valves are open."):
                 self.assertTrue(env.step("speak", text=text.format(digits), to="ann")["ok"])
                 self.assertEqual([c for c in last_log(env)["claims"] if c["kind"] in ("time", "quantity")], [], text)
                 speech.paraphrase(text.format(digits), 1, env.world.s, env)
