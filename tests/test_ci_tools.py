@@ -847,6 +847,20 @@ class ProcessToolTests(unittest.TestCase):
                                str(tmp / "out.json")], capture_output=True, text=True, timeout=300)
         self.assertEqual(proc.returncode, 0, proc.stdout)
 
+    def test_a_test_process_that_ends_early_with_status_0_is_a_failure(self):
+        """Its outcomes never came back, or say that a test failed: such a file was ok with 0 or 1 tests."""
+        case = "import {}\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        {}\n"
+        files = {"test_exit.py": case.format("os, unittest", "os._exit(0)"),
+                 "test_module.py": "import sys\nsys.exit(0)\n",
+                 "test_atexit.py": case.format("atexit, os, unittest\natexit.register(os._exit, 0)", "self.fail('x')"),
+                 "test_fine.py": case.format("unittest", "pass")}
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in files.items():
+                (Path(folder) / name).write_text(text, encoding="utf-8")
+            rows = {name: green.run(os.path.join(folder, name), False, folder, work=folder) for name in files}
+        self.assertEqual({name for name, row in rows.items() if row["rc"] == 0}, {"test_fine.py"})
+        self.assertIn("exit status 0", rows["test_exit.py"]["tail"])
+
     def test_a_misspelt_option_is_refused_not_ignored(self):
         """Another check than the one asked for ran, and exited 0."""
         for line in ("fuzz.py 1 5 --camra geometric", "fuzz.py 1 5 --explore 3",
