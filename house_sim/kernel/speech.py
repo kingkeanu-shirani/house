@@ -1889,8 +1889,12 @@ class _Parse(object):
         while k < len(ws) and (ws[k] in self.lex["location_adverbs"] or
                                ws[k] in (",", "and") and "both" in ws[k + 1:k + 3]):       # "..., and both are locked"
             k += 1
-        plural = k < len(ws) and ws[k] in ("are", "were", "have", "remain", "stay", "look")
-        if m.i < 0 or k >= len(ws) or not plural and ws[k] not in self.lex["copulas"]:
+        if m.i < 0 or k >= len(ws):
+            return []
+        fault = dialogue.singular(ws[k]) in _word_index()[1]
+        plural = ws[k] in ("are", "were", "have", "remain", "stay", "look", "do", "did", "can") or \
+            fault and not ws[k].endswith(("s", "ing"))          # "... leak"
+        if not (plural or fault or ws[k] in self.lex["copulas"] | _DOES):
             return []
         k = m.i - 1
         while k > a and ws[k] in _DETERMINERS:
