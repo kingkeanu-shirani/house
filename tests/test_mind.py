@@ -323,7 +323,7 @@ class PriorKnowledgeTests(unittest.TestCase):
             cfg["entities"]["tote_1"] = {"type": "generic_item", "label": "tote", "location": "lab", "pos": [5, 1],
                                          "size_m": [0.4, 0.4, 0.4], "on": True, "orientation": "on_side"}
             apply_setup(cfg, [tidy], default_registry(), 4, {"catalog_id": "test", "setup": [tidy]})
-            for where in ({"pos": [7, 7]}, {"location": "hall"}):
+            for where in ({"pos": [7, 7]}, {"location": "hall", "pos": [3, 1]}):
                 moved = copy.deepcopy(cfg)
                 moved["entities"]["tote_1"].update(where)
                 env = make(mode, cfg=moved)

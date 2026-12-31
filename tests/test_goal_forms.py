@@ -677,7 +677,7 @@ class ToldTests(unittest.TestCase):
             say(env, how, "The first cup is fine and the second one is cracked.")
             look_at(env, "cup_1")
             self.assertEqual([told(env, about=c, any=["cracked"]) for c in ("cup_1", "cup_2")], [False, True], how)
-            env = env_for(entities=dict(cups, cup_2=dict(cups["cup_3"], pos=[4, 4])))       # one here, two in the hall
+            env = env_for(entities=dict(cups, cup_2=dict(cups["cup_3"], pos=[3, 4])))       # one here, two in the hall
             look_at(env, "cup_1")
             do(env, "go_to", target="hall")
             look_at(env, "cup_2")
