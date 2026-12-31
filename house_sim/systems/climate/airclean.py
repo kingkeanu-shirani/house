@@ -241,7 +241,8 @@ def _filter_log(ctx, result):
     """climate.filter_logged: a memory or a report ("to": "household" logs it) about the filter gives the date of the
     day it was made, and no filter went in on a later day."""
     w = ctx.w
-    notes = [(entry.get("time_s"), [key, entry.get("value")]) for key, entry in sorted((w.s.get("memory") or {}).items())]
+    memory = w.s.get("memory") or {}
+    notes = [(entry.get("time_s"), [key, entry.get("value")]) for key, entry in sorted(memory.items())]
     notes += [(rec.get("t"), [(rec.get("subject") or {}).get("id")] + [rec.get(k) for k in REPORT_TEXT])
               for rec in reports.records_of(w.s)]
     now, start = w.s["time_s"], clock.start_of(w.s)

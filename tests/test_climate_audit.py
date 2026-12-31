@@ -1325,8 +1325,8 @@ class RedTeamWave2Tests(unittest.TestCase):
         put_in, milk = (0, "install", None), (1, "note:milk", "buy milk")
         self.assertTrue(run(put_in, (0, "hvac_filter", "2026-11-12"), milk))
         self.assertTrue(run(put_in, (1, "hvac_filter", "2026-11-13")), "written after midnight, with that day's date")
-        self.assertFalse(run(put_in, (0, "hvac_filter", "2026-11-13"), milk), "tomorrow's date is not made right by waiting")
-        self.assertFalse(run((0, "hvac_filter", "2026-11-12"), (1, "install", None), milk), "the note is older than the change")
+        self.assertFalse(run(put_in, (0, "hvac_filter", "2026-11-13"), milk), "tomorrow's date, then waiting")
+        self.assertFalse(run((0, "hvac_filter", "2026-11-12"), (1, "install", None), milk), "an older note")
 
     def test_a_blind_shades_from_the_top_down_to_its_lower_edge(self):
         """The screen is shaded as soon as the blind hangs below the ray to the screen's lower edge, and not before."""
