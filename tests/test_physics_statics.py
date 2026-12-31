@@ -1635,6 +1635,18 @@ class MoreGeometryAndConsequenceTests(PhysCase):
         impact.tear(w, "sack")                                                               # a resting sack splits
         self.assertEqual(s["entities"]["rock"]["location"], "room")
 
+    def test_a_long_thing_lands_inside_the_room(self):
+        for at in (None, ("room", [7, 7])):
+            s = house()                                                                      # 8 x 8 cells
+            put(s, "table", "table", "room", pos=[4, 3])                                     # one free column behind it
+            put(s, "board", "book", "table", relation="on", spos=[0.0, 0.3], size_m=[1.4, 0.3, 0.02])
+            put(s, "cup", "mug", "table", relation="on", spos=[1.0, 0.3])
+            self.assertEqual(impact.landing_cell(s, "cup", "room", prefer=0.0), [7, 3])
+            impact.fall(self.world(s), "board", direction=0.0, at=at, height_m=0.7)
+            cells = geometry.footprint(s["entities"]["board"])
+            self.assertEqual(len(cells), 3)
+            self.assertTrue(all(geometry.in_grid(s["rooms"]["room"], c) for c in cells), cells)
+
     def test_landing_fallbacks(self):
         s = house()
         put(s, "floor_two", "floor_surface", "room", pos=[0, 0], ground_layer=True)

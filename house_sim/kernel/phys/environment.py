@@ -267,10 +267,11 @@ def _is_cover(rec):
 def _downwind_cell(state, rid, cell, direction_deg, distance_m, eid=None):
     """Where a thing blown distance_m downwind of cell comes to rest: along the downwind line, the last cell before the
     room's edge, a doorway's clearance (geometry.door_clearance) or a path-blocking footprint (geometry.blocks; the
-    thing itself and what it rests on excepted), else distance_m away. The cell itself when the first cell on the line
-    is already one of those: it is pressed against it (phase 1, outdoor_plants' request: with the wind law active a
-    blown thing came to rest on a doorway cell and cut every route through it)."""
-    cols, rows = geometry.grid_size(state["rooms"][rid])
+    thing itself and what it rests on excepted) for any cell its footprint newly covers, else distance_m away. The
+    cell itself when the first cell on the line is already one of those: it is pressed against it (phase 1,
+    outdoor_plants' request: with the wind law active a blown thing came to rest on a doorway cell and cut every
+    route through it)."""
+    room = state["rooms"][rid]
     rad = math.radians(direction_deg)
     steps = max(1, int(round(distance_m / geometry.CELL)))
     start = (int(cell[0]), int(cell[1]))
@@ -282,23 +283,27 @@ def _downwind_cell(state, rid, cell, direction_deg, distance_m, eid=None):
         cur = entities[cur].get("location")
     stops = None
     here, last = start, start
+    thing = entities.get(eid) or {}
+    covered = set(geometry.footprint(dict(thing, pos=start)))
     for k in range(1, steps + 1):
         col = int(round(start[0] + math.cos(rad) * k))
         row = int(round(start[1] + math.sin(rad) * k))
-        if not (0 <= col < cols and 0 <= row < rows):
-            break
         nxt = (col, row)
         if nxt == last:
             continue                # the rounding repeats a cell on a diagonal line
         last = nxt
+        covers = set(geometry.footprint(dict(thing, pos=nxt)))
+        fresh = covers - covered
+        if not all(geometry.in_grid(room, c) for c in fresh):
+            break
         if stops is None:
             stops = set(geometry.door_clearance(state, rid))
             for other, rec in entities.items():
                 if other not in own and rec.get("location") == rid and geometry.blocks(rec):
                     stops.update(tuple(c) for c in geometry.footprint(rec))
-        if nxt in stops:
+        if fresh & stops:
             break
-        here = nxt
+        here, covered = nxt, covers
     return [here[0], here[1]]
 
 
