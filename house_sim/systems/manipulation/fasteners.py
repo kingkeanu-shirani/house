@@ -75,7 +75,7 @@ def attach(ctx):
         if force > C.num(conn.get("engage_force_n"), 25.0) * 1.5:
             C.mark_damage(w, eid, "forced", "forced on misaligned", broken=False)
             C.mark_damage(w, dest, "forced", "a misaligned part was forced on", broken=False)
-            return "It does not go on: the keying does not line up in that orientation, and forcing it damaged both parts"
+            return "The keying does not line up in that orientation, and forcing it on damaged both parts"
         raise ActionError("The keying does not line up in that orientation", "precondition")
     engaged = force >= C.num(conn.get("engage_force_n"), 25.0)
     if force > C.num(conn.get("max_force_n"), 200.0):

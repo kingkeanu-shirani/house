@@ -401,7 +401,8 @@ class FastenerTests(unittest.TestCase):
         ok(self, e.step("zip", "case", to_frac=0.0))
         self.assertEqual((ent(e, "case")["zipper"]["closed_frac"], ent(e, "case")["open"]), (1.0, False))
         m = table_house()
-        m.add("case", "bag", "table", spos=[0.1, 0.1], openable=True, open=False, locked=True, zipper={"closed_frac": 1.0})
+        m.add("case", "bag", "table", spos=[0.1, 0.1], openable=True, open=False, locked=True,
+              zipper={"closed_frac": 1.0})
         e = m.env()
         refused(self, e.step("unzip", "case"), "locked")
         e.step("zip", "case", to_frac=0.0)
@@ -423,8 +424,8 @@ class FastenerTests(unittest.TestCase):
         m.add("bottle", "generic_item", "table", label="bottle", spos=[0.1, 0.1], liquid_container=True, liquid="water",
               liquid_l=0.4, capacity_l=0.5, **props)
         for i in (1, 2):
-            m.add("cap%d" % i, "generic_item", "table", label="cap", spos=[0.2 + 0.2 * i, 0.1], size_m=[0.03, 0.03, 0.02],
-                  thread={"turns_to_seat": 1.5, "spec_nm": 1.0})
+            m.add("cap%d" % i, "generic_item", "table", label="cap", spos=[0.2 + 0.2 * i, 0.1],
+                  size_m=[0.03, 0.03, 0.02], thread={"turns_to_seat": 1.5, "spec_nm": 1.0})
         return m
 
     def test_a_cap_is_as_tight_after_small_turns_as_after_a_long_one(self):
@@ -442,7 +443,7 @@ class FastenerTests(unittest.TestCase):
         e = self.bottle().env()
         ok(self, e.step("pick_up", "cap1"))
         ok(self, e.step("twist", "cap1", "bottle", turns=1.6, torque_nm=1.2))
-        for _ in range(5):                                          # a hand that stops at its torque overtightens nothing
+        for _ in range(5):                              # a hand that stops at its torque overtightens nothing
             ok(self, e.step("twist", "cap1", turns=0.5, torque_nm=1.2))
         self.assertEqual((ent(e, "cap1")["thread"]["torque_nm"], ent(e, "bottle")["sealed"]), (1.2, True))
 

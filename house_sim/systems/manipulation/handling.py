@@ -573,7 +573,9 @@ def _after_hand_over(ctx, result):
     limit = person.get("max_receive_kg")
     if limit is None:
         grip = (person.get("abilities") or {}).get("grip")
-        limit = 2.0 if grip in ("weak", "limited") else 1.0 if person.get("role") == "infant" else 3.0 if person.get("role") in CHILD_ROLES else 10.0
+        role = person.get("role")
+        limit = 2.0 if grip in ("weak", "limited") else 1.0 if role == "infant" else \
+            3.0 if role in CHILD_ROLES else 10.0
     m = w.mut(eid)
     m.pop("presented", None)
     m.pop("held_grip", None)

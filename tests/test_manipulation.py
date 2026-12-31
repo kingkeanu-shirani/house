@@ -721,8 +721,8 @@ class PushPullDragTests(unittest.TestCase):
         m.add("hose", "drain_hose", "living", pos=[1, 4], tethered_to=["pump"])
         m.add("pump", "generic_item", "living", label="pump", pos=[3, 4])
         e = m.env(pos=(1, 3))
-        for target, grip, why in (("chair", "cord", "no cord"), ("mug", "cord", "no cord"), ("mug", "cloth", "no cloth"),
-                                  ("chair", "cloth", "no cloth")):
+        for target, grip, why in (("chair", "cord", "no cord"), ("mug", "cord", "no cord"),
+                                  ("mug", "cloth", "no cloth"), ("chair", "cloth", "no cloth")):
             r = e.step("pull", target, grip=grip)
             self.assertFalse(r["ok"], (target, grip))
             self.assertIn(why, r["message"])
@@ -769,7 +769,8 @@ class SlideRollTests(unittest.TestCase):
 
     def test_a_slide_to_the_edge_stops_at_what_stands_in_the_way(self):
         m = Mini()
-        m.add("table", "table", "living", pos=[1, 1], size_m=[1.0, 0.6, 0.75], surface_size_m=[1.0, 0.6], material="glass")
+        m.add("table", "table", "living", pos=[1, 1], size_m=[1.0, 0.6, 0.75], surface_size_m=[1.0, 0.6],
+              material="glass")
         m.add("card", "generic_item", "table", label="card", size_m=[0.1, 0.1, 0.01], spos=[0.4, 0.2], lies_flush=True)
         m.add("vase", "generic_item", "table", label="vase", size_m=[0.2, 0.2, 0.3], spos=[0.0, 0.15], mass_kg=3.0,
               material="glass", fragile=True)
@@ -951,7 +952,8 @@ class OrientationTests(unittest.TestCase):
         m.add("mug", "mug", "table", spos=[0.6, 0.1])
         m.add("jug", "water_pitcher", "table", spos=[0.1, 0.1], open=True, liquid="water", liquid_l=0.5)
         for turns, filled in ((0, True), (1, False), (2, True)):
-            for verb, ways in (("flip", ({}, {})), ("set_orientation", ({"orientation": "upside_down"}, {"orientation": "upright"}))):
+            for verb, ways in (("flip", ({}, {})),
+                               ("set_orientation", ({"orientation": "upside_down"}, {"orientation": "upright"}))):
                 e = m.env(pos=(1, 3))
                 for args in ways[:turns]:
                     ok(self, e.step(verb, "mug", **args))

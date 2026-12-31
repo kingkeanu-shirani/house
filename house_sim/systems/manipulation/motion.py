@@ -699,8 +699,9 @@ def _pull_by_tether(ctx, eid, rec, grip):
         return "Yanked it by the cord"
     # tablecloth: everything on the cloth's surface slides
     parent = rec.get("location")
-    require(parent in w.s["entities"] and any(w.ent(c).get("spread_on") == parent or C.is_kind(w.ent(c), "table_linen")
-                                              for c in w.children(parent)), "There is no cloth under it", "precondition")
+    cloth = parent in w.s["entities"] and any(
+        w.ent(c).get("spread_on") == parent or C.is_kind(w.ent(c), "table_linen") for c in w.children(parent))
+    require(cloth, "There is no cloth under it", "precondition")
     for item in [c for c in w.children(parent) if w.ent(c).get("relation", "on") == "on"]:
         irec = w.ent(item)
         amount = C.slosh_spill_l(irec, 1.6)
@@ -1539,7 +1540,8 @@ def turn_out(ctx, eid, orientation):
 @action("flip", params={"target": "entity", "axis": "?str:long|short"}, duration=lambda ctx: ctx.data.get("manip_s", 4.0), energy=0.02,
         category="physical",
         doc="Turn an object over about a horizontal axis (cushion, mattress, doormat, cutting board, document, food with a spatula). "
-            "Contents of open containers fall out and a cup, bowl or bucket then stands upside down until it is turned back; one-sided items (pillow-top mattress, one-sided cushion) are damaged; "
+            "Contents of open containers fall out, and a cup or bucket stands upside down until it is turned back; "
+            "one-sided items (pillow-top mattress, one-sided cushion) are damaged; "
             "the swept volume knocks nearby tall items unless moving carefully.")
 def flip(ctx):
     w = ctx.w
