@@ -53,12 +53,17 @@ def _extents(rec):
 
 
 LENGTH_SUFFIXES = (("_mm", 1.0), ("_cm", 10.0), ("_m", 1000.0))
+# numbers in a unit of length that are no length of the thing: what it bears, keeps free, takes, reaches or errs by
+NOT_LENGTHS = frozenset((
+    "accuracy_mm", "clearance_front_m", "clearance_m", "clearance_side_m", "content_clearance_mm", "cut_max_cm",
+    "danger_radius_m", "drop_tolerance_m", "fits_max_m", "hook_play_mm", "makes_hole_mm", "max_bundle_perimeter_m",
+    "min_bend_radius_m", "needs_hole_mm", "qi_tolerance_m", "range_m", "rated_umbrella_m"))
 
 
 def length_field_mm(rec, name):
     """A length-valued field of the record (name ending in _mm/_cm/_m, a number or a list of numbers: a curtain's
     drape_cm, a towel's flat_size_m, a cord's cord_length_m) in mm, or None. Booleans and other fields are not lengths."""
-    if not isinstance(name, str) or name.startswith("_") or name not in rec:
+    if not isinstance(name, str) or name.startswith("_") or name in NOT_LENGTHS or name not in rec:
         return None
     for suffix, scale in LENGTH_SUFFIXES:
         if name.endswith(suffix):
@@ -82,9 +87,10 @@ def authored_span(state, target, destination):
     return None
 
 
-def true_value(state, target, dimension, destination=None, at=None):
+def true_value(state, target, dimension, destination=None, at=None, realism=None):
     """(true mm or [mm...], inside, span_mm, quantity keys) for a measurement request. The quantity keys name what each
-    value is (an axis, a named span at a height, a field, a distance) so instrument errors can be fixed per quantity."""
+    value is (an axis, a named span at a height, a field, a distance) so instrument errors can be fixed per quantity.
+    realism: the episode's perception; a field it never shows is refused like one that does not exist."""
     if target in state.get("connections", {}):
         conn = state["connections"][target]
         dim = dimension or "width"
@@ -134,7 +140,7 @@ def true_value(state, target, dimension, destination=None, at=None):
     if dim == "length":
         axis = "width" if ext[0] >= ext[1] else "depth"
         return ext[names[axis]], False, ext[names[axis]], [axis]
-    if dim not in names:
+    if dim not in names and not (realism and realism.tier(rec, dim) == "never"):
         field = length_field_mm(rec, dim)
         if field is not None:
             # a length the object's type exposes as a field (curtain drape, towel flat size, cord length): taped as is
@@ -273,7 +279,8 @@ def measure(ctx):
         # apply a value the robot never learned (review P2-c 4.14). Asked whatever the reading, so it tells nothing.
         require(case_length_known(ctx, tool_id, trec), "Read the tape's case length first (it is printed on the case)",
                 "precondition")
-    true, inside, span, quantities = true_value(state, target, ctx.args.get("dimension"), end, ctx.args.get("at"))
+    true, inside, span, quantities = true_value(state, target, ctx.args.get("dimension"), end, ctx.args.get("at"),
+                                                getattr(ctx.env, "realism", None))
     units = ctx.args.get("units") or "mm"
     values, notes = [], []
     for t, quantity in zip((true if isinstance(true, list) else [true]), quantities):

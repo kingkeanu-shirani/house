@@ -3692,6 +3692,25 @@ class TestRealisticPerception(unittest.TestCase):
         self.assertAlmostEqual(r["value"], 2120.0, delta=2.0)
         self.assertEqual(self.seen(env, "curtain_1")["drape_cm"], 212.0, "a tape reading is a measurement of that field")
 
+    def test_only_a_length_of_the_thing_can_be_taped(self):
+        # how far a vase may fall before it breaks, or how far an extinguisher sprays, is on no tape: refused like a
+        # field that does not exist, in both modes; a hidden length only where hidden things are hidden
+        self.m.add("vase_1", "bud_vase", "living", pos=[3, 2])
+        self.m.add("ext_1", "fire_extinguisher", "living", pos=[3, 2])
+        self.m.add("mat_1", "yoga_mat", "living", pos=[3, 2])
+        self.m.add("tape_1", "tape_measure", "living", pos=[2, 4])
+        for env, named in ((self.renv(pos=(2, 3), hold={"right": "tape_1"}), True),
+                           (self.m.env(pos=(2, 3), hold={"right": "tape_1"}), False)):
+            for eid, field, taped in (("vase_1", "drop_tolerance_m", False), ("ext_1", "range_m", False),
+                                      ("mat_1", "unrolled_size_m", not named), ("mat_1", "thickness_m", True)):
+                self.assertIn(field, env.world.s["entities"][eid])
+                handle = self.h(env, eid) if named else eid
+                for method in ("tape", "estimate"):
+                    r = step(env, "measure", handle, dimension=field, method=method)
+                    self.assertEqual(r["ok"], taped, (field, method, r["message"]))
+                    if not taped:
+                        self.assertEqual(r["message"], step(env, "measure", handle, dimension="no_such_m")["message"])
+
     def test_pencil_marks_are_seen_to_camera_precision(self):
         self.m.add("wall", "wall_surface", "living", pos=[6, 0], mounted=True)
         self.m.add("pencil_1", "carpenter_pencil", "living", pos=[2, 4])
