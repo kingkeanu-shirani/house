@@ -1697,6 +1697,20 @@ class SweptFromUnderFurniture(unittest.TestCase):
         self.assertEqual(house_labels(lab, prefix="house.mess_unaccounted"), [])
 
 
+    def test_a_floor_head_roughens_the_sofa_and_brings_no_dirt(self):
+        lab = Lab(extra={"couch": ("sofa", "living", {"pos": [4, 5], "soil": {"crumbs": 0.5, "pet_hair": 0.4}})},
+                  build=with_vacuum("stick_vacuum"))
+        lab.hold("vac")
+        lab.do("switch_on", target="vac")
+        lab.go("couch")
+        for _ in range(2):
+            lab.do("vacuum", target="couch", tool="vac")
+        self.assertEqual(set(lab.ent("vac_bin")["cl_load"]), {"crumbs", "pet_hair"})        # what lay on the sofa
+        self.assertEqual(lab.soil("couch", "dirt"), 0.0)
+        self.assertLess(lab.soil("couch", "crumbs"), 0.3)
+        self.assertIn("pilled", lab.damage("couch"))
+
+
 class TheClothNotTheBottle(unittest.TestCase):
     def test_a_floor_is_worked_with_the_held_thing_that_fits_whichever_hand_holds_it(self):
         left = []

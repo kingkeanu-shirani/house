@@ -1853,9 +1853,8 @@ def vacuum_object(ctx, vac, target, head, mode, brushroll, suction, passes, cons
         if is_rug:
             coupling *= 0.72 if mode == "carpet" else 0.35
         if textile and not is_rug and head == "floor_head":
-            S.add_face_soil(w, target, face, "dirt", 0.25)
-            consequences.append("dirty floor head smeared dirt onto the fabric")
             S.damage(w, target, "pilled", 0.3 if delicate else 0.15, "beater bar on upholstery")
+            consequences.append("the floor head roughened the fabric")
         if delicate and brushroll and head in ("floor_head",):
             S.damage(w, target, "fiber_damage", 0.4, "beater bar on a delicate rug")
         if is_rug and rec.get("fringe") and brushroll and face in ("fringe", "main", "top") and not ctx.args.get("face"):

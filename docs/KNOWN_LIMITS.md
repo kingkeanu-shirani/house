@@ -242,6 +242,7 @@ Each of these can make a score too low.
 * **`sweep` leaves an outdoor floor as it is**: its leaves and dirt are one level for the whole floor, which only the
   outdoor clearing verbs lower. A swept pile moves whole on every floor, on a carpet too.
   Less than half a gram swept together makes no pile and is gone, so light dust swept cell by cell is not kept.
+* **A vacuum's floor head carries no dirt** from the floor to a sofa: it only roughens the fabric.
 * **Weak cleaning solutions.** In water two products react from 1 ml a litre on, whichever went in first. On a surface
   what a weak solution left behind is judged by its share of the label strength, so there the order can still matter.
 * **A concentrate put neat on a cloth** lasts as long as the solution it would make (20 ml of bleach: a litre), and
