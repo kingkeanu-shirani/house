@@ -472,6 +472,16 @@ class TestTrainingHelpers(unittest.TestCase):
         self.assertEqual(ht.group_advantages([1.0, 0.0, 0.0, 1.0]), [1.0, -1.0, -1.0, 1.0])
         self.assertEqual(ht.parse_opts(["doc_chars=0", "model=x"]), {"doc_chars": 0, "model": "x"})
 
+    def test_a_trainer_takes_every_agent_option_the_harness_takes(self):
+        ht = training_helpers()
+        options = ht.parse_opts(["doc_chars=0", "history=2", "expected_output_tokens=900", "use_cache=true", "model=x",
+                                 "base_url=http://127.0.0.1:1/v1", "provider=anthropic"])
+        agents.make_agent("llm:openai-compatible:m@http://127.0.0.1:8000/v1", **options)
+        agent = ht.policy_agent(lambda messages: '{"action": "done"}', **options)
+        self.assertEqual((agent.doc_chars, agent.history_n, agent.cache), (0, 2, None))
+        self.assertEqual(ht.play(HouseTaskEnv(sample_ids()[0]), agent, seed=0)[1]["end_reason"], "done")
+        self.assertEqual(len(agent.calls), 1)           # the policy in this process answered
+
     def test_equal_returns_give_no_advantage_whatever_the_rounding(self):
         ht = training_helpers()
         for size in range(2, 17):

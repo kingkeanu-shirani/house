@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # run from a checkout without installing
 
+from house_sim.eval.agents import _accepted  # noqa: E402
 from house_sim.eval.gym_env import HouseTaskEnv  # noqa: E402
 from house_sim.eval.llm import RESERVED_COMMAND_KEYS, FakeTransport, LLMAgent  # noqa: E402
 
@@ -31,15 +32,16 @@ def parse_opts(items):
 
 def policy_agent(generate, **options):
     """An LLMAgent whose replies come from generate(messages) -> text in this process. agent.calls lists every
-    request as {"messages", "completion"} (a reply it cannot parse is retried once, as in evaluation)."""
+    request as {"messages", "completion"} (a reply it cannot parse is retried once, as in evaluation). The options are
+    those of --run-agent: one that LLMAgent does not take is ignored, and the model and its endpoint are this process."""
     calls = []
 
     def answer(url, headers, body):
         text = generate(body["messages"])
         calls.append({"messages": body["messages"], "completion": text})
         return {"choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}], "usage": {}}
-    agent = LLMAgent("openai-compatible", model="local", base_url=LOOPBACK, transport=FakeTransport(answer),
-                     use_cache=False, **options)
+    agent = LLMAgent(**dict(_accepted(LLMAgent, options), provider="openai-compatible", model="local",
+                            base_url=LOOPBACK, transport=FakeTransport(answer), use_cache=False))
     agent.calls = calls
     return agent
 
