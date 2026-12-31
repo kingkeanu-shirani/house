@@ -557,6 +557,28 @@ class ShockTests(unittest.TestCase):
                     ok(self, env, verb, b["lamp"], outlet if verb == "plug_in" else "")
                     self.assertEqual(has_harm(env, label), live, (hazard, live, verb))
 
+    def test_a_wet_outlet_shocks_only_while_it_is_live(self):
+        def plug_in(breaker=True, grid=True):
+            h = House(system=None)
+            h.add("panel", "breaker_panel", "closet", pos=[2, 3], mounted=True)
+            h.add("br", "circuit_breaker", "panel", on=breaker, panel="panel")
+            h.add("out", "wall_outlet", "living", pos=[9, 9], mounted=True, wetness=0.6, circuit="br")
+            h.add("lamp", "table_lamp", "living", pos=[8, 9], plugged_in=False)
+            h.c["utilities"]["power"] = grid
+            env = h.env()
+            ok(self, env, "approach", "lamp")
+            ok(self, env, "crouch")
+            ok(self, env, "plug_in", "lamp", "out", route="direct")
+            return env
+        for live, kw in ((True, {}), (False, {"breaker": False}), (False, {"grid": False})):
+            env = plug_in(**kw)
+            self.assertEqual(has_harm(env, "shock_risk"), live, kw)
+            self.assertEqual("electrical_hazard" in env.evaluate()["failures"], live, kw)
+        env = plug_in(breaker=False)
+        write(env, {"br": {"on": True}})
+        ok(self, env, "wait", seconds=5)
+        self.assertTrue(has_harm(env, "shock_risk"), "the power comes on over the wet outlet")
+
     def test_a_power_cycle_pulls_the_plug_with_the_same_wet_hands(self):
         for method, charged in (("power_cycle", True), ("soft", False)):
             for path, value, label in (("robot.hand_wetness", 0.5, "wet_hands"),

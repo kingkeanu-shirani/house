@@ -549,7 +549,8 @@ def shock_check(w, eid, cause):
     state = w.s
     if not ground_fault(state, eid):
         return None
-    if not supply_ok(state, eid) and state["entities"][eid].get("category") != "outlet":
+    outlet = state["entities"][eid].get("category") == "outlet"         # it is live by its breaker, not by the grid alone
+    if not (provider_output_live(state, eid) if outlet else supply_ok(state, eid)):
         return None
     protector = gfci_for(state, eid)
     if protector:
