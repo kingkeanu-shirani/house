@@ -1423,6 +1423,34 @@ class GardenWorkTests(Case):
         self.assertGreater(min(total), 0.4 * sum(total) / len(total))       # no patch stays bare for ever
         self.assertAlmostEqual(sum(total) / len(total), 60.0, delta=9.0)
 
+    def secured(self, method, **props):
+        y = Yard()
+        y.add("deco", "lawn_sign", "yard", pos=[6, 7])
+        y.hold("tie", "generic_item", portable=True, mass_kg=0.1, size_m=[0.05, 0.05, 0.4], **props)
+        env = y.env()
+        self.assertIn("inside itself", self.refused(env, "secure_outdoor", "tie", method=method))
+        do(self, env, "secure_outdoor", "deco", method=method)
+        self.assertEqual((ent(env, "tie")["location"], ent(env, "tie")["relation"]), ("deco", "attached"))
+        self.assertEqual(env.world.s["robot"]["hands"], {"left": None, "right": None})
+        return env, H.derived_secured(env.world.s, "deco")["by"]
+
+    def test_a_cord_or_a_stake_holds_one_thing(self):
+        for method, props in (("tie_down", {"label": "bungee cord", "category": "tie_down"}),
+                              ("stake", {"label": "lawn stake", "category": "stake"})):
+            env, by = self.secured(method, **props)
+            self.assertEqual(by, method)
+            env.step("secure_outdoor", "table", method=method)
+            self.assertNotIn("secured", ent(env, "table"))
+            do(self, env, "detach", "tie")
+            self.assertIs(H.derived_secured(env.world.s, "deco"), H.MISSING)
+
+    def test_a_decoration_with_its_own_stakes_needs_none(self):
+        y = Yard()
+        y.add("deco", "inflatable_decoration", "yard", pos=[6, 7])
+        env = y.env()
+        do(self, env, "secure_outdoor", "deco", method="stake")
+        self.assertEqual(H.derived_secured(env.world.s, "deco")["by"], "stake")
+
     def test_an_ash_can_weighs_what_was_shovelled_into_it(self):
         y = Yard()
         y.add("pit", "fire_pit", "yard", pos=[7, 5], ash_kg=5.0, temperature_c=20.0)

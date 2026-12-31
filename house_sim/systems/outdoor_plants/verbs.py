@@ -2447,8 +2447,7 @@ def secure_outdoor(ctx):
     elif method == "tie_down":
         cord = C.find_held(ctx, lambda r: r.get("category") in ("tie_down", "rope") or r.get("tool_kind") in ("bungee", "rope", "ratchet_strap"))
         require(cord is not None, "Hold a bungee cord, rope or strap", "resource")
-        from ..core import release_from_hands
-        release_from_hands(w, cord)
+        lift_onto(ctx, cord, target)
         cm = w.mut(cord)
         cm["location"], cm["relation"] = target, "attached"
         cm.pop("held_hand", None)
@@ -2483,6 +2482,11 @@ def secure_outdoor(ctx):
     elif method == "stake":
         stake = C.find_held(ctx, lambda r: r.get("category") == "stake" or r.get("tool_kind") == "lawn_stake")
         require(stake is not None or rec.get("stake_points"), "Hold stakes", "resource")
+        if stake is not None:
+            lift_onto(ctx, stake, target)
+            sm = w.mut(stake)
+            sm["location"], sm["relation"] = target, "attached"
+            sm.pop("held_hand", None)
         m = w.mut(target)
         m["staked"] = True
         C.secure(m, "stake", 500.0)

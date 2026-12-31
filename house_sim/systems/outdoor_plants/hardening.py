@@ -417,7 +417,7 @@ derived_field("_op_status", derived_status, types=REFRESHED)
 @derived_field("secured")
 def derived_secured(state, eid):
     """secured holds while the thing is where it was secured and what holds it is still there (a thing lifted off, dragged away
-    or moved by anyone stops being secured; a cord or a ballast taken off stops it holding)."""
+    or moved by anyone stops being secured; a cord, a stake or a ballast taken off stops it holding)."""
     entities = state.get("entities") or {}
     rec = entities.get(eid)
     if not isinstance(rec, dict) or "secured" not in rec:
@@ -431,7 +431,8 @@ def derived_secured(state, eid):
     by = held.get("by")
     if by == "weight" and not any(r.get("location") == eid and r.get("ballast") for r in entities.values()):
         return MISSING
-    if by == "tie_down" and not any(r.get("location") == eid and r.get("relation") == "attached" for r in entities.values()):
+    if (by == "tie_down" or by == "stake" and not rec.get("stake_points")) and not any(
+            r.get("location") == eid and r.get("relation") == "attached" for r in entities.values()):
         return MISSING
     return held
 
@@ -479,7 +480,7 @@ def derived_bundle(state, eid):
 @after("pick_up", order=151)
 def _lifted_off(ctx, result):
     """Lifting a thing off its stakes, pins or ties ends what held it: its record and the wind's model stop counting it (a
-    tie-down cord stays on it and goes with it)."""
+    tie-down cord or a stake stays on it and goes with it)."""
     w = ctx.w
     rec = w.s["entities"].get(ctx.args.get("target") or "")
     held = rec.get("secured") if rec is not None else None

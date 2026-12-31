@@ -257,7 +257,7 @@ lint L-LATCH reads this table):
 | Field | Types | Latched by | Derived rule |
 |---|---|---|---|
 | `_op_status` | cushions, covers, umbrellas, grills, firewood racks, yard bags, grates, surfaces, pools, gutters, plants | the hooks of `place` / `pick_up` / `drag` and the 600 s slow tick | the status function of the thing run on the current state (`hardening.StatusView`): a thing moved by any verb, a person or the wind has the status of where it is now; a flag that records an event (`overwatered`, `stem_torn`) stays |
-| `secured` | anything `secure_outdoor` holds | `secure_outdoor`, never cleared | holds while the thing is where it was secured (`_secured_at`) and its ballast or cord is still on it; lifting a staked, pinned, weighted or stacked thing ends it in the world as well |
+| `secured` | anything `secure_outdoor` holds | `secure_outdoor`, never cleared | holds while the thing is where it was secured (`_secured_at`) and its ballast, cord or stake is still on it (a decoration with its own `stake_points` needs none); lifting a staked, pinned, weighted or stacked thing ends it in the world as well |
 | `flows` | `drain_grate` | `clear_grate method=flow_test` | read again from the blockage and the pipe once it was tested |
 | `flow_ok` | `downspout` | `clear_downspout` | read again from the clog once it was tested |
 | `bundle` | a tarp or pile with branches | `secure_outdoor method=bundle` | `tied` and `compliant` only while the branches on it are the ones tied |
@@ -315,7 +315,8 @@ An order-1 before hook on all 30 verbs (`hardening.unfamiliar_first`): an unfami
 
 * `mow` with `area` "lawn" (or none) mows the lawn's patches, as its doc says; it used to run over every bed in the yard and kill what grew there. A rectangle over a bed still does.
 * `rake` of a bed heaps its leaves beside it, `rake` onto a bed leaves them on the bed (`debris_kg`), a surface raked into a full bag keeps what did not fit, a cover lifted with debris on it drops it on the ground, `dig` turns a bed's leaves in (`_turned_in_kg`): each used to make the mass vanish.
-* Lifting a staked, pinned, weighted or stacked thing ends what held it.
+* Lifting a staked, pinned, weighted or stacked thing ends what held it. The cord of `tie_down` and the stake of `stake`
+  leave the hand and are attached to what they hold: one holds one thing, `detach` takes it back.
 * Water drawn through the hose counts on the house meter.
 
 ## 0f. Audit fixes (2026-12-22)
