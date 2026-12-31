@@ -529,6 +529,12 @@ class DriveTests(unittest.TestCase):
         ok(self, env.step("move", "drive"))
         env = m.env(room="drive", pos=(0, 3), hold={"right": "cables"})
         refused(self, env.step("move", "garage"), "precondition")
+        for held in ("cables", "conn"):                                                 # nor does it ride along in another car
+            m.add("c2", "car", "drive", pos=[1, 14], locked=False)
+            m.c["entities"]["wall"]["location"] = "drive"
+            env = m.env(room="drive", pos=(0, 13), hold={"right": held})
+            ok(self, go(env, "c2"))
+            refused(self, env.step("drive_to", "c2", destination="shop", driver="mom"), "precondition")
         m.c["entities"]["cables"]["clamps"]["red_dead"] = False
         env = m.env(room="drive", pos=(0, 3), hold={"right": "cables"})
         ok(self, env.step("move", "garage"))
@@ -905,6 +911,8 @@ class RoadsideTests(unittest.TestCase):
         rec = ent(env, wheel)
         self.assertEqual((rec["location"], rec["inflation"], rec["mass_kg"]), ("garage", flat, 20.0))
         refused(self, env.step("change_tire", car, part="fr", step="remove_wheel"), "precondition")     # it is off
+        ok(self, env.step("go_to", "spare"))                                     # it lies beside the robot, not under it
+        self.assertEqual((w.s["robot"]["fallen"], harm(env), stat(env, "falls")), (False, {}, 0))
         grab(self, env, "spare")
         ok(self, go(env, car))
         self.step(env, car, "mount_spare")
