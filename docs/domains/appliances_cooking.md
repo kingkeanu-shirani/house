@@ -35,7 +35,7 @@ refusals of unfamiliar things, cook_state juices) are fixed (section 4a).
 | `dishwasher.py` | slot classes and loading rules, `analyse` (spray arms, detergent door, nesting, spooning, overload, exposure), `load_check` truth, `load` / `unload` verbs, cycle hooks (programs, brands, delay, household rules, detergent release, rinse aid, wash outcome, damage to unsuitable items, drying), filter access, mid-cycle opening |
 | `grill.py`, `timers.py`, `handling.py`, `status.py`, `routes.py`, `systems.py` | `light_grill` + grill model (propane cylinder slot: install/uninstall hooks, valve-open refusal); `set_timer` + ringing; mitts (gripper heat fault), hot placement (kernel contact heat and thermal shock, `phys.contact_heat` claims), child reach, carry warnings, detergent invariant; observer, inspector, answerer (and the `permission:self_clean:` / `permission:defrost:` answerers), intent checks, always-on invariant, watchable fields; the dialogue routes to the answerer; the domain tick (static index, idle predicates, exact idle probe, vessel hand-back), the cold system and the drying fallback |
 | `hardening.py` | verification hardening (section 12): causes of physical writes, the energy / gas / water meters, derived fields `_load_check`, `load_state`, `power_state`, settings skills, hot-surface hazard zones |
-| `furnish.py`, `scenarios.py`, `skills.py` | furnishers (orders 45-47), 13 scenario helpers (+ kitchen workability: pets out of the way, reachable tools, counter room for appliances, dishes and props), 16 reference skills |
+| `furnish.py`, `scenarios.py`, `skills.py` | furnishers (orders 45-47), 13 scenario helpers (+ kitchen workability: pets out of the way, reachable tools, counter room for appliances, dishes and props), 17 reference skills |
 
 All state-affecting iteration is over sorted ids; randomness only through `ctx.rng` / `tick.rng`. Systems (section 3):
 `appliances_cooking.tick` (order 55, max 30 s) never scans all entities: it reads one kernel static index of the
@@ -447,9 +447,10 @@ it never assumes a particular counter has room, since round-5 layouts can leave 
 turn_off, keep_mitts, mitts_home)` (warns people before carrying), `load_dishwasher(dishwasher, items, aside, close,
 unload_clean_to)` (rack rules; hand-wash items stay put or go `aside`; a clean load is unloaded first),
 `unload_dishwasher(dishwasher, homes, default_home, aside, wait_cool, ignore_homes)` (bottom, basket, then top),
-`start_dishwasher(dishwasher, program, pod, tub, delay_h)`, `ignite_burner(burner, level, hold_s, retries)`,
+`start_dishwasher(dishwasher, program, pod, tub, delay_h, close_tub)`, `ignite_burner(burner, level, hold_s, retries)`,
 `pan_on_burner(pan, burner, handle)`, `stove_off(range_id, keep)`, `shut_fridge(fridge, freezer, shelf)` (re-seats
 protruding items, gaskets, freezer drawer), `defrost_freezer(freezer, cooler, tray, towels, restock, max_wait_s)`,
+`steam_unwiped(pitcher, machine, temp_c)` (the careless one: leaves the milk on the wand),
 `reheat_in_microwave(item, microwave, seconds, power, dest, mitts, stand_s)`, `toast(toaster, slices, shade, dest)`,
 `watch_pot(pot, burner, done_c, low, poll_s, max_s, tell, off_when_done)` (inspects the pot at every poll).
 
