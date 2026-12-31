@@ -288,6 +288,25 @@ class RealisticPerceptionTests(unittest.TestCase):
             replayed = HouseEnv.replay(rpath)
             self.assertEqual(replayed.observe()["visible_entities"], env.observe()["visible_entities"])
 
+    def test_a_loaded_run_hides_the_id_of_a_thing_destroyed_unseen(self):
+        config = fixture()
+        config["entities"]["main_valve"] = object_record("valve", "room_2", size_m=[0.3, 0.3, 0.3])
+        env = HouseEnv(config, seed=0, perception="realistic")
+        env.world.begin()
+        env.world.destroy("main_valve")
+        env.world.commit()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "s.json")
+            env.save(path)
+            loaded = HouseEnv.load(path)
+            loaded.save(path)
+            loaded = HouseEnv.load(path)
+        for run in (env, loaded):
+            self.assertTrue(run.step("remember", "broken", value="main_valve")["ok"])
+            self.assertEqual(json.loads(run.step("recall", "broken")["message"])["broken"]["value"], "something")
+            self.assertEqual(run.realism.outbound_message("main_valve is gone"), "something is gone")
+        self.assertEqual(digest(loaded.world.s), digest(env.world.s))
+
     def test_generated_houses_leak_no_ids(self):
         for seed in (0, 3):
             env = HouseEnv(generate_house(seed), seed=seed, perception="realistic")

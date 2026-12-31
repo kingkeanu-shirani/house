@@ -3963,6 +3963,9 @@ class Realism:
             out["requests"] = copy.deepcopy(self._request_from)
         if self.gone:
             out["gone"] = copy.deepcopy(self.gone)
+        ever = self._ever.difference(self.env.world.s["entities"], self.handles.by_id, self.gone)
+        if ever:
+            out["ever"] = sorted(ever)      # ids destroyed that nothing else here tells of
         if self._spell or self._last_view is not None:
             out["dark"] = {"spell": self._spell, "view": list(self._last_view) if self._last_view is not None else None}
         if getattr(self, "_agent_said", None):
@@ -4040,7 +4043,8 @@ class Realism:
         self._load_observed((data or {}).get("observed"))
         self.track_moves = (data or {}).get("track_moves", True) is not False
         self._moves, self._before, self._act, self._act_open = {}, None, None, False
-        self._ever = set(self.env.world.s["entities"]) | {e for e in self.handles.by_id if not e.startswith("shape:")} | set(self.gone)
+        self._ever = set(self.env.world.s["entities"]) | {e for e in self.handles.by_id if not e.startswith("shape:")} \
+            | set(self.gone) | set((data or {}).get("ever") or ())
         self.version += 1
         self.invalidate()
 
