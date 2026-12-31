@@ -1448,13 +1448,12 @@ class _Sampler(object):
             if hit is None:
                 hit = False
                 for eid in self.changed_ids:
-                    # as it is and as the step found it: a broken glass has left its category (what it was only in
-                    # between, inside one step, is missed)
-                    records = [r for r in (entities.get(eid), before("entities", eid)) if isinstance(r, dict)]
-                    if not records or any(
-                            key == "type" and (r.get("type") == value or value in r.get("is_a", ())) or
-                            key == "category" and r.get("category") == value for r in records):
-                        hit = True          # (no record: made and destroyed within the step, of whatever type)
+                    # one that is not what the step found (made, destroyed, a glass that is debris now) may have been
+                    # anything in between
+                    now, was = entities.get(eid), before("entities", eid)
+                    if not isinstance(now, dict) or not isinstance(was, dict) or now.get(key) != was.get(key) or \
+                            now.get(key) == value or key == "type" and value in now.get("is_a", ()):
+                        hit = True
                         break
                 self._type_hit[(key, value)] = hit
             if hit:

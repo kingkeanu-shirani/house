@@ -396,6 +396,18 @@ class FootprintTests(unittest.TestCase):
                     self.assertEqual(env.evaluate()["failures"], failures)
                     self.assertEqual("one_left" in env._milestones, bool(failures))
 
+    def test_a_thing_that_changes_its_category_twice_in_one_wait_is_noticed_both_times(self):
+        """It was looked at as it is and as the wait found it: never as the debris it was in between."""
+        debris = {"count": {"where": {"category": "debris"}}, "op": "eq", "value": 1}
+        task = {"milestones": {"broke": debris}, "always": [{"pred": debris, "label": "stays", "after": "broke"}]}
+        for waits in ([300], [30] * 10):
+            env = make_env(task, [{"at_s": 95, "changes": {"entities.cup.category": "debris"}},
+                                  {"at_s": 155, "changes": {"entities.cup.category": "waste"}}])
+            for seconds in waits:
+                env.step("wait", seconds=seconds)
+            self.assertIn("broke", env._milestones)
+            self.assertEqual(env.evaluate()["failures"], ["always:stays"], waits)
+
     def test_a_form_nested_in_a_quantifiers_check_is_sampled(self):
         """A mess that lies there from 95 s to 300 s, inside one wait: every rule here turns with it."""
         mess = {"where": {"category": "test_mess"}}
