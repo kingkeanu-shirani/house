@@ -128,7 +128,9 @@ class OptionsAreChecked(unittest.TestCase):
                      {"residents": [ann, dict(ann, label="Bob")]}, {"residents": [dict(ann, age=-4)]},
                      {"residents": [dict(ann, age="old")]}, {"residents": [dict(ann, location="attic_9")]},
                      {"residents": [dict(ann, location=None)]}, {"residents": [dict(ann, preferences=None)]},
-                     {"residents": [dict(ann, profile=None)]}, {"pets": [{"species": "dog"}]}, {"pets": [rex, rex]},
+                     {"residents": [dict(ann, profile=None)]}, {"residents": [dict(ann, role=["adult"])]},
+                     {"residents": [dict(ann, relation=["self"])]}, {"pets": [dict(rex, species=["dog"])]},
+                     {"pets": [{"species": "dog"}]}, {"pets": [rex, rex]},
                      {"pets": [dict(rex, location="nowhere")]}, {"residents": {"composition": ["couple"]}},
                      {"residents": {"composition": "couple", "children": 2}}):
             for gen in (1, 2):

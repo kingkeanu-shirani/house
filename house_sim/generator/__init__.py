@@ -120,9 +120,10 @@ def _check_options(gen, furnish, start, opts):
             age = record.get("age")
             if age is not None and (isinstance(age, bool) or not isinstance(age, (int, float)) or not 0 <= age <= 130):
                 raise ValueError("{}: {} has the age {!r}".format(name, record["id"], age))
-            for key in ("preferences", "profile"):
-                if not isinstance(record.get(key, {}), dict):
-                    raise ValueError("{}: {}.{} must be an object".format(name, record["id"], key))
+            for key, kind in (("preferences", dict), ("profile", dict), ("role", str), ("relation", str), ("species", str)):
+                if not isinstance(record.get(key, kind()), kind):
+                    raise ValueError("{}: {}.{} must be {}".format(name, record["id"], key,
+                                                                   "a text" if kind is str else "an object"))
         if len({record["id"] for record in records}) != len(records):
             raise ValueError("{}: two records have one id".format(name))
 
