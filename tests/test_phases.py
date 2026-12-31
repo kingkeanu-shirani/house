@@ -4,6 +4,7 @@ ends by time and budget, the verifier (idle fails, phase_done plan steps), the h
 records, schema-3 build defaults and the privileged-wait compilation; the stage-C merge's end-to-end two-phase spec (a
 question asked once and remembered across the gap)."""
 import copy
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -352,6 +353,20 @@ class SpyAgent(A.Agent):
 
 
 class HarnessTests(unittest.TestCase):
+    def test_an_error_of_the_agent_outside_act_ends_the_episode_as_one_in_act_does(self):
+        """An on_request (or usage) that raised left run_episode: no record of the episode."""
+        def broken(*_):
+            raise RuntimeError("the agent's own bug")
+        for hook, steps in (("on_request", 1), ("usage", 0), ("act", 0)):
+            agent = SpyAgent([{"action": "announce", "text": "one"}, {"action": "done"}])
+            setattr(agent, hook, broken)
+            with tempfile.TemporaryDirectory() as folder:
+                record = R.run_episode(copy.deepcopy(SPEC), {"catalog_id": SPEC["catalog_id"], "split": "dev", "seed": 0},
+                                       agent, perception="oracle", out_dir=folder)
+                log = json.loads((Path(folder) / record["log"]).read_text(encoding="utf-8"))
+            self.assertEqual((record["end_reason"], record["steps"], record["success"]), ("agent_error", steps, False))
+            self.assertIn("the agent's own bug", log["error"])
+
     def test_done_advances_phases_and_records_them(self):
         episode = {"catalog_id": SPEC["catalog_id"], "split": "dev", "seed": 0}
         agent = SpyAgent([{"action": "announce", "text": "one"}, {"action": "done"},

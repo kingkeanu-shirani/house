@@ -79,7 +79,8 @@ usage so far), `transcript()` (LLM requests/responses, never keys) and `info()` 
 `terminated` flag is ignored, so reaching the goal and then undoing it fails.
 
 **Invalid steps**: unknown action names go to `env.step`, which refuses and counts them. Output that is not a usable
-command (unparseable LLM text, a non-dict, no `action`, a reserved key) is sent as the unknown action
+command (unparseable LLM text, a non-dict, no `action`, a reserved key, what JSON cannot hold) is sent as the unknown
+action
 `__unparseable__`, so it is refused, counted in `stats.invalid` and replays identically. `invalid_steps` in the record
 is the environment's `stats.invalid` (every refused step). Non-string `target`/`destination` values are JSON-encoded
 like the task runner does; keys starting with `_` are agent annotations and never sent.

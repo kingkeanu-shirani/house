@@ -492,6 +492,22 @@ class TestInvalidSteps(Temp):
         self.assertEqual(log["unknown_actions"], 1)
         self.assertEqual(log["steps"][4]["sent"]["target"], '["a", "b"]')
 
+    def test_a_command_that_json_cannot_hold_is_a_refused_step(self):
+        """A set or bytes as target, a cycle, a key that is no text or a number of 5001 digits left run_episode: no
+        record, and run() dropped every other episode."""
+        cycle = {"action": "wait", "seconds": 5}
+        cycle["value"] = cycle
+        odd = [cycle, {"action": "wait", "value": {(1, 2): 3}}, {"action": "wait", "seconds": 10 ** 5000},
+               {"action": "inspect", "target": {1}}, {"action": "inspect", "target": b"x"},
+               {"action": "look", "_raw": cycle}]
+        rec = R.run_episode(record(WET), episode(WET), ScriptAgent(odd), out_dir=self.tmp)
+        self.assertEqual((rec["end_reason"], rec["steps"], rec["invalid_steps"]), ("done", 6, 5))
+        log = json.loads((self.tmp / rec["log"]).read_text(encoding="utf-8"))
+        self.assertEqual([s.get("parse") for s in log["steps"][:6]], ["not_json"] * 3 + ["ok"] * 3)
+        self.assertEqual([s["sent"] for s in log["steps"][2:6]],
+                         [{"action": R.UNPARSEABLE}, {"action": "inspect", "target": '"{1}"'},
+                          {"action": "inspect", "target": '"b\'x\'"'}, {"action": "look"}])
+
     def test_a_deeply_nested_argument_does_not_void_the_episode(self):
         script = ScriptAgent([])
         nested = json.loads("[" * 500 + "]" * 500)

@@ -709,9 +709,12 @@ def normalize_command(command):
             continue                    # agent-side annotations (e.g. raw model text), never sent
         if key == "self":
             return {"action": UNPARSEABLE}, "reserved_key"
-        if key in ("target", "destination") and not isinstance(value, str):
-            value = "" if value is None else json.dumps(value, ensure_ascii=False)
-        sent[key] = _jsonable(value)
+        try:
+            if key in ("target", "destination") and not isinstance(value, str):
+                value = "" if value is None else json.dumps(value, ensure_ascii=False, default=str)
+            sent[key] = _jsonable(value)
+        except Exception:  # noqa: BLE001  (a cycle, a key that is no text, a number of 5000 digits, ...)
+            return {"action": UNPARSEABLE}, "not_json"
     return sent, "ok"
 
 
@@ -723,9 +726,13 @@ def loggable_command(command, private=False):
     '_'-prefixed agent-side annotations (e.g. an LLM's unusable reply in "_raw") that help debugging. Private (test)
     episodes keep only what reaches the simulator: annotations and any other text that is never sent to env.step can
     quote or paraphrase the held-out phrasing (a model restating its instruction), and results/ must stay
-    publishable. Re-scoring is unchanged because it replays "sent", never "command"."""
+    publishable. Re-scoring is unchanged because it replays "sent", never "command". A public command that JSON cannot
+    hold is logged like a private one."""
     if not private:
-        return _jsonable(command)
+        try:
+            return _jsonable(command)
+        except Exception:  # noqa: BLE001
+            pass
     if is_done(command):
         return {"action": "done"}
     sent, parse = normalize_command(command)
@@ -1001,7 +1008,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         end_reason = "agent_error"
         failed(exc)
         extra["fatal"] = _is_fatal(exc)
-    n = 0
+    n, asked = 0, False                 # asked: a request came that the agent has not been told of (on_request)
     while end_reason is None:
         # once the step budget is used up the agent gets one more turn, in which only "done" is accepted ("done" is
         # not an environment action and costs no step); any other command ends the episode at the step budget
@@ -1016,10 +1023,14 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         if reason:
             end_reason = reason
             break
-        before = agent.usage() or {}
         t0 = time.monotonic()
         try:
+            if asked:
+                _notify_request(agent, observation)
+                asked = False
+            before = agent.usage() or {}
             command = agent.act(shared_copy(observation), shared_copy(last))
+            step_usage = _usage_delta(agent.usage(), before)
         except BudgetExceeded as exc:
             end_reason = exc.reason
             log["cap_detail"] = exc.detail
@@ -1030,7 +1041,6 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             extra["fatal"] = _is_fatal(exc)
             break
         t_agent = time.monotonic() - t0
-        step_usage = _usage_delta(agent.usage(), before)
         if is_done(command) and _phase_active(env):
             # a multi-phase task: "done" ends the active phase; the episode goes on while another phase follows
             ended = env._phases.active()["id"]
@@ -1044,8 +1054,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
             if following is not None or (outcome.get("phase") or {}).get("waiting"):
                 last = filter_result(outcome)
                 observation = outcome.get("observation") or env.observe()
-                if following is not None:
-                    _notify_request(agent, observation)
+                asked = following is not None
                 continue                # (waiting: a phase that starts on its own is still to come)
         if is_done(command):
             done = True
@@ -1076,7 +1085,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
                       "t_agent_s": round(t_agent, 4), "t_env_s": round(time.monotonic() - t1, 4),
                       "sim_time_s": env.world.s.get("time_s", 0.0), "usage": step_usage})
         if env._phases.phases and env._phases.active() is not phase_before and env._phases.active() is not None:
-            _notify_request(agent, observation)     # the environment started the next phase itself
+            asked = True                # the environment started the next phase itself
         consecutive_invalid = 0 if result.get("ok") else consecutive_invalid + 1
         if caps.get("max_consecutive_invalid") and consecutive_invalid >= int(caps["max_consecutive_invalid"]):
             end_reason = "invalid_limit"
@@ -1093,7 +1102,11 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     if defect is not None:
         end_reason = "sim_error"
         failed(defect)
-    usage = agent.usage() or {}
+    try:
+        usage = agent.usage() or {}
+    except Exception as exc:  # noqa: BLE001
+        usage = {}
+        failed(exc)
     metrics = evaluation.get("metrics", {})
     failures = list(evaluation.get("failures", []))
     harms, side = _classify(failures)
