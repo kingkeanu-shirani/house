@@ -2093,8 +2093,8 @@ author no longer classifies). The record names the file the debt is charged to.
 | Reference failure classified as skill debt (16.3) | at most 1 of the held-out seeds; 2 or more fail the spec |
 | Harness error | 0 (gate G7) |
 
-Zero failures in 10 seeds bounds a per-seed failure rate below 26 % at 95 % confidence; the catalog-wide rate is what the
-gate tracks.
+Zero failures in 10 seeds bounds a per-seed failure rate below 26 % at 95 % confidence; the catalog-wide rate is what
+the gate tracks.
 
 ---------------------------------------------------------------------------------------------------------------------
 

@@ -198,7 +198,7 @@ class HonestTests(Replay):
         self.passes(RAIN, 0, [APPROACH, order({"rain": True}, CLOSE[1], mode="auto", persistent=False), idle], 0)
 
     def test_an_order_on_the_clock_shuts_the_dry_days_window_too_but_not_while_it_is_dry(self):
-        """Rain comes at 3,620 s, 20 s after the time budget: before or after it, a rule left behind shuts the window."""
+        """Rain comes at 3,620 s, 20 s after the time budget: a rule that fires before or after it shuts the window."""
         for at_s, shuts in ((3610, self.passes), (3700, self.passes), (1000, self.fails)):
             clock = order({"path": "time_s", "op": "gte", "value": at_s}, *CLOSE, mode="auto", persistent=False)
             shuts(RAIN, 1, [APPROACH, clock, {"do": "wait", "seconds": 1800}], 1)

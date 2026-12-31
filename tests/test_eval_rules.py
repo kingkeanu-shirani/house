@@ -142,7 +142,7 @@ class HardenedVerdicts(unittest.TestCase):
         self.assertLess(steps["trimmed"], steps["as it ran"])
 
     def test_a_trim_that_fails_in_another_house_takes_back_only_itself(self):
-        """The first house needs neither the look nor step b; the third needs step b, and as much waiting as `needs` says."""
+        """The first house needs neither the look nor step b; the third needs step b and as much waiting as `needs`."""
         plan = [{"do": "wait", "seconds": 1600}, {"do": "look"}, {"skill": "a"}, {"skill": "b"}]
 
         def run(_config, _task, _oracle, seed, _mode, _idle, plan=plan):
@@ -156,7 +156,8 @@ class HardenedVerdicts(unittest.TestCase):
             with mock.patch.object(verify, "reference_run", run):
                 out = verify.minimal_reference({}, built, trials, verify.OWN)["None"]
             self.assertEqual((out["trims"], out["dropped_steps"]), (trims, [1] if needs == 200 else []))
-            self.assertEqual({seed: row["waited_s"] for seed, row in out["per_seed"].items()}, dict.fromkeys(built, waited))
+            self.assertEqual({seed: row["waited_s"] for seed, row in out["per_seed"].items()},
+                             dict.fromkeys(built, waited))
 
     def test_a_goal_that_does_not_last_does_not_pass_for_an_idle_robot(self):
         env = SimpleNamespace(save=lambda path: None, idle=None)

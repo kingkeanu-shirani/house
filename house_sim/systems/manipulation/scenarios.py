@@ -627,10 +627,11 @@ def _end_spot_check(ctx, item):
 
 def _straight_targets(ctx, item, min_m, max_m, clearance_cells, agent_margin):
     """(direction, distance, cell) targets a floor item can slide to in a straight line: no blocking
-    furniture, wall or agent and no rug (what slides over one curls it up) in the swept footprint, the end spot outside the doorway clearance (plus
-    clearance_cells around doorway cells when > 1) without cutting any route or access (_end_spot_check), and
-    (agent_margin) the swept cells at least that many cells from where people and pets stand at setup -
-    residents shuffle a step or two at episode start (people settle out of passages) and while the task runs."""
+    furniture, wall or agent and no rug (what slides over one curls it up) in the swept footprint, the end
+    spot outside the doorway clearance (plus clearance_cells around doorway cells when > 1) without cutting any
+    route or access (_end_spot_check), and (agent_margin) the swept cells at least that many cells from where
+    people and pets stand at setup - residents shuffle a step or two at episode start (people settle out of
+    passages) and while the task runs."""
     from ...kernel.world import World
     from .motion import path_cells, sweep_floor
     cfg = ctx.config

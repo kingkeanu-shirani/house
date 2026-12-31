@@ -1152,7 +1152,7 @@ class CacheAndCliTests(unittest.TestCase):
         self.assertIn("note", draft)
 
     def test_a_drafted_envelope_holds_in_every_house_it_was_drafted_from(self):
-        spec = legacy_spec()            # one of the two houses has a second name for the book, the first by the alphabet
+        spec = legacy_spec()            # one of the two houses has a second name for the book, which sorts first
         spec["variants"] = [{"title": "a"}, {"+setup": [{"op": "bind", "var": "a_volume", "value": "{book}"}]}]
         with schema4_keys():
             envelope = verify.draft_hardening(spec, seeds=[0, 1])["envelope"]

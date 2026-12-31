@@ -1783,7 +1783,8 @@ runner=None, **kwargs)`, `branch_value(chosen, variant)`, `bind_answers(raw, bin
 `runner.PlanError` (a refused or impossible plan step). Seeds (`tasks/seeds.py`): `verification_seeds(spec,
 values=None)` and `coverage(spec, values=None, limit=12)` (9.4, L-COVER), `heldout_public(spec, spec_hash=None,
 skip=())`, `heldout_stream(spec, spec_hash=None)`, `select_heldout(stream, catalog_id, n_variants, n=10, cap=16,
-skip=())` (16.1), `audit_seeds(n=200)`, `feature_seeds(spec, features, exclude=(), index=None, limit=2)`. Private
+skip=())` (16.1), `replacements(stream, catalog_id, n_variants, lost, skip=())` (16.4), `audit_seeds(n=200)`,
+`feature_seeds(spec, features, exclude=(), index=None, limit=2)`. Private
 stages (`tasks/private.py`, only with the split key, never created here): `private.salt(key=None)`,
 `private.available(key=None)`, `private.heldout(spec, key=None, spec_hash=None, n=10, cap=16, skip=())`,
 `private.pool(key=None, n=2000)`, `private.write_details(catalog_id, rows, root=None)` (outside the repository),

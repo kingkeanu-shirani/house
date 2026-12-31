@@ -238,7 +238,7 @@ def select_heldout(stream, catalog_id, n_variants, n=HELDOUT_N, cap=HELDOUT_CAP,
 
 
 def replacements(stream, catalog_id, n_variants, lost, skip=()):
-    """One more seed of the stream for each lost one, of the same variant, so that every variant keeps its seeds (16.4)."""
+    """One more seed of the stream for each lost one, of the same variant: every variant keeps its seeds (16.4)."""
     short = [variant_index(catalog_id, seed, n_variants) for seed in lost]
     out, skip = [], set(skip)
     for seed in stream:

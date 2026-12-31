@@ -203,8 +203,8 @@ def main(argv=None):
     parser.add_argument("--mustpass", default="all", choices=["all", "none"], help="With --check (debugging).")
     parser.add_argument("--modes", help="With --check: own,eval (default both; a subset is debugging).")
     parser.add_argument("--heldout", type=int, help="With --check --level full: the number of held-out seeds.")
-    parser.add_argument("--explain", metavar="DIR", help="With --check: write every generated policy as a plan file, in "
-                                                         "DIR/<catalog id>.")
+    parser.add_argument("--explain", metavar="DIR", help="With --check: write every generated policy as a plan "
+                                                         "file, in DIR/<catalog id>.")
     parser.add_argument("--json", metavar="OUT", help="With --check: write the verification records (JSON lines).")
     parser.add_argument("--no-cache", action="store_true", help="With --check: do not use the local run cache.")
     parser.add_argument("--draft-hardening", metavar="SPEC_FILE",
