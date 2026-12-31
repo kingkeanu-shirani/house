@@ -20,6 +20,7 @@ from ...kernel.errors import ActionError, require  # noqa: F401  (re-exported)
 from ...kernel.phys import environment as kenv, liquids
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
+from ...kernel.realism import FILL5, _bucket
 from ...kernel.util import clamp, index_reads, realistic, robot_acting  # noqa: F401  (clamp re-exported)
 
 CELL = geometry.CELL
@@ -68,8 +69,7 @@ def mass_feel(kg):
 
 def fill_word(frac):
     """How full something looks (kernel realism FILL5 buckets)."""
-    frac = float(frac or 0.0)
-    return "empty" if frac < 0.03 else "low" if frac < 0.3 else "half" if frac < 0.7 else "full" if frac < 0.97 else "overflowing"
+    return _bucket(float(frac or 0.0), *FILL5)
 
 
 def temp_feel(c):

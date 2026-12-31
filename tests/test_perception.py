@@ -654,6 +654,26 @@ class KernelRound5RealismTests(unittest.TestCase):
         values = [obs[self.h(env, eid)][f] for eid in extra for f in ("remaining", "shine", "glossiness")]
         self.assertTrue(all(0.0 <= v <= 1.0 for v in values), values)
 
+    def test_r7_full_to_the_brim_is_full_and_only_what_is_past_it_overflows(self):
+        """A pitcher filled exactly to its capacity read "overflowing" at a glance, beside overflowing: False, and up
+        to 1.1 of its fill when inspected."""
+        def pitcher(litres):
+            return self.on_counter("generic_item", category="pitcher", material="glass", container=True, liquid="water",
+                                   size_m=[0.2, 0.2, 0.2], liquid_l=litres, fill_level=litres, capacity_l=1.0)
+        extra = {"pitcher_{}".format(i): pitcher(1.0) for i in range(8)}
+        env = self.env(dict(extra, over=pitcher(1.2), near=pitcher(0.98)))
+        env.step("approach", self.h(env, "counter_1"))
+        words = {eid: [self.seen(env, eid)[f] for f in ("fill_level", "liquid_l")] for eid in ["over", "near"] + sorted(extra)}
+        self.assertEqual(words.pop("over"), ["overflowing", "overflowing"])
+        self.assertEqual(set(map(tuple, words.values())), {("full", "full")})
+        numbers = []
+        for eid in ["over"] + sorted(extra):
+            env.realism.knowledge.grant(eid, env.world.s["entities"][eid], realism_module.INSPECT)
+            numbers.append([self.seen(env, eid)[f] for f in ("fill_level", "liquid_l")])
+        self.assertGreater(max(numbers.pop(0)), 1.0)
+        self.assertLessEqual(max(map(max, numbers)), 1.0)
+        self.assertLess(min(map(min, numbers)), 1.0)            # still a noisy reading
+
     # R8 ------------------------------------------------------------------------------------------------------
     def test_r8_every_thermometer_field_has_the_thermometer_error(self):
         env = self.env({"gadget_1": self.on_counter("r5_gadget", liquid_temp_c=60.123)})

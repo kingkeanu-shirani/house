@@ -382,7 +382,7 @@ def _bucket(value, edges, names):
 SOIL4 = ((0.05, 0.25, 0.6), ("clean", "light", "dirty", "very dirty"))
 SOIL6 = ((0.02, 0.08, 0.2, 0.4, 0.7), ("none", "trace", "light", "moderate", "heavy", "caked"))
 TEMP6 = ((8.0, 17.0, 26.0, 40.0, 60.0), ("cold", "cool", "room temperature", "warm", "hot", "very hot"))
-FILL5 = ((0.03, 0.3, 0.7, 0.97), ("empty", "low", "half", "full", "overflowing"))
+FILL5 = ((0.03, 0.3, 0.7, 1.001), ("empty", "low", "half", "full", "overflowing"))
 WET3 = ((0.05, 0.3), ("dry", "damp", "wet"))
 MASS4 = ((0.5, 3.0, 12.0), ("light", "medium", "heavy", "very heavy"))
 COUNT3 = ((4, 10), ("a few", "several", "many"))
@@ -1434,7 +1434,7 @@ class Realism:
             if known >= MEASURE:
                 return round(v, 2)
             if known >= INSPECT:
-                return round(self._noisy(v, 0.04, eid, field, INSPECT, ctx, 3, 0.0, 1.5) * 20) / 20.0
+                return round(self._noisy(v, 0.04, eid, field, INSPECT, ctx, 3, 0.0, 1.0 if v <= 1.0 else 1.5) * 20) / 20.0
             return self._bucketed(v, FILL5, eid, field, GLANCE, ctx)
         if field == "liquid_l" and _num(value) is not None:
             v = _num(value)
@@ -1444,7 +1444,8 @@ class Realism:
             if v <= 0.0:
                 return 0.0 if known >= INSPECT else "empty"
             if known >= INSPECT:
-                return round(self._noisy(v, 0.08 * (cap or v), eid, field, INSPECT, ctx, 2, 0.0), 1)
+                brim = cap if cap and v <= cap else None
+                return round(self._noisy(v, 0.08 * (cap or v), eid, field, INSPECT, ctx, 2, 0.0, brim), 1)
             if not cap:
                 return "some liquid" if v < 1.0 else "a lot of liquid"
             return self._bucketed(v / cap, FILL5, eid, field, GLANCE, ctx)

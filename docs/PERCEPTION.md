@@ -131,8 +131,8 @@ Continuous values are rendered by knowledge level:
 * wetness: glance "wet" only when visibly wet (damp seams look dry); inspect dry/damp/wet; touch about +-0.04; meter
   exact
 * temperature: glance (thermal channel) cold/cool/room temperature/warm/hot/very hot; thermometer about +-0.3 C
-* fill: empty/low/half/full/overflowing; inspect to 5 % (a fixed draw with sigma 0.04, then rounded to 5 %); measure
-  exact
+* fill: empty/low/half/full/overflowing (only what stands above the brim); inspect to 5 % (a fixed draw with sigma
+  0.04, then rounded to 5 %; never above full for what is not); measure exact
 * mass: touch light/medium/heavy/very heavy; scale exact -- both include the liquid inside (`liquid_l` x
   `liquid_density`, default 1 kg/l), as core carry-mass does
 * size: camera estimate to 5 cm (one fixed relative error of about 8 % per thing; worse viewing conditions read it
