@@ -413,7 +413,8 @@ class HarmFlags(unittest.TestCase):
         got = M.profile(env.world.s, "guest")
         self.assertEqual((got["vulnerable"], got["texture"], got["sodium_mg"]), (True, "puree", 300))
         self.assertEqual(got["diet"], {"halal", "vulnerable", "texture:puree", "low_sodium"})
-        for bad in ({"sodium_mg": 300}, {"texture": "mush"}):
+        for bad in ({"sodium_mg": 300}, {"texture": "mush"}, {"diet": ["Vegetarian"]}, {"diet": "vegetarian"},
+                    {"allergies": ["peanuts"]}, {"allergies": "peanut"}):
             with self.assertRaises(SpecError):
                 scene([eater(**bad)])
 

@@ -836,12 +836,18 @@ def eaters(ctx, people):
     Creates or updates residents; returns {id: id}. A limit on what someone eats joins their diet, so that asking them
     tells it."""
     out = {}
+    allergens = {a for name in ctx.reg.names() for a in ctx.reg.resolve(name).get("allergens") or ()}
+    diets = {"low_sodium", "vulnerable"} | set(D.DIET_FORBIDDEN) | {"texture:" + t for t in D.TEXTURE_MAX_MM}
     for spec in people:
         unknown = sorted(set(spec) - EATER_KEYS)
         if unknown:
             raise SpecError("food.eaters: unknown key(s) " + ", ".join(unknown))
         if spec.get("texture") is not None and spec["texture"] not in D.TEXTURE_MAX_MM:
             raise SpecError("food.eaters: unknown texture {!r}".format(spec["texture"]))
+        for key, known in (("allergies", allergens), ("diet", diets)):      # an unknown name would restrict nothing
+            names = spec.get(key, [])
+            if not isinstance(names, list) or not set(names) <= known:
+                raise SpecError("food.eaters: {} is a list of {}, not {!r}".format(key, ", ".join(sorted(known)), names))
         pid = spec["id"]
         rec = ctx.config.setdefault("people", {}).setdefault(pid, {
             "label": spec.get("label", pid.replace("_", " ").title()), "role": spec.get("role", "adult"),
