@@ -840,6 +840,24 @@ class NoShortcuts(unittest.TestCase):
         ok(self, env, "remove_packing", b["pkg"], ent(env, b["pkg"])["location"])
         self.assertNotEqual(ent(env, "fill")["location"], b["pkg"])
 
+    def test_packing_goes_where_it_fits(self):
+        """admin-38: 4 l of fill went into a pencil cup; two of them fill a small bin, and none is moved then."""
+        for name, size, litres, fits in (("cup", 0.08, 0.5, False), ("small bin", 0.35, 6.0, False),
+                                         ("bin", 0.35, 40.0, True)):
+            bin_ = dict(RECYCLE, label=name, capacity_l=litres, size_m=[size + 0.01] * 3, inner_size_m=[size] * 3)
+            env, b, r = build(DESK_DOC + [helper("package", location="{office_room}", to="household", var="pkg",
+                                                 props={"tape_sealed": False, "open": True},
+                                                 fill=[{"type": "packing_fill", "eid": e} for e in ("f1", "f2")]),
+                                          spawn("bin", "generic_item", floor="{office_room}", props=bin_)])
+            r.skill("fetch", obj=b["pkg"])
+            r.skill("approach", target=b["bin"])
+            with self.subTest(name):
+                if fits:
+                    ok(self, env, "remove_packing", b["pkg"], b["bin"])
+                else:
+                    refused(self, env, "remove_packing", b["pkg"], b["bin"], category="precondition")
+                self.assertEqual([ent(env, e)["location"] for e in ("f1", "f2")], [b["bin"] if fits else b["pkg"]] * 2)
+
 
 class WhatIsPouredTakenAndWeighed(unittest.TestCase):
     """admin-15, admin-20, admin-21, admin-24 (soap)."""
@@ -959,6 +977,15 @@ class PrinterKeepsTime(unittest.TestCase):
             ok(self, env, "place", b["deed"], b["feeder"])
             ok(self, env, "scan", b["printer"], destination="Documents/Scans", source="feeder")
             self.assertEqual("damage" in env.evaluate()["failures"], fastener is not None)
+
+    def test_a_one_sided_printer_copies_one_sided_too(self):
+        env, b, r = self._printer({"op": "set", "target": "{printer}", "props": {"duplex_capable": False}},
+                                  helper("document", location="{desk}", key="menu", title="Menu", var="menu", pages=3))
+        ok(self, env, "pick_up", b["menu"])
+        ok(self, env, "place", b["menu"], b["feeder"])
+        refused(self, env, "print", b["printer"], file="shopping_list.pdf", duplex=True, category="argument")
+        refused(self, env, "copy", b["printer"], source="feeder", duplex=True, category="argument")
+        ok(self, env, "copy", b["printer"], source="feeder")
 
     def test_uncollated_two_sided_copies_carry_two_pages_a_sheet(self):
         env, b, r = self._printer(helper("document", location="{desk}", key="menu", title="Menu", var="menu", pages=3))
