@@ -1216,6 +1216,20 @@ class LidTests(unittest.TestCase):
         self.assertTrue(ent(e2, "jar")["sealed"])
         self.assertLessEqual(mech(e2, "jar")["torque_nm"], 1.5)
 
+    def test_a_lid_is_as_tight_after_small_turns_as_after_a_long_one(self):
+        h = House()
+        h.add("jar", "screw_lid_jar", "counter")
+        h.mech("jar", {"kind": "screw_lid", "max_nm": 2.5})
+        for past, cracked in ((0.1, False), (0.5, True)):
+            torques = []
+            for steps in (1, 5):
+                e = h.env(room="kitchen", pos=(1, 1))
+                for _ in range(steps):
+                    ok(self, e.step("turn", "jar", direction="cw", turns=past / steps))
+                torques.append(mech(e, "jar")["torque_nm"])
+                self.assertEqual(bool(ent(e, "jar").get("lid_cracked")), cracked, (past, steps))
+            self.assertAlmostEqual(torques[0], torques[1], places=2)
+
     def test_press_fit_can(self):
         h = House()
         h.add("can", "press_lid_can", "counter", open=True, sealed=False, color="blue", paint=True)

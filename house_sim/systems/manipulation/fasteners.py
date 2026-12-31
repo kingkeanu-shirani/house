@@ -503,8 +503,8 @@ def _tighten(ctx, part, turns, torque_limit):
         if thread.get("cross_threaded"):
             thread["torque_nm"] = round(C.num(thread.get("torque_nm")) + spec * turns * 2.0, 3)
     else:
-        extra = engaged - seat
-        torque = spec * (0.5 + extra / 0.1)
+        # it goes on from the torque of the turns before: engaged_turns stops at the seat
+        torque = max(C.num(thread.get("torque_nm")), 0.5 * spec) + spec * (engaged - seat) / 0.1
         if torque_limit is not None:
             torque = min(torque, C.num(torque_limit))
         torque = min(torque, _twist_capacity(w, ctx))

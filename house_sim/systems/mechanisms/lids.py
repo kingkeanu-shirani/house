@@ -160,7 +160,7 @@ def turn_lid(ctx, eid, direction, turns, push, grip_force_n, grip_aid, start, to
     if mech.get("cross_threaded"):
         torque = spec * 1.8
     elif extra > 0:
-        torque = spec * (0.5 + extra / 0.1)
+        torque = max(C.num(mech.get("torque_nm")), 0.5 * spec) + spec * extra / 0.1
         if torque_limit is not None:
             torque = min(torque, float(torque_limit))
         torque = min(torque, capacity)

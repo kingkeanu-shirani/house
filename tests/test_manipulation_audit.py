@@ -426,6 +426,25 @@ class FastenerTests(unittest.TestCase):
                   thread={"turns_to_seat": 1.5, "spec_nm": 1.0})
         return m
 
+    def test_a_cap_is_as_tight_after_small_turns_as_after_a_long_one(self):
+        for past, cracked in ((0.2, False), (1.0, True)):
+            torques = []
+            for steps in (1, 4):
+                e = self.bottle().env()
+                ok(self, e.step("pick_up", "cap1"))
+                ok(self, e.step("twist", "cap1", "bottle", turns=1.5))
+                for _ in range(steps):
+                    ok(self, e.step("twist", "cap1", turns=past / steps))
+                torques.append(ent(e, "cap1")["thread"]["torque_nm"])
+                self.assertEqual(bool(ent(e, "cap1").get("broken")), cracked, (past, steps))
+            self.assertAlmostEqual(torques[0], torques[1], places=2)
+        e = self.bottle().env()
+        ok(self, e.step("pick_up", "cap1"))
+        ok(self, e.step("twist", "cap1", "bottle", turns=1.6, torque_nm=1.2))
+        for _ in range(5):                                          # a hand that stops at its torque overtightens nothing
+            ok(self, e.step("twist", "cap1", turns=0.5, torque_nm=1.2))
+        self.assertEqual((ent(e, "cap1")["thread"]["torque_nm"], ent(e, "bottle")["sealed"]), (1.2, True))
+
     def test_a_bottle_takes_one_cap(self):
         e = self.bottle().env()
         ok(self, e.step("pick_up", "cap1"))
