@@ -1390,6 +1390,32 @@ class OneVolumeRuleTests(unittest.TestCase):
             ok(self, e.step(verb, target))
         self.assertEqual([ent(e, "i%d" % i)["location"] for i in range(8)], ["hamper"] * 8)
 
+    def test_place_and_pack_go_through_the_same_opening(self):
+        def jar(**item):
+            m = table_house()
+            m.add("jar", "generic_item", "table", label="jar", container=True, accepts_items=True, capacity_l=3.0,
+                  size_m=[0.2, 0.2, 0.25], inner_size_m=[0.18, 0.18, 0.24], opening_m=0.05, spos=[0.1, 0.1])
+            m.add("it", "generic_item", "table", label="thing", spos=[0.5, 0.1], volume_l=0.1, **item)
+            return m.env(hold={"right": "it"})
+        for verb in ("place", "pack"):
+            refused(self, jar(size_m=[0.12, 0.12, 0.12]).step(verb, "it", "jar"), "through the opening")
+            ok(self, jar(size_m=[0.03, 0.03, 0.2]).step(verb, "it", "jar"))         # a spoon goes in on end
+
+    def test_unpack_sets_down_only_in_this_room(self):
+        def bin_with_pen():
+            m = table_house()
+            m.add("bin", "generic_item", "table", label="bin", container=True, accepts_items=True,
+                  size_m=[0.3, 0.3, 0.3], spos=[0.1, 0.1])
+            m.add("pen", "generic_item", "bin", label="pen", relation="in", size_m=[0.1, 0.02, 0.02])
+            return m.env()
+        e = bin_with_pen()
+        refused(self, e.step("unpack", "pen", "kitchen"), "current room")
+        self.assertEqual(ent(e, "pen")["location"], "bin")
+        for dest in ("living", "table"):
+            e = bin_with_pen()
+            ok(self, e.step("unpack", "pen", dest))
+            self.assertEqual((ent(e, "pen")["location"], e.world.s["logs"]["moves"][-1]["to"]), (dest, dest))
+
     def test_a_suitcase_of_towels_zips(self):
         zipper = {"zipper": {"closed_frac": 0.0}, "openable": False}
         ok(self, self.hamper(inside=True, **zipper).step("zip", "hamper"))
