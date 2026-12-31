@@ -634,6 +634,14 @@ class RobotVacuumTests(unittest.TestCase):
             levels.append(env.world.s["entities"]["can"]["fill_level"])
         self.assertLess(levels[0], levels[1])
         self.assertGreater(levels[2] - levels[1], 2 * levels[1])        # 400 g against 81 g
+        # dust belongs in the trash, also where the can calls it landfill; in the recycling it is in the wrong stream
+        for stream, wrong in (("landfill", False), ("recycling", True)):
+            self.m.c["entities"]["can"]["waste_stream"] = stream
+            self.m.c["entities"]["can"]["accepts_any_waste"] = True             # physically: every bin does
+            env = self.m.env(pos=(5, 5))
+            ok(self, step(env, "empty_robot_vacuum", "rv1", "can"))
+            self.assertEqual(bool(env.world.s["entities"]["can"].get("contaminated")), wrong, stream)
+        self.m.c["entities"]["can"]["waste_stream"] = "trash"
         # a scene's own can that cleaning does not know as a bin takes it too, and is not soiled by it (the reference of
         # spec X-f05f58a6388176-01 empties the bin into one)
         self.m.c["entities"]["can"].update(category="trash", portable=False, waste_bin=False)
