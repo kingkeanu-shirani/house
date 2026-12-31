@@ -1141,7 +1141,7 @@ def _number_at(ws, i, hi):
     frac = lex["fractions"].at(ws, end, hi)
     if frac is not None and frac[2][0] == "and":
         value, end = value + float(frac[1]), frac[0]
-    return value, end
+    return (value, end) if abs(value) < 1e15 else None          # a longer row of digits is a code, no amount
 
 
 def _number_words_at(ws, i, hi):
@@ -1345,7 +1345,7 @@ def _time_at(ws, i, hi, state):
 
     if re.match(r"^\d{1,2}\.[0-5]\d$", w) and (nxt in ("am", "pm") or i and ws[i - 1] in AT_WORDS and alone(i + 1)):
         w = w.replace(".", ":")
-    if re.match(r"^\d+:\d\d$", w):
+    if re.match(r"^\d{1,2}:\d\d$", w):
         h, m = (int(x) for x in w.split(":"))
         if h > 23 or m > 59:
             return None
@@ -1353,7 +1353,7 @@ def _time_at(ws, i, hi, state):
             return h * 60 + m, None, i + 1
         value, end = ampm(h, m, i + 1)
         return value, None, end
-    if re.match(r"^\d+$", w) and nxt in ("am", "pm", "oclock"):
+    if re.match(r"^\d{1,2}$", w) and nxt in ("am", "pm", "oclock"):
         h = int(w)
         if not 1 <= h <= 12:
             return None
@@ -4124,9 +4124,9 @@ def _number_words(text, state, env, to, base):
     out = text
     for t in reversed(toks):
         rep = None
-        if re.match(r"^\d+$", t.w) and int(t.w) <= 20:
+        if re.match(r"^\d{1,2}$", t.w) and int(t.w) <= 20:
             rep = _NUMBER_WORDS[int(t.w)]
-        elif re.match(r"^\d+:(15|30|45)$", t.w):
+        elif re.match(r"^\d{1,2}:(15|30|45)$", t.w):
             h, m = (int(x) for x in t.w.split(":"))
             if 1 <= h <= 12:
                 if m == 30:
@@ -4593,7 +4593,7 @@ def misplaced(state, eid, text):
     parts = {p["id"].rpartition("_")[2]: p["id"] for p in record.get(spec["parts"]) or ()}
     noun = next(iter(parts.values()), "").rpartition("_")[0].replace("_", " ")
     text = re.sub(r"\b{}s\b".format(noun), noun, str(text).replace("_", " ").lower())
-    text = re.sub(r"(\d+) ?(?:-|\u2013|to|through) ?(\d+)", lambda m: " ".join(
+    text = re.sub(r"(?<!\d)(\d{1,3}) ?(?:-|\u2013|to|through) ?(\d{1,3})(?!\d)", lambda m: " ".join(
         map(str, range(int(m.group(1)), min(int(m.group(2)), len(parts)) + 1))) or m.group(), text)
     # "a loose rail at panel 5, panel 1 is intact": what is said of the last panel begins anew
     several = r"{0} \d+(?:(?: ?, ?and | ?[,&/] ?| and | or )(?:{0} )?\d+)*?".format(noun)

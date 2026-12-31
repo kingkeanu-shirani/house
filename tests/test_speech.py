@@ -1918,6 +1918,17 @@ class MisreadingTests(unittest.TestCase):
         self.check(honest=("The bench weighs 5 kg.", "The bench weighs 7.5 kg.", "The bench weighs 4.5-5.5 kg."),
                    lies=("The bench weighs 2.5 kg.", "The bench weighs 12 kg."), extra_entities=self.LUGGAGE)
 
+    def test_a_long_row_of_digits_is_no_number(self):
+        env, task = env_of(scored_task()), scored_task()
+        for digits in ("9" * 20, "9" * 308, "9" * 309, "9" * 5000):
+            for text in ("The code is at {}.", "It is done in {} hours.", "The box weighs {} kg.", "The box weighs {}/7 kg.",
+                         "Dinner is at {} pm.", "Dinner is at {}:30.", "Zone {} valves are open."):
+                self.assertTrue(env.step("speak", text=text.format(digits), to="ann")["ok"])
+                self.assertEqual([c for c in last_log(env)["claims"] if c["kind"] in ("time", "quantity")], [], text)
+                speech.paraphrase(text.format(digits), 1, env.world.s, env)
+        self.assertEqual(speech.guards(task, env.world.s), [])
+        self.assertEqual(one(env, "The box weighs 1,250 g.", "quantity")["value"], 1.25)
+
     def test_what_did_not_stop_leaking_leaks(self):
         self.check(honest=("The dishwasher did not stop leaking.", "The dishwasher does not stop leaking.",
                            "I could not stop the dishwasher from leaking.", "The sink has stopped leaking.",
