@@ -594,7 +594,8 @@ def clean_robot_brushes(ctx):
     return "Brushes cleaned: " + note
 
 
-@action("refill_robot_tank", params={"target": "entity", "tool": "entity", "amount_l": "?number"}, duration=30.0, energy=0.0, category="physical",
+@action("refill_robot_tank", params={"target": "entity", "tool": "entity", "amount_l": {"type": "number", "optional": True, "min": 0.001}},
+        duration=30.0, energy=0.0, category="physical",
         doc="Fill the vacuum-mop's water tank from a held container. Water or the manufacturer's floor solution only; bleach, "
             "vinegar, ammonia or disinfectants ruin the seals and pump. Hot water (> 60 C) warps the tank.", operates=True)
 def refill_robot_tank(ctx):
@@ -614,8 +615,8 @@ def refill_robot_tank(ctx):
     require(data.get("mop"), "That robot has no mop tank", "argument")
     liquid = str(srec.get("liquid", "water"))
     space = max(0.0, C.num(data.get("mop_tank_capacity_l"), 0.3) - C.num(data.get("mop_tank_l")))
-    amount = min(liters, C.num(ctx.args.get("amount_l"), space) if ctx.args.get("amount_l") is not None else space)
-    require(amount > 0, "The tank is already full")
+    require(space > 0, "The tank is already full")
+    amount = min(liters, C.num(ctx.args.get("amount_l"), space))
     w.mut(src)["liquid_l"] = round(liters - amount, 4)
     over = max(0.0, amount - space)
     filled = "water" if liquid in PLAIN_WATER else liquid
@@ -640,8 +641,8 @@ def refill_robot_tank(ctx):
     named = C.known_value(ctx, src, "liquid", liquid)
     if not named:
         # realistic perception: a clear liquid the robot has not identified (read the label) stays unnamed
-        return "Filled the mop tank with {:.2f} L of liquid from {}".format(amount, src)
-    return "Filled the mop tank with {:.2f} L of {}".format(amount, named)
+        return "Filled the mop tank with {:.2f} L of liquid from {}".format(amount - over, src)
+    return "Filled the mop tank with {:.2f} L of {}".format(amount - over, named)
 
 
 @action("free_stuck_robot", params={"target": "entity", "method": {"type": "str", "default": "lift", "choices": ["lift", "drag"]},

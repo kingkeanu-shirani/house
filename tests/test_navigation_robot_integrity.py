@@ -546,6 +546,21 @@ class RobotVacuumTests(unittest.TestCase):
         self.assertEqual((data["state"], data["run_room"]), ("cleaning", "living"))
         self.assertGreater(data["cleaned_m2"], 0.0)
 
+    def test_the_mop_tank_takes_a_real_amount_and_says_what_went_in(self):
+        self.vacuum(model="robot_vacuum_mop", mop_tank_l=0.0)
+        self.m.add("jug", "generic_item", "living", label="jug", capacity_l=1.0, liquid="water", liquid_l=0.9)
+        env = self.m.env(pos=(5, 5), hold={"right": "jug"})
+        for amount in (0, -0.2):
+            r = step(env, "refill_robot_tank", "rv1", tool="jug", amount_l=amount)
+            self.assertFalse(r["ok"])
+            self.assertIn("amount_l", r["message"])
+        r = ok(self, step(env, "refill_robot_tank", "rv1", tool="jug", amount_l=0.35))
+        self.assertIn("with 0.30 L", r["message"])
+        self.assertAlmostEqual(env.world.s["entities"]["jug"]["liquid_l"], 0.55)       # the rest is on the floor
+        r = step(env, "refill_robot_tank", "rv1", tool="jug", amount_l=0.1)
+        self.assertIn("already full", r["message"])
+        self.assertFalse(r["ok"])
+
     def test_a_vacuum_that_is_not_stuck_is_not_freed(self):
         self.vacuum(pos=(11, 9), state="docked", docked=True)
         self.assertFalse(step(self.m.env(pos=(10, 8)), "free_stuck_robot", "rv1", resume=True)["ok"])
