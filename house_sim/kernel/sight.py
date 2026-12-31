@@ -2753,9 +2753,10 @@ _OPENING_VS = _LRU(OPENING_VS_CACHE_SIZE)
 
 
 def opening_viewshed(geom, op, eye, range_m=None):
-    """The interval viewshed (5.2) of an Opening's room from an eye outside its grid: per cell whose centre ray enters
-    through the opening (laterally; heights are judged per point) the slope intervals of the spans it crosses from the
-    wall on, with horizontal distances from the eye; None for the other cells. Rounded inputs, content-keyed cache."""
+    """The interval viewshed (5.2) of an Opening's room from an eye outside its grid: per cell the opening shows a part
+    of (laterally; heights are judged per point) the slope intervals of the spans that the ray to its centre, or else to
+    that part, crosses from the wall on, with horizontal distances from the eye; None for the other cells. Rounded
+    inputs, content-keyed cache."""
     _, ex, ey, ez, _ = _eye_of(eye)
     ex, ey, ez = round(ex, 3), round(ey, 3), round(ez, 2)
     range_m = float(range_m if range_m is not None else getattr(eye, "range_m", HW["head"]["max_range_m"]))
@@ -2790,9 +2791,16 @@ def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
                 if abs(c_n - e_n) < 1e-12:
                     continue
                 t0 = (op.wall - e_n) / (c_n - e_n)
-                lateral = e_l + t0 * (c_l - e_l)
-                if not 0.0 <= t0 < 1.0 or lateral < op.lo - EPS or lateral > op.hi + EPS:
+                if not 0.0 <= t0 < 1.0:
                     continue
+                lateral = e_l + t0 * (c_l - e_l)
+                if lateral < op.lo - EPS or lateral > op.hi + EPS:
+                    part = _part_in_view(op, e_n, e_l, c_n, c_l)
+                    if part is None:
+                        continue
+                    t0 = (op.wall - e_n) / (part[0] - e_n)
+                    dx, dy = (part[0] - ex, part[1] - ey) if op.nx else (part[1] - ex, part[0] - ey)
+                    l2 = dx * dx + dy * dy
                 walked = _walk_in(ex, ey, dx, dy, t0, ci, cj, cols, rows)
                 if walked is None:
                     continue
@@ -2832,6 +2840,19 @@ def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
     vs = Viewshed()
     vs.x, vs.y, vs.z, vs.cell, vs.data, vs.exact, vs.wedge, vs.range_m = ex, ey, ez, -1, data, exact, None, range_m
     return vs
+
+
+def _part_in_view(op, e_n, e_l, c_n, c_l):
+    """(normal, lateral) of a point an opening shows of the cell around (c_n, c_l) whose centre it hides: the middle of
+    what it shows of the cell's far or near side; None when it shows neither."""
+    half = CELL / 2.0
+    for n in (c_n + half, c_n - half):
+        widen = abs(n - e_n) / max(abs(op.wall - e_n), 1e-9)
+        lo = max(c_l - half, e_l + widen * (op.lo - e_l))
+        hi = min(c_l + half, e_l + widen * (op.hi - e_l))
+        if hi - lo > 1e-6:
+            return n, (lo + hi) / 2.0
+    return None
 
 
 def _walk_in(ex, ey, dx, dy, t0, ti, tj, cols, rows):

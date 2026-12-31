@@ -1658,6 +1658,23 @@ class ApertureTests(unittest.TestCase):
                         self.assertAlmostEqual(got, want, msg=(c, r, ci, cj, z))
         self.assertEqual(checked, 522)
 
+    def test_a_cell_the_opening_shows_a_part_of_is_not_dark(self):
+        """A switch beside a doorway in plain view was unseen when the ray to the centre of its cell missed the
+        opening: in an empty hall a point is seen exactly when its own ray goes through."""
+        for door_row, hall_cell in ((5, (7, 3)), (0, (0, 0)), (0, (7, 7)), (6, (3, 0))):
+            s = TwoRooms(hcols=8, hrows=8, door_row=door_row, hall_cell=hall_cell)
+            seen = 0
+            for c, r in ((0, door_row), (1, door_row + 1), (2, 5), (6, 3), (5, 8)):
+                eye = s.eye(c, r)
+                ap = sight.doorway_aperture(s.state, "c", "r")
+                eye_b = sight._eye_into(ap, eye)
+                for k in range(8 * 8 * 9):
+                    p = ((k // 72 + 0.5) * 0.5 + (k % 3 - 1) * 0.24, (k // 9 % 8 + 0.5) * 0.5 + (k // 3 % 3 - 1) * 0.24, 1.2)
+                    want = sight._through(ap.into, eye_b.x, eye_b.y, eye_b.z, *p)
+                    self.assertEqual(sight.through_transmission(s.state, ap, eye, p), want, (door_row, c, r, p))
+                    seen += want
+            self.assertGreater(seen, 100)
+
     def test_a_viewer_outside_a_window_sees_in_through_its_glass_not_its_wall_nor_its_coverings(self):
         s = Scene(12, 10)
         s.add("win", "window", pos=[5, 0], mounted=True, mount_height_m=0.9, size_m=[1.0, 0.1, 1.2], covered=0.0)
