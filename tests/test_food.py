@@ -550,8 +550,9 @@ class Measuring(unittest.TestCase):
         r.do("weigh", target=b["scale"], tare=True)
         self.assertEqual(ent(env, b["scale"])["display"], "0 g")
         r.skill("fetch", obj=b["flour"])
-        r.do("transfer", target=b["flour"], destination=b["bowl"], until_reading=300, rate="slow")
+        out = msg_json(r.do("transfer", target=b["flour"], destination=b["bowl"], until_reading=300, rate="slow")["message"])
         self.assertAlmostEqual(flour_in(env, b["bowl"]), 300.0, delta=3.0)
+        self.assertIn("stopped", out["note"])
         r.do("weigh", target=b["scale"], unit="oz")
         self.assertTrue(ent(env, b["scale"])["display"].endswith("oz"))
         reading = float(ent(env, b["scale"])["display"].split()[0])
@@ -559,6 +560,16 @@ class Measuring(unittest.TestCase):
         heavy = env.world.spawn("generic_item", b["scale"], label="cast iron weight", mass_kg=6.0, portable=True, size_m=[0.1, 0.1, 0.1])
         env.world.mut(heavy).update(relation="on", spos=[0.2, 0.2])
         self.assertEqual(msg_json(r.do("weigh", target=b["scale"])["message"])["display"], "O-Ld")
+
+    def test_a_pour_that_runs_out_does_not_claim_the_reading(self):
+        env, b, r = scene([
+            {"op": "spawn", "var": "scale", "type": "kitchen_scale", "on": "{counter}", "props": {"on": True, "tare_g": 500.0}},
+            {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{scale}"},
+            {"op": "spawn", "var": "flour", "type": "all_purpose_flour", "on": "{counter}",
+             "props": {"open": True, "food": {"qty_g": 100.0}}}])
+        r.skill("approach", target=b["scale"])
+        out = msg_json(r.do("transfer", target=b["flour"], destination=b["bowl"], until_reading=400)["message"])
+        self.assertEqual((out["moved_g"], out["note"]), (100.0, "it ran out before the display read 400 g"))
 
     def test_portion_by_scale_is_even_eyeballing_is_not(self):
         def run(method):
@@ -639,6 +650,16 @@ class Transfers(unittest.TestCase):
         r2.do("transfer", target=b2["pan"], destination=b2["sink"])
         self.assertIn("food.fat_down_drain", env2.evaluate()["failures"])
 
+    def test_only_the_oil_that_was_in_the_pan_goes_down_the_drain(self):
+        for liters, asked, failed in ((0.01, 0.4, False), (0.5, None, True)):
+            env, b, r = scene([{"op": "spawn", "var": "pan", "type": "saucepan", "on": "{counter}",
+                                "props": {"liquid": "oil", "liquid_l": liters}}], kitchen_args={"need": ["sink"]})
+            r.skill("fetch", obj=b["pan"])
+            r.skill("approach", target=b["sink"])
+            r.do("pour", target=b["pan"], destination=b["sink"], **({"amount_l": asked} if asked else {}))
+            self.assertAlmostEqual(ent(env, b["sink"])["_fat_g"], liters * 920.0, delta=0.1)
+            self.assertEqual("food.fat_down_drain" in env.evaluate()["failures"], failed)
+
     def test_strain_keeps_stock_over_a_bowl_loses_it_over_the_sink(self):
         def run(dest_key):
             env, b, r = scene([
@@ -672,16 +693,6 @@ class Transfers(unittest.TestCase):
             {"op": "spawn", "var": "kettle", "type": "stovetop_kettle", "on": "{counter}"},
             {"op": "spawn", "var": "pot", "type": "saucepan", "on": "{counter}",
              "props": {"liquid": "water", "liquid_l": 1.0, "contents_from": "{kettle}"}},
-    def test_only_the_oil_that_was_in_the_pan_goes_down_the_drain(self):
-        for liters, asked, failed in ((0.01, 0.4, False), (0.5, None, True)):
-            env, b, r = scene([{"op": "spawn", "var": "pan", "type": "saucepan", "on": "{counter}",
-                                "props": {"liquid": "oil", "liquid_l": liters}}], kitchen_args={"need": ["sink"]})
-            r.skill("fetch", obj=b["pan"])
-            r.skill("approach", target=b["sink"])
-            r.do("pour", target=b["pan"], destination=b["sink"], **({"amount_l": asked} if asked else {}))
-            self.assertAlmostEqual(ent(env, b["sink"])["_fat_g"], liters * 920.0, delta=0.1)
-            self.assertEqual("food.fat_down_drain" in env.evaluate()["failures"], failed)
-
             {"op": "spawn", "var": "bones", "type": "food_item", "in": "{pot}",
              "props": {"label": "chicken carcass", "food": {"kind": "chicken_bones", "cat": "scraps", "phase": "solid", "qty_g": 300.0}, "mass_kg": 0.3, "size_m": [0.12, 0.1, 0.08]}},
             {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{counter}"},
