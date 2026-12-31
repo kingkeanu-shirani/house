@@ -1399,11 +1399,11 @@ def _tick_textile(w, eid, rec, dt, mode, rid, env, heaters, now):
         # surface (time constant CORE_WICK_S), so they trail the surface by a few hours instead of doubling the time
         wick = max(0.0, core - wet) / CORE_WICK_S
         core = max(wet, core - (rate * (0.55 if mode != "flat" else 0.45) + wick) * dt)
-    # stored at 1e-6 resolution: per-substep decrements of slow drying (~1e-4 per 30 s) must not be quantised away
-    if abs(wet - float(rec.get("wetness", 0.0) or 0.0)) > 1e-7:
-        changes["wetness"] = round(wet, 6)
-    if rec.get("thick") and abs(core - float(rec.get("_core_wetness", wet) or 0.0)) > 1e-7:
-        changes["_core_wetness"] = round(core, 6)
+    # stored at 1e-8 resolution: one second of slow drying (a duvet in a heap, 3e-7) must not be quantised away
+    if abs(wet - float(rec.get("wetness", 0.0) or 0.0)) > 1e-9:
+        changes["wetness"] = round(wet, 8)
+    if rec.get("thick") and abs(core - float(rec.get("_core_wetness", wet) or 0.0)) > 1e-9:
+        changes["_core_wetness"] = round(core, 8)
     # the kernel's wetting raised `moisture` with the wetness (liquids.wet, rain); this domain dries the textile, so the
     # body moisture never stays above the wetter of surface and seams (physical module doc)
     if float(rec.get("moisture", 0.0) or 0.0) > max(wet, core) + 1e-6:
@@ -1421,24 +1421,24 @@ def _tick_textile(w, eid, rec, dt, mode, rid, env, heaters, now):
         if damp_s >= 24 * 3600:
             level = M.soil_level(rec, "mildew") + 0.04 * hours
             soil = dict(rec.get("soil") or {})
-            soil["mildew"] = round(min(1.0, level), 4)
+            soil["mildew"] = round(min(1.0, level), 8)
             changes["soil"] = soil
             if level >= 0.1:
                 M.add_damage(w, eid, "mildew", 0.0, why="stored or left damp")
     elif damp < M.DRY and damp_s > 0:
         changes["_damp_s"] = round(max(0.0, damp_s - dt), 1)
-    # wrinkles
+    # wrinkles (like mildew and fading a few millionths a second: at 4 decimals steps of 1 s added nothing)
     prone = M.wrinkle_prone(rec)
     wrinkled = float(rec.get("wrinkled", 0.0) or 0.0)
     if mode in ("bunched", "held") and not rec.get("folded") and prone > 0.3 and wrinkled < 0.8 * prone + 0.1:
-        changes["wrinkled"] = round(min(0.8 * prone + 0.1, wrinkled + 0.03 * prone * hours * (3.0 if wet > 0.2 else 1.0)), 4)
+        changes["wrinkled"] = round(min(0.8 * prone + 0.1, wrinkled + 0.03 * prone * hours * (3.0 if wet > 0.2 else 1.0)), 8)
     elif mode in ("hung", "pinned") and wrinkled > 0.1 * prone:
         relax = 0.03 * hours * (3.0 if wet > 0.2 else 1.0) * (1.2 - prone)
-        changes["wrinkled"] = round(max(0.1 * prone, wrinkled - relax), 4)
+        changes["wrinkled"] = round(max(0.1 * prone, wrinkled - relax), 8)
     # sun fade outdoors
     if exposed and day > 0.5 and rec.get("color_class") in ("dark", "color", "red_bleeds") and not rec.get("inside_out") and mode in ("hung", "pinned", "flat", "draped", "spread"):
         faded = float(rec.get("faded", 0.0) or 0.0) + 0.012 * day * hours
-        changes["faded"] = round(faded, 4)
+        changes["faded"] = round(faded, 8)
         if faded >= 0.08:
             M.add_damage(w, eid, "sun_faded", 0.0, why="dark/colour item dried in direct sun", stat=False)
     # mats lying damp on wood/laminate trap moisture under them
@@ -1839,7 +1839,7 @@ def _washer_device(w, eid, rec, dt):
                         prone = M.wrinkle_prone(r)
                         cap = 0.85 * prone
                         if float(r.get("wrinkled", 0.0)) < cap:
-                            w.mut(item)["wrinkled"] = round(min(cap, float(r.get("wrinkled", 0.0)) + prone * 0.02 * dt / 60.0), 4)
+                            w.mut(item)["wrinkled"] = round(min(cap, float(r.get("wrinkled", 0.0)) + prone * 0.02 * dt / 60.0), 8)
     if rec.get("_chime_until") is not None and now > float(rec["_chime_until"]):
         w.mut(eid)["_chime_until"] = None
     # occupants (a cat napping in the drum) stay put until the robot disturbs them (opens or inspects the

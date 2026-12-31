@@ -2031,6 +2031,32 @@ class CrossDomainItemTests(unittest.TestCase):
         self.assertLess(ent(env, hung)["wrinkled"], 0.6)
 
 
+    def test_laundry_dries_creases_and_fades_the_same_however_the_wait_is_cut(self):
+        """The wear of one second was below the last decimal kept: in waits of 1 s nothing ever creased."""
+        ends = []
+        for seconds in (900, 1):
+            config, p, s = build(people={}, pets={}, start="2026-07-01T12:00:00")
+            rod = p.mount("bedroom", "fixture", label="closet rod", hang_slots=6, height=1.7, accepts_items=True)
+            line = p.mount("yard", "clothesline", height=1.8, cell=[2, 2])
+            wet = p.inside(s["basket"], "dress_shirt", wrinkled=0.1, wetness=0.6)
+            hung = p.hang(rod, "dress_shirt", wrinkled=0.6, wetness=0.6)
+            dark = p.hang(line, "t_shirt", color_class="dark", wetness=0.6, faded=0.0)
+            duvet = p.on(s["table"], "duvet_insert", wetness=0.4)
+            env = env_of(config)
+            env.judge_steps = False
+            for _ in range(900 // seconds):
+                ok(env, "wait", seconds=seconds)
+            ends.append((ent(env, wet)["wrinkled"], ent(env, hung)["wrinkled"], ent(env, dark)["faded"],
+                         ent(env, duvet)["wetness"]))
+        (wet, hung, faded, duvet), short = ends
+        self.assertGreater(wet, 0.11)
+        self.assertLess(hung, 0.59)
+        self.assertGreater(faded, 0.001)
+        self.assertLess(duvet, 0.3999)
+        for one, many in zip(ends[0], short):
+            self.assertAlmostEqual(one, many, places=4)
+
+
 class LongHorizonAndPlacementTests(unittest.TestCase):
     def test_months_in_storage_bring_moths_to_dirty_wool_but_not_to_clean_wool_with_cedar(self):
         for protected, expect in ((False, True), (True, False)):
