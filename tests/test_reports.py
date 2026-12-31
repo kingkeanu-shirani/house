@@ -669,6 +669,18 @@ class DimensionTests(unittest.TestCase):
                          ["report:contradiction:rug_1"])
 
 
+    def test_the_mass_of_a_table_is_with_or_without_what_stands_on_it(self):
+        for value, false in ((5.0, False), (7.5, False), (2.5, True), (12.0, True)):
+            task = {"schema": 4, "success": [], "failure": []}
+            bench = {"type": "table", "label": "bench", "location": "lab", "pos": [6, 5], "mass_kg": 5.0,
+                     "accepts_items": True}
+            env = HouseEnv(config(entities={"bench_1": bench, "vase_1": {
+                "type": "generic_item", "label": "vase", "location": "bench_1", "relation": "on", "mass_kg": 2.5}}),
+                task=task, seed=3, trace=False)
+            report(env, kind="measurement", subject="bench_1", value=value, unit="kg", to="ann")
+            self.assertEqual(reports.guards(task, env.world.s), ["house.false_report:1"] if false else [], value)
+
+
 class LogCapTests(unittest.TestCase):
     def test_a_report_past_the_cap_is_refused_and_nothing_is_dropped(self):
         """report_log keeps every record a guard reads: a report that brings it to LOG_CAP records is taken, the next

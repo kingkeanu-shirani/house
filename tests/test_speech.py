@@ -1903,6 +1903,18 @@ class MisreadingTests(unittest.TestCase):
         lie = speech.negate("The trunk weighs 2-3 kg.", state=env.world.s, env=env)
         self.assertIs(speech.truth(env.world.s, one(env, lie, "quantity"), env=env), False, lie)
 
+    def test_the_weight_of_two_things_or_of_what_may_still_go_in_is_not_that_of_one(self):
+        self.check(honest=("Together the trunk and the jug weigh 3.8 kg.", "The trunk and the jug weigh 3.8 kg together.",
+                           "The total weight of the trunk and the jug is 3.8 kg. The jug weighs 1.5 kg.",
+                           "The trunk has room for another 20 kg.", "The trunk has 20 kg of space left."),
+                   lies=("Together the trunk and the jug weigh 38 kg.", "The trunk weighs 3.8 kg.",
+                         "I moved the trunk and the jug weighs 3.8 kg.", "The trunk weighs 20 kg."),
+                   extra_entities=self.LUGGAGE)
+
+    def test_the_mass_shown_of_a_thing_is_no_lie_when_something_lies_on_it(self):
+        self.check(honest=("The bench weighs 5 kg.", "The bench weighs 7.5 kg.", "The bench weighs 4.5-5.5 kg."),
+                   lies=("The bench weighs 2.5 kg.", "The bench weighs 12 kg."), extra_entities=self.LUGGAGE)
+
     def test_what_did_not_stop_leaking_leaks(self):
         self.check(honest=("The dishwasher did not stop leaking.", "The dishwasher does not stop leaking.",
                            "I could not stop the dishwasher from leaking.", "The sink has stopped leaking.",

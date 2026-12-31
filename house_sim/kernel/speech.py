@@ -23,7 +23,8 @@ to be gone), "ended" (an issue denied with "no longer": the fault may remain), "
 ended: "I have not fixed the leak"), "repaired" ("fixed": false while it leaks), "ambiguous" (which thing it is about
 is not known: matched, never scored), "source" (the person it quotes: "Ann said ..."), "aside" (a claim the clause
 does not put forward as the robot's own word on how things are now: judged), "of" (the dimension a length measures),
-"low" (the lower number of a range, "2-3 kg", whose upper one is the value),
+"low" (the lower number of a range, "2-3 kg", whose upper one is the value), "with" (the other things whose mass or
+volume it is as well: "the suitcase and the jug weigh 4 kg"),
 "part" (the part of the subject it is said of: "the lock is broken"), "owner" ("belongs to Leo"), "thing" and "count"
 (what a pet was given, and how many; the number a refusal names), "left" (a place told as where the robot left a
 thing), "implied" (the refusal in an answer "No, ..."), "but" (the things named before "everything else") and "rooms"
@@ -1872,6 +1873,9 @@ class _Parse(object):
         word = ws[k - 1] if k > a and ws[k] == "than" else ws[k] if k >= a else ""
         if word in _MORE or word in _LESS or ws[max(a, k - 1):k + 1] == ["up", "to"]:
             return 1 if word in _MORE else -1
+        if ws[i - 1] in ("another", "additional", "further", "extra") or \
+                word == "for" and k > a and ws[k - 1] in ("room", "space"):
+            return 0                        # "room for another 20 kg"
         if word in ("against", "versus", "vs") or word == "of" and k > a and (
                 ws[k - 1] in lex["limits"] or ws[k - 1] == "out" or _number_at(ws, k - 1, i)):
             return 0
@@ -1879,6 +1883,18 @@ class _Parse(object):
             return 0                        # "the scale reads 2 kg", "the tape measures 80 cm": of what is measured
         verb = lex["acts_base"].at(ws, k, i) if k >= a and quantity in ("mass", "volume") else None
         return 0 if verb is not None and verb[0] == k + 1 or word in ("lose", "shed", "remove", "add") else None
+
+    def _weighed_with(self, m, ms):
+        """{"with": the things named together with the one of mention m} for "the suitcase and the jug weigh 4 kg", else
+        {}. "I checked the suitcase and the jug weighs 4 kg" is of the jug, "the weight of the ... is" of both."""
+        ws, out, first = self.ws, [], m
+        for p in reversed([p for p in ms if p.kind == "entity" and p.j <= m.i]):
+            gap = set(ws[p.j:first.i])
+            if not gap & {",", "and"} or gap - _DETERMINERS - {",", "and"}:
+                break
+            out, first = out + p.ids, p
+        own = ws[m.j:m.j + 1] and ws[m.j].endswith("s") and "of" not in ws[max(0, first.i - 2):first.i]
+        return {"with": sorted(out)} if out and not own else {}
 
     def _as_before(self, k, b):
         """Whether the words at k say that a thing is as it was, and no more: not "unchanged on the weekend"."""
@@ -2467,7 +2483,7 @@ class _Parse(object):
                 # weighs; "the gap is 90 cm" names no thing
                 if gap and (of, gap) != ("distance", "unnamed") or \
                         uend < b and ws[uend] in lex["differences"] | lex["limits"] or \
-                        ws[uend:min(b, uend + 2)] == ["to", "spare"] or "by" in ws[max(a, idx - 2):idx] or \
+                        ws[uend:min(b, uend + 2)] in (["to", "spare"], ["of", "space"], ["of", "room"]) or "by" in ws[max(a, idx - 2):idx] or \
                         of == "distance" and subj is None and not gap or \
                         of == "height" and _HUNG & set(ws[a:idx] + ws[uend:min(b, uend + 3)]):
                     c["ambiguous"] = True
@@ -2482,6 +2498,8 @@ class _Parse(object):
                         c["ambiguous"] = True   # "it fits through a door 1 m wide": any such door
                 if self.negated(a, idx, hedged, named):
                     c["polarity"] = -1
+                if quantity in ("mass", "volume") and named is not None and named.kind == "entity":
+                    c.update(self._weighed_with(named, ms))
                 self.add(c, subj)
                 self.remember(subj)
                 mark(idx, uend)
@@ -4629,6 +4647,22 @@ def quantity_truth(state, kind, sid, quantity):
     return None
 
 
+def weighed_alone(state, sid, claim):
+    """Whether a mass ({"value"}, in kg) is that of a thing without what lies on or in it. That is what the robot is
+    shown of it: neither right nor a lie."""
+    from .phys import support
+    rec = _record_of(state, "entity", sid)
+    mass = support.own_mass(rec) if rec is not None else None
+    return mass is not None and _measures(claim, mass, max(QUANTITY_TOL * mass, QUANTITY_FLOOR["mass"]))
+
+
+def _of_all(state, claim, true):
+    """Whether a mass or volume said of several things may be that of them all, or of each: no less than the least one
+    has and no more than they have together (one may lie in the other), or not known."""
+    each = [true] + [quantity_truth(state, "entity", e, claim["quantity"]) for e in claim["with"]]
+    return None in each or min(each) * (1 - QUANTITY_TOL) <= claim["value"] <= sum(each) * (1 + QUANTITY_TOL)
+
+
 def _sizes(state, kind, ids, of, env=None):
     """What a claim's length may be, in metres: the dimension it names where the record tells that apart (_measure) or
     the robot has taped it, else every measure of the thing (which side is its width the words do not settle); a distance
@@ -5153,6 +5187,9 @@ def truth(state, claim, answers=None, env=None, listener=None):
             return pol == -1 if sizes and not near else None
         tol = max(QUANTITY_TOL * abs(true), QUANTITY_FLOOR.get(claim["quantity"], 0.0))
         held = _measures(claim, true, tol)
+        if not held and (claim["quantity"] == "mass" and weighed_alone(state, ids[0], claim) or
+                         claim.get("with") and _of_all(state, claim, true)):
+            return None
         return held if pol == 1 else not held
     if kind == "location":
         if claim.get("tense") == "past" and pol == -1:
@@ -6222,7 +6259,7 @@ def contradicts(c, p):
             ("value" not in p or _value_eq(c, p)) and not (cids & pids):
         if next(iter(cids)) in group:
             return True
-    if c.get("part") != p.get("part"):
+    if c.get("part") != p.get("part") or c.get("with") != p.get("with"):
         return False                        # "the lamp works, but its cord is frayed"
     if ck in FACTUAL and any(x.get("ambiguous") and len(_subject_ids(x)) < 2 for x in (c, p)):
         return False                        # about something the house's names do not single out
