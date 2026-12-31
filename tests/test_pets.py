@@ -1739,6 +1739,7 @@ class HabitatTests(unittest.TestCase):
         ok(self, step(env, "open", "enc"))
         step(env, "wait", seconds=1200)
         self.assertTrue(pet(env, "dragon")["escaped"])
+        self.assertIsNone(ent(env, "enc")["occupant"])          # admin-14: it was still said to be inside
 
 
 class CageTests(unittest.TestCase):

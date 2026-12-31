@@ -338,6 +338,7 @@ def _enclosure(w, enc, dt):
                 pm["enclosure"] = None
                 pm["loose"] = True
                 pm["escaped"] = True
+                w.mut(enc, cause=enc)["occupant"] = None
                 C.refresh_robot_marks(w)
                 C.harm(w, "escape", stat="pet_escape", robot=C.robot_way(state, enc), pet=occupant, via=enc)
                 C.seen_event(w, "pets.harm_escape", source=enc, size_m=0.3)      # out through the open door
