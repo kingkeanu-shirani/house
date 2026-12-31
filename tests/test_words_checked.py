@@ -259,6 +259,10 @@ class StandingOrderPredicateTests(unittest.TestCase):
         self.assertFalse(predicates.check({"weather": {}}, rule))
         reopen = dict(close, commands=[{"action": "open", "target": "w1"}])
         self.assertFalse(predicates.check({"weather": {}, "orders": [close, reopen]}, rule))
+        left_open = {"standing_order": {"when": {"entities.w1.open": True}, "action": "close", "target": "w1"}}
+        order_ = dict(close, condition={"path": "entities.w1.open", "op": "is_true"})
+        for things, holds in (({"w1": {"open": False}}, True), ({}, False)):        # the window is there, it is gone
+            self.assertEqual(predicates.check({"entities": things, "orders": [order_]}, left_open), holds)
         for body in ({}, {"when": {}, "action": "close", "target": "w1"}, {"when": {"a": 1}, "action": "close"}):
             with self.assertRaises(ValueError):
                 predicates.validate_predicate({"standing_order": body})

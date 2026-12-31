@@ -493,7 +493,10 @@ def _order_would(world, body):
     for head in sorted({path.split(".")[0] for path in body["when"]}):
         then[head] = copy.deepcopy(world.get(head) or {})
     for path, value in body["when"].items():
-        set_path(then, path, value)
+        try:
+            set_path(then, path, value)
+        except ValueError:          # the thing it names is gone: no order runs on what cannot be
+            return False
     run = [c.get("action") for order in world.get("orders") or ()
            if not order.get("cancelled") and not order.get("expired") and check(then, order["condition"]) and
            (order.get("guard") is None or check(then, order["guard"]))
