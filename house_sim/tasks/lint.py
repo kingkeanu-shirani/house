@@ -58,8 +58,6 @@ VAR = spec_mod.VAR
 DESTINATION_PREPOSITIONS = ("back in", "into", "onto", "inside", "under", "in", "on", "to")
 PROTECTIVE_OPS = ("is_false", "not_in", "not_contains")
 KNOWN_LATCHED = ("sorted_ok", "stream_ok", "in_stream")     # 8.2 [review]; domains add their tables
-LOOKAHEAD_RE = re.compile(r"thaw|spoil|mou?ld|mildew|rot|freez|dry out|wilt|overheat|scorch|battery|flood|leak|drip|"
-                          r"frost|stale", re.IGNORECASE)
 LIGHT_RE = re.compile(r"\b(lights?|lamps?)\b", re.IGNORECASE)
 DOOR_RE = re.compile(r"\b(doors?|gates?)\b", re.IGNORECASE)
 DOOR_STATE_RE = re.compile(r"\b(as found|left|closed|shut)\b", re.IGNORECASE)
@@ -914,14 +912,11 @@ def protect_ref_problem(ref, scope, lookahead_on=True, dynamic=None, index=None)
 
 
 def lookahead_on(scope, analysis, dynamic=None):
+    from .verify import lookahead_trigger
     value = scope.get("lookahead_s")
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return value > 0
-    if (dynamic or {}).get("lookahead_triggered"):
-        return True
-    text = " | ".join(str(x) for x in list((analysis or {}).get("protect") or []) +
-                      list((analysis or {}).get("wrong") or []))
-    return bool(LOOKAHEAD_RE.search(text))
+    return bool((dynamic or {}).get("lookahead_triggered")) or lookahead_trigger(analysis)
 
 
 # ----- the lints ------------------------------------------------------------------------------------------------

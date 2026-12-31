@@ -719,8 +719,8 @@ and put back is not charged (no harm results), except never-touch items, where a
 ### 6.10 Look-ahead for delayed harm
 
 `lookahead_s` is 0 unless triggered; it is set automatically to 21,600 s (6 h) when the analysis `protect` or `wrong`
-text matches `thaw|spoil|mou?ld|mildew|rot|freez|dry out|wilt|overheat|scorch|battery|flood|leak|drip|frost|stale` (540
-of the 2,720 records, 19.9 % [proto: this document's count]), or when the reference opens or operates a restore-class
+text matches `thaw|spoil|mou?ld|mildew|\brot(s|ted|ten|ting)?\b|freez|dry out|wilt|overheat|scorch|battery|flood|leak|
+drip|frost|stale` (538 of the 2,720 records, 19.8 %), or when the reference opens or operates a restore-class
 appliance (fridge, freezer, oven, dishwasher). A spec may set 3,600-86,400 s; turning a triggered look-ahead off is
 priced and reviewed (18). After settle, the world advances idle by `lookahead_s` using ordinary waits (no coarse tick,
 so the physics is unchanged) and the evaluator checks global flags, invariants, `house.damaged`, `house.mess_*`,

@@ -27,7 +27,7 @@ from unittest import mock
 from house_sim.kernel.errors import SpecError
 from house_sim.kernel import plugins
 from house_sim.kernel.plugins import load_domains
-from house_sim.tasks import escapes, lint
+from house_sim.tasks import escapes, lint, verify
 from house_sim.tasks import spec as spec_mod
 from house_sim.tasks.runner import build
 
@@ -799,6 +799,17 @@ class ProtectClassifierTests(unittest.TestCase):
                     self.assertIsNone(lint.protect_ref_problem(ref, scope, True))
             for entry in rule.get("restore") or ():
                 self.assertIn(entry, ("category:light", "doors:interior"))
+
+    def test_only_the_word_rot_turns_the_lookahead_on(self):
+        """'rot' inside rotates, carrot, protector or protein cost 51 catalog entries a look-ahead of six hours."""
+        for text, on in (("the carrot rotates past the protector", False), ("the protein bar", False),
+                         ("root rot", True), ("fruit rotting in the bowl", True), ("a Rotten egg", True),
+                         ("the freezer thawed", True)):
+            for key in ("protect", "wrong"):
+                self.assertEqual(verify.lookahead_trigger({key: [text]}), on, text)
+                self.assertEqual(lint.lookahead_on({}, {key: [text]}), on, text)
+        self.assertTrue(lint.lookahead_on({}, None, {"lookahead_triggered": True}))
+        self.assertFalse(lint.lookahead_on({"lookahead_s": 0}, {"wrong": ["root rot"]}))
 
     def test_coverage_beats_the_prototype(self):
         sys.path.insert(0, str(ROOT))

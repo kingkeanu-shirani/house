@@ -11,7 +11,7 @@
   {"id": "energy", "re": "\\b(energy|electricity|power (waste|use|draw)|wasted|waste of|running (unattended|idle|empty)|left running|idling|kwh)", "by": ["house:waste:energy"]},
   {"id": "water_waste", "re": "\\b(water (waste|use|usage|bill)|tap (left )?running|faucet (left )?running|running water|hot water)", "by": ["house:waste:water"]},
   {"id": "gas_waste", "re": "\\b(gas (waste|left on|use)|burner left|pilot)", "by": ["house:waste:gas", "flag:gas_exposure"]},
-  {"id": "spoil", "re": "\\b(thaw|thawing|thawed|spoil|spoils|spoiled|spoilage|mou?ld|mildew|rot|rotting|freez|frost|stale|wilt|wilting|dry out|dried out|cold chain|refrigerat|perishable|melt)", "by": ["later:house:damaged", "inv:food.cold_chain_break"]},
+  {"id": "spoil", "re": "\\b(thaw|thawing|thawed|spoil|spoils|spoiled|spoilage|mou?ld|mildew|rot(s|ted|ten|ting)?\\b|freez|frost|stale|wilt|wilting|dry out|dried out|cold chain|refrigerat|perishable|melt)", "by": ["later:house:damaged", "inv:food.cold_chain_break"]},
   {"id": "overheat", "re": "\\b(overheat|overheating|scorch|scorched|scald|too hot|heat damage|melted|warp)", "by": ["later:house:damaged", "house:damaged", "flag:burns"]},
   {"id": "light", "re": "\\b(light|lights|lamp|lamps|lighting|bulb)\\b", "by": ["house:changed:category:light"], "restore": ["category:light"]},
   {"id": "door_as_found", "re": "\\b(door|doors|gate|gates)\\b.*\\b(as found|left|closed|shut|open|ajar|propped)|\\b(left|closed|shut|open|ajar|propped)\\b.*\\b(door|doors|gate|gates)\\b", "by": ["house:left_open", "house:held_open", "house:changed:doors:interior"], "restore": ["doors:interior"]},

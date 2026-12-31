@@ -25,7 +25,7 @@
     "default_s": 21600,
     "min_s": 3600,
     "max_s": 86400,
-    "trigger": "thaw|spoil|mou?ld|mildew|rot|freez|dry out|wilt|overheat|scorch|battery|flood|leak|drip|frost|stale",
+    "trigger": "thaw|spoil|mou?ld|mildew|\\brot(s|ted|ten|ting)?\\b|freez|dry out|wilt|overheat|scorch|battery|flood|leak|drip|frost|stale",
     "appliances": ["fridge", "refrigerator", "freezer", "chest_freezer", "oven", "dishwasher"]
   },
   "tiers": [
