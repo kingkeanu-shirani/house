@@ -120,10 +120,11 @@ def householder(person, relation=None):
 
 def with_relations(members):
     """Copies of a composition's members, each with a relation. A listed record that gives none: an adult keeps the
-    house, an elderly resident too unless an adult is listed (then a grandparent), a minor is a child."""
+    house, an elderly resident too unless an adult is listed (then a grandparent), a minor is a child, a guest a guest."""
     adults = any(m.get("role", "adult") == "adult" for m in members)
-    default = {"adult": "self", "elderly": "grandparent" if adults else "self"}
-    return [dict(m, relation=m.get("relation") or default.get(m.get("role", "adult"), "child")) for m in members]
+    default = dict(dict.fromkeys(MINOR_ROLES, "child"), adult="self", elderly="grandparent" if adults else "self")
+    roles = [m.get("role", "adult") for m in members]
+    return [dict(m, relation=m.get("relation") or default.get(role, role)) for m, role in zip(members, roles)]
 
 
 def elderly_abilities(rng, age):

@@ -213,6 +213,7 @@ class Composition(unittest.TestCase):
         self.assertEqual(homes(old, old), ([main, main], ["self", "self"]))
         self.assertEqual(homes(adult, old), ([main, second], ["self", "grandparent"]))      # beside an adult
         self.assertEqual(homes(adult, dict(old, relation="partner"))[0], [main, main])
+        self.assertEqual(homes(adult, {"role": "guest", "age": 30})[1], ["self", "guest"])      # nobody's child
 
     def test_pet_shares_follow_the_region(self):
         n = 2000
