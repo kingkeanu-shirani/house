@@ -816,6 +816,8 @@ Approximations to know about:
 * The robot's known map, beliefs and snapshots live in its Mind (`env.mind`, kernel v3.1), saved with the episode but
   not in the world state: specs score them only through `mind.*` evaluation paths, and the agent sees the map only
   through `recall("map")` (`env.known_map()` is a tool view of it).
+* `diff` works out what a snapshot would have shown with the light and the doors of now: what a lamp or an opened
+  cupboard has brought to light since is listed as new.
 * Privacy mode turns the cameras off and stops recording, while speech addressed to the robot is still heard (a user
   decision, so "stop" and consent answers work).
 * Privacy counting differs between the camera modes in two cases: in room mode the people domain counts entering a

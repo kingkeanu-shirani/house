@@ -249,6 +249,42 @@ class RecallTests(unittest.TestCase):
         self.assertIn(real.realism.handles.by_id["crate_1"], message)
         self.assertNotIn("crate_1", message)
 
+    def test_a_thing_out_of_the_frame_is_neither_gone_nor_new(self):
+        """The camera looks elsewhere: what stands where it stood is no change. What was taken from its place is gone
+        once the camera looks at that place, and what now stands where the snapshot looked is new."""
+        def tote(pos):
+            return {"type": "generic_item", "label": "tote", "location": "lab", "pos": pos, "size_m": [0.5, 0.5, 0.5]}
+
+        def listed(env):
+            names = env.realism.handles.by_handle if env.realism else {}
+            return [(names.get(c["entity"], c["entity"]), c["before"] is None, c["after"] is None)
+                    for c in json.loads(env.step("diff", "s")["message"])]
+        east, west = "[10, 4]", "[1, 6]"
+        for mode in ("oracle", "realistic"):
+            for taken in ("moved", "destroyed"):
+                cfg = config({"robot": {"room": "lab", "pos": [6, 4]}})
+                cfg["entities"].update(tote_e=tote([10, 4]), tote_w=tote([1, 6]))
+                env = make(mode, cfg=cfg, camera="geometric")
+                for place in (west, east):
+                    self.assertTrue(env.step("look", place)["ok"])
+                env.step("snapshot", "s")
+                self.assertEqual(listed(env), [], mode)
+                env.step("look", west)
+                self.assertEqual(listed(env), [], mode)
+                env.world.begin()
+                if taken == "moved":
+                    env.world.mut("tote_e")["location"] = "hall"
+                else:
+                    env.world.destroy("tote_e")
+                env.world.commit()
+                self.assertEqual(listed(env), [], (mode, taken))        # nor does it tell what happened out of view
+                env.step("look", east)
+                self.assertEqual(listed(env), [("tote_e", False, True)], (mode, taken))
+                env.world.begin()
+                env.world.mut("tote_w")["pos"] = [10, 4]
+                env.world.commit()
+                env.step("look", east)
+                self.assertEqual(listed(env), [("tote_e", False, True), ("tote_w", True, False)], (mode, taken))
 
     def test_a_moved_thing_is_listed_with_where_it_stood(self):
         """Its place on the table (spos) has no counterpart on the floor (pos): both belong in the entry, or the robot
@@ -332,6 +368,28 @@ class PriorKnowledgeTests(unittest.TestCase):
                 self.assertEqual(entry["before"]["pos"], [5, 1])
                 if mode == "realistic":
                     self.assertFalse({"on", "orientation"} & (set(entry["before"]) | set(entry["after"] or ())))
+
+    def test_a_small_thing_the_glance_misses_is_not_gone(self):
+        """The room camera misses small things from afar: one that lay in a prior snapshot was listed as gone. It is
+        listed when it was taken away and would have been seen from here."""
+        tidy = {"op": "prior_knowledge", "snapshots": {"tidy": {"room": "lab", "at": "-1d"}}}
+        cfg = config()
+        cfg["entities"]["table_2"] = dict(cfg["entities"]["table_1"], pos=[8, 1])
+        coins = ["coin_%d" % i for i in range(2, 12)]
+        for eid in coins:
+            cfg["entities"][eid] = dict(cfg["entities"]["coin_1"], location="table_2")
+        apply_setup(cfg, [tidy], default_registry(), 4, {"catalog_id": "test", "setup": [tidy]})
+        env = make("realistic", cfg=cfg)
+        seen = {eid for eid in coins if env.realism.handles.by_id.get(eid) in env.observe()["visible_entities"]}
+        self.assertTrue(0 < len(seen) < len(coins), seen)
+        self.assertEqual(json.loads(env.step("diff", "tidy")["message"]), [])
+        for eid in coins:
+            taken = copy.deepcopy(cfg)
+            taken["entities"][eid]["location"] = "hall"
+            env = make("realistic", cfg=taken)
+            gone = [env.realism.handles.by_handle[c["entity"]] for c in json.loads(env.step("diff", "tidy")["message"])
+                    if c["after"] is None]
+            self.assertEqual(gone, [eid] if eid in seen else [], eid)
 
     def test_realistic_prior_knowledge_issues_handles_and_lapsing_grants(self):
         ops = [{"op": "prior_knowledge", "seen": [{"entity": "jar_1", "level": "read"},

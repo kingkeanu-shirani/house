@@ -376,7 +376,7 @@ value they were read from: docs/PERCEPTION.md), not part of this update or of th
 | `recall("seen:")` / `recall("seen:<handle>")` | last-seen beliefs: `{"label", "room", "on" / "in": handle, "seen": "yesterday 18:40", "seen_s", "stale"}` (`stale` unless perceived now; memories stored under `seen:` keys come along as `"memories"`) |
 | `recall("seen:room:<room>")` | everything last seen in a room |
 | `recall("snap:")` | snapshot names with their room, time and number of things |
-| `snapshot(name)`, `diff(name)` | the perceived scene now, kept in the Mind; the changes against a snapshot (one you took or one from prior knowledge) |
+| `snapshot(name)`, `diff(name)` | the perceived scene now, kept in the Mind; the changes against a snapshot (one you took or one from prior knowledge): gone (`after` null) is what the robot would see from here if it still stood there, new (`before` null) what the snapshot would have shown |
 
 With realistic perception these memory actions name every thing whose handle was issued before -- the robot perceived
 it, this episode or in prior knowledge -- whether or not it is in view; anything never perceived stays "something".
