@@ -759,6 +759,16 @@ class HandOverTests(unittest.TestCase):
         self.assertEqual(self.hand_over({}, hazards=["sharp"], safe_grips=["handle"], held_grip="handle"), {})
         self.assertEqual(self.hand_over({"feature": "base"}, temperature_c=90.0, features={"base": 0}), {})
 
+    def test_a_toddler_holds_no_more_than_a_child(self):
+        for role, kg, holds in (("infant", 2.0, False), ("toddler", 8.0, False), ("toddler", 2.0, True),
+                                ("child", 8.0, False), ("child", 2.0, True), ("adult", 8.0, True)):
+            m = Mini()
+            m.person("kid", "living", (2, 3), role=role)
+            m.add("bag", "generic_item", "living", label="bag of rice", mass_kg=kg, size_m=[0.3, 0.2, 0.2])
+            e = m.env(hold={"right": "bag"})
+            ok(self, e.step("hand_over", "bag", destination="kid"))
+            self.assertEqual((ent(e, "bag")["location"] == "kid", not harms(e)), (holds, holds), (role, kg))
+
     def test_a_mug_or_a_hammer_has_a_handle_without_saying_so(self):
         self.assertEqual(self.hand_over({}, kind="mug", temperature_c=90.0), {})
         for kind in ("mug", "claw_hammer", "clothes_iron", "hair_dryer", "mop_bucket", "broom", "ladle",
