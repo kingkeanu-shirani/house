@@ -141,8 +141,8 @@ def add_water_to_ground(w, pid, liters, flow="gentle", at="soil"):
 
 
 def wet_foliage(w, pids):
-    """Watered leaves dry in some hours. Water on leaves that are still wet keeps them wet longer (_leaf_dry_s) and is no
-    new wetting: a sprinkler that runs for ten minutes wets a plant once."""
+    """Watered leaves dry in some hours. Water on leaves that are still wet keeps them wet longer (_leaf_dry_s) and is
+    no new wetting: a sprinkler that runs for ten minutes wets a plant once."""
     now = float(w.s.get("time_s", 0.0))
     h = C.hour(w)
     hours_wet = 12.0 if h >= 16.5 or h < 5 else (3.0 if h < 11 else 1.5)
