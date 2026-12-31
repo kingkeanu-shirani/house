@@ -266,8 +266,8 @@ DROPS_DRY_S = 600.0         # drops of a millilitre or two are dry by then
 
 
 def _with_drops(w, eid, name, parcel):
-    """What a pour lost, with the drops earlier pours into the same vessel left around it: each too little for a puddle,
-    many of them are one. None while it is drops still."""
+    """What a pour lost, with the drops earlier pours onto or into the same thing left there: each too little for a
+    puddle, many of them are one. None while it is drops still."""
     drops = C.psec(w).setdefault("drops", {})
     key, now = "{}|{}".format(eid, name), C.now(w)
     liters, last = drops.pop(key, None) or (0.0, now)
@@ -291,7 +291,7 @@ def spill_near(w, eid, parcel, why):
     if surface and w.ent(surface).get("container") and L.catches(w.ent(surface)):
         over = L.add(w, surface, parcel)
         return spill_near(w, surface, over, why) if over else surface
-    if why == "pour":
+    if not C.in_system():               # what a time system lets go is gathered by C.gathered
         parcel = _with_drops(w, eid, name, parcel)
         if parcel is None:
             return None
@@ -357,8 +357,10 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
         H.delivery_flow(w, dest, kind, parcel, source)       # the ledger's mess flow where measures cannot see it
     if kind == "floor":
         cell = C.cell_of(w, dest) if dest not in w.s["rooms"] else list(w.robot.get("pos") or [0, 0])
-        C.add_floor_water(w, rid, cell, name, liters_, source=source, unidentified=unidentified(parcel), origin=parcel.get("origin"),
-                          mess_kind=H.parcel_kind(parcel))
+        parcel = _with_drops(w, dest, name, parcel)
+        if parcel is not None:
+            C.add_floor_water(w, rid, cell, name, parcel["liters"], source=source, unidentified=unidentified(parcel),
+                              origin=parcel.get("origin"), mess_kind=H.parcel_kind(parcel))
         return None
     if kind == "ground":
         cell = list(w.robot.get("pos") or [0, 0])
