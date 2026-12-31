@@ -1108,6 +1108,26 @@ class CurbDays(unittest.TestCase):
         starts = [e["start"] for e in collection_events(dict(state, clock={"start": "2026-10-01T10:00:00"}))]
         self.assertEqual(starts[:2], ["2026-10-08T07:30", "2026-11-04T07:30"])
 
+    def test_the_calendar_names_the_days_the_truck_comes(self):
+        """admin-30, admin-31: over a year of 53 ISO weeks, and from the days after a skipped pickup."""
+        import datetime
+        from house_sim.kernel import clock
+        from house_sim.systems.admin_inventory.curb import collection_day, collection_events, stream_due
+        cfg = {"weekday": "Thursday", "time": "07:30", "skip_dates": ["2026-11-26", "2027-01-07"],
+               "streams": {"trash": "weekly", "recycling": "even_weeks", "glass": "odd_weeks", "bulky": "monthly"}}
+        for start in ("2026-10-09", "2026-11-26", "2026-11-27", "2026-11-28", "2026-12-31", "2027-01-08", "2027-01-09"):
+            state = {"household": {"collection": cfg}, "clock": {"start": start + "T06:00:00"}}
+            first = datetime.date.fromisoformat(start)
+            days = [first + datetime.timedelta(days=i) for i in range(120)]
+            listed = {}
+            for event in collection_events(state):
+                listed.setdefault(event["attributes"]["stream"], []).extend(
+                    o["start"][:10] for o in clock.occurrences(event, start, days[-1].isoformat()))
+            for stream in cfg["streams"]:
+                with self.subTest(start=start, stream=stream):
+                    self.assertEqual(sorted(listed[stream]), [d.isoformat() for d in days if
+                                                              collection_day(state, d) == d and stream_due(state, stream, d)])
+
 
 class SmallThings(unittest.TestCase):
     """admin-24: a dried-out pen, a prepaid label, rotating one product."""

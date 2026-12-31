@@ -116,7 +116,7 @@ Two systems (kernel v2.1: indexed lookups via `w.static_index`, never a whole-ho
   paper feed, jams, ink use), shredder cool-down (linear), mail route (default 13:30 Mon-Sat: collects ready outgoing
   pieces from flagged boxes/outgoing slots into `household.sent_mail`, leaves `carrier_note` "postage due"/"no
   address"/"undeliverable"; delivers `household.mail_incoming`), curb collection (`household.collection` {weekday,
-  time, streams {trash: weekly, recycling: odd_weeks/even_weeks}, skip_dates}; wall-clock times; a pickup moved past a skipped date, into the next week or past the 7th, takes the
+  time, streams {trash: weekly, recycling: odd_weeks/even_weeks (every second week without a break, also past the 53rd week of 2026)}, skip_dates}; wall-clock times; a pickup moved past a skipped date, into the next week or past the 7th, takes the
   streams of the date it was scheduled for) and wind litter from open carts (out of the cart's `fill`, which goes down,
   else a light thing lying loose in it, never a protected thing or sensitive paper, whose harm stays with it; an empty cart sheds none; probability 1 - exp(-dt/1800 s) per open cart out in the weather while the local gust at the cart, the
   kernel's wind-at-object model, is 7.2 m/s or more). Exact idle probe `timekeeping.time_idle` (section 17).
