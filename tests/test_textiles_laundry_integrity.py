@@ -1510,6 +1510,23 @@ class GarmentCareIntegrityTests(unittest.TestCase):
             ok(env, "lint_roll", sweater)
             self.assertLess(M.soil_level(ent(env, sweater), "pet_hair"), 0.05, props)
 
+    def test_a_shoe_is_cared_for_with_the_held_tool_that_fits_the_stage(self):
+        config, p, s = build()
+        shoe = p.on(s["table"], "dress_shoe", soil={"dirt": 0.5}, color="black")
+        brush, polish = p.on(s["table"], "shoe_brush"), p.on(s["table"], "shoe_polish", color="black")
+        env = env_of(config)
+        ok(env, "approach", s["table"])
+        ok(env, "pick_up", polish)
+        self.assertEqual(no(env, "polish_shoes", shoe, stage="brush")["category"], "capability")    # polish is no brush
+        ok(env, "pick_up", brush)
+        ok(env, "polish_shoes", shoe, stage="brush")
+        self.assertLess(M.soil_level(ent(env, shoe), "dirt"), 0.1)
+        ok(env, "polish_shoes", shoe, stage="apply")
+        self.assertEqual(ent(env, shoe)["polish_layer"], 1.0)
+        ok(env, "wait", seconds=400)
+        ok(env, "polish_shoes", shoe, stage="buff")
+        self.assertGreater(ent(env, shoe)["shine"], 0.8)
+        self.assertFalse(ent(env, shoe).get("damage"))
 
 
 if __name__ == "__main__":
