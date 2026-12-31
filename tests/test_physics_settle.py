@@ -712,6 +712,24 @@ class RunawayRollTests(unittest.TestCase):
         self.assertEqual(env.world.s["entities"]["x"]["location"], "kitchen")
         self.assertEqual((env.world.s["stats"]["phys_rolls"], env.world.s["stats"]["phys_falls"]), (1, 1))
 
+    def test_who_tilts_a_table_answers_for_what_rolls_slides_and_spills(self):
+        """physics.tilt ignored its `by`, unlike physics.bump."""
+        def after(by, deg, thing, touched=False):
+            env = env_of(table_scene(x=dict(thing, _robot_moved=1) if touched else thing), events=[
+                {"at_s": 2, "effect": "physics.tilt", "args": dict({"target": "table", "deg": deg}, **by)}])
+            ok(self, env, "wait", seconds=60)
+            stats = env.world.s["stats"]
+            return env.world.s["entities"]["x"]["location"], stats.get("breakages", 0), stats.get("spills", 0)
+        round_glass = glass("table", relation="on", spos=[0.5, 0.4], shape="sphere", size_m=[0.08, 0.08, 0.08])
+        flat_glass = glass("table", relation="on", spos=[0.5, 0.4], size_m=[0.08, 0.08, 0.05])
+        full = glass("table", relation="on", spos=[0.5, 0.4], liquid="water", liquid_l=0.34, capacity_l=0.35)
+        for thing, deg in ((round_glass, 2.0), (flat_glass, 40.0)):
+            self.assertEqual(after({"by": "robot"}, deg, thing), ("kitchen", 1, 0))
+            self.assertEqual(after({}, deg, thing), ("kitchen", 0, 0))
+            self.assertEqual(after({"by": "exogenous"}, deg, thing, touched=True), ("kitchen", 0, 0))
+        self.assertEqual(after({"by": "robot"}, 10.0, full), ("table", 0, 1))
+        self.assertEqual(after({}, 10.0, full), ("table", 0, 0))
+
     def test_a_roll_that_starts_again_elsewhere_starts_from_rest(self):
         env = self.env()
         w = env.world

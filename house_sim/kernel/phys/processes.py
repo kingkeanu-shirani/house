@@ -413,8 +413,11 @@ def roll_begin(w, eid, values):
         distance = max(0.0, margin)
     if rec.get("in_motion") != "rolling":
         w.mut(eid)["in_motion"] = "rolling"
-    return {"v": round(num(values.get("v")), 4), "a": round(accel, 4), "floor": on_floor,
-            "d": round(num(values.get("d"), distance), 4), "at": at}
+    out = {"v": round(num(values.get("v")), 4), "a": round(accel, 4), "floor": on_floor,
+           "d": round(num(values.get("d"), distance), 4), "at": at}
+    if values.get("by"):
+        out["by"] = values["by"]        # who tilted it (physics.tilt)
+    return out
 
 
 def roll_tick(w, eid, dt):
@@ -435,7 +438,7 @@ def roll_tick(w, eid, dt):
     if travelled < d:
         set_params(w, "rolling", eid, v=round(v + a * dt, 4), d=round(d - travelled, 4))
         return True
-    state = w.s
+    state, who = w.s, blame(w, eid, p.get("by"))
     edge_v = math.sqrt(max(0.0, v * v + 2.0 * a * d))
     payload = {"room": floor_cell(state, eid)[0], "speed_mps": round(edge_v, 3), "runaway": edge_v > RUNAWAY_MPS}
     roll_end(w, eid)
@@ -451,13 +454,13 @@ def roll_tick(w, eid, dt):
             room = state["entities"][eid]["location"]
             impact._relocate(w, eid, nxt, state["entities"][eid].get("relation", "on"), pos=cell)
             w.log_move(eid, room, nxt, by="gravity")
-            consequence(w, "phys.roll", eid, blame(w, eid), "{} rolled out into {}".format(eid, nxt),
+            consequence(w, "phys.roll", eid, who, "{} rolled out into {}".format(eid, nxt),
                         ended="through_opening", into=nxt, **payload)
             return False
-        consequence(w, "phys.roll", eid, blame(w, eid), "{} rolled away".format(eid), ended="floor_edge", **payload)
+        consequence(w, "phys.roll", eid, who, "{} rolled away".format(eid), ended="floor_edge", **payload)
     else:
-        emit_consequence(w, "phys.roll", eid, by=blame(w, eid), ended="fell_off", **payload)
-        impact.fall(w, eid, cause="rolled_off")
+        emit_consequence(w, "phys.roll", eid, by=who, ended="fell_off", **payload)
+        impact.fall(w, eid, cause="rolled_off", by=p.get("by"))
     return False
 
 

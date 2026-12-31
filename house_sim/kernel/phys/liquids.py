@@ -1055,8 +1055,13 @@ def law_overflow(w, eid, env=None, cmap=None):
 
 
 def law_open_spill(w, eid, env=None, cmap=None):
-    """open_spill (70): an open container on its side, upside down or tilted (its own tilt_deg plus its support's)
-    loses what that orientation or tilt cannot hold onto what it stands on."""
+    """open_spill (70): open_spill for whatever settles."""
+    return open_spill(w, eid)
+
+
+def open_spill(w, eid, by=None):
+    """An open container on its side, upside down or tilted (its own tilt_deg plus its support's) loses what that
+    orientation or tilt cannot hold onto what it stands on. by: who tilted it (physics.tilt)."""
     state = w.s
     rec = state["entities"].get(eid)
     if rec is None or free_liquid_l(rec) <= 0 or container_closed(rec):
@@ -1069,7 +1074,7 @@ def law_open_spill(w, eid, env=None, cmap=None):
     liquid = rec.get("liquid") or "water"
     _drain(w, eid, lost)
     tipped = rec.get("orientation") in SIDE_ORIENTATIONS + INVERTED_ORIENTATIONS
-    deposit_below(w, eid, lost, liquid, source=eid, cause="tip" if tipped else "tilt")
+    deposit_below(w, eid, lost, liquid, source=eid, by=by, cause="tip" if tipped else "tilt")
     return impact.consequences(w)[start:]
 
 

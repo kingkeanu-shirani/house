@@ -1405,9 +1405,14 @@ def edge_law(w, eid, env=None, cmap=None):
 
 
 def slope_law(w, eid, env=None, cmap=None):
-    """slope (50): on a tilted support or a sloped floor a rolling item starts rolling (the rolling process moves it
+    """slope (50): slope for whatever settles."""
+    return slope(w, eid, cmap=cmap)
+
+
+def slope(w, eid, by=None, cmap=None):
+    """On a tilted support or a sloped floor a rolling item starts rolling (the rolling process moves it
     and drops it at the edge), a tall one tips, a slippery one slides off a tilted support (down its tilt_dir_deg
-    when set; sliding on a sloped floor is not modelled)."""
+    when set; sliding on a sloped floor is not modelled). by: who tilted it (physics.tilt)."""
     state = w.s
     rec = state["entities"].get(eid)
     if rec is None:
@@ -1419,13 +1424,13 @@ def slope_law(w, eid, env=None, cmap=None):
     loc = rec.get("location")
     downhill = support.finite((state["entities"].get(loc) or {}).get("tilt_dir_deg"))
     if verdict == "roll":
-        if once(w, eid, "roll") and _processes().start(w, "rolling", eid):
+        if once(w, eid, "roll") and _processes().start(w, "rolling", eid, **({"by": by} if by else {})):
             w.stat("phys_rolls")        # counted at the start; the process emits phys.roll where the roll ends
-            _record(w, "phys.roll", eid, _by(w, eid, None, cmap), "{} started rolling".format(eid))
+            _record(w, "phys.roll", eid, _by(w, eid, by, cmap), "{} started rolling".format(eid))
     elif verdict == "tip":
-        tip_over(w, eid, "slope", direction=downhill, cmap=cmap)
+        tip_over(w, eid, "slope", direction=downhill, by=by, cmap=cmap)
     elif loc in state["entities"]:
-        fall(w, eid, cause="slid_off", direction=downhill, cmap=cmap)
+        fall(w, eid, cause="slid_off", direction=downhill, by=by, cmap=cmap)
     return _since(w, start)
 
 
