@@ -26,7 +26,8 @@ def main(argv=None):
     parser.add_argument("--lr", type=float, default=1e-6)
     parser.add_argument("--temperature", type=float, default=1.0)
     parser.add_argument("--max-new-tokens", type=int, default=256)
-    parser.add_argument("--max-steps", type=int, default=40, help="cap on each episode's step budget")
+    parser.add_argument("--max-steps", type=int, default=40, help="cap on each episode's step budget (to name it in the "
+                        "prompts, as an evaluation with --max-steps N does: --agent-opt max_steps=N)")
     parser.add_argument("--progress-weight", type=float, default=0.0, help="the env's shaped goal-fraction term")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--agent-opt", action="append", default=[], help="KEY=VALUE, as passed to --run-agent")
@@ -53,7 +54,8 @@ def main(argv=None):
                                      pad_token_id=tok.eos_token_id)
             completion = out[:, prompt.shape[1]:]
             steps.append((prompt, completion))
-            return tok.decode(completion[0], skip_special_tokens=True)
+            cut = completion.shape[1] == args.max_new_tokens and completion[0, -1] != tok.eos_token_id
+            return tok.decode(completion[0], skip_special_tokens=True), "length" if cut else "stop"
         return generate
 
     for update in range(args.updates):

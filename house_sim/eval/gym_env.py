@@ -54,8 +54,10 @@ get other handles.
 ProcessVectorEnv runs several envs, one process each, in the order given (results come back in that order); its
 reset(seed=s) gives env i the seed index s + i. Nothing here reads the wall clock or module-level random.
 """
+import contextlib
 import copy
 import multiprocessing
+import pickle
 
 from ..kernel.errors import SpecError
 from ..kernel.world import shared_copy
@@ -183,8 +185,8 @@ class HouseTaskEnv(object):
         index = self._next_index if seed is None else seed
         if isinstance(index, bool) or not isinstance(index, int) or index < 0:
             raise ValueError("seed must be an index >= 0 into the entry's train seeds, got {!r}".format(seed))
+        house_seed = sp.train_seeds(self.catalog_id, 1, start=index)[0]     # raises for an index past the range
         self._next_index = index + 1
-        house_seed = sp.train_seeds(self.catalog_id, 1, start=index)[0]
         refuse_test_seed(self.catalog_id, house_seed, sp)
         return house_seed
 
@@ -258,6 +260,13 @@ def _worker(conn, spec, kwargs):
             conn.send((False, "{}: {}".format(type(exc).__name__, exc)))
 
 
+def _answer(conn):
+    try:
+        return conn.recv()
+    except (EOFError, OSError):
+        return False, "the env's process has ended"
+
+
 class ProcessVectorEnv(object):
     """HouseTaskEnv(spec, **env_kwargs) for each spec in its own process (spawned, so the same on every platform);
     repeat a catalog id for several copies. reset/step take and return lists in the order of specs. An env whose action
@@ -278,11 +287,14 @@ class ProcessVectorEnv(object):
         return len(self._conns)
 
     def _call(self, calls):
+        # pickled before the first is sent, and every answer read before an error is raised: one left in its pipe would
+        # answer that env's next call
+        calls = [None if call is None else pickle.dumps(call) for call in calls]
         for conn, call in zip(self._conns, calls):
             if call is not None:
-                conn.send(call)
-        # every answer is read before an error is raised: one left in its pipe would answer that env's next call
-        answers = [None if call is None else conn.recv() for conn, call in zip(self._conns, calls)]
+                with contextlib.suppress(OSError):      # its process has ended: reading the answer says so
+                    conn.send_bytes(call)
+        answers = [None if call is None else _answer(conn) for conn, call in zip(self._conns, calls)]
         for answer in answers:
             if answer is not None and not answer[0]:
                 raise RuntimeError(answer[1])

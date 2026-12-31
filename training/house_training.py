@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # run from a checkout without installing
 
+from house_sim.eval.agents import _accepted  # noqa: E402
 from house_sim.eval.gym_env import HouseTaskEnv  # noqa: E402
 from house_sim.eval.llm import RESERVED_COMMAND_KEYS, FakeTransport, LLMAgent  # noqa: E402
 
@@ -30,16 +31,18 @@ def parse_opts(items):
 
 
 def policy_agent(generate, **options):
-    """An LLMAgent whose replies come from generate(messages) -> text in this process. agent.calls lists every
-    request as {"messages", "completion"} (a reply it cannot parse is retried once, as in evaluation)."""
+    """An LLMAgent whose replies come from generate(messages) -> (text, finish_reason) in this process: "length" for a
+    reply cut off at the token limit (the next prompts say so), else "stop". agent.calls lists every request as
+    {"messages", "completion"} (a reply it cannot parse is retried once, as in evaluation). The options are those of
+    --run-agent: one that LLMAgent does not take is ignored, and the model and its endpoint are this process."""
     calls = []
 
     def answer(url, headers, body):
-        text = generate(body["messages"])
+        text, finish = generate(body["messages"])
         calls.append({"messages": body["messages"], "completion": text})
-        return {"choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}], "usage": {}}
-    agent = LLMAgent("openai-compatible", model="local", base_url=LOOPBACK, transport=FakeTransport(answer),
-                     use_cache=False, **options)
+        return {"choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": finish}], "usage": {}}
+    agent = LLMAgent(**dict(_accepted(LLMAgent, options), provider="openai-compatible", model="local",
+                            base_url=LOOPBACK, transport=FakeTransport(answer), use_cache=False))
     agent.calls = calls
     return agent
 
@@ -47,6 +50,8 @@ def policy_agent(generate, **options):
 def play(env, agent, seed=None):
     """One episode of a HouseTaskEnv driven by a harness-style agent -> (return, final info)."""
     obs, info = env.reset(seed=seed)
+    if isinstance(agent, LLMAgent) and agent.max_steps:     # the limit its prompt states: the one that holds (run.py)
+        agent.max_steps = info["step_budget"]
     agent.reset(info["instruction"], obs["observation"], info["action_catalog"])
     total = 0.0
     while True:
@@ -102,7 +107,7 @@ def _reply(command):
 
 def sft_examples(path, **options):
     """sft.jsonl of an export -> one {"prompt", "completion"} conversation per turn (the reference command)."""
-    agent = policy_agent(lambda messages: "", **options)
+    agent = policy_agent(None, **options)       # renders prompts, asks for no reply
     out = []
     for record in _records(path):
         catalog = catalog_for(record["meta"]["catalog_id"], record["meta"].get("camera"))
@@ -117,7 +122,7 @@ def sft_examples(path, **options):
 
 def dpo_examples(path, **options):
     """pairs_step.jsonl of an export -> {"prompt", "chosen", "rejected"} conversations at each first divergence."""
-    agent = policy_agent(lambda messages: "", **options)
+    agent = policy_agent(None, **options)       # renders prompts, asks for no reply
     out = []
     for record in _records(path):
         context = record["context"]
