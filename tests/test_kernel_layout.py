@@ -8,6 +8,7 @@ import random
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from house_sim.generator import _generate, generate_house
 from house_sim.generator import repair
@@ -446,6 +447,28 @@ class PerceptionAuditTests(unittest.TestCase):
         leaks = []
         perception_audit.check_obs(env, fake, leaks, "changed")
         self.assertTrue([l for l in leaks if l[0] == "tier" and "toy_block_7.material" in l[2]])
+
+    def test_the_oracle_probe_looks_for_its_umbrella_with_the_geometric_camera(self):
+        """The probe turned to the umbrella only when it had seen it before: in most houses neither twin did, and
+        nothing was compared; in others one twin did, and the audit ended with a crash (seed 0). Now a planted answer
+        that follows the hidden wetness is a leak."""
+        answer = perception_audit._agent_step
+
+        def leaky(env, action, target="", destination="", **kwargs):
+            reply = answer(env, action, target, destination, **kwargs)
+            if str((kwargs.get("until") or {}).get("path")).endswith(".wetness"):
+                reply += (env.world.s["entities"]["probe_umbrella"]["wetness"],)
+            return reply
+        with mock.patch.object(perception_audit, "ORACLE_OPS", ("eq",)), \
+                mock.patch.object(perception_audit, "_agent_step", leaky):
+            leaks, errors = perception_audit._probe_oracle(0, "geometric")
+        self.assertEqual(errors, [])
+        self.assertEqual({(kind, detail.split()[0]) for kind, _, detail in leaks}, {("oracle", "probe_umbrella")})
+
+    def test_the_oracle_probe_is_not_misled_by_a_pet_seen_as_a_shape_in_one_twin(self):
+        """Seed 28: the dog is a far shape in one twin and out of view in the other, and the refusals say so."""
+        with mock.patch.object(perception_audit, "ORACLE_OPS", ("eq",)):
+            self.assertEqual(perception_audit._probe_oracle(28, "geometric"), ([], []))
 
 
 class WallMountOrientationTests(unittest.TestCase):

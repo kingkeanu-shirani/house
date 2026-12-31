@@ -1120,6 +1120,18 @@ def _type(name):
     return name if default_registry().known(name) else "generic_item"
 
 
+def _scan_for(env, eid):
+    """Turn the body and tilt the head, as an agent looking for it would, until eid is listed: the number of looks that
+    took, or None when the scan does not find it."""
+    for scan, (deg, tilt) in enumerate((d, t) for d in (None, 0, 90, 180, 270) for t in (0, -25, -45)):
+        if _handle_of(env, env.observe(), eid):
+            return scan
+        if deg is not None and tilt == 0:
+            _agent_step(env, "face", deg=deg)
+        _agent_step(env, "look", pan=0, tilt=tilt)
+    return 15 if _handle_of(env, env.observe(), eid) else None
+
+
 def _probe_oracle(seed, camera):
     """C-ORACLE: wait(until) / watch on twins that render alike. Each target is a section: what the observation shows of
     it, then the answers. A section counts only where both twins show the target alike (people and pets act on their
@@ -1157,8 +1169,10 @@ def _probe_oracle(seed, camera):
                 _agent_step(env, "face", aid)
             obs = env.observe()
             shown = (obs.get(group) or {}).get(aid)
+            # not told who it is: how many shapes are shown, for a refusal says that there is one
             section = [("shown", aid, {k: v for k, v in shown.items() if k in AGENT_SHOWN_KEYS}
-                        if isinstance(shown, dict) else shown, True)]
+                        if isinstance(shown, dict) else sum(k not in env.world.s[group] for k in obs.get(group) or {}),
+                        True)]
             for op in ("eq", "ne", "in", "startswith"):
                 for value in values:
                     value = [value] if op == "in" else value
@@ -1174,14 +1188,16 @@ def _probe_oracle(seed, camera):
         for eid, field, values in (("probe_umbrella", "wetness",
                                     (0.1732, 0.0321, "0.1", "0.17", "0.0", "looks dry", "wet")),
                                    ("probe_bucket", "level", (0.4371, 0.3611, "0.4", "0.3", "half", "low", "full"))):
-            if camera == "geometric":
+            if camera == "geometric" and _scan_for(env, eid) is not None:
                 handle = env.realism.handles.by_id.get(eid)
-                if handle:
-                    _agent_step(env, "face", handle)
-                    _agent_step(env, "look", handle)
+                _agent_step(env, "face", handle)
+                _agent_step(env, "look", handle)
             obs = env.observe()
             handle = _handle_of(env, obs, eid)
             shown = (obs.get("visible_entities") or {}).get(handle) if handle else None
+            # neither its view (a dog may lie before it in one twin) nor its size (an estimate with an error drawn from
+            # the whole house, which the twins do not share)
+            shown = {k: v for k, v in shown.items() if k not in ("view", "size_m")} if shown else None
             section = [("shown", eid, _canon(env, shown), False)]
             if handle is not None:
                 for op in ORACLE_OPS:
@@ -1238,10 +1254,6 @@ def _twin_battery(env, eid, camera, fields, operate=()):
     The view itself is not compared: where the thing is (bearing, range, occlusion) follows its true shape."""
     out = []
 
-    def listed():
-        handle = env.realism.handles.by_id.get(eid)
-        return bool(handle) and handle in (env.observe().get("visible_entities") or {})
-
     def snap(tag):
         obs = env.observe()
         handle = env.realism.handles.by_id.get(eid)
@@ -1253,15 +1265,8 @@ def _twin_battery(env, eid, camera, fields, operate=()):
         out.append((tag, _canon(env, shown), env.realism.unresolved(eid), _px_size_problem(rec)))
     snap("reset")
     if camera == "geometric":
-        for scan, (deg, tilt) in enumerate((d, t) for d in (None, 0, 90, 180, 270) for t in (0, -25, -45)):
-            if listed():
-                out.append(("scan", scan, None, None))
-                break
-            if deg is not None and tilt == 0:
-                _agent_step(env, "face", deg=deg)
-            _agent_step(env, "look", pan=0, tilt=tilt)
-        else:
-            out.append(("scan", "not found", None, None))
+        scan = _scan_for(env, eid)
+        out.append(("scan", "not found" if scan is None else scan, None, None))
     handle = env.realism.handles.by_id.get(eid)
     if camera == "geometric" and handle:
         _agent_step(env, "look", handle)
