@@ -443,7 +443,7 @@ python -m house_sim --run-agent "llm:openai-compatible:llama3.1:8b@http://localh
   tokens per step (`--agent-opt expected_output_tokens=N`), a warm prompt cache, prices.json) and makes no calls and
   writes nothing. The worst case is every step and every `done` asked twice (`parse_retries`), each answer as long as
   `max_output_tokens`; the size of the prompts stays an estimate from the first observation. With `--max-cost-usd` the
-  totals are capped (uncapped figures shown too). With `--verify-on-the-fly` the dry run first verifies the selected
+  totals are capped (uncapped figures shown too), with `--max-episode-cost-usd` each episode's figures are. With `--verify-on-the-fly` the dry run first verifies the selected
   specs (offline simulator work, no LLM call; a schema-4 spec adds a line to the check log) and estimates only the
   ones that pass, i.e. exactly the episodes the real run would execute; without it, every selected spec is estimated
   (with a warning when evidence is stale). Example, the whole dev split: `python -m house_sim --run-agent

@@ -1753,7 +1753,8 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
                              **{k: v for k, v in opts.items() if k not in ("provider", "model", "base_url", "responses")})
         price_doc = load_prices(options.get("prices_path"))
     per_spec, rows = {}, []
-    totals = {"input": 0, "output": 0, "expected_usd": 0.0, "worst_usd": 0.0, "steps": 0}
+    totals = {"input": 0, "output": 0, "expected_usd": 0.0, "worst_usd": 0.0, "steps": 0, "uncapped_expected_usd": 0.0,
+              "uncapped_worst_usd": 0.0}
     for e in episodes:
         cid = e["catalog_id"]
         if cid not in per_spec:
@@ -1787,15 +1788,15 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
             # a turn for every step and for every done (one for each phase), each asked again after an unusable reply
             requests = (steps + info["dones"]) * (1 + max(0, probe.parse_retries))
             row["worst_usd"] = round(requests * est["worst_cost"], 4)
-            if caps.get("max_cost_usd_episode"):
-                row["worst_usd"] = min(row["worst_usd"], float(caps["max_cost_usd_episode"]))
         rows.append(row)
         totals["input"] += row["input_tokens"]
         totals["output"] += row["output_tokens"]
-        totals["expected_usd"] += row["expected_usd"]
-        totals["worst_usd"] += row["worst_usd"]
         totals["steps"] += steps
-    totals["uncapped_expected_usd"], totals["uncapped_worst_usd"] = totals["expected_usd"], totals["worst_usd"]
+        for name in ("expected_usd", "worst_usd"):
+            totals["uncapped_" + name] += row[name]
+            if caps.get("max_cost_usd_episode") is not None:
+                row[name] = min(row[name], float(caps["max_cost_usd_episode"]))
+            totals[name] += row[name]
     if caps.get("max_cost_usd") is not None:      # the run stops at the per-run cap
         totals["worst_usd"] = min(totals["worst_usd"], float(caps["max_cost_usd"]))
         totals["expected_usd"] = min(totals["expected_usd"], float(caps["max_cost_usd"]))
@@ -1848,7 +1849,7 @@ def _parse_opt(text):
     try:
         parsed = json.loads(value)
     except ValueError:
-        parsed = value
+        parsed = {"true": True, "false": False}.get(value.strip().lower(), value)     # as Python writes them
     return key.strip(), parsed
 
 

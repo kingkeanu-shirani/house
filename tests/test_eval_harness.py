@@ -2048,6 +2048,23 @@ class TestEndToEnd(Temp):
         self.assertIn("VERIFY CURRENT PRICES", out.getvalue())
         self.assertFalse((self.tmp / "dry").exists())
 
+    def test_an_episode_cost_cap_limits_the_expected_cost_too(self):
+        """Capped was only the worst case: expected $1.45, worst $0.50, and an "uncapped" worst case of $0.50."""
+        free, capped = (R.run("llm:anthropic:claude-opus-5-5", "dev", self.specs, None, dry_run=True, verify="none",
+                              seeds=[0], emit=None, caps={"max_steps": 30, "max_cost_usd_episode": cap})["totals"]
+                        for cap in (None, 0.5))
+        self.assertGreater(free["expected_usd"], 1.0)
+        self.assertEqual((capped["expected_usd"], capped["worst_usd"]), (1.0, 1.0))
+        for name in ("expected_usd", "worst_usd"):
+            self.assertAlmostEqual(capped["uncapped_" + name], free[name], places=3)
+
+    def test_true_and_false_of_an_agent_option_are_read_in_any_case(self):
+        """use_cache=False was the text "False", which is true: it switched the cache on."""
+        for text, value in (("False", False), ("TRUE", True), ("false", False), ("0.2", 0.2), ("low", "low"),
+                            ('"False"', "False")):
+            self.assertIs(type(R._parse_opt("x=" + text)[1]), type(value))
+            self.assertEqual(R._parse_opt("x=" + text), ("x", value))
+
     def test_the_dry_runs_worst_case_covers_the_worst_model(self):
         """Every reply unusable once and as long as allowed: the run cost 2.4 times the "worst case" it was promised."""
         from tests.test_phases import SPEC
@@ -2329,6 +2346,21 @@ class TestCacheProvenance(Temp):
             self.assertEqual((run_dir / value).resolve(), target.resolve())
         self.assertNotIn(self.tmp.name, text)
 
+    def test_a_cache_given_as_an_agent_option_is_the_one_a_real_run_uses(self):
+        """The answers went to results/cache, and run.json called that the explicit choice."""
+        mine, held = self.tmp / "mine", self.tmp / "held"
+        with mock.patch.object(R, "_results_root", lambda: self.tmp / "results"):
+            for name, options, folder in (("dir", {"cache_dir": str(mine)}, mine),
+                                          ("object", {"cache": L.ResponseCache(held)}, held)):
+                R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], self.tmp / name, verify="none", seeds=[0],
+                      emit=None, transport=NetworkStandIn(L.FakeTransport(anthropic_handler([]))), agent_options=options)
+                info = json.loads((self.tmp / name / "run.json").read_text(encoding="utf-8"))
+                self.assertEqual(len(list(folder.glob("??/*.json"))), 1, name)
+                self.assertTrue(info["llm_cache"]["explicit"] and info["llm_cache"]["enabled"], name)
+            self.assertEqual((self.tmp / "dir" / json.loads((self.tmp / "dir" / "run.json").read_text(
+                encoding="utf-8"))["llm_cache_dir"]).resolve(), mine.resolve())
+            self.assertFalse((self.tmp / "results" / "cache").exists())
+
     def test_identical_bodies_get_different_cache_keys(self):
         catalog = [{"name": "look", "category": "", "doc": "Look around.", "params": {}, "duration_s": 1}]
         mocked = L.MockLLMAgent(model="claude-opus-5-5", tool_choice="auto")
@@ -2346,21 +2378,6 @@ class TestCacheProvenance(Temp):
         self.assertEqual(len(set(keys)), 3)
         self.assertEqual([a._cache_ids() for a in (mocked, real, faked)], [("mock", "mock"), ("anthropic", "network"), ("anthropic", "fake")])
         # an entry whose stored meta claims another source is a miss even at the right path
-    def test_a_cache_given_as_an_agent_option_is_the_one_a_real_run_uses(self):
-        """The answers went to results/cache, and run.json called that the explicit choice."""
-        mine, held = self.tmp / "mine", self.tmp / "held"
-        with mock.patch.object(R, "_results_root", lambda: self.tmp / "results"):
-            for name, options, folder in (("dir", {"cache_dir": str(mine)}, mine),
-                                          ("object", {"cache": L.ResponseCache(held)}, held)):
-                R.run("llm:anthropic:claude-opus-5-5", "dev", [record(WET)], self.tmp / name, verify="none", seeds=[0],
-                      emit=None, transport=NetworkStandIn(L.FakeTransport(anthropic_handler([]))), agent_options=options)
-                info = json.loads((self.tmp / name / "run.json").read_text(encoding="utf-8"))
-                self.assertEqual(len(list(folder.glob("??/*.json"))), 1, name)
-                self.assertTrue(info["llm_cache"]["explicit"] and info["llm_cache"]["enabled"], name)
-            self.assertEqual((self.tmp / "dir" / json.loads((self.tmp / "dir" / "run.json").read_text(
-                encoding="utf-8"))["llm_cache_dir"]).resolve(), mine.resolve())
-            self.assertFalse((self.tmp / "results" / "cache").exists())
-
         cache = L.ResponseCache(self.tmp / "c")
         cache.put(keys[1], {"forged": True}, {"provider": "anthropic", "source": "fake"})
         self.assertIsNone(cache.get(keys[1], source="network", provider="anthropic"))
