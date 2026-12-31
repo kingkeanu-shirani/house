@@ -11,6 +11,7 @@ import re
 import unittest
 
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.phys import support
 from house_sim.kernel.plugins import ACTIONS, FURNISHERS, INVARIANTS, OWNERS, SCENARIO_HELPERS, SKILLS, load_domains
 from house_sim.kernel.registry import default_registry
 from house_sim.systems.pets import common as C
@@ -410,6 +411,26 @@ class StorageTests(unittest.TestCase):
         self.assertGreater(pet(env, "dog_1").get("raided_g", 0), 100)
         self.assertEqual(ent(env, "bag2")["remaining_g"], 6800.0)
         self.assertEqual(harms(env).get("food_raid"), 1)
+
+    def test_food_and_litter_weigh_the_same_wherever_they_are(self):
+        h = House()
+        h.add("bowl", "dog_food_bowl", "kitchen", pos=[5, 8])
+        h.add("feeder", "automatic_pet_feeder", "kitchen", pos=[1, 8], hopper_g=0.0)
+        h.add("kibble", "dog_kibble_bag", "kitchen", pos=[3, 6], open=True)
+        h.add("box", "litter_box", "kitchen", pos=[4, 4], litter_kg=1.0)
+        h.add("litter", "cat_litter_bag", "kitchen", pos=[3, 5], open=True)
+        for bag, target, verb, kw in (("kibble", "bowl", "feed", {"food": "kibble", "amount": 200, "unit": "g"}),
+                                      ("kibble", "feeder", "feed", {"food": "kibble", "amount": 500, "unit": "g"}),
+                                      ("litter", "box", "refill_litter", {"litter": "litter", "kg": 7.0})):
+            env = h.env("kitchen", [3, 7], hold={"right": bag})
+            mass = lambda eid: support.subtree_mass(env.world.s, eid)
+            near(env, target)
+            before = mass(bag), mass(target)
+            ok(self, step(env, verb, target, **kw))
+            moved = before[0] - mass(bag)
+            self.assertGreater(moved, 0.1)
+            self.assertAlmostEqual(mass(target) - before[1], moved, delta=0.08, msg=target)
+        self.assertGreater(mass("box"), 9.0)
 
     def test_automatic_feeder_dispenses_on_schedule(self):
         h = House(start="2026-10-09T06:55:00")
