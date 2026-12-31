@@ -70,7 +70,7 @@ from ..kernel.evaluation import GLOBAL_FLAGS
 from ..kernel.perception import hides
 from ..kernel.plugins import ACTIONS, SKILLS, load_domains
 from ..kernel.predicates import MISSING, check, get_path, validate_predicate
-from ..kernel.realism import TOKEN_RE
+from ..kernel.realism import ID_NUMBER_RE, TOKEN_RE
 from . import legacy_ledger
 from . import skills  # noqa: F401  (registers core reference skills)
 from ..kernel.registry import default_registry
@@ -698,7 +698,13 @@ class Runner:
             # a plan step that names an argument the skill does not take (or misses one) is the spec's error, not a
             # harness error inside the skill (VERIFY_HARDENING 14.5)
             raise SpecError("skill {}: {}".format(name, problem))
-        return fn(self, **args)
+        try:
+            return fn(self, **args)
+        except (AttributeError, LookupError, StopIteration, TypeError) as exc:
+            problem = _names_nothing(self.state, fn, args, exc)
+            if problem is None:
+                raise
+            raise skills._plan_error("{}: {}".format(name, problem), "argument") from exc
 
     def _harm(self):
         """What may stop a skill besides a refusal: the robot down (fallen, out of power), a failure flag raised."""
@@ -964,6 +970,27 @@ def _skill_arguments_problem(fn, args):
         sig.bind(None, **args)
     except TypeError as exc:
         return str(exc)
+    return None
+
+
+def _names_nothing(state, fn, args, exc):
+    """The argument that names nothing, when a skill that reads its arguments unchecked stopped with exc: one that is
+    unbound (an entry of a list too), or the id of no thing, room or person here. None: every argument names something,
+    and the exception is the skill's own (a harness error, VERIFY_HARDENING 14.5)."""
+    def leaves(value):
+        inner = [*value, *value.values()] if isinstance(value, dict) else value
+        return [x for v in inner for x in leaves(v)] if isinstance(inner, (list, tuple)) else [value]
+    known = {eid for group in state.values() if isinstance(group, dict) for eid in group}
+    key = exc.args[0] if isinstance(exc, KeyError) and exc.args else None
+    params = _SIGNATURES[fn].parameters if _SIGNATURES.get(fn) else {}
+    for name, value in args.items():
+        if value is None and (name not in params or isinstance(params[name].default, (bool, type(None)))):
+            continue                                    # what an optional argument is when it is not given
+        for leaf in leaves(value):
+            if leaf is None:
+                return "{} is unbound ({!r}): the binding names nothing".format(name, value)
+            if leaf not in known and (leaf == key or isinstance(leaf, str) and ID_NUMBER_RE.search(leaf)):
+                return "{}: nothing is named {!r}".format(name, leaf)
     return None
 
 

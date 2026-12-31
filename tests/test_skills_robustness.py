@@ -21,6 +21,7 @@ import copy
 import json
 import sys
 import unittest
+from unittest import mock
 
 from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
@@ -167,6 +168,47 @@ class BindingTests(unittest.TestCase):
                     bad += [v for v in args.get("rooms") or [] if isinstance(v, str)]
                     self.assertTrue(any(repr(v) in str(caught.exception) for v in bad), str(caught.exception))
                     self.assertEqual(getattr(caught.exception, "category", None), "argument")
+
+    def test_a_domain_skill_stops_the_same_way(self):
+        """They index the state with their arguments unchecked: a KeyError, TypeError or StopIteration of a binding that
+        names nothing read as a defect of the simulator."""
+        for name, args, words in (
+                ("electrical.charge", {"device": None, "charger": "mug"}, "device is unbound (None)"),
+                ("electrical.charge", {"device": "phone_9", "charger": "mug"}, "device: nothing is named 'phone_9'"),
+                ("cleaning.mop_floor", {"floor": "nope_1", "mop": "mug", "bucket": "mug"},
+                 "floor: nothing is named 'nope_1'"),
+                ("electrical.charge", {"device": 3, "charger": "mug"}, "device: nothing is named 3"),
+                ("climate.close_windows", {"windows": None}, "windows is unbound (None)"),
+                ("climate.close_windows", {"windows": ["window_9"]}, "windows: nothing is named 'window_9'"),
+                ("climate.close_windows", {"windows": [None]}, "windows is unbound ([None])")):
+            with self.subTest(skill=name, args=args):
+                r = runner(Home().env())
+                with self.assertRaises(PlanError) as caught:
+                    r.skill(name, **args)
+                self.assertIn("{}: {}".format(name, words), str(caught.exception))
+                self.assertEqual(caught.exception.category, "argument")
+                lenient = runner(Home().env(), {"blocker": None}, strict=False)
+                lenient.run([dict(args, skill=name), {"do": "wait", "seconds": 5}])
+                self.assertEqual(lenient.refusals[0][:2], (name, "argument"))
+
+    def test_a_skills_own_mistake_stays_a_crash(self):
+        def broken(r, item, quiet=False, place=None):
+            return {"mug": {}}[item]["no_such_field"]
+
+        def finds_nothing(r, item, setting="low", place=None):
+            return next(x for x in () if x == item)
+        with mock.patch.dict(SKILLS, {"test.broken": broken, "test.finds_nothing": finds_nothing}):
+            r = runner(Home().env())
+            for args in ({"item": "mug"}, {"item": "mug", "place": None}, {"item": "mug", "quiet": None}):
+                with self.assertRaises(KeyError, msg=args):
+                    r.skill("test.broken", **args)
+            for args in ({"item": "mug"}, {"item": "mug", "setting": "high"}, {"item": "mug", "place": "kitchen"}):
+                with self.assertRaises(StopIteration, msg=args):
+                    r.skill("test.finds_nothing", **args)
+            for args in ({"item": None}, {"item": "cup_9"}, {"item": "mug", "place": "shelf_9"},
+                         {"item": "mug", "setting": None}):
+                with self.assertRaises(PlanError, msg=args):
+                    r.skill("test.finds_nothing", **args)
 
     def test_the_review_case_fetch_of_a_none_binding(self):
         """review H10: fetch {blocker} with blocker None built "No such entity " + None (TypeError) and aborted the
