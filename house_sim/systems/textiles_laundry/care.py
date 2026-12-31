@@ -677,6 +677,9 @@ TEXTILE_TICKERS.append(_soak_ticker)
 # ---------------------------------------------------------------------------
 # lint, hair and pilling
 
+LINT = ("lint", "pet_hair", "hair")
+
+
 def _faces(rec, requested):
     faces = sorted((rec.get("face_soil") or {}).keys()) or ["all"]
     if requested:
@@ -686,13 +689,23 @@ def _faces(rec, requested):
     return faces
 
 
-def _sync_face_soil(w, eid):
-    rec = w.ent(eid)
-    faces = rec.get("face_soil")
+def _lint_by_face(rec):
+    """{face: {kind: level}} of the lint and hair on a thing. face_soil is known for a thing whose faces are told apart,
+    and stays behind when a wash, a dryer or a pet changes `soil` (its worst face): each face follows that change."""
+    soil = {k: float(v) for k, v in (rec.get("soil") or {}).items() if k in LINT}
+    faces = copy.deepcopy(rec.get("face_soil"))
     if not faces:
-        return
-    soil = dict(rec.get("soil") or {})
-    for kind in ("lint", "pet_hair", "hair"):
+        return {"all": soil}
+    for kind, level in sorted(soil.items()):
+        gain = max(0.0, level - max(float(f.get(kind, 0.0)) for f in faces.values()))
+        for f in faces.values():
+            f[kind] = round(min(float(f.get(kind, 0.0)) + gain, level), 4)
+    return faces
+
+
+def _sync_face_soil(w, eid, faces):
+    soil = dict(w.ent(eid).get("soil") or {})
+    for kind in LINT:
         top = max([float(f.get(kind, 0.0)) for f in faces.values()] or [0.0])
         if top > 0.0005:
             soil[kind] = round(top, 4)
@@ -799,8 +812,7 @@ def lint_roll(ctx):
                             held_hand=hand)
             w.robot_m()["hands"][hand] = sheet
     faces = _faces(rec, ctx.args.get("faces"))
-    m = w.mut(target)
-    face_soil = copy.deepcopy(m.get("face_soil") or {"all": {k: float(v) for k, v in (m.get("soil") or {}).items() if k in ("lint", "pet_hair", "hair")}})
+    face_soil = _lint_by_face(rec)
     load = float(trec.get("sheet_load", 0.0) or 0.0)
     for face in faces:
         f = face_soil.setdefault(face, {})
@@ -810,7 +822,7 @@ def lint_roll(ctx):
             M.add_damage(w, target, "pile_pulled", 0.4, why="tape on velvet/pile fabric")
         if kind == "clothes_brush" and M.fabric(rec).get("nap") and not ctx.args["with_nap"]:
             M.add_damage(w, target, "nap_raised", 0.3, why="brushed against the nap")
-        for soil_kind in ("lint", "pet_hair", "hair"):
+        for soil_kind in LINT:
             level = float(f.get(soil_kind, 0.0))
             if level <= 0:
                 continue
@@ -828,8 +840,8 @@ def lint_roll(ctx):
             f[soil_kind] = round(max(0.0, level - picked), 4)
             if kind != "lint_roller":
                 M.add_soil(w, tool, soil_kind, picked)    # it stays in the bristles (on the strip): it used to vanish
-    m = w.mut(target)
-    m["face_soil"] = face_soil
+    if rec.get("face_soil"):
+        w.mut(target)["face_soil"] = face_soil
     if kind == "lint_roller":
         tm = w.mut(tool)
         tm["sheet_load"] = round(load, 4)
@@ -837,7 +849,7 @@ def lint_roll(ctx):
             tm["saturated"] = True
         else:
             tm["saturated"] = False
-    _sync_face_soil(w, target)
+    _sync_face_soil(w, target, face_soil)
     ctx.data["seconds"] = 20.0 * len(faces) + (5.0 if ctx.args["fresh_sheet"] else 0.0)
     return "Went over {} ({}) with {}".format(target, ", ".join(faces), tool)
 

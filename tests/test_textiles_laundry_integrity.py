@@ -1439,6 +1439,36 @@ class GarmentCareIntegrityTests(unittest.TestCase):
                 ok(env, "iron", shirt, press_cloth=cloth)
             self.assertFalse(ent(env, shirt).get("damage"))
 
+    def _rolled(self, kind="sweater", **props):
+        config, p, s = build()
+        roller = p.on(s["table"], "lint_roller")
+        thing = p.on(s["table"], kind, **props)
+        env = env_of(config)
+        ok(env, "approach", s["table"])
+        ok(env, "pick_up", roller)
+        ok(env, "lint_roll", thing)
+        return env, roller, thing
+
+    def test_new_hair_on_a_rolled_garment_stays_until_it_is_rolled_off(self):
+        faces = {"face_soil": {"front": {"pet_hair": 0.4}, "back": {"pet_hair": 0.2}}}
+        for props in ({}, faces):
+            env, roller, sweater = self._rolled(soil={"lint": 0.4, "pet_hair": 0.4}, **props)
+            M.add_soil(env.world, sweater, "pet_hair", 0.8)
+            before = M.soil_level(ent(env, sweater), "pet_hair")
+            env.world.s["entities"][roller]["sheet_load"] = 1.0
+            ok(env, "lint_roll", sweater)                               # a full sheet lifts nothing
+            self.assertGreaterEqual(M.soil_level(ent(env, sweater), "pet_hair"), before, props)
+            ok(env, "lint_roll", sweater, fresh_sheet=True)
+            self.assertLess(M.soil_level(ent(env, sweater), "pet_hair"), before / 2, props)
+
+    def test_hair_washed_off_a_garment_does_not_come_back_with_the_next_roll(self):
+        for props in ({}, {"face_soil": {"front": {"pet_hair": 0.9}, "back": {"pet_hair": 0.9}}}):
+            env, roller, sweater = self._rolled(soil={"pet_hair": 0.9}, **props)
+            env.world.s["entities"][roller]["sheet_load"] = 1.0
+            M.set_soil(env.world, sweater, "pet_hair", 0.01)
+            ok(env, "lint_roll", sweater)
+            self.assertLess(M.soil_level(ent(env, sweater), "pet_hair"), 0.05, props)
+
 
 
 if __name__ == "__main__":
