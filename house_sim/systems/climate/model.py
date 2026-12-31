@@ -1488,8 +1488,9 @@ def climate_meter(w, dt, tick):
     """Energy ledger for every other domain's metered device (``power_w`` when active else ``standby_w``, a charger's
     ``_load_w`` on top, a lit light its bulbs; zero when unplugged, unpowered or its switched strip / smart plug is
     off). Device state is sampled once per 120 s and booked for the whole accumulated dt at the current tariff (standby
-    and appliance draws change on minute scales). Appliances_cooking books its burners and ovens itself: they carry
-    neither power_w nor standby_w."""
+    and appliance draws change on minute scales). A cooking appliance that counts the joules it uses (``_used_j``) is
+    booked by those and not by its rating. Appliances_cooking books its burners and ovens itself: they carry neither
+    power_w nor standby_w."""
     state = w.s
     if not state.get("rooms"):
         return
@@ -1503,7 +1504,10 @@ def climate_meter(w, dt, tick):
         rec = state["entities"].get(eid)
         if rec is None or not _metered(rec):
             continue
-        watts = _other_draw(w, eid, rec)
+        used = C.num(rec.get("_used_j"))
+        watts = _other_draw(w, eid, rec) + used / dt
+        if used > 0:
+            w.set_quiet(eid, "_used_j", 0.0)
         if watts > 0:
             by[eid] = watts
     _book(w, dt, by)
@@ -1548,5 +1552,5 @@ def _other_draw(w, eid, rec):
     if not active and rec.get("on") and rec.get("power_state", "on") not in ("off", "rest", "standby"):
         active = not isinstance(machine, dict)
     if active:
-        return load + C.num(rec.get("power_w"), 0.0)
+        return load + (0.0 if "_used_j" in rec else C.num(rec.get("power_w"), 0.0))
     return load + C.num(rec.get("standby_w"), 0.0)

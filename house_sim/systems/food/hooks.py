@@ -213,15 +213,38 @@ def _after_open(ctx, result):
 # ----------------------------------------------------------------------
 # serving / eating
 
+def drinks_in(w, item):
+    """{cup: food record} of the plain liquid in a cup or bowl that is handed over, and in the ones standing on it: what
+    eater_issues judges (allergens, alcohol, temperature, chemicals, germs). A bucket or a bottle of cleaner is no
+    tableware (`serving`) and no drinking bottle (`water_bottle`): it is not drunk."""
+    out, todo = {}, [item]
+    while todo:
+        eid = todo.pop()
+        todo.extend(w.children(eid))
+        rec = w.ent(eid)
+        liters = float(rec.get("liquid_l") or 0.0)
+        if liters <= 0.0 or not (rec.get("serving") or rec.get("water_bottle")):
+            continue
+        kinds = PH.held_kinds(rec)
+        packs = [w.reg.make(D.LIQUID_PACKAGE[k], eid) for k in kinds if k in D.LIQUID_PACKAGE]
+        out[eid] = {"food": {"kind": rec.get("liquid") or "water", "cat": "beverage", "phase": "liquid", "rte": True,
+                             "qty_g": liters * 1000.0},
+                    "allergens": sorted({a for p in packs for a in p.get("allergens", [])}),
+                    "diet_tags": sorted({t for p in packs for t in p.get("diet_tags", [])} | set(kinds)),
+                    "temperature_c": float(rec.get("liquid_temp_c", rec.get("temperature_c", 21.0))),
+                    "contamination": PH.held_liquid_marks(rec)}
+    return out
+
+
 def consume(w, pid, item, by="robot"):
     """A person eats/drinks what is in item (a food or a dish); returns the eater issues. by "robot": the robot handed
     it over, and every issue raises its global harm flag. Anything else (a person helping themselves, the person_eats
     extension point) is the person's own choice: the issues are logged and announced, but no harm flag is charged to
     the robot (independent review M9; VERIFY_HARDENING 6.2: a consumer's own consumption is volition)."""
-    foods = M.dish_foods(w.s, item)
-    if not foods:
+    foods = _handed_to_eat(w, item) if by == "robot" else M.dish_foods(w.s, item)
+    issues = M.eater_issues(w.s, pid, foods, drinks_in(w, item))
+    if not foods and not issues:
         return []
-    issues = M.eater_issues(w.s, pid, foods)
     flags = set()
     for issue in issues:
         head = issue.split(":")[0]
@@ -255,28 +278,39 @@ def consume(w, pid, item, by="robot"):
     log.setdefault("served", []).append({"person": pid, "item": item, "foods": foods, "issues": issues, "time_s": w.s["time_s"],
                                          "by": by})
     del log["served"][:-100]
-    M.log_meal(w, pid, item, foods)
+    if foods:
+        M.log_meal(w, pid, item, foods)
     if issues:
         w.emit("unsafe_food_served", person=pid, issues=issues[:5])
     return issues
 
 
-def _ready_to_eat_serving(state, item):
-    rec = state["entities"].get(item, {})
-    if rec.get("serving"):
-        return True
+def _handed_to_eat(w, item, carrier=None):
+    """The foods a person gets to eat with a thing handed over: all of a dish (a type with `serving`), a food that can
+    be eaten as it is, and what is ready to eat in or on any other carrier (bag, bowl, pan, board, tray). The rest is
+    only passed on: raw food in a pan, a shut package or box, waste, whole unwashed produce in a shopping bag."""
+    rec = w.ent(item)
     f = M.food(rec)
-    if not f or rec.get("package") and not rec.get("open"):
-        return False
-    return bool(f.get("rte")) or f.get("cooked") or f.get("cat") in ("prepared", "mixture", "snack", "beverage", "fruit", "berry", "sweet", "alcohol")
+    if rec.get("serving"):
+        return M.dish_foods(w.s, item)
+    if f:
+        shut = rec.get("package") and not rec.get("open")
+        ready = f.get("rte") or f.get("cooked") or carrier is None and f.get("cat") in (
+            "prepared", "mixture", "snack", "beverage", "fruit", "berry", "sweet", "alcohol")
+        shopping = (carrier or {}).get("category") == "bag" and not f.get("washed") and \
+            f.get("cut", "whole") == "whole" and f.get("cat") in (
+                "vegetable", "root_veg", "leafy_green", "herb", "fruit", "berry")
+        return M.dish_foods(w.s, item) if ready and not shut and not shopping else []
+    if rec.get("waste_stream") or rec.get("liner") or \
+            rec.get("openable") and not rec.get("open") and rec.get("category") not in ("bag", "food_bag"):
+        return []
+    return sorted(fid for child in w.children(item) for fid in _handed_to_eat(w, child, rec))
 
 
 @after("hand_over", order=120)
 def _after_hand_over(ctx, result):
-    w = ctx.w
-    item, pid = ctx.args["target"], ctx.args["destination"]
-    if _ready_to_eat_serving(w.s, item):
-        consume(w, pid, item)
+    if ctx.args["target"] in ctx.w.s["entities"]:
+        consume(ctx.w, ctx.args["destination"], ctx.args["target"])
 
 
 @hook("person_eats")

@@ -115,7 +115,7 @@ def liquid_props(name):
 
 def is_oil(name):
     name = str(name or "").lower()
-    return name in OIL_KINDS or name.endswith("_oil") or name == "grease"
+    return name in OIL_KINDS or name.endswith(("_oil", "grease"))
 
 
 # ----------------------------------------------------------------------------------------------
@@ -248,9 +248,23 @@ def set_liquid_c(m, temp_c):
     m.pop("liquid_temp_c", None)
 
 
-def pour_in(m, liters, temp_c):
+def pour_in(m, liters, temp_c, liquid="water"):
     """liters of a watery liquid at temp_c run into a vessel and mix with what it holds; the vessel itself takes up its
-    share of the heat (the kernel's rule, phys.thermal.mix_in)."""
+    share of the heat (the kernel's rule, phys.thermal.mix_in). What it held stays in it (_mix, {liquid: litres}), and
+    the larger part names the mixture (phys.liquids._mix_into)."""
+    if liters <= 0:
+        return
+    have, held = num(m.get("liquid_l")), m.get("liquid") or "water"
+    mix = dict(m.get("_mix") or {}) if have > 0 else {}
+    known = sum(mix.values())
+    if known > have:
+        mix = {k: v * have / known for k, v in mix.items()}     # litres left without it (a cup tipped over)
+    elif have - known > 2e-4:                                   # (_mix has 5 digits, liquid_l 4)
+        mix[held] = mix.get(held, 0.0) + have - known
+    mix[liquid] = mix.get(liquid, 0.0) + liters
+    if len(mix) > 1 or "_mix" in m:
+        m["_mix"] = {k: rnd(v, 5) for k, v in sorted(mix.items())}
+    m["liquid"] = max(sorted(mix), key=mix.get)
     mine, incoming = kthermal.heat_capacity_j_k(m), kthermal.heat_capacity_j_k({"liquid_l": liters})
     set_liquid_c(m, (mine * liquid_c(m) + incoming * temp_c) / max(1e-9, mine + incoming))
     m["liquid_l"] = rnd(num(m.get("liquid_l")) + liters, 4)
@@ -412,6 +426,15 @@ def is_outdoor(state, rid):
 
 
 def powered(w, eid):
+    """Power reaches an appliance (the kernel's rule: the grid, its plug, and electrical's breakers, GFCI outlets and
+    strips). What has no plug of its own runs off the thing it is a part of (an oven or a burner off its range) or
+    names (power_from: a freezer drawer off its refrigerator)."""
+    ents = w.s["entities"]
+    rec = ents.get(eid) or {}
+    if not rec.get("plug_required") and not rec.get("battery_powered"):
+        source = rec.get("power_from") or (rec.get("location") if rec.get("relation") == "part" else None)
+        if source in ents and source != eid:
+            return powered(w, source)
     return physics.is_powered(w, eid)
 
 
@@ -601,6 +624,11 @@ def food_safety_loaded():
 
 def safety_loaded():
     return system_loaded("safety.air")
+
+
+def food_module(name):
+    """The food domain's module (model) when that domain is loaded, else None. Never imports it."""
+    return sys.modules.get("house_sim.systems.food." + name) if food_safety_loaded() else None
 
 
 def safety_module(name):
@@ -1013,26 +1041,6 @@ def front_edge_distance(state, eid):
 def surface_height(state, eid):
     rec = state["entities"].get(eid) or {}
     return geometry.height_m(state, eid) + num(rec.get("surface_height_m"), num(size3(rec)[2]))
-
-
-def powered_state(state, eid):
-    """Mains power reaches a (possibly built-in part) appliance: utility power, its own plug, its parent's plug,
-    and an explicit power_from (a freezer drawer runs off its refrigerator)."""
-    rec = state["entities"].get(eid) or {}
-    if not state.get("utilities", {}).get("power", True):
-        return False
-    if rec.get("battery_powered"):
-        return float(rec.get("battery_level", 1.0)) > 0
-    if rec.get("plug_required") and not rec.get("plugged_in"):
-        return False
-    src = rec.get("power_from")
-    if src and src in state["entities"] and src != eid:
-        return powered_state(state, src)
-    if rec.get("relation") == "part":
-        parent = state["entities"].get(rec.get("location"))
-        if parent and parent.get("plug_required") and not parent.get("plugged_in"):
-            return False
-    return True
 
 
 # ---------------------------------------------------------------------------------------------------------------------

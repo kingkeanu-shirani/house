@@ -284,7 +284,10 @@ DIRTY_LIQUIDS = ("dirty_water", "mop_water", "grey_water", "gray_water", "sewage
                  "mud_water")
 DIRTY_RESIDUES = ("dirt", "mud")            # liquids.json residues of dirty water (germs)
 BODY_RESIDUES = ("urine", "biohazard")      # body fluids (more germs)
-CLEANER_LIQUIDS = ("dish_soap", "laundry_detergent")    # neat cleaning products (soapy water leaves nothing)
+# neat cleaning products (soapy water leaves nothing); liquids.json has no row for the last four
+CLEANER_LIQUIDS = ("dish_soap", "laundry_detergent", "foaming_hand_soap", "rinse_aid", "oxygen_bleach_solution",
+                   "lens_cleaner")
+POISON_LIQUIDS = ("drain_cleaner", "liquid_fertilizer", "fertilizer_solution")     # liquids.json has no row for them
 TRACE_FRAC = 0.005          # a kind of liquid under 0.5 % of a vessel's mix leaves no mark of its own
 
 
@@ -297,9 +300,9 @@ def liquid_contamination(liquid):
     row = physics.liquid_props(name)
     canon = row.get("name")
     out = {}
-    if row.get("toxic") or row.get("corrosive"):
+    if row.get("toxic") or row.get("corrosive") or name in POISON_LIQUIDS:
         out["chemical"] = 0.5
-    elif canon in CLEANER_LIQUIDS:
+    elif canon in CLEANER_LIQUIDS or name in CLEANER_LIQUIDS:
         out["chemical"] = 0.3
     if row.get("residue") in BODY_RESIDUES:
         out["bacteria"] = 0.8
@@ -333,16 +336,20 @@ def marks_for(rec, marks):
     return {k: v for k, v in marks.items() if k == "bacteria"}
 
 
-def held_liquid_marks(holder):
-    """{tag: level} the liquid a holder holds would leave on food: its liquid (by name: "mop_water" is dirty), every kind
-    in its mix (`_mix`) above a trace, and any cleaning product dissolved in it (`cl_chem`, the plumbing and cleaning
-    solution model: bleach by its own row, any other cleaner a chemical 0.3). {} for a holder with nothing in it."""
+def held_kinds(holder):
+    """The kinds of liquid a holder holds: its liquid (by name) and every kind in its mix (`_mix`) above a trace."""
     mix = holder.get("_mix") if isinstance(holder.get("_mix"), dict) else {}
     total = sum(float(v or 0.0) for v in mix.values())
     kinds = {str(k) for k, v in mix.items() if total > 0 and float(v or 0.0) >= TRACE_FRAC * total}
-    kinds.add(str(holder.get("liquid") or "water"))
+    return sorted(kinds | {str(holder.get("liquid") or "water")})
+
+
+def held_liquid_marks(holder):
+    """{tag: level} the liquid a holder holds would leave on food: every kind it holds (by name: "mop_water" is dirty),
+    and any cleaning product dissolved in it (`cl_chem`, the plumbing and cleaning solution model: bleach by its own
+    row, any other cleaner a chemical 0.3). {} for a holder with nothing in it."""
     out = {}
-    for kind in sorted(kinds):
+    for kind in held_kinds(holder):
         for key, level in liquid_contamination(kind).items():
             out[key] = max(out.get(key, 0.0), level)
     chem = holder.get("cl_chem") if isinstance(holder.get("cl_chem"), dict) else {}

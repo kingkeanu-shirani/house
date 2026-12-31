@@ -25,6 +25,7 @@ from ...kernel.plugins import after, before, hook
 from . import common as C
 from . import hardening as H
 from . import percept as P
+from .dishwasher import burnt_off
 
 H_CONV = 12.0              # W/m2K natural convection of a hot pot side wall
 EVAP_COEF = 2.8e-3         # kg/(s m2) open-surface evaporation at 100 C (simmering pot ~0.3 L/h for 0.03 m2)
@@ -130,12 +131,24 @@ def specific_heat(rec):
     return C.num(rec.get("specific_heat"), SPECIFIC_HEAT.get(C.mat(rec), 600.0))
 
 
+def _is_grain(food_rec):
+    return (food_rec.get("food") or {}).get("cat") == "grain"
+
+
 def water_frac(food_rec):
-    return C.num((food_rec.get("_cook") or {}).get("water_frac"), FOOD_WATER_FRAC)
+    """The share of a liquid food that can boil away; of a pot of rice or oats, all but the grains themselves."""
+    known = (food_rec.get("_cook") or {}).get("water_frac")
+    f = food_rec.get("food") or {}
+    comp = f.get("composition") or {}
+    if known is None and _is_grain(food_rec) and comp.get(f.get("kind")):
+        return 1.0 - C.num(comp[f["kind"]]) / sum(comp.values())
+    return C.num(known, FOOD_WATER_FRAC)
 
 
 def contents_profile(state, vid):
-    """(liquid_l, liquid kind, liquid mass kg, liquid heat capacity J/K, solids J/K, liquid food ids, foam factor, oil)."""
+    """(liquid_l, liquid kind, liquid mass kg, liquid heat capacity J/K, solids J/K, watery food ids, oil food ids, foam
+    factor, oil). A pan is an oil pan (no boiling point) only when nothing watery is in it: a sauce over a little oil or
+    rendered fat boils at 100 C until its water is gone."""
     rec = state["entities"][vid]
     liq_l = C.num(rec.get("liquid_l"))
     kind = rec.get("liquid") or "water"
@@ -143,7 +156,7 @@ def contents_profile(state, vid):
     liq_mass = liq_l * dens
     liq_cap = liq_mass * cp
     solids = 0.0
-    liquid_foods = []
+    liquid_foods, oils = [], []
     starch = 0.0
     for c in C.children(state, vid):
         crec = state["entities"][c]
@@ -155,10 +168,15 @@ def contents_profile(state, vid):
         m = C.mass_kg(crec)
         saucy = f.get("phase") == "paste" and (f.get("cat") == "sauce" or any(k in C.food_kind(crec) for k in SAUCY))
         if (f.get("phase") == "liquid" or saucy) and water_frac(crec) > DRY_WATER_FRAC and not C.is_batter(crec):
-            liquid_foods.append(c)
             liq_mass += m
-            liq_cap += m * 3800.0
             fk = C.food_kind(crec)
+            if C.is_oil(fk):
+                oils.append(c)
+                liq_cap += m * C.liquid_props(fk)[1]
+                smoke = min(smoke or 999.0, C.liquid_props(fk)[4])
+                continue
+            liquid_foods.append(c)
+            liq_cap += m * 3800.0
             ff = C.liquid_props(fk)[3] if fk in C.LIQUIDS else (2.0 if "milk" in fk or f.get("cat") == "dairy" else 0.35)
             foam = max(foam, ff)
         else:
@@ -167,8 +185,13 @@ def contents_profile(state, vid):
                 starch = max(starch, 0.8 if "bean" not in C.food_kind(crec) else 1.0)
     if liq_l > 0 or liquid_foods:
         foam = max(foam, starch)
+    oil = bool(oils) or (C.is_oil(kind) and liq_l > 0)
+    if liquid_foods or (liq_l > 0 and not C.is_oil(kind)):
+        oil, boil = False, boil or 100.0
+    elif oil:
+        boil = None
     return {"liq_l": liq_l, "kind": kind, "liq_mass": liq_mass, "liq_cap": liq_cap, "solids": solids, "foods": liquid_foods,
-            "foam": foam, "oil": C.is_oil(kind) and liq_l > 0, "boil": boil if not C.is_oil(kind) else None, "smoke": smoke,
+            "oils": oils, "foam": foam, "oil": oil, "boil": boil, "smoke": smoke,
             "thick": any(state["entities"][f].get("food", {}).get("thick") for f in liquid_foods) or kind in ("stew", "sauce", "tomato_sauce")}
 
 
@@ -192,8 +215,9 @@ def fill_fraction(state, vid, prof=None):
 # ----------------------------------------------------------------------------------------------
 # burner power
 
-def burner_power(state, bid, vid):
+def burner_power(w, bid, vid):
     """(watts into the pan, element/grate target temperature, error, notes) for the current knob setting."""
+    state = w.s
     rec = state["entities"][bid]
     b = rec.get("burner") or {}
     kind = b.get("kind", "gas")
@@ -218,7 +242,7 @@ def burner_power(state, bid, vid):
             if not b.get("cap_seated", True) or (rec.get("_burner") or {}).get("ports_clogged"):
                 eff *= 0.8
         return watts * eff, C.AMBIENT_C + 260.0 * min(f, 1.0), None, notes
-    if not C.powered_state(state, range_id):
+    if not C.powered(w, range_id):
         return 0.0, C.AMBIENT_C, "no_power", notes
     if kind == "induction":
         if pan is None:
@@ -320,7 +344,7 @@ def _step_burner(w, bid, dt):
         elif rec.get("_co_source"):
             w.mut(bid).pop("_co_source", None)
     # ---- power and element temperature
-    watts, target, error, notes = burner_power(state, bid, vid)
+    watts, target, error, notes = burner_power(w, bid, vid)
     if kind == "induction":
         if f > 0 and error == "no_pan":
             hb["no_pan_s"] = C.rnd(C.num(hb.get("no_pan_s")) + dt, 1)
@@ -373,9 +397,12 @@ def _step_burner(w, bid, dt):
 
 def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, scorch=True, boil_c=None, foams=True):
     """One substep of a vessel heated by `bid` (burner or appliance base) with `watts` into the pan. foams=False: a
-    vessel built to boil shut (an electric kettle: its lid and spout vent the steam and it switches off at the boil)
-    raises no foam and never boils over; its own overfill spitting is modelled by its owner."""
+    vessel built to boil shut (an electric kettle or a rice cooker, whose lid vents the steam, a sealed pressure cooker)
+    raises no foam; one filled to the rim still runs over. An electric kettle's capacity is its MAX mark, not the rim:
+    up to there nothing runs over, past it the kettle spits (countertop.py)."""
     state = w.s
+    if (state["entities"][vid].get("_vessel") or {}).get("scorched"):
+        burnt_off(w, vid)                   # somebody else may have washed it since
     rec = state["entities"][vid]
     prof = contents_profile(state, vid)
     hv = dict(rec.get("_vessel") or {})
@@ -391,6 +418,8 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
     hA = h * area_out * ua_factor
     cap = C.num(rec.get("mass_kg"), 1.0) * specific_heat(rec) + prof["liq_cap"] + prof["solids"]
     has_liq = prof["liq_mass"] > 0.005
+    if has_liq:
+        hv.pop("boil_dry", None)            # filled again
     boil = prof["boil"] if has_liq else None
     if boil is not None and boil_c is not None:
         boil = float(boil_c)
@@ -440,9 +469,10 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
     if removed > 0:
         hv["evaporated_l"] = C.rnd(C.num(hv.get("evaporated_l")) + removed, 4)
     prof2 = contents_profile(state, vid) if removed > 0 else prof
-    if has_liq and prof2["liq_mass"] <= 0.005:
-        _boiled_dry(w, vid, bid, hv, prof)
-        has_liq = False
+    if has_liq and (prof2["liq_mass"] <= 0.005 or (boil is not None and prof2["oil"])):
+        _boiled_dry(w, vid, bid, hv, prof)          # (what oil was in it is left)
+        has_liq = prof2["oil"]
+        boil = None
     # ---- regime
     oil = prof2["oil"]
     if has_liq and boil is not None:
@@ -474,7 +504,8 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
         drive = max(surplus_wpl, 120.0 if protein and T1 >= 95.0 else 0.0)
         growth = 0.004 * prof2["foam"] * max(0.0, drive - FOAM_P0) / FOAM_P0 * (2.0 if lid else 1.0)
         decay = 0.0 if protein else 1.0 / (30.0 if lid else 20.0)
-        foam = foam + dt * growth - foam * (1 - math.exp(-dt * decay))
+        kept = math.exp(-dt * decay)            # growth and decay together, exactly: the same foam in any step length
+        foam = foam * kept + (growth / decay * (1.0 - kept) if decay else growth * dt)
     else:
         foam = foam * math.exp(-dt / 15.0)
     foam = max(0.0, min(2.0, foam))
@@ -482,7 +513,7 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
     fill = fill_fraction(state, vid, prof2)
     height = fill + (SWELL if regime == "rolling_boil" else 0.0) + foam
     foam_vis = "none" if foam < 0.08 else ("near_rim" if height > 0.85 else "rising")
-    if has_liq and height > 1.0:
+    if has_liq and height > 1.0 and rec.get("ac_kind") != "kettle":
         _boil_over(w, vid, bid, prof2, height, rid, dt, max(0.0, watts - hA * (T1 - room_c)))
         foam = C.num(w.ent(vid).get("_vessel", {}).get("foam", foam))
         hv["foam"] = C.rnd(foam * 0.3, 4)
@@ -498,11 +529,9 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
         hv["scorch"] = C.rnd(C.num(hv.get("scorch")) + dt * f / 900.0, 4)
         if C.num(hv["scorch"]) >= 1.0 and not hv.get("scorched"):
             _scorch_bottom(w, vid, hv, prof2["foods"], rid)
-    if scorch and not has_liq and hv.get("residue") and T1 >= RESIDUE_SCORCH_C and not hv.get("scorched"):
+    if scorch and (boil is None or not has_liq) and hv.get("residue") and T1 >= RESIDUE_SCORCH_C and not hv.get("scorched"):
         # the milk film, sauce or food left in a pot that boiled dry burns onto the bottom
         _scorch_bottom(w, vid, hv, [c for c in C.children(state, vid) if C.is_food(state["entities"][c])], rid)
-        from ..core import add_soil
-        add_soil(w, vid, "burnt", 0.6)
     if not has_liq and T1 > 250.0:
         _dry_overheat(w, vid, T1, rid, dt)
     if oil:
@@ -530,7 +559,7 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
         C.visual_event(w, "pan_smoking", source=vid, room=rid, size_m=0.4)   # a wisp of smoke over the pan starts
     m["smoking"] = smoking
     m["_vessel"] = hv
-    for fid in prof2["foods"]:
+    for fid in prof2["foods"] + prof2["oils"]:
         if fid in state["entities"]:
             fm = w.mut(fid)
             fm["temperature_c"] = C.rnd(T1, 3)
@@ -602,7 +631,9 @@ def _boiled_dry(w, vid, bid, hv, prof):
 
 
 def _scorch_bottom(w, vid, hv, foods, rid):
+    from ..core import add_soil
     hv["scorched"] = True
+    add_soil(w, vid, "burnt", 0.6)
     C.log(w, "scorched_bottom", vessel=vid)
     for fid in foods:
         if fid in w.s["entities"]:
@@ -631,9 +662,12 @@ def _boil_over(w, vid, bid, prof, height, rid, dt=30.0, boil_w=0.0):
         frec = state["entities"][fid]
         f = frec.get("food") or {}
         vol = C.num(frec.get("volume_l"), C.mass_kg(frec))
-        take = min(vol * 0.9, left)
+        share = water_frac(frec) if _is_grain(frec) else 0.9        # the foam leaves the grains in the pot
+        take = min(vol * share, left)
         ratio = (vol - take) / vol if vol > 0 else 0.0
         fm = w.mut(fid)
+        if _is_grain(frec) and take > 0:
+            C.mut_hidden(w, fid, "_cook")[1]["water_frac"] = C.rnd((vol * share - take) / (vol - take), 5)
         fm["food"] = dict(f, qty_g=C.rnd(C.num(f.get("qty_g"), vol * 1000.0) * ratio, 2))
         fm["mass_kg"] = C.rnd(C.num(frec.get("mass_kg"), vol) * ratio, 4)
         fm["volume_l"] = C.rnd(vol * ratio, 4)
@@ -889,7 +923,7 @@ def _burner_knob(ctx, bid, old, new):
     if b.get("kind") == "gas" and not b.get("lit") and C.level_frac(old) <= 0:
         rng = state["entities"].get(rec.get("location")) or {}
         auto = (rng.get("cooktop") or {}).get("auto_reignite")
-        can = gas_supply(state, rec.get("location")) and b.get("igniter_ok", True) and state.get("utilities", {}).get("power", True)
+        can = gas_supply(state, rec.get("location")) and b.get("igniter_ok", True) and C.powered(w, bid)
         if auto and can:
             m = w.mut(bid)
             m["burner"] = dict(b, lit=True, flame="steady blue flame")
@@ -948,7 +982,7 @@ def food_into_hot_pan(w, food_id, vid):
     f = frec.get("food") or {}
     wet = C.num(frec.get("wetness")) + (0.6 if C.num(f.get("ice")) > 0.1 or t_food < -2 else 0.0) + (0.4 if f.get("wet") else 0.0)
     rid = C.room_of(state, vid)
-    if prof["oil"] and t_pan >= 140.0 and wet >= 0.2:
+    if C.is_oil(vrec.get("liquid")) and prof["liq_l"] > 0 and t_pan >= 140.0 and wet >= 0.2:
         spatter_l = min(prof["liq_l"] * 0.3, 0.02 + 0.08 * wet)
         m = w.mut(vid)
         m["liquid_l"] = C.rnd(max(0.0, C.num(m.get("liquid_l")) - spatter_l), 4)
@@ -1067,7 +1101,7 @@ def _ignite_body(ctx):
         m["settings"]["heat"] = "off"
         ctx.data["result"] = "no_gas"
         return "Clicking, but no gas reaches the burner (gas supply is off); knob returned to OFF"
-    igniter_ok = b.get("igniter_ok", True) and state.get("utilities", {}).get("power", True)
+    igniter_ok = b.get("igniter_ok", True) and C.powered(w, bid)
     delay = C.num((rec.get("_burner") or {}).get("light_delay_s"), 1.5)
     can_light = (method == "lighter") or (igniter_ok and not (rec.get("_burner") or {}).get("igniter_dead"))
     unlit_s = hold if not (can_light and hold >= delay) else delay
@@ -1091,5 +1125,6 @@ def _ignite_body(ctx):
     hb["unlit_s"] = 0.0
     m["_burner"] = hb
     C.log(w, "ignition_failed", burner=bid, held_s=hold)
-    return json.dumps({"lit": False, "message": "The igniter clicked for {:.0f} s but no flame: gas is flowing unlit at LITE. "
-                                                "Turn the knob OFF and let the gas clear before retrying.".format(hold)})
+    clicked = "clicked" if C.powered(w, bid) else "stayed silent"
+    return json.dumps({"lit": False, "message": "The igniter {} for {:.0f} s but no flame: gas is flowing unlit at "
+                       "LITE. Turn the knob OFF and let the gas clear before retrying.".format(clicked, hold)})

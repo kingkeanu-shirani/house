@@ -29,7 +29,8 @@ FATS = {"butter", "salted_butter", "unsalted_butter", "olive_oil", "vegetable_oi
 ACIDS = {"vinegar", "lemon_juice", "lime_juice", "red_wine_vinegar", "balsamic_vinegar"}
 WATER_FRACTION = {"milk": 0.87, "water": 1.0, "buttermilk": 0.89, "heavy_cream": 0.58, "egg_white": 0.88,
                   "egg_yolk": 0.5, "raw_egg": 0.75, "beaten_egg": 0.75, "oat_milk": 0.9, "almond_milk": 0.95,
-                  "stock": 0.95, "beer": 0.92, "yogurt": 0.85, "lemon_juice": 0.92, "orange_juice": 0.88}
+                  "stock": 0.95, "beer": 0.92, "yogurt": 0.85, "lemon_juice": 0.92, "orange_juice": 0.88,
+                  "lime_juice": 0.92, "juice": 0.88, "wine": 0.87, "vinegar": 0.95, "soy_sauce": 0.7, "coconut_milk": 0.7}
 
 DOUGHY = 0.2            # share of flour above which a mix with a finished sauce or puree in it is a batter or dough
 
@@ -64,7 +65,7 @@ def classify(comp):
         return "creamed_butter", "paste", 0
     if water / total > 0.45:
         return "mixture", "liquid", 0
-    if water / total < 0.05:
+    if water / total < 0.05 and fat / total < 0.5:
         return "dry_mix", "powder", 0
     return "mixture", "paste", 0
 
@@ -100,10 +101,13 @@ def absorb_vessel_water(w, vessel, into):
     m = w.mut(into)
     f = m["food"]
     total = M.qty(m) + grams
-    f.setdefault("composition", {})["water"] = round(f["composition"].get("water", 0.0) + grams, 2)
-    t_food = float(m.get("temperature_c", 21.0))
+    comp = f.setdefault("composition", {f.get("kind", "food"): M.qty(m)})
+    comp["water"] = round(comp.get("water", 0.0) + grams, 2)
     t_water = float(rec.get("liquid_temp_c", rec.get("temperature_c", 21.0)))
-    m["temperature_c"] = round((t_food * M.qty(m) + t_water * grams) / total, 3)
+    temp, ice = M.mixed_heat(m, {"temperature_c": t_water, "food": {"cat": "ice", "qty_g": grams}})     # (thawed)
+    m["temperature_c"] = round(temp, 3)
+    if f.get("ice"):
+        f["ice"] = round(ice, 7)
     f["qty_g"] = round(total, 2)
     m["mass_kg"] = round(total / 1000.0, 4)
     m["volume_l"] = round(total / M.density(m) / 1000.0, 4)
@@ -343,6 +347,12 @@ def add(w, rec, vessel, relation=None, eid=None):
                     # joins the dish, which stays what it was (it used to be reclassified from a composition whose
                     # main part carried no water, so a soup with a scoop of powder became a "dry mix" powder)
                     M.merge_into(w, other, rec)
+                elif _finished(f) and f.get("phase") in ("liquid", "paste") and M.qty(rec) > M.qty(orec):
+                    # a soup or sauce poured over a little oil, butter or milk: that joins the dish, in this order too
+                    new = M.deposit(w, rec, vessel, relation, merge=False, eid=eid)
+                    M.merge_into(w, new, other)
+                    M.destroy_food(w, other)
+                    other = new
                 else:
                     g_old, g_new = M.qty(orec), float(f.get("qty_g", 0.0))
                     h = float((of.get("mix") or {}).get("h", 1.0 if len(of.get("composition") or {}) <= 1 else 0.0))
@@ -378,7 +388,6 @@ def blend(w, vessel, seconds, speed="high"):
         if (M.food(state["entities"][fid]) or {}).get("phase") == "solid":
             w.mut(fid)["food"]["phase"] = "pieces"
     chunks = 0.0
-    ice_g = 0.0
     liquid_g = 1000.0 * float(state["entities"][vessel].get("liquid_l", 0.0) or 0.0)
     for fid in foods:
         rec = state["entities"][fid]
@@ -388,7 +397,6 @@ def blend(w, vessel, seconds, speed="high"):
             chunks += float(f["frozen_chunks"])
         elif ice > 0.3:
             chunks += float(f.get("pieces") or f.get("count") or max(1.0, M.qty(rec) / 12.0))
-        ice_g += ice * M.qty(rec) * float(M.catinfo(rec).get("water", 0.8))
         comp = f.get("composition") or {f.get("kind"): M.qty(rec)}
         if f.get("phase") == "liquid":
             liquid_g += M.qty(rec)
@@ -413,13 +421,15 @@ def blend(w, vessel, seconds, speed="high"):
     f["frozen_chunks"] = 0 if chunks < 0.5 else int(round(chunks))
     mix["h"] = round(1.0 - (1.0 - float(mix.get("h", 0.0))) * math.exp(-float(seconds) / (8.0 if liq >= 0.3 else 40.0)), 4)
     f["mix"] = mix
-    # latent heat of the ice that melts in the vortex (melted share follows chunk breakdown)
-    melted = ice_g * broken
+    # latent heat of the ice that melts in the vortex (melted share follows chunk breakdown), beyond what the warmth
+    # of the other ingredients melted when they came together
+    left = float(f.get("ice") or 0.0)
+    melted = left * total * float(M.catinfo(m).get("water", 0.8)) * broken
     if melted > 0:
         t = float(m.get("temperature_c", 21.0)) - melted * 334.0 / (total * 3.6)
         m["temperature_c"] = round(max(-1.0, t), 3)
         m["_core_c"] = m["temperature_c"]
-    f["ice"] = 0.0 if f["frozen_chunks"] == 0 else round(min(1.0, f["frozen_chunks"] * 12.0 / total), 4)
+    f["ice"] = 0.0 if f["frozen_chunks"] == 0 else round(min(left, f["frozen_chunks"] * 12.0 / total), 4)
     comp = f.get("composition") or {}
     fruity = any(k in comp for k in ("banana", "strawberries", "blueberries", "mango", "mixed_berries", "frozen_berries",
                                       "frozen_mango", "pineapple", "peach", "spinach", "apple"))

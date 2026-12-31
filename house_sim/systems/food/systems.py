@@ -23,7 +23,8 @@ Cost control (deterministic, keyed only on simulated time and state):
 * thermal does a full pass on the first substep after every action and when 300 s have passed
   since the last full pass; in between it only updates items flagged `_tfast` (hot, in contact
   with a heated vessel or water, or expected to move > 1 C within 5 min). Every update integrates
-  the elapsed interval exactly (closed-form exponentials), so skipping slow items is lossless;
+  the elapsed interval exactly (closed-form exponentials) and writes every change, however short the step, so
+  skipping slow items is lossless;
   an item that sat in equilibrium until it was moved is only credited the last substep in its new place;
 * the clocks run once per 300 s with the exact accumulated dt (rates integrated over that interval);
 * writes that cannot change anything structural -- a food's temperature and core temperature, food's own thermal
@@ -194,15 +195,17 @@ def food_thermal(w, dt, tick):
                 freeze = min(1.0 - ice, max(0.0, energy) / latent)
                 ice += freeze
                 t_new = (tf - 0.3) if ice < 1.0 - 1e-6 else (tf - 0.3) - max(0.0, energy - freeze * latent) / (m_kg * D.CP_FROZEN)
-        if f and f.get("phase") == "liquid" and t_new > 100.0:
+        if f and f.get("phase") == "liquid" and t_new > 100.0 and f.get("cat") != "oil":
             t_new = 100.0
         if sink is not None:
             heat_into[sink] = heat_into.get(sink, 0.0) + released
         quiet(eid, "_tt", now)
         if abs(float(rec.get("_amb", 1e9)) - amb) > 0.05:
             quiet(eid, "_amb", round(amb, 2))
-        if abs(t_new - t) > 0.002:
-            quiet(eid, "temperature_c", round(t_new, 3))
+        # `_tt` moves with every pass, so the change of a one-second step is kept too (rounded to 1e-6, never dropped)
+        moved = abs(t_new - t) > 1e-6
+        if moved:
+            quiet(eid, "temperature_c", round(t_new, 6))
         core_new = t_new
         tau_core = 1e9
         if f:
@@ -212,10 +215,10 @@ def food_thermal(w, dt, tick):
             core_new = t_new + (core0 - t_new) * math.exp(-step / tau_core)
             if ice > 0.05:
                 core_new = min(core_new, tf)
-            if abs(core_new - core0) > 0.002:
-                quiet(eid, "_core_c", round(core_new, 3))
-            if abs(ice - float(f.get("ice", 0.0) or 0.0)) > 1e-5:
-                w.mut(eid)["food"]["ice"] = round(max(0.0, min(1.0, ice)), 5)      # a phase change: a real touch
+            if abs(core_new - core0) > 1e-6 or (moved and "_core_c" not in rec):    # else it would follow the surface
+                quiet(eid, "_core_c", round(core_new, 6))
+            if abs(ice - float(f.get("ice", 0.0) or 0.0)) > 1e-7:
+                w.mut(eid)["food"]["ice"] = round(max(0.0, min(1.0, ice)), 7)      # a phase change: a real touch
             if t_new > float(rec.get("_peak_c", -99)) + 0.01:
                 quiet(eid, "_peak_c", round(t_new, 2))
             if core_new > float(rec.get("_peak_core_c", -99)) + 0.01:
@@ -228,8 +231,8 @@ def food_thermal(w, dt, tick):
             rec = entities[eid]
             if rec.get("relation") == "in" and rec.get("location") in entities:
                 touched.add(rec["location"])
-        elif abs(ice - float(rec.get("ice_frac", 0.0))) > 1e-5:
-            quiet(eid, "ice_frac", round(max(0.0, min(1.0, ice)), 5))
+        elif abs(ice - float(rec.get("ice_frac", 0.0))) > 1e-7:
+            quiet(eid, "ice_frac", round(max(0.0, min(1.0, ice)), 7))
         move = abs(t_new - amb) * (1.0 - math.exp(-FULL_PASS_S / tau))
         core_move = abs(core_new - t_new) * (1.0 - math.exp(-FULL_PASS_S / tau_core))
         # food-owned air spaces (lunch box, cooler, ice bath, stand-in fridge) hold little air: their contents
@@ -495,7 +498,7 @@ def _cold_spaces(w, dt, heat_into):
             if q > 0:
                 melt = min(ice_kg, q / D.LATENT_J_PER_KG_WATER)
                 m = w.mut(eid)
-                m["ice_kg"] = round(ice_kg - melt, 4)
+                m["ice_kg"] = round(ice_kg - melt, 7)
                 if m["ice_kg"] <= 1e-4:
                     m["ice_bath"] = False
                     m["internal_temp_c"] = None
@@ -504,11 +507,11 @@ def _cold_spaces(w, dt, heat_into):
                     m["heat_coupling"] = 1.0
             continue
         t_new = _air_step(rec, t_in, t_out, dt, q_food)
-        if abs(t_new - t_in) > AIR_WRITE_C:
-            w.mut(eid)["internal_temp_c"] = round(t_new, 3)
+        if abs(t_new - t_in) > AIR_WRITE_C * dt / THERMAL_MAX_DT:
+            w.mut(eid)["internal_temp_c"] = round(t_new, 6)
 
 
-AIR_WRITE_C = 0.002         # a food-owned air space's temperature is written only when it moves more than this
+AIR_WRITE_C = 0.002         # a food-owned air space's temperature is written only when it moves more than this in 30 s
 
 
 def _air_ua(rec):
@@ -662,6 +665,7 @@ def _clocks(w, dt, now, foods=None, index=None):
         info = M.catinfo(rec)
         t = float(rec.get("temperature_c", 21.0))
         core = float(rec.get("_core_c", t))
+        keeps = M.shelf_stable(rec)
         changes = {}
         fchanges = {}
         zinfo = []
@@ -671,7 +675,8 @@ def _clocks(w, dt, now, foods=None, index=None):
                 zinfo.append(M.zone_of(state, eid))
             return zinfo[0]
         # --- danger-zone time-out (TCS foods)
-        if rec.get("perishable") and D.DANGER_LOW_C < t < D.DANGER_HIGH_C and float(f.get("ice", 0.0)) < 0.5:
+        if rec.get("perishable") and not keeps and D.DANGER_LOW_C < t < D.DANGER_HIGH_C and \
+                float(f.get("ice", 0.0)) < 0.5:
             amb = float(rec.get("_amb", M.ambient(state, eid)[0]))
             factor = 2.0 if amb > D.HOT_AMBIENT_C else 1.0
             changes["_time_out_s"] = round(float(rec.get("_time_out_s", 0.0)) + dt, 1)
@@ -702,7 +707,9 @@ def _clocks(w, dt, now, foods=None, index=None):
         t_ref = float(info.get("t_ref", 4))
         q10 = float(info.get("q10", 2.5))
         ice = float(f.get("ice", 0.0))
-        if ice < 0.8 and t > -5:
+        # nothing grows in food that is kept hot, in a dry powder or in a sealed pantry package
+        dry = f.get("phase") == "powder" and not rec.get("perishable")
+        if ice < 0.8 and -5 < t < D.DANGER_HIGH_C and not keeps and not dry:
             rate = (1.0 / (life * 86400.0)) * q10 ** ((max(-2.0, min(45.0, t)) - t_ref) / 10.0)
             if rec.get("package") and rec.get("opened") and rec.get("opened_life_days"):
                 rate *= max(1.0, life / float(rec["opened_life_days"]))
@@ -1041,9 +1048,9 @@ def _derived(w):
         if rec.get("_food_odor") != od:
             updates["_food_odor"] = od
         comp = rec["food"].get("composition") or {}
-        if comp.get("salt") or comp.get("kosher_salt") or rec.get("_salt_pct") is not None:
+        if M.salt_g(rec) or rec.get("_salt_pct") is not None:
             total = sum(float(v) for v in comp.values()) or 1.0
-            salt_pct = round(100.0 * (float(comp.get("salt", 0.0)) + float(comp.get("kosher_salt", 0.0))) / total, 3)
+            salt_pct = round(100.0 * M.salt_g(rec) / total, 3)
             liquid_pct = round(100.0 * sum(float(comp.get(k, 0.0)) for k in M.LIQUID_KINDS) / total, 2)
             if rec.get("_salt_pct") != salt_pct or rec.get("_liquid_pct") != liquid_pct:
                 updates["_salt_pct"], updates["_liquid_pct"] = salt_pct, liquid_pct

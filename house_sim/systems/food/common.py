@@ -333,11 +333,19 @@ def vessel_reach(ctx, vessel):
     return rec
 
 
+def not_onto_itself(w, eid, place):
+    """Refuses to move eid onto itself or onto what lies on it: the two would lie on each other and nowhere else."""
+    require(place != eid and not w.within(place, eid), "It cannot go onto itself or onto what lies on it", "argument")
+
+
 def overflow(w, vessel, fid):
-    """What was just put in a vessel (fid) and does not fit runs over its rim; returns the grams spilled."""
-    if fid == vessel or w.ent(fid).get("relation") != "in":     # (ice in a bowl's water bath is no food of its own)
+    """What was just put in a vessel (fid) and does not fit runs over its rim, or off a flat thing; returns the grams
+    spilled."""
+    if fid == vessel:                               # (ice in a bowl's water bath is no food of its own)
         return 0.0
     rec, cap = w.ent(fid), M.capacity_ml(w.ent(vessel))
+    if rec.get("relation") != "in" or cap <= 0:
+        return _run_off(w, fid)
     over, loss = M.vessel_food_ml(w.s, vessel) - cap, 0.0
     if cap > 0 and over > 1e-6:
         loss = min(M.qty(rec), over * M.density(rec))
@@ -345,6 +353,32 @@ def overflow(w, vessel, fid):
         M.set_qty(w, fid, M.qty(rec) - loss)
         M.spill(w, vessel, kind, loss, phase)
     M.update_fill(w, vessel)
+    return loss
+
+
+def _run_off(w, fid):
+    """A liquid or a paste stands only so deep on a plate, a board or a counter (data.FLAT_DEPTH_M; to the rim of a
+    baking sheet), also on top of other food there; the rest runs off. Returns the grams spilled."""
+    entities, rec = w.s["entities"], w.ent(fid)
+    phase, under = M.food(rec).get("phase"), rec.get("location")
+    while M.food(entities.get(under) or {}):
+        under = entities[under].get("location")
+    flat = entities.get(under)
+    if phase not in D.FLAT_DEPTH_M or flat is None or flat.get("container") or flat.get("drain"):
+        return 0.0
+    size = flat.get("size_m") or [0.3, 0.3, 0.0]
+    area = float((flat.get("surface_size_m") or size)[0]) * float((flat.get("surface_size_m") or size)[1])
+    depth = max(D.FLAT_DEPTH_M[phase], 0.8 * float(size[2]) if flat.get("category") == "bakeware" else 0.0)
+    lying, todo = 0.0, [under]
+    while todo:
+        for other in M.vessel_foods(w.s, todo.pop()):
+            if not entities[other].get("package"):
+                todo.append(other)
+                lying += M.volume_ml(entities[other]) if M.food(entities[other]).get("phase") == phase else 0.0
+    loss = min(M.qty(rec), max(0.0, lying - area * depth * 1e6) * M.density(rec))
+    if loss > 0.0:
+        M.set_qty(w, fid, M.qty(rec) - loss)
+        M.spill(w, under, M.kind(rec), loss, phase)
     return loss
 
 

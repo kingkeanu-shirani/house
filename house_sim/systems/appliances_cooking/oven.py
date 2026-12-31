@@ -96,7 +96,7 @@ def step_oven(w, oid, dt):
     T = C.num(rec.get("internal_temp_c"), room_c)
     ho = dict(rec.get("_oven") or {})
     on = running(rec)
-    if on and not C.powered_state(state, oid if rec.get("plug_required") else (rec.get("location") or oid)):
+    if on and not C.powered(w, oid):
         on = False
     mode = mode_of(rec)
     sp = setpoint_c(rec) if on else None        # only a running oven heats to it or shows it
@@ -120,7 +120,7 @@ def step_oven(w, oid, dt):
             watts = C.num(params.get("bake_w"), 3000.0)
     if on and is_broken(rec):
         watts *= 0.3
-    if watts > 0:                   # the meters the ledger reads (6.8): electric elements or a gas oven's burner
+    if on:                          # the meters the ledger reads (6.8): electric elements or a gas oven's burner
         gas = params.get("fuel") == "gas"
         H.book_energy(w, oid, 0.0 if gas else watts, watts if gas else 0.0, dt)
     cap = C.num(params.get("cavity_c_j_k"), 16000.0)
@@ -778,6 +778,6 @@ def _preheat_body(ctx):
     apply_setting(ctx, oid, "mode", mode)
     rec = w.ent(oid)
     if (rec.get("appliance") or {}).get("state") != "running":
-        require(C.powered_state(w.s, oid if rec.get("plug_required") else (rec.get("location") or oid)), "No power to the oven", "resource")
+        require(C.powered(w, oid), "No power to the oven", "resource")
         oven_on(w, oid, mode)
     return "Display: PREHEATING {}{} ({} mode) = {:.0f} C".format(shown, unit_have, mode.replace("_", " "), temp_c)

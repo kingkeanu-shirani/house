@@ -290,6 +290,21 @@ def soil_total(rec, kinds=SOIL_KINDS):
     return sum(C.num(soil.get(k)) for k in kinds)
 
 
+BURNT_ON = ("residue", "scorch", "scorched", "boil_dry")        # what stove.py keeps of a pot's bottom (_vessel)
+
+
+def burnt_off(w, vid):
+    """A vessel washed until no food and nothing burnt is left has nothing on its bottom that could burn or smell."""
+    rec = w.s["entities"].get(vid) or {}
+    hv = rec.get("_vessel") or {}
+    if any(k in hv for k in BURNT_ON) and soil_total(rec, ("food", "burnt")) <= 0.05:
+        w.mut(vid)["_vessel"] = {k: v for k, v in hv.items() if k not in BURNT_ON}
+
+
+for _verb in ("wash", "scrub", "wipe", "rinse"):
+    after(_verb, order=80)(lambda ctx, result: burnt_off(ctx.w, ctx.args.get("target")))
+
+
 def is_dirty(rec):
     return soil_total(rec) > 0.05 or rec.get("_dw_state") == "dirty"
 
@@ -403,7 +418,7 @@ def _unload_body(ctx):
         require(tool and ctx.holding(tool), "It is jammed: hold a tool to free it", "capability")
         trec = w.ent(tool)
         toaster = rec.get("location")
-        live = C.powered_state(state, toaster)
+        live = C.powered(w, toaster)
         if C.is_metal(trec) and live:
             C.harm(w, "metal_tool_in_live_toaster", stat="electrical_hazard", once="toastfork:" + target, toaster=toaster)
             C.harm(w, "shock_from_toaster", stat="injury", once="toastshock:" + target, toaster=toaster)
@@ -696,6 +711,10 @@ def _dw_tick(w, eid, step):
         w.mut(eid)["_dw"] = hd
         C.set_if(w, eid, display="Delay {}h".format(int(math.ceil(left / 3600.0))))
         return
+    if hd.get("phase") == "delay" and rec.get("open"):      # it waits until the door is shut and it is started again
+        w.mut(eid)["appliance"]["state"] = "paused"
+        C.set_if(w, eid, display="Door open")
+        return
     frac = (elapsed - delay) / max(1.0, duration)
     program = canonical(rec, machine.get("program"))
     spec = (machine.get("programs") or {}).get(machine.get("program"), {})
@@ -912,9 +931,10 @@ def _dw_complete(w, eid, *_):
                     faces[face][k] = min(C.num(faces[face][k]), C.num(soil.get(k)))
             m["soil_faces"] = faces
             m["_soil_sync"] = dict(soil)
+        burnt_off(w, item)
         contam = dict(m.get("contamination") or {}) if isinstance(m.get("contamination"), dict) else {}
-        for k in ("bacteria", "raw_meat", "biohazard"):
-            if k in contam:
+        for k in sorted(contam):
+            if k in ("bacteria", "raw_meat", "biohazard") or k.startswith("allergen_"):
                 contam[k] = C.rnd(C.num(contam[k]) * (0.02 if exp >= 0.6 and temp >= 60 else 0.5), 4)
         if contam:
             m["contamination"] = contam

@@ -372,7 +372,7 @@ def _step_active(w, ctx, g, dt):
             ("rice", rice_idle, countertop.step_rice_cooker), ("pressure", pressure_idle, countertop.step_pressure_cooker),
             ("mixer", lambda c, e: C.num((c.s["entities"][e].get("settings") or {}).get("speed")) <= 0, countertop.step_mixer),
             ("dishwasher", dishwasher_idle, dishwasher.step_dishwasher), ("grill", grill_idle, grill.step_grill),
-            ("coffee", lambda c, e: not coffee.warming(c.s, e), coffee.step_coffee_maker),
+            ("coffee", lambda c, e: not coffee.warming(c.w, e), coffee.step_coffee_maker),
             ("espresso", espresso_idle, coffee.step_espresso), ("timer", timer_idle, timers.step_timers))
     idle_cookers = []
     cooked = set()          # foods a heater's own model has stepped

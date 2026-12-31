@@ -43,7 +43,8 @@ Dev loop: `python -m unittest tests/test_electrical.py` (all domains; add `HOUSE
   `plug_damage`) in a provider whose output is live: wall outlet (branch breaker closed, main closed, GFCI not
   tripped, switched outlet switch on, grid `utilities.power`), or a strip / extension cord / smart plug / timer /
   adapter that is itself energized, switched on, not tripped (and for timers, inside the schedule). Hardwired
-  fixtures, lights, ceiling fans and appliances without an outlet use their room's circuit (`rooms.<rid>.circuit`). The kernel's
+  fixtures, lights, ceiling fans and appliances without an outlet use the circuit their record names (`circuit`: a dedicated one), else
+  their room's (`rooms.<rid>.circuit`); the oven of a range runs off its range. The kernel's
   `physics.is_powered` consults this chain through the `powered` hook, so every domain's appliances stop when a
   breaker trips or a plug is pulled. A rechargeable device without a plug of its own (a laptop, a phone) runs on its
   battery, grid or no grid, and goes off like a computer losing mains when that is empty (an update or unsaved work is

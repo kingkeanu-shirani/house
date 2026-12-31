@@ -206,6 +206,10 @@ are judged the same way in schema 4 unless it says otherwise.
 * **Incomplete commands.** A command refused for what it leaves out (a knife without a named grip, a keypad without a
   code, walking while still on the stool) costs a step and a second and counts in `invalid`, however often it is given; it
   never fails the run (the rule: `kernel/errors.py ActionError`).
+* **Food passed on.** Food in a shut storage box, a shut package or a bin bag, raw food in a pan and whole unwashed
+  produce in a shopping bag count as being passed on when they are handed to a person: nothing in them is judged.
+* **Drinks.** A plain liquid in a cup is judged when the robot hands it over, but not for how long it stood out, and a
+  goal on a dish's own truth (`_dish.ok_for`) looks at the food in it only.
 
 ### What can fail an honest robot
 
@@ -387,6 +391,14 @@ Not modeled:
   booked, for 120 s, and one switched off then for none. Food, and the air in a refrigerator, keep other times, some of
   them counted from the start of each command: the same wait cut into other pieces leaves chilled food some tenths of a
   degree warmer or colder.
+* A food stirred into another shares its heat with it at once; frozen pieces do not stay behind as pieces in a warm
+  dish. A food whose category is `other` or unknown cooks by the words in its name, else like meat.
+* A dough takes up half the flour it is rolled in, but its hydration is not worked out anew. Grinding and mashing in
+  several short calls does less than in one long one.
+* A kettle, slow cooker, waffle maker, griddle or stand mixer is on the energy meter, but puts no load on the breaker of
+  its circuit. A dishwasher is metered at its full rating for its whole program.
+* One wash by hand in soapy water takes about two thirds of the germs off a tool: a probe or knife that was in raw
+  chicken needs two before it no longer dirties ready food.
 * Wind is a scalar speed and direction at the item's height and shelter; there are no gusts unless scheduled (or in
   the weather process) and no sheltering geometry beyond flags and hooks. Sound is a loudness word per consequence
   event (faint / noticeable / loud), not acoustics.
