@@ -1042,6 +1042,21 @@ class CrateTests(unittest.TestCase):
         self.assertFalse(pet(env, "dog_1")["crated"])
         self.assertIsNone(ent(env, "crate")["occupant"])
 
+    def test_a_dog_or_cat_does_not_fit_into_a_small_animals_cage(self):
+        self.h.pet("cat_1", "cat", room="living", pos=[6, 3], behaviors={"crate_trained": 1.0})
+        self.h.c["pets"]["dog_1"]["behaviors"]["crate_trained"] = 1.0
+        self.h.add("carrier", "pet_carrier", "living", pos=[8, 3], open=True)
+        for cage in ("small_animal_cage", "bird_cage", "reptile_enclosure"):
+            self.h.add("cage", cage, "living", pos=[8, 5], open=True, occupant=None)
+            env = self.h.env("living", [7, 4])
+            near(env, "cage")
+            for animal in ("dog_1", "cat_1"):
+                self.assertIn("too small", step(env, "crate", animal, destination="cage")["message"], cage)
+            near(env, "carrier")
+            ok(self, step(env, "crate", "cat_1", destination="carrier"))
+            near(env, "cage")
+            self.assertIn("too small", step(env, "uncrate", "cat_1", destination="cage")["message"], cage)
+
     def test_crate_left_open_is_walked_out_of(self):
         env = self.h.env("living", [5, 3], hold={"right": "jar"})
         ok(self, step(env, "crate", "dog_1", destination="crate", lure="jar"))

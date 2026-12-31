@@ -372,14 +372,12 @@ def _enclose(w, pid, before, dest):
     w.mut(dest)["occupant"] = pid
 
 
-def _fits(state, pet, rec):
-    if C.species(pet) == "dog":
-        need = SIZE_RANK.get(C.size_of(pet), 2)
-        have = SIZE_RANK.get(rec.get("crate_size", "large"), 3)
-        return have >= need
-    if C.species(pet) == "cat":
-        return rec.get("category") in ("pet_crate",) or rec.get("crate_size") in ("small", "medium", "large")
-    return True
+def _require_fit(pet, pid, rec):
+    """A dog or cat goes into a crate or carrier of its size, not into a hamster's or a bird's cage."""
+    fits = C.species(pet) not in ("dog", "cat") or rec.get("category") == "pet_crate" or bool(rec.get("crate_size"))
+    if fits and C.species(pet) == "dog":
+        fits = SIZE_RANK.get(rec.get("crate_size", "large"), 3) >= SIZE_RANK.get(C.size_of(pet), 2)
+    require(fits, "The {} is too small for {}".format(rec.get("label", "crate"), pet.get("label", pid)), "precondition")
 
 
 @action("crate", params={"target": "pet", "destination": "entity", "lure": "?entity"},
@@ -405,7 +403,7 @@ def crate(ctx):
     held_in = state["entities"].get(before) or {}
     require(not held_in.get("openable") or held_in.get("open"),
             "Open the {} it is in first".format(held_in.get("label", "cage")), "precondition")
-    require(_fits(state, pet, rec), "The {} is too small for {}".format(rec.get("label", "crate"), pet.get("label", pid)), "precondition")
+    _require_fit(pet, pid, rec)
     require(C.num(pet.get("anxiety")) < 0.85, "{} is too frightened; calm it first".format(pet.get("label", pid)), "social")
     trained = C.behavior(pet, "crate_trained") >= 0.5
     lure = ctx.args.get("lure")
@@ -490,6 +488,7 @@ def uncrate(ctx):
         require(is_enclosure(drec), "That is not an enclosure", "precondition")
         require(drec.get("open"), "Open the {} first".format(drec.get("label", "cage")), "precondition")
         require(not drec.get("occupant") or drec.get("occupant") == pid, "Something is already inside", "precondition")
+        _require_fit(pet, pid, drec)
         _enclose(w, pid, crate_id, dest)
         ctx.data["seconds"] = 15.0
         C.log(w, "moved_enclosure", pet=pid, frm=crate_id, to=dest)
