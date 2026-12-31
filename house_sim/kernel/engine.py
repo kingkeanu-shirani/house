@@ -1355,7 +1355,7 @@ class HouseEnv:
                     return round(waited, 3)     # what their commands' time brought ends the wait
             while remaining > 1e-9:
                 dt = min(remaining, SUBSTEP_S) if self._coarse is None else self._coarse_dt(remaining)
-                dt = min(dt, self._till_event())
+                dt = min(dt, self._till_event(), camera_mod.till_mark(w.s))
                 if dt <= SUBSTEP_S:         # so that a periodic system finds the same house however the waits were cut
                     dt = min(dt, PERIOD_GRID_S - w.s["time_s"] % PERIOD_GRID_S)
                 self._substep(dt)

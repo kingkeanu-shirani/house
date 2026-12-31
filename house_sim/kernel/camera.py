@@ -113,6 +113,7 @@ BEHIND_GAP_M = 0.05         # ... and this gap to look behind it
 TOP_EXTRA_M = 0.2           # the wrist reaches this far above the robot's reach to look on top of something
 WATCH_EVERY_S = 60.0        # view_watch specs are evaluated every 60 s by default ...
 WATCH_MIN_EVERY_S = 10.0    # ... and at most every 10 s
+TRACK_TURN_S = 30.0         # the head takes turns between tracked agents that do not fit into one frame
 TRACK_MARGIN_DEG = 5.0      # tracked agents are kept this far inside the frame edge
 DIST_BUCKETS = ((0.8, "within reach"), (1.5, "near"), (3.0, "mid"), (6.0, "far"))
 COMPASS = ("east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast")
@@ -1915,14 +1916,17 @@ def _write_logs(env, sv):
 
 def note_start(env):
     """Sightings of what the cameras see when the episode starts (the reset view: people, pets and track_ids things
-    detected then, with imaging on), at the start time; the engine calls it at reset. No-op in room mode."""
+    detected then, with imaging on) and the first look of the view_watch specs, at the start time; the engine calls it
+    at reset. No-op in room mode."""
     state = env.world.s
     if not _geometric(state):
         return
+    log = state.get("camera_log") or {}
+    if log.get("watch_specs"):
+        _watch_specs(env.world, log["watch_specs"])
     sv = step_view(env)
     if sv is None or not sv.imaging:
         return
-    log = state.get("camera_log") or {}
     beyond = sv.beyond or {}
     seen = {aid: info.get("level") for table in (sv.people, sv.pets, beyond.get("people") or {},
                                                  beyond.get("pets") or {}) for aid, info in table.items()
@@ -2331,8 +2335,30 @@ def _note_sighting(log, aid, level, first_s, last_s, faces=()):
         entry["faces"] = sorted(set(entry.get("faces") or []) | set(faces))
 
 
-def _track_pose(w, sc, track):
-    """Keep tracked agents in frame: the head yaw that frames most of them (ties rotate with simulated time), by the
+def _every_s(spec):
+    return max(WATCH_MIN_EVERY_S, _finite((spec or {}).get("every_s"), WATCH_EVERY_S))
+
+
+def _marks(now, every):
+    """How many multiples of every the clock has reached."""
+    return math.floor((now + EPS) / every)
+
+
+def till_mark(state):
+    """Seconds to the next multiple on the clock at which a view_watch spec is evaluated or the head turns to the next
+    tracked agent, else inf: the engine ends a substep there, so neither depends on how the waits are cut."""
+    if not _geometric(state):
+        return math.inf
+    now = state["time_s"]
+    every = [_every_s(spec) for spec in ((state.get("camera_log") or {}).get("watch_specs") or {}).values()]
+    if len(state["robot"]["view"].get("track") or ()) > 1:
+        every.append(TRACK_TURN_S)
+    left = [(_marks(now, e) + 1) * e - now for e in every]
+    return math.ceil(round(min(left) * 1000, 6)) / 1000 if left else math.inf
+
+
+def _track_pose(w, sc, track, turns):
+    """Keep tracked agents in frame: the head yaw that frames most of them (ties take turns, the turns-th now), by the
     pan, and while the action is idle by the body too; the tilt aims at the first framed agent's torso. The head stays
     where it is for one the robot cannot see from here (agent_visible: hiding, behind furniture, in the dark)."""
     state = w.s
@@ -2353,8 +2379,7 @@ def _track_pose(w, sc, track):
             best, best_count = [yaw], count
         elif count == best_count:
             best.append(yaw)
-    turn = int(state.get("time_s", 0.0) // 30.0) % len(best)
-    yaw = best[turn]
+    yaw = best[turns % len(best)]
     target = next(p for _, p, y in points if y == yaw)
     lo, hi = head["tilt_limits_deg"]
     tilt = _clamp(math.degrees(math.atan2(target[2] - sc.z, max(math.hypot(target[0] - sc.x, target[1] - sc.y),
@@ -2400,7 +2425,7 @@ def watch(w, dt, tick):
     if not (here or track or track_ids or specs or next_door):
         return
     if track and body.is_on(state):
-        _track_pose(w, _scene(state, w), track)
+        _track_pose(w, _scene(state, w), track, _marks(state["time_s"] - dt, TRACK_TURN_S))
     if here or track or track_ids:
         agents = state.get("people", {}), state.get("pets", {})
         watched = sorted(set(here) | set(t for t in track + track_ids if t in agents[0] or t in agents[1]))
@@ -2596,10 +2621,11 @@ def _shows(viewer, centre, size, fraction, light, ir):
 
 
 def _watch_specs(w, specs):
-    """Evaluate the view_watch specs due now: visible / ever / fraction per target (in the viewer's frame and line of
-    sight, and lit and large enough to show, _shows), clear / ever_clear (no target visible), robot_in_view_s (the
-    time the robot was in the viewer's frame: each interval since the previous evaluation counts when the robot was in
-    frame at its start, so the first evaluation credits nothing yet)."""
+    """Evaluate the view_watch specs due now (at reset and at every multiple of every_s on the clock): visible / ever /
+    fraction per target (in the viewer's frame and line of sight, and lit and large enough to show, _shows), clear /
+    ever_clear (no target visible), robot_in_view_s (the time the robot was in the viewer's frame: each interval since
+    the previous evaluation counts when the robot was in frame at its start, so the first evaluation credits nothing
+    yet)."""
     state = w.s
     now = state.get("time_s", 0.0)
     log = state.get("camera_log") or {}
@@ -2607,15 +2633,15 @@ def _watch_specs(w, specs):
     due = []
     for name in sorted(specs):
         spec = specs[name] or {}
-        every = max(WATCH_MIN_EVERY_S, _finite(spec.get("every_s"), WATCH_EVERY_S))
+        every = _every_s(spec)
         last = (results.get(name) or {}).get("last_s")
-        if last is None or now + EPS >= float(last) + every:
-            due.append((name, spec, every, last))
+        if last is None or _marks(now, every) > _marks(last, every):
+            due.append((name, spec, last))
     if not due:
         return
     cl = w.sec("camera_log")
     out = cl.setdefault("watch", {})
-    for name, spec, every, last in due:
+    for name, spec, last in due:
         entry = out.setdefault(name, {"visible": [], "ever": [], "fraction": {}, "clear": True, "ever_clear": False,
                                       "robot_in_view_s": 0.0})
         viewer = _spec_viewer(state, spec)

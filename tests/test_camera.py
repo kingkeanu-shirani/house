@@ -1092,9 +1092,45 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(entry["visible"], ["box_1", "robot"])
         self.assertGreater(entry["robot_in_view_s"], 0.0)
         self.assertFalse(entry["ever_clear"])
-        # stage-B review (camera, low): the time is what was observed between evaluations (30 s, 60 s, 90 s: 60 s),
-        # never an interval credited ahead of time (it read 90 s with last_s at 90)
-        self.assertEqual((entry["last_s"], entry["robot_in_view_s"]), (90.0, 60.0))
+        # the time is what was observed between evaluations (at the start, 30 s, 60 s, 90 s), never an interval credited
+        # ahead of time (stage-B review: before the look at 90 s it reads 60 s)
+        self.assertEqual((entry["last_s"], entry["robot_in_view_s"]), (90.0, 90.0))
+        env.step("wait", seconds=29)
+        entry = env.world.s["camera_log"]["watch"]["door_cam"]
+        self.assertEqual((entry["last_s"], entry["robot_in_view_s"]), (90.0, 90.0))
+
+    def test_what_the_watch_logs_does_not_depend_on_how_the_waits_are_cut(self):
+        """A view_watch was evaluated, and the head took turns between two tracked people, at the first substep end
+        after the time: 62 s in view read 67 or 126 s, and one of two people got a third or half of the hour."""
+        specs = {"cam": {"viewer": {"room": "lab", "cell": [1, 1], "z": 1.5, "yaw": 45.0, "tilt": -10.0},
+                         "targets": ["robot"]}}
+        screen = {"screen_1": item("lab", size=(0.5, 2.0, 2.0), pos=[8, 0], blocks_path=True)}
+
+        def watched(parts, start, then):
+            env = env_of(screen, pos=start, camera_log={"watch_specs": specs})
+            for seconds in parts:
+                env.step("wait", seconds=seconds)
+            for cell in then:
+                env.step("walk_to", cell=cell)
+                env.step("wait", seconds=20)
+            env.step("wait", seconds=100)
+            entry = env.world.s["camera_log"]["watch"]["cam"]
+            return entry["robot_in_view_s"], entry["ever"]
+        for parts in ([62], [1] * 62, [2, 60]):
+            self.assertEqual(watched(parts, (4, 4), [[10, 1]]), (120.0, ["robot"]), parts)
+        for parts in ([110], [5] * 22, [40, 40, 30]):                       # a visit at 120 s
+            self.assertEqual(watched(parts, (10, 1), [[4, 4], [10, 1]])[1], ["robot"], parts)
+        people = {"ann": {"location": "lab", "pos": [11, 4]}, "bob": {"location": "lab", "pos": [0, 4]}}
+
+        def shared(parts):
+            env = env_of(pos=(5, 4), people=people, robot={"view": {"track": ["ann", "bob"]}})
+            for seconds in parts:
+                env.step("wait", seconds=seconds)
+            log = env.world.s["camera_log"]
+            return log["in_view_s"], log["max_gap_s"]
+        half = {"ann": 180.0, "bob": 180.0}, {"ann": 30.0, "bob": 30.0}
+        for parts in ([360], [20] * 18, [40] * 9, [45] * 8):
+            self.assertEqual(shared(parts), half, parts)
 
     def test_a_view_watch_needs_light_an_open_eye_and_enough_pixels(self):
         ann = {"person": "ann"}
