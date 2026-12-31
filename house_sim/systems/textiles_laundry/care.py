@@ -80,6 +80,7 @@ def iron(ctx):
     care = M.care(rec)
     cloth = ctx.args.get("press_cloth")
     if cloth:
+        require(cloth != target, "A garment is no press cloth for itself", "argument")
         crec = ctx.obj(cloth, touch=True)
         require(crec.get("press_cloth") or M.is_textile(crec), "That is not a press cloth", "argument")
         require(crec.get("location") in (target, board) or ctx.holding(cloth), "Lay the press cloth on the garment first")

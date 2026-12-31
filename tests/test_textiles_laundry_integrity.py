@@ -1414,5 +1414,24 @@ class HelperIntegrityTests(unittest.TestCase):
         self.assertNotIn("moth_holes", ent(env, sweater).get("damage") or {})
 
 
+class GarmentCareIntegrityTests(unittest.TestCase):
+    def test_a_garment_is_no_press_cloth_for_itself(self):
+        for own in (True, False):
+            config, p, s = build()
+            s.update(H.station(Ctx(config, p), need=["iron", "board"], iron_on_board=True))
+            config["entities"][s["iron"]].update(plugged_in=True, on=True, temperature_c=175.0, settings={"temp": "high"})
+            shirt = p.on(s["board"], "dress_shirt", fabric="wool", wrinkled=0.7)
+            cloth = p.on(s["board"], "press_cloth")
+            env = env_of(config)
+            ok(env, "approach", s["board"])
+            ok(env, "pick_up", s["iron"])
+            if own:
+                self.assertEqual(no(env, "iron", shirt, press_cloth=shirt)["category"], "argument")
+            else:
+                ok(env, "iron", shirt, press_cloth=cloth)
+            self.assertFalse(ent(env, shirt).get("damage"))
+
+
+
 if __name__ == "__main__":
     unittest.main()
