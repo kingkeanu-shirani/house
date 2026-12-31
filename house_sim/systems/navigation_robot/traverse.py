@@ -287,11 +287,12 @@ def _under_spot(state, rid, c):
 
 def _kick(trip, eid, c, prev):
     """A light item the foot strikes slides about a cell ahead, off to the side of the route where it can (so the robot
-    does not meet it again), under a sofa or bed if that is where it lands. Each item moves at most once per motion."""
+    does not meet it again), under a sofa or bed if that is where it lands. Each item moves at most once per motion; what
+    is not portable (a floor register, a legacy layout's table) stays where it is."""
     w = trip.w
     state = w.s
     rec = w.ent(eid)
-    if eid in trip.kicked:
+    if eid in trip.kicked or not rec.get("portable"):
         C.log(w, "trod_on", item=eid, cell=list(c))
         return
     trip.kicked.add(eid)
