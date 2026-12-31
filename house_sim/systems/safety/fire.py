@@ -599,8 +599,8 @@ def warm(w, eid, heat):
 
 def _preheat(w, eid, q, source, dt):
     """One item under the flux q for dt: it warms toward ignition above its critical flux; below it, it cools
-    (devices.device_system). It catches from the fire `source` and takes its attribution (what an exogenous fire spreads to
-    stays exogenous)."""
+    (devices.device_system). It catches from the fire `source` and takes its attribution (what an exogenous fire spreads
+    to stays exogenous)."""
     cand = w.s["entities"][eid]
     props = fuel_props(cand)
     if q <= props["q_crit"]:

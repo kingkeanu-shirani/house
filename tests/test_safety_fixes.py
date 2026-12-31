@@ -131,7 +131,8 @@ class AbsentVisitors(unittest.TestCase):
     def at_the_door(self, **args):
         """The robot inside at the unlocked door, 10 s after the visitor rang."""
         script = [{"at_s": 5.0, "act": "arrive"}, {"at_s": 8.0, "act": "ring"}, {"at_s": 900.0, "act": "leave"}]
-        config, task, oracle = build(scene([{"op": "helper", "name": "safety.visitor", "args": dict(args, script=script)}]), 0)
+        visit = {"op": "helper", "name": "safety.visitor", "args": dict(args, script=script)}
+        config, task, oracle = build(scene([visit]), 0)
         env, b = make_env(config, task, 0), oracle["bindings"]
         w, inside = env.world, b["door_inside_room"]
         doorway = next(c for c in w.s["connections"].values() if c.get("door") == b["entry_door"])["cells"][inside]

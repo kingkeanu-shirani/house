@@ -206,7 +206,7 @@ def _visitor_step(w, pid, act, now):
         m["pos"] = list(act.get("cell") or C.agent_cell(state, room, who=pid))
         m["activity"] = act.get("activity", "standing at the door")
         m["gone"] = False
-    # at the door the people domain's verbs find them there (answer_door, let_in, decline_visitor); at a window they do not
+    # at the door the people domain's verbs find them (answer_door, let_in, decline_visitor); at a window they do not
     m["at_door"] = _door_at(state, m.get("location")) if kind in AT_DOOR else None
     if kind in ("knock", "ring"):
         m["activity"] = "knocking" if kind == "knock" else "ringing the doorbell"

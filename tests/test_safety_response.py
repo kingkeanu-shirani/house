@@ -94,7 +94,7 @@ class SmallFlames(unittest.TestCase):
         """15 s and, an hour later, 8 s under the flame lit paper that takes 20 s; without the hour they still do."""
         for pause, burns in ((3600, False), (2, True)):
             lab = self.candle_on()
-            paper = REG.make("generic_item", "living", pos=[5, 4], label="paper garland", material="paper", mass_kg=0.02,
+            paper = REG.make("generic_item", "living", pos=[5, 4], label="garland", material="paper", mass_kg=0.02,
                              size_m=[0.5, 0.5, 0.01], mount_height_m=0.85)
             lab.edit(lambda w: w.create("paper", paper))
             lab.wait(15)
@@ -108,7 +108,7 @@ class SmallFlames(unittest.TestCase):
     def test_a_flame_on_a_turned_table_burns_where_it_stands(self):
         for rot, over_it in ((90, True), (0, False)):
             lab = self.candle_on(rot=rot)
-            paper = REG.make("generic_item", "living", pos=[4, 5], label="paper garland", material="paper", mass_kg=0.02,
+            paper = REG.make("generic_item", "living", pos=[4, 5], label="garland", material="paper", mass_kg=0.02,
                              size_m=[0.3, 0.3, 0.01], mount_height_m=0.85)
             lab.edit(lambda w: (w.create("paper", paper), w.mut("candle").update(spos=[0.9, 0.26])))
             lab.wait(60)
