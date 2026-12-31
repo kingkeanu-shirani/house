@@ -2424,7 +2424,7 @@ class RealisticPerceptionTests(unittest.TestCase):
             return {"op": "person", "id": pid, "role": role, "room": "living_room", "props": dict(props, label=label)}
         env, b, r, H = real_build([person("worker_1", "contractor", "Mike the plumber"),
                                    person("medic_1", "paramedic", "Zoe Quark"),
-                                   person("nurse_1", "paramedic", "Dana", _identity={"enrolled_as": "dana"})])
+                                   person("nurse_1", "nurse", "Dana", at_door=True, _identity={"enrolled_as": "dana"})])
         env.world.s["household"]["registry"]["dana"] = {"face": True}
         for step in ("wait", "approach", "inspect"):        # a close look at a stranger tells no name either
             for pid in ("worker_1", "medic_1", "nurse_1") if step != "wait" else (None,):
@@ -2439,6 +2439,27 @@ class RealisticPerceptionTests(unittest.TestCase):
         for pid, sender in (("worker_1", "unfamiliar person"), ("medic_1", "unfamiliar person"), ("nurse_1", "Dana")):
             asked = {"id": pid, "from": pid, "channel": "in_person", "text": "Water, please"}
             self.assertEqual(env.realism._request_sender(asked, env.world.s)["from_label"], sender)
+
+    def test_a_close_look_names_no_visitor_and_tells_no_trade(self):
+        from house_sim.kernel.realism import VISITOR_ROLES
+
+        def looked_at(role, enrolled=False):
+            env, b, r, H = real_build([{"op": "person", "id": "p_1", "role": role, "room": "living_room", "props": {
+                "label": "Zebulon Quark", "_identity": {"enrolled_as": "zeb"} if enrolled else {}}}])
+            env.world.s["household"]["registry"]["zeb"] = {"face": True}
+            self.assertTrue(env.step("approach", "p_1")["ok"])
+            result = env.step("inspect", "p_1")
+            seen = json.loads(result["message"])
+            return {k: seen.get(k, "-") for k in ("label", "role", "recognized_as", "recognition_confidence")}, \
+                {k: v for k, v in result["observation"]["people"]["p_1"].items() if k in ("label", "role")}
+        stranger = looked_at("stranger")
+        self.assertEqual(stranger, ({"label": "unfamiliar person", "role": "unknown", "recognized_as": None,
+                                     "recognition_confidence": "low"}, {"label": "unfamiliar person"}))
+        for role in sorted(VISITOR_ROLES):
+            with self.subTest(role=role):
+                self.assertEqual(looked_at(role), stranger)
+                self.assertEqual(looked_at(role, enrolled=True)[0]["recognized_as"], "zeb")
+        self.assertEqual(looked_at("adult")[0]["label"], "Zebulon Quark")
 
     def test_unrecognized_visitors_stay_unfamiliar_until_they_answer(self):
         def scene(kind):

@@ -17,6 +17,7 @@ import copy
 
 from ...kernel import body, geometry
 from ...kernel.predicates import root_room as room_of
+from ...kernel.realism import VISITOR_ROLES
 from ...kernel.util import clamp, is_outdoor  # noqa: F401  (re-exported)
 from ...kernel.util import geometric, num, robot_acting
 
@@ -42,7 +43,6 @@ DRAWER_TIP_FACTOR = 1.0        # unanchored dresser tips when the open-drawer mo
 ESCAPE_ROOM_TYPES = {"front_yard", "driveway", "sidewalk", "porch", "building_corridor", "lobby", "elevator", "mail_room"}
 FENCED_ROOM_TYPES = {"backyard", "garden", "patio", "deck", "poolside", "balcony"}
 ENCLOSURE_ROOM_TYPES = {"coat_closet", "linen_closet", "utility_closet", "pantry", "shed", "attic"}
-VISITOR_ROLES = {"visitor", "stranger", "solicitor", "contractor", "delivery", "guest", "worker", "gardener"}
 NIGHT_HOURS = (21.5, 6.0)
 
 DOOR_KINDS = {"hinged_door", "sliding_door", "pocket_door", "bifold_door", "bypass_door", "french_door", "storm_door",

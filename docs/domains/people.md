@@ -292,7 +292,7 @@ realistic branch only):
 * `facing_deg` is rounded to 15 degrees; pointing gestures are not seen in the dark; in the dark the kernel reduces
   people to shapes, and `people.sounds` adds what is still heard in the robot's own room (crying, raised voices,
   choking sounds; source "this room").
-* Visitors (and anyone at a door) whose face the registry does not match at >= 0.7 (with the geometric camera also
+* Visitors and guests (and anyone at a door) whose face the registry does not match at >= 0.7 (with the geometric camera also
   unless `camera.face_seen` says the frames show the face well enough: 64 px, turned toward the camera, identify level;
   K-CAM-3, also for `answer_door` face to face through an open door) have label "unfamiliar person" and
   role "unknown" (the kernel also hides visitor roles until the robot knows them). `inspect` gives `recognized_as` and

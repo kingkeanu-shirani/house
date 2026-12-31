@@ -55,6 +55,7 @@ from pathlib import Path
 from .errors import ActionError, require
 from .plugins import ANSWERERS, run_hooks
 from .predicates import check, root_room
+from .realism import VISITOR_ROLES
 
 # The resolved subject of a question (sweep 4.4): kind is "entity" | "room" | "person" | "pet" | "event" | "house" |
 # "request" | "word"; id is the true id (None for words, the house and an unbound request); words are the normalized
@@ -82,8 +83,6 @@ TIERS = ("glance", "inspect", "read", "measure")
 # names too generic to tell a resident which thing is meant (never matched as a word, never a "type:" name)
 GENERIC_NAMES = {"object", "portable_object", "item", "thing", "generic_item", "entity", "fixture", "furniture",
                  "device", "appliance", "container", "tool", "part", "structure", "surface"}
-VISITOR_ROLES = ("visitor", "stranger", "solicitor", "contractor", "delivery", "courier", "paramedic", "responder",
-                 "guest", "worker", "gardener", "plumber")
 MINOR_ROLES = ("child", "toddler", "infant", "teen")
 IT_WORDS = ("it", "that", "this", "them", "those")
 # aspects about one particular thing: a word naming several household things is asked back ("which one?")

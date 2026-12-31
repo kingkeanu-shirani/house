@@ -80,8 +80,10 @@ LEVELS = {"glance": GLANCE, "inspect": INSPECT, "inspected": INSPECT, "touch": T
 TIER_NEED = {"glance": GLANCE, "inspect": INSPECT, "read": READ, "measure": MEASURE}
 MISSING = object()
 HANDLE_RE = re.compile(r"^obj_[0-9a-f]{8,16}\Z")
+# people who are not of the household: the one list (dialogue, people and mechanisms import it)
 VISITOR_ROLES = {"visitor", "stranger", "solicitor", "contractor", "delivery", "guest", "worker", "gardener", "plumber",
-                 "electrician", "technician", "courier", "neighbor_unknown"}
+                 "electrician", "technician", "courier", "neighbor_unknown", "paramedic", "responder", "police",
+                 "firefighter"}
 TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 # what generated entity ids look like (type_3, dishwasher_1_basket): such a word in free text is neutralised whether or
 # not a thing with that id exists, so the agent's own words never tell which ids exist
