@@ -303,7 +303,7 @@ def _robot_follow(ctx, eid):
     options = sorted(geometry.near_cells(cells, room) - set(cells), key=lambda c: (geometry.chebyshev(c, rpos), c[1], c[0]))
     for cell in options:
         if cell not in blocked:
-            return C.walk_robot(ctx, [cell[0], cell[1]])
+            return C.walk_robot(ctx, [cell[0], cell[1]], load=eid)
     return True
 
 
@@ -768,8 +768,8 @@ def _drag_to_room(ctx, eid, dest, aid_kind):
     ctx.data["manip_noise_db"] = slide_noise_db(w, eid, "drag", aid_kind or C.foot_material(rec))
     entry = conn["cells"].get(dest) or [0, 0]
     # the robot backs through the doorway with it (the body's guard, the walk paid and framed: common.walk_robot)
-    if not C.walk_robot(ctx, entry, room=dest, connection=cid):
-        return kbody.BATTERY_CUT_TEXT.format(ctx.data["motion"]["meters"])
+    if not C.walk_robot(ctx, entry, room=dest, connection=cid, load=eid):
+        return C.cut_text(ctx)
     x0, y0 = C.floor_xy(rec)
     door_cell = conn["cells"].get(here) or [0, 0]
     floor_contact_effects(ctx, eid, here, x0, y0, door_cell[0] * C.CELL, door_cell[1] * C.CELL, "drag", aid_kind)
@@ -1143,8 +1143,8 @@ def _roll_to_room(ctx, eid, dest, on_base):
     stand = list(next((c for c in near if c not in blocked), entry))
     ctx.data["manip_noise_db"] = slide_noise_db(w, eid, "drag" if on_base else "push", None if on_base else "caster")
     # the robot wheels it through the doorway (the body's guard, the walk paid and framed: common.walk_robot)
-    if not C.walk_robot(ctx, stand, room=dest, connection=cid):
-        return kbody.BATTERY_CUT_TEXT.format(ctx.data["motion"]["meters"])
+    if not C.walk_robot(ctx, stand, room=dest, connection=cid, load=eid):
+        return C.cut_text(ctx)
     m = w.mut(eid)
     m["location"] = dest
     m["pos"] = list(cell)

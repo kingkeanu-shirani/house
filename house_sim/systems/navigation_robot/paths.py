@@ -717,14 +717,18 @@ def _near_known(ctx, entity, avoid, speed):
     """Geometric camera: go_to arrived in the room of a thing whose place the robot knows (_resolve: inspected, or a
     fixed thing on its map such as its own dock) but which its cameras cannot make out from where it stands (a dock
     plate across the room is below the detection resolution, camera.can_see), while a core approach needs the thing in
-    view. It walks by its map to a free cell beside the thing first (core walk_to, adjacent, with the go_to's avoid and
+    view. It walks by its map to the nearest free cell beside the thing first (core walk_to with the go_to's avoid and
     speed: every hazard applies), from where the approach can see it -- as a robot that knows its house does. A thing
     still not in view there is refused by the approach as before. The room camera sees the whole room: never needed."""
     room, cells = geometry.anchor(ctx.w.s, entity)
     if not cells or room != ctx.w.robot["room"]:
         return
-    cell = sorted(cells)[0]
-    args = {"action": "walk_to", "cell": [int(cell[0]), int(cell[1])], "adjacent": True}
+    from . import traverse as T
+    beside = geometry.near_cells(cells, ctx.w.s["rooms"][room]) - set(cells)
+    path = T.plan_path(ctx, room, C.cell(ctx.w.robot["pos"]), beside, avoid_kinds=avoid)
+    require(path is not None, "No clear path to it")
+    cell = path[-1] if path else ctx.w.robot["pos"]
+    args = {"action": "walk_to", "cell": [int(cell[0]), int(cell[1])]}
     if avoid:
         args["avoid"] = list(avoid)
     if speed:

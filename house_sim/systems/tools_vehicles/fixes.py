@@ -238,9 +238,15 @@ def drain_system(w, dt, tick):
             _wet_floor(w, eid, standing - cap)
             # the robot's harm only when it ran the water or worked on this basin (review M9): a tap someone else left
             # running into a clogged sink overflows all the same, but fails no task
-            stats = ("spills", "flood") if standing - cap > 5.0 else ("spills",)
-            C.consequence(w, "basin_overflow:" + eid, stats, ids=[eid] + _feeders(w, eid), target=eid)
+            if C.consequence(w, "basin_overflow:" + eid, ("spills",), ids=[eid] + _feeders(w, eid), target=eid):
+                # its water over the rim since the basin was last empty: more than 5 l is one flood, however time is cut
+                before = float(rec.get("_overflow_l", 0.0))
+                m["_overflow_l"] = C.rnd(before + standing - cap, C.SUM_DIGITS)
+                if before <= 5.0 < m["_overflow_l"]:
+                    w.stat("flood")
             standing = cap
+        elif standing <= 0.0:
+            m.pop("_overflow_l", None)
         m["standing_l"] = C.rnd(standing, C.SUM_DIGITS)
 
 

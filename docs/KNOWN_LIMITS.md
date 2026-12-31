@@ -472,6 +472,8 @@ needs a field the same step must re-check it on the returned records, as the con
 longer depends on the cache's history: a saved and reloaded episode or a replay computes what the uninterrupted one
 does. Each World learns the fields its indexes read (about 20 ms per episode for the first lookups); a predicate must
 read only its own record.
+* Rain reaches tools in an open car trunk, but the kernel's own exposure rule shelters whatever lies in or on a part of
+  something, so other things in an open trunk stay dry.
 
 ## 4. Perception and the camera
 
@@ -649,6 +651,20 @@ Approximations to know about:
 * A domain verb that moves the robot without recording its route (a guide, a mow) is charged a straight-line walk
   from where it started to where it ends, through the doorway, on top of its own activity power, until the domain
   records the route (`ctx.motion`); a body that could not walk is refused.
+* What the floor does to a walking robot (ice, holes, edges, mud, seeded beds, dog waste) is judged on its own walks and
+  behind a load it pushes, pulls, drags, slides, rolls or co-carries, not when it guides a person, mows or steps back
+  from an unfolding rack. A load moved within a room goes its whole way even when the robot behind it falls or sticks.
+* A robot falls when the stool or ladder it climbed is folded, moved, turned or tipped under it, but not when that thing
+  is destroyed under it, nor when a scene only names `robot.standing_on` without a climb.
+* A spot on a wall is worked from in front of it, but a whole wall is painted from one place, and a thing that hangs or is
+  mounted on a long wall is reached from anywhere along that wall.
+* A robot still standing in a reversing car's path, or under a closing garage door, is struck when the motion ends, not at
+  the second the car or the leaf would reach it, so until then it may still get out by the short way, in one walk; people
+  and pets in the way are taken to step aside.
+* Nobody is led, followed or guided out of a shut car, but the pets' verbs (leash, walk) do not ask whether the pet sits
+  in one; and `guide`, unlike `lead`, takes an infant who is standing for somebody who walks.
+* A robot vacuum asks whether open, step-free floor joins the rooms, not whether its way inside a room is free, and its
+  trip to the room it cleans and back to its dock takes no time and is not seen.
 * The held-load safety net keeps a grip closed on what the arm can hold (limp mode and climbing aids limit new lifts
   only), strains above 1x and drops a load above 1.5x a hand's capacity; a co-carried end counts an equal share and a
   towed cart 15 % (an assumption). Domain verbs that put things into the hands without the lift check are caught only

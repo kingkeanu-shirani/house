@@ -84,15 +84,14 @@ def _mess(w, eid, kind, amount, notes, what):
     notes.append("{} landed on the floor (no drop cloth)".format(what))
 
 
-def _hole(rec, spot):
-    holes = C.hole_list(rec)
-    if spot:
-        for h in holes:
-            if h.get("id") == spot:
-                return h
-        raise ActionError("No hole or patch called " + str(spot), "argument")
-    pending = [h for h in holes if h.get("state") not in ("painted",)]
-    require(pending, "No hole needs work there", "precondition")
+def _hole(w, eid, spot):
+    """The journaled hole of eid called spot (else the first that is not finished), which the robot must reach."""
+    from .hanging import reach_spot
+    pending = [h for h in C.hole_list(w.mut(eid)) if (h.get("id") == spot if spot else h.get("state") != "painted")]
+    require(pending, "No hole or patch called " + str(spot) if spot else "No hole needs work there",
+            "argument" if spot else "precondition")
+    if {"offset_m", "height_m"} <= set(pending[0]):
+        reach_spot(w, eid, pending[0]["offset_m"], pending[0]["height_m"])
     return pending[0]
 
 
@@ -129,7 +128,7 @@ def patch(ctx):
     require(ctx.holding(mat) or C.near_robot(w, mat, 2), "Keep the spackle within reach", "precondition")
     require(float(w.ent(mat).get("amount_l", 0.0)) > 0.005, "The spackle tub is empty", "resource")
     m = w.mut(eid)
-    h = _hole(m, ctx.args.get("spot"))
+    h = _hole(w, eid, ctx.args.get("spot"))
     _update_hole_time(w, h)
     d = float(h.get("diameter_mm", 6.0))
     require(d <= 50.0, "That hole is too big for spackle; it needs a drywall patch", "precondition")
@@ -217,7 +216,7 @@ def sand(ctx):
         m["inflation"]["sanded"] = True
         return "Roughened the rubber around the puncture"
     if C.hole_list(rec):
-        h = _hole(m, ctx.args.get("spot"))
+        h = _hole(w, eid, ctx.args.get("spot"))
         _update_hole_time(w, h)
         if h.get("state") == "filled_wet":
             h["state"] = "gouged"
@@ -342,7 +341,7 @@ def paint(ctx):
     if area == "touch_up":
         h = None
         if C.hole_list(m):
-            h = _hole(m, ctx.args.get("spot"))
+            h = _hole(w, eid, ctx.args.get("spot"))
             _update_hole_time(w, h)
         if h is not None:
             if h.get("state") == "filled_wet":
@@ -351,17 +350,20 @@ def paint(ctx):
             elif h.get("state") in ("open", "nail", "recessed", "gouged"):
                 notes.append("the hole/low spot still shows through the paint")
             if crec.get("primer"):
-                h["primed"] = h.get("state") in ("sanded", "filled") or h.get("primed", False)
+                h["primed"] = h.get("state") in ("sanded", "filled", "painted") or h.get("primed", False)
                 h["primed_at"] = now
+                h["coats"] = 0                     # the primer hides every coat under it, right or wrong
             else:
                 if h.get("coats", 0) and now - float(h.get("painted_at", 0.0)) < float(crec.get("recoat_s", 7200.0)) * 0.5:
                     h["lifted"] = True
                     notes.append("recoated too soon: the first coat lifted")
                 h["coats"] = int(h.get("coats", 0)) + 1
                 h["painted_at"] = now
-                h["color_ok"] = color_ok if h.get("color_ok", True) else False
-                h["sheen_ok"] = sheen_ok if h.get("sheen_ok", True) else False
+                h["color_ok"] = color_ok
+                h["sheen_ok"] = sheen_ok
                 h["flashing"] = not h.get("primed")
+                if not (color_ok and sheen_ok):
+                    h["primed"] = False            # one thin coat does not hide a wrong one: prime it again first
                 h["state"] = "painted" if h.get("state") == "sanded" else h.get("state")
             h["visible"] = touch_up_visible(h)
         else:
@@ -386,10 +388,16 @@ def paint(ctx):
         if last is not None and now - float(last) < float(crec.get("recoat_s", 7200.0)) * 0.5:
             m["paint_lifted"] = True
             notes.append("rolled the second coat before the first dried: it lifted")
-        coats = int(m.get("paint_coats", 0)) + (0 if crec.get("primer") else 1)
+        # the coats on top that look alike: primer, and the first right coat after a wrong one, start the count anew
+        match = color_ok and sheen_ok
+        if crec.get("primer"):
+            coats = 0
+            m.pop("paint_color_ok", None)
+        else:
+            coats = 1 + (int(m.get("paint_coats", 0)) if m.get("paint_color_ok", match) == match else 0)
+            m["paint_color_ok"] = match
         m["paint_coats"] = coats
         m["paint_coverage"] = C.rnd(1.0 - 0.25 ** coats, 4) if coats else 0.0
-        m["paint_color_ok"] = color_ok and sheen_ok and m.get("paint_color_ok", True)
         m["paint_last_coat_at"] = now
         m["paint_wet_until"] = now + 3600.0
         cm["amount_l"] = C.rnd(max(0.0, float(crec.get("amount_l", 0.95)) - need), 4)
@@ -684,8 +692,14 @@ def seal_surface(ctx):
     require(ctx.holding(can) or C.near_robot(w, can, 2), "Keep the sealer within reach", "precondition")
     crec = w.ent(can)
     require(crec.get("open") or not crec.get("openable"), "Open the can first", "precondition")
+    have = float(crec.get("amount_l", 0.0))
+    require(have > 0.005, "The can is empty", "resource")
     area = float(rec.get("area_m2", 12.0))
-    need = area / float(crec.get("coverage_m2_per_l", 6.6))
+    # a coat that stands (not washed out) but leaves places bare is gone on with; over a whole one a new one starts
+    coat = rec.get("seal") if isinstance(rec.get("seal"), dict) and not rec["seal"].get("failed") else {}
+    sealed = float(coat.get("coverage", 0.0))
+    missing = 1.0 - sealed if sealed < 1.0 else 1.0
+    need = missing * area / float(crec.get("coverage_m2_per_l", 6.6))
     m = w.mut(eid)
     notes = []
     quality = 1.0
@@ -702,11 +716,13 @@ def seal_surface(ctx):
         quality = min(quality, 0.5)
         notes.append("applied outside the label's temperature range" if ctx.realistic else
                      "applied outside the label's temperature range ({:.0f} C)".format(temp))
-    if raining(w):
+    if raining(w) and C.in_the_open(w, eid):
         quality = min(quality, 0.2)
         notes.append("applied in the rain")
-    have = float(crec.get("amount_l", 0.0))
-    coverage = C.clamp(have / need) if need > 0 else 1.0
+    done = C.clamp(have / need) if need > 0 else 1.0
+    coverage = min(1.0, sealed + missing * done)
+    if coat and missing * done < 1.0:
+        quality = min(quality, float(coat.get("quality", 1.0)))     # part of the surface still has the earlier coat
     cm = w.mut(can)
     cm["amount_l"] = C.rnd(max(0.0, have - need), 3)
     m["seal"] = {"applied_at": C.now(w), "quality": C.rnd(quality, 2), "coverage": C.rnd(coverage, 3), "cured": False, "failed": False,
@@ -719,7 +735,7 @@ def seal_surface(ctx):
     ctx.spend(60.0 * area)
     if ctx.realistic:
         # the robot sees whether the can ran dry before the end, not a coverage fraction (that would read out the can)
-        covered = "the can ran out partway" if coverage < 0.95 else "covered evenly"
+        covered = "the can ran out partway" if done < 0.95 else "covered evenly"
         return "Sealed about {:.0f} m2 ({}){}".format(area, covered, ": " + "; ".join(notes) if notes else "")
     return "Sealed {:.0f} m2 (coverage {:.0%}){}".format(area, coverage, ": " + "; ".join(notes) if notes else "")
 
@@ -789,6 +805,7 @@ def cure_system(w, dt, tick):
         if not pending and not drying and not (wet_weather and rec.get("sealable")):
             continue
         outdoor = w.s["rooms"].get(w.root_room(eid) or "", {}).get("outdoor")
+        rained_on = wet_weather and C.in_the_open(w, eid)
         m = None
         for i, h in enumerate(rec.get("holes") if holes else []):
             if isinstance(h, dict) and h.get("state") == "filled_wet" and now >= float(h.get("dry_at", 0.0)):
@@ -818,7 +835,7 @@ def cure_system(w, dt, tick):
                 m["grout"]["state"] = "failed" if grout.get("skim") else "cured"
         seal = rec.get("seal")
         if isinstance(seal, dict) and not seal.get("cured") and not seal.get("failed"):
-            if outdoor and wet_weather:
+            if rained_on:
                 m = m or w.mut(eid, cause=eid)
                 m["seal"]["failed"] = True
                 m["seal"]["quality"] = min(float(seal.get("quality", 1.0)), 0.2)
@@ -826,7 +843,7 @@ def cure_system(w, dt, tick):
             elif now - float(seal.get("applied_at", now)) >= float(seal.get("cure_s", 86400.0)):
                 m = m or w.mut(eid, cause=eid)
                 m["seal"]["cured"] = True
-        if outdoor and wet_weather and rec.get("sealable") and float(rec.get("wetness", 0.0)) < 0.9:
+        if rained_on and rec.get("sealable") and float(rec.get("wetness", 0.0)) < 0.9:
             m = m or w.mut(eid, cause=eid)
             m["wetness"] = 0.95
         elif drying:

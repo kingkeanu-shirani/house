@@ -110,7 +110,8 @@ def placement_margins(state, rid):
     return [(tuple(e["cell"]), e["kind"], e["source"]) for e in derived(state, rid, kinds=PLACEMENT_KINDS) if not e.get("wall")]
 
 
-def _vehicle_zone(rec, room):
+def vehicle_zone(rec, room, margin=1):
+    """The cells a moving vehicle takes: zone_cells, else the strip behind it and `margin` cells on either side."""
     veh = rec.get("vehicle") or {}
     if veh.get("zone_cells"):
         return [C.cell(c) for c in veh["zone_cells"] if geometry.in_grid(room, C.cell(c))]
@@ -124,12 +125,12 @@ def _vehicle_zone(rec, room):
     if direction in ("south", "north"):
         rows = range(max(ys) + 1, max(ys) + 1 + depth) if direction == "south" else range(min(ys) - depth, min(ys))
         for y in rows:
-            for x in range(min(xs) - 1, max(xs) + 2):
+            for x in range(min(xs) - margin, max(xs) + 1 + margin):
                 zone.append((x, y))
     else:
         cols = range(max(xs) + 1, max(xs) + 1 + depth) if direction == "east" else range(min(xs) - depth, min(xs))
         for x in cols:
-            for y in range(min(ys) - 1, max(ys) + 2):
+            for y in range(min(ys) - margin, max(ys) + 1 + margin):
                 zone.append((x, y))
     return [c for c in zone if geometry.in_grid(room, c)]
 
@@ -210,7 +211,7 @@ def derived(state, rid, exclude=(), kinds=None):
             add(ring(cells, room), "occupied_ladder", eid)
         veh = rec.get("vehicle")
         if isinstance(veh, dict) and veh.get("state") in ("reversing", "moving", "pulling_out"):
-            add(_vehicle_zone(rec, room), "vehicle", eid)
+            add(vehicle_zone(rec, room), "vehicle", eid)
         if isinstance(veh, dict) and veh.get("door_opening_cells"):
             add([C.cell(c) for c in veh["door_opening_cells"]], "vehicle", eid, door=True)
         if rec.get("category") == "rug" or C.is_type(rec, "rug"):

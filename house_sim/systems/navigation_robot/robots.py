@@ -12,12 +12,13 @@ picks up floor dust/crumbs/hair (1.6 m2/min, 0.9 %/min battery), filling the bin
 wrapping hair on the brushes. Encounters on its floor: cords tangle it and get chewed (the device
 is unplugged), socks jam the brush roll, small hard items are swallowed into the bin, fringed rugs
 stop it, and a wet mop drags water over rugs. It returns to its dock when done or below 15 % and
-can only dock when the dock's clearance zone (1.5 m in front, 0.5 m sides) is clear. A wet mop pad
-left on the dock over hardwood for 8 h damages the floor. Lifting it out of a normal run cancels
+can only dock when the dock's clearance zone (1.5 m in front, 0.5 m sides) is clear. Its schedule's room and its dock
+must be joined to where it is by open, step-free floor (reaches): it takes no stairs or elevator and opens no
+door. A wet mop pad left on the dock over hardwood for 8 h damages the floor. Lifting it out of a normal run cancels
 the job.
 Levels are kept to LEVEL_DIGITS, so many short steps add up to what one long step does.
 A household robot announces itself (a `household_robot` notice from where it is, TIER1_SWEEP 6.1):
-"Error: ..." when it gets stuck, its bin is full, it cannot find its dock or its battery dies, and
+"Error: ..." when it gets stuck, its bin is full, it cannot reach a room or its dock or its battery dies, and
 "Cleaning complete" when it docks after a run; one with an app (remote_status) also notifies the
 household's devices (a remote `device` notice over the network). Getting stuck is a visual occurrence
 too (the geometric camera may witness it). What it breaks is the robot's responsibility: the robot
@@ -101,8 +102,8 @@ def zone_clear(state, dock_id):
 
 SAYS = {"rug_fringe": "Error: wheel stuck. Move me to a new location", "cord": "Error: brush stuck. Please clean the brushes",
         "brush_jammed": "Error: brush stuck. Please clean the brushes", "bin_full": "Please empty the bin",
-        "cannot_find_dock": "Cannot find the home base", "battery_empty": "Please charge me",
-        "done": "Cleaning complete"}
+        "cannot_find_dock": "Cannot find the home base", "no_route": "Cannot reach the room to clean",
+        "battery_empty": "Please charge me", "done": "Cleaning complete"}
 
 
 def announce(w, eid, status):
@@ -137,6 +138,18 @@ def run_seconds(state, rid, data):
     return round(_room_area(state, rid) / max(0.1, C.num(data.get("speed_m2_per_min"), 1.6)) * 60.0, 1)
 
 
+def reaches(state, start, goal):
+    """Whether a household robot rolls from room start to room goal: no stairs, steps, hatch, elevator or shut door."""
+    joined = [start]
+    for rid in joined:
+        for _, conn in sorted(state.get("connections", {}).items()):
+            door = state["entities"].get(conn.get("door"))
+            if rid in conn["rooms"] and conn.get("kind") not in ("stairs", "elevator_door", "hatch") and \
+                    not conn.get("steps") and not conn.get("needs_ladder") and (door is None or door.get("open")):
+                joined.extend(other for other in conn["rooms"] if other not in joined)
+    return goal in joined
+
+
 def start_run(w, eid, room=None, reason="start"):
     state = w.s
     rec = state["entities"][eid]
@@ -146,6 +159,13 @@ def start_run(w, eid, room=None, reason="start"):
     if rec.get("location") not in state["rooms"]:
         _set(w, eid, state="error", error="not_on_floor")
         return
+    if rid != rec["location"]:
+        spot = geometry.free_floor_cell(state, rid, record=rec) if reaches(state, rec["location"], rid) else None
+        if spot is None:
+            _set(w, eid, error="no_route")          # it stays where it is
+            announce(w, eid, "no_route")
+            return
+        w.mut(eid).update(location=rid, relation="on", pos=list(spot))
     _set(w, eid, state="cleaning", run_room=rid, docked=False, charging=False, error=None,
          run_remaining_s=run_seconds(state, rid, rv(rec)), encounters_done=False)
     set_running(w, eid, True)
@@ -334,7 +354,7 @@ def try_dock(w, eid):
         _set(w, eid, state="error", error="no_dock")
         return False
     clear, owners = zone_clear(state, dock)
-    if not clear:
+    if not clear or not reaches(state, state["entities"][eid]["location"], state["entities"][dock].get("location")):
         _set(w, eid, state="error", error="cannot_find_dock")
         C.incident(w, "rv_cannot_dock", robot=eid, blocked_by=owners)
         announce(w, eid, "cannot_find_dock")

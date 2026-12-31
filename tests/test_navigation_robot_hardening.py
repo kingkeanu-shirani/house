@@ -477,6 +477,27 @@ class WhoWalks(unittest.TestCase):
             self.assertEqual(self.moved(role, "lead", destination="kitchen"), ("volition", False), role)
         self.assertEqual(self.moved("child", "follow"), ("volition", False))
 
+    def test_the_door_somebody_opens_on_their_way_is_not_the_robots(self):
+        def after(*steps, shut=True, **leg):
+            m = Mini()
+            m.c["entities"]["door_front"].update(open=not shut, locked=shut, lockable=True)
+            m.person("ann", "living", [3, 4], _route=[dict({"room": "front", "cell": [10, 4]}, **leg)])
+            env = m.env(pos=(5, 4))
+            for verb, target in steps:
+                ok(self, step(env, verb, target))
+            found = ledger.failures(hardened(), env.world.s, env._baseline, env.world, None)
+            return env, "house.left_open:door_front" in found
+        env, charged = after(("follow", "ann"))
+        self.assertTrue(env.world.s["entities"]["door_front"]["open"])
+        self.assertEqual([env.writes.last("door_front", f)[0] for f in ("open", "locked")], ["volition", "volition"])
+        self.assertFalse(charged)
+        env, charged = after(("follow", "ann"), shut=False, close_door=True)     # she shuts the open door behind them
+        self.assertFalse(env.world.s["entities"]["door_front"]["open"])
+        self.assertEqual(env.writes.last("door_front", "open")[0], "volition")
+        for walk in (("move", "front"), ("follow", "ann")):                # the door the robot opens stays its own
+            env, charged = after(("approach", "door_front"), ("unlock", "door_front"), ("open", "door_front"), walk)
+            self.assertEqual((env.world.s["robot"]["room"], charged), ("front", True), walk)
+
     def test_a_small_child_goes_where_it_is_led(self):
         self.assertEqual(self.moved("child", "lead", destination="kitchen"), ("robot", True))
 

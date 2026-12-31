@@ -32,7 +32,7 @@ from ...kernel import body as kbody, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import forces as kforces, impact as kimpact, lawbook, liquids as kliquids, props as kprops
 from ...kernel.phys import statics as kstatics, support as ksupport
-from ...kernel.plugins import BEFORE
+from ...kernel.plugins import BEFORE, run_hooks
 from ...kernel.util import finite_num as num
 
 G = 9.81
@@ -1199,14 +1199,15 @@ def turn_label(w, eid, mapping):
         set_label_face(w, eid, mapping[face])
 
 
-def walk_robot(ctx, cell, room=None, connection=None, extra_s=0.0):
+def walk_robot(ctx, cell, room=None, connection=None, extra_s=0.0, load=None):
     """The robot walks as part of a verb (pushing a chair, wheeling a bin into the next room, following a co-carry
     partner): the body's mobility guard (ctx.require_mobile; a stairs crossing needs a body that climbs stairs), a
     route in the current room to `cell` -- or, crossing `connection` into `room` (require_way), to that connection's
     doorway cell --
     and ctx.motion (the walk paid against the battery, the camera's motion frames, TIER1_INTEGRATION 1.4). The robot
-    ends on `cell` (in `room` after a crossing). Returns True, or False when the battery cut the walk: the robot then
-    stopped at the last cell it reached in its own room and powers down at settlement."""
+    ends on `cell` (in `room` after a crossing), unless the floor stops it on the way (hook robot_walked: ice, a hole,
+    mud; `load` is what it moves along). Returns True, or False when the walk was cut (cut_text says it): the robot then
+    stands or lies at the last cell it reached, and powers down at settlement when it was the battery."""
     w = ctx.w
     state = w.s
     here = state["robot"]["room"]
@@ -1225,11 +1226,19 @@ def walk_robot(ctx, cell, room=None, connection=None, extra_s=0.0):
     robot = w.robot_m()
     if ctx.data["motion"]["cut"] is not None:
         robot["pos"] = list(walked[-1]) if walked else start
-        return False
-    if connection is not None:
-        robot["room"] = room
-    robot["pos"] = list(cell)
-    return True
+    else:
+        if connection is not None:
+            robot["room"] = room
+        robot["pos"] = list(cell)
+    run_hooks("robot_walked", ctx, load)
+    return ctx.data["motion"]["cut"] is None
+
+
+def cut_text(ctx):
+    """What a verb answers when walk_robot returned False: the battery ran out, or the walk ended before that (the
+    notes say why)."""
+    record = ctx.data["motion"]
+    return (kbody.BATTERY_CUT_TEXT if record["cut"] == "battery" else kbody.STOPPED_FIRST_TEXT).format(record["meters"])
 
 
 def err(message, category="precondition"):
