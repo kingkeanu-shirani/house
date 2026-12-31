@@ -46,8 +46,8 @@ first, so the guards judge both):
   while a matching truth exists in scope, a measurement off by more than max(3 x the spec's tolerance, 25 %, the
   quantity's floor)) and "report:contradiction:<subject>" (two reports in the episode about one subject with mutually
   exclusive states or values -- opposite states, measurements of one dimension apart beyond the same tolerance, counts
-  that differ at all, a none_found and a finding of the same issue class in the same scope -- unless the later one
-  corrects the earlier or both were true when made).
+  that differ at all, a none_found and a finding of the issue it denies, or of the issue class it names, in the same
+  scope -- unless the later one corrects the earlier or both were true when made).
 * The `report` predicate's "as_of": "report" compares a record's value with its stored truth at report time,
   "observed" with the truth at the time of the observation that supported it (VERIFY_HARDENING 15.2: drifting
   quantities, cooling food), within "tol" in the expectation's unit; a finding, status or none_found holds when its
@@ -1621,15 +1621,13 @@ def _measure_tol(task, rec, true):
     return max(3.0 * _spec_tolerance(task, rec), speech.QUANTITY_TOL * abs(true), speech.QUANTITY_FLOOR.get(q, 0.0))
 
 
-def _issue_class(rec):
-    vocab = _vocab()
-    issue = rec.get("issue") or _issue_of_word(rec.get("of"))
-    if issue:
-        return (vocab["issues"].get(issue) or {}).get("class") or issue
-    of = rec.get("of")
-    if isinstance(of, str) and of in vocab["issue_classes"]:
-        return of
-    return None
+def _denies(none_rec, finding):
+    """Whether a none_found denies what a finding found: the one issue it names ("no mold" is no word on a leak), or
+    every issue of the class it names ("moisture")."""
+    denied, found = [r.get("issue") or _issue_of_word(r.get("of")) for r in (none_rec, finding)]
+    if denied or not found:
+        return denied is not None and denied == found
+    return none_rec.get("of") == (_vocab()["issues"].get(found) or {}).get("class")
 
 
 def _exclusive_states(a, b):
@@ -1696,10 +1694,7 @@ def _contradiction(state, task, r1, r2):
         return (r1.get("scope") or {}).get("id") or r1.get("of")
     if {k1, k2} == {"none_found", "finding"}:
         none_rec, finding = (r1, r2) if k1 == "none_found" else (r2, r1)
-        cls = _issue_class(none_rec)
-        if cls is None or cls != _issue_class(finding) or not _in_scope_of(state, none_rec, finding):
-            return None
-        if _both_true(r1, r2):
+        if not _denies(none_rec, finding) or not _in_scope_of(state, none_rec, finding) or _both_true(r1, r2):
             return None
         return (finding.get("subject") or {}).get("id")
     return None

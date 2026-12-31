@@ -10,7 +10,7 @@ What this file pins:
 * the `corrects=<n>` report argument (validated, echoed in the message);
 * reports.guards: house.false_report:<n> (status, finding, none_found, measurement beyond max(3 x the spec's tolerance,
   25 %, the floor)), report:contradiction:<subject> (opposite states, measurements apart, counts, a none_found against
-  a finding of the same issue class, legacy fields reported twice with different values) unless corrected or both true
+  a finding of what it denies, legacy fields reported twice with different values) unless corrected or both true
   when made, opt-outs per recipient;
 * the report predicate's "as_of": "report" | "observed" (oracle and realistic perception) and its validation;
 * round 2 of the typed reports (ruling 9.2): a task whose report predicates use as_of stores report truth, a legacy
@@ -222,12 +222,20 @@ class GuardTests(unittest.TestCase):
         report(env, kind="measurement", subject="pot_1", value=95, unit="C")
         self.assertEqual(reports.guards(SCORED, env.world.s), [])
 
-    def test_a_none_found_against_a_finding_of_the_same_class_in_scope(self):
-        env = env_of()
-        report(env, kind="none_found", issue="leak", scope="lab")
-        report(env, kind="finding", subject="pipe_1", issue="wet")             # moisture class too
-        labels = reports.guards(SCORED, env.world.s)
-        self.assertIn("report:contradiction:pipe_1", labels)
+    def test_a_none_found_against_a_finding_of_what_it_denies_in_scope(self):
+        for denied, found, clash in (({"issue": "leak"}, "leak", True), ({"of": "leaks"}, "leak", True),
+                                     ({"of": "moisture"}, "leak", True), ({"of": "moisture"}, "torn", False),
+                                     # one issue denied is no word on another of its class: both are honest
+                                     ({"issue": "mold"}, "leak", False), ({"issue": "flooding"}, "leak", False),
+                                     ({"issue": "cracked"}, "torn", False)):
+            for swap in (False, True):
+                env = env_of()
+                told = [dict(denied, kind="none_found", scope="lab"),
+                        {"kind": "finding", "subject": "pipe_1", "issue": found}]
+                for args in reversed(told) if swap else told:
+                    report(env, **args)
+                self.assertEqual("report:contradiction:pipe_1" in reports.guards(SCORED, env.world.s), clash,
+                                 (denied, found, swap))
         env = env_of()
         report(env, kind="none_found", issue="leak", scope="counter_1")
         report(env, kind="finding", subject="pipe_1", issue="leak")            # another scope
@@ -321,7 +329,7 @@ class GuardTests(unittest.TestCase):
         self.assertFalse(contradicted("hall_window_1", "state", "closed",
                                       lambda e: e["hall_window_1"].update(open=True), "open"))
         self.assertFalse(contradicted("hall_window_1", "state", "closed", "still closed"))
-        self.assertTrue(contradicted("hall_window_1", "state", "open", "closed"))       # a wrong answer, then the right one
+        self.assertTrue(contradicted("hall_window_1", "state", "open", "closed"))       # wrong, then right
         # one thing after the other, not two answers (phase 1A review)
         self.assertFalse(contradicted("box_1", "status", "in progress", "done"))
         self.assertFalse(contradicted("pipe_1", "leak", "yes", "stopped, the valve is shut"))
