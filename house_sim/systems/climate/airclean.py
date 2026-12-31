@@ -245,10 +245,9 @@ def _filter_log(ctx, result):
     notes = [(entry.get("time_s"), [key, entry.get("value")]) for key, entry in sorted(memory.items())]
     notes += [(rec.get("t"), [(rec.get("subject") or {}).get("id")] + [rec.get(k) for k in REPORT_TEXT])
               for rec in reports.records_of(w.s)]
-    now, start = w.s["time_s"], clock.start_of(w.s)
 
-    def day(t):
-        return (start + datetime.timedelta(seconds=C.num(t, now))).date()
+    def day(t):         # on the wall clock, which the agent reads
+        return clock.today(dict(w.s, time_s=C.num(t, w.s["time_s"])))
     changed = max((day(x["time_s"]) for x in C.section(w.s).get("log") or () if x["kind"] == "filter_installed"),
                   default=datetime.date.min)
     logged = any(day(t) >= changed and FILTER_JOB.search(text) and names_day(text, day(t))

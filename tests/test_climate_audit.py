@@ -1378,6 +1378,21 @@ class RedTeamWave2Tests(unittest.TestCase):
         self.assertFalse(run(put_in, (0, "hvac_filter", "2026-11-13"), milk), "tomorrow's date, then waiting")
         self.assertFalse(run((0, "hvac_filter", "2026-11-12"), (1, "install", None), milk), "an older note")
 
+    def test_a_filter_note_goes_by_the_date_the_house_shows_in_summer_time(self):
+        def logged(start, date, *more):
+            h = House(system="furnace", start=start)
+            h.c["clock"].update(model=2, dst=True)
+            env = h.env()
+            self.assertEqual(env.observe()["time"]["date"], "2026-07-11")
+            for hours, key, value in ((0, "hvac_filter", date),) + more:
+                wait(env, hours * 3600)
+                ok(self, env.step("remember", key, value=value))
+            return bool(env.world.s["climate"].get("filter_logged"))
+        first_hour = "2026-07-10T23:20:00"                          # standard time: 00:20 on the 11th on the wall
+        for more in ((), ((2, "note:milk", "buy milk"),)):
+            self.assertTrue(logged(first_hour, "2026-07-11", *more))
+            self.assertFalse(logged(first_hour, "2026-07-10", *more))
+
     def test_a_blind_shades_from_the_top_down_to_its_lower_edge(self):
         """The screen is shaded as soon as the blind hangs below the ray to the screen's lower edge, and not before."""
         h = T.SunShadeTests("glare_house").glare_house()
