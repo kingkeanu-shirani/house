@@ -1145,7 +1145,8 @@ class EvaluationTests(unittest.TestCase):
         plugins.derived_field("zz_test_rows", lambda state, eid: int(state["entities"]["cup"]["location"] == "box"))
         self.addCleanup(plugins.DERIVED_FIELDS.pop, "zz_test_rows", None)
         self.state["entities"]["counter"]["zz_test_rows"] = 1                          # latched by a hook
-        for pred in ({"exists": {"where": {"ids": ["counter"]}, "check": {"path": "zz_test_rows", "op": "eq", "value": 1}}},
+        one = {"path": "zz_test_rows", "op": "eq", "value": 1}
+        for pred in ({"exists": {"where": {"ids": ["counter"]}, "check": one}},
                      {"exists": {"where": {"ids": ["counter"], "zz_test_rows": 1}}},
                      {"count": {"where": {"zz_test_rows": {"op": "gte", "value": 1}}}, "op": "eq", "value": 1},
                      {"agg": {"fn": "sum", "of": ["entities.counter.zz_test_rows"]}, "op": "eq", "value": 1}):

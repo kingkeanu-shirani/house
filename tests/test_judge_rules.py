@@ -500,7 +500,8 @@ class EvaluationRules(unittest.TestCase):
             result = evaluation.evaluate(task, state, state, {}, 0)
             with self.subTest(good=good, threshold=threshold):
                 self.assertEqual((result["success"], result["rubric_score"]), (success, round(good / items, 4)))
-                self.assertEqual(dict((label, test(state)) for label, test, _ in engine.goal_items(task))["rubric"], success)
+                held = {label: test(state) for label, test, _ in engine.goal_items(task)}
+                self.assertEqual(held["rubric"], success)
 
     def test_a_goal_that_reads_a_thing_that_is_gone_is_not_met(self):
         """Every form in which a rule says that something is not so: true of a thing that was destroyed as well."""
@@ -523,7 +524,8 @@ class PredicateRules(unittest.TestCase):
     STATE = {"entities": {"cup": {"location": "shelf", "tags": ["mug", "blue"], "type": "cup", "label": "blue cup"},
                           "shelf": {"location": "kitchen", "tags": [], "type": "shelf"},
                           "lamp": {"location": "hall", "tags": ["light"], "type": "lamp"}},
-             "rooms": {"kitchen": {}, "hall": {}}, "people": {"ann": {}}, "pets": {}, "list": ["a", "b"], "word": "kitchen_sink", "tenths": 0.4}
+             "rooms": {"kitchen": {}, "hall": {}}, "people": {"ann": {}}, "pets": {},
+             "list": ["a", "b"], "word": "kitchen_sink", "tenths": 0.4}
 
     def test_a_selector_takes_only_what_it_names(self):
         for where, found in (({"room": "kitchen"}, ["cup", "shelf"]), ({"room": "hall"}, ["lamp"]),
