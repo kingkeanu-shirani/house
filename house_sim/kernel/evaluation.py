@@ -744,6 +744,8 @@ def evaluate(task, state, baseline, milestones, steps, world=None, temporal=None
             successes = [record["success"] for record in phase_records if record.get("scored", True)]
             failures.extend("phase_failed:" + record["id"] for record in phase_records
                             if record.get("ended") and record.get("scored", True) and not record["success"])
+            failures.extend(label for record in phase_records if record.get("end_reason") is None
+                            for label in record["failures"])        # the phase under way: its own labels
             failures.extend("phase_not_started:" + record["id"] for record in phase_records
                             if record.get("end_reason") == "not_started" and record.get("scored", True))
         elif hard:

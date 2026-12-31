@@ -266,6 +266,8 @@ request record says `gesture_dropped`). Specs without `request` (schema 2) post 
 * End (`ends`): `"done"` (the harness calls `env.phase_done()` when the agent declares done with phases left; plans
   use `{"phase_done": true}`), `{"at_s": N}` after the phase start or `{"when": P}` (both checked at every substep
   boundary); a phase that exceeds its budget (steps or time) ends as failed at the end of that step.
+* Labels: a phase that ended without success is `phase_failed:<id>`; one still under way when the episode is evaluated
+  gives its own labels (`never:<id>/<label>`, `deadline:<id>/<name>`, ...). A phase's deadline runs until the phase ends.
 * Gap: `env.phase_done()` runs it at once: the robot is parked on its dock first when `robot` is `"dock"` (only with
   empty hands and not fallen; logged `phase_relocate`), then an idle advance of `gap_s` with every system, auto standing orders and
   the gap's `events` (`at_gap_s` after the gap start). A phase that ended inside a wait has its gap run at the end of

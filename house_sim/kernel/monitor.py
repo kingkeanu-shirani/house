@@ -1300,8 +1300,8 @@ class Monitor(object):
 
     def missed_deadlines(self, state, phase=None):
         """Labels of the extended / phase deadlines that failed: their milestone reached after the limit, or not
-        reached once the time is past it."""
-        now = float(state.get("time_s", 0.0))
+        reached once the time is past it (a phase that has ended: the time of its end)."""
+        now = min(float(state.get("time_s", 0.0)), (self.phase_times.get(phase) or {}).get("end", float("inf")))
         out = []
         for entry in self.entries["deadlines"]:
             if entry["phase"] != phase:
@@ -1313,7 +1313,7 @@ class Monitor(object):
             if limit is None:
                 continue
             reached = self.milestones.get(entry["name"])
-            if (reached is None and now > limit + EPS) or (reached is not None and reached["time_s"] > limit + EPS):
+            if min(now, reached["time_s"] if reached else now) > limit + EPS:
                 out.append(entry["label"])
         return out
 

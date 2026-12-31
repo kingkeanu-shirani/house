@@ -118,6 +118,37 @@ class TwoPhaseTests(unittest.TestCase):
         self.assertIn("phase_failed:p1", result["failures"])
         self.assertEqual(result["decided"], "fail")
 
+    def test_the_phase_under_way_says_why_it_fails(self):
+        spec = copy.deepcopy(SPEC)
+        spec["phases"][1].update(milestones={"early": said("two")}, deadlines={"early": 60},
+                                 never=[{"pred": said("three"), "label": "no_three"}])
+        for words, wait, failures in (("two", 0, []), ("two", 100, ["deadline:p2/early"]),
+                                      ("three", 0, ["never:p2/no_three"])):
+            env, _, _ = episode_env(spec)
+            env.step("announce", text="one")
+            env.phase_done()
+            if wait:
+                env.step("wait", seconds=wait)
+            env.step("announce", text=words)
+            env.step("announce", text="two")
+            for result in (env.evaluate(), env.finish()):       # p2 was never declared done
+                self.assertEqual((result["success"], result["failures"]), (not failures, failures))
+
+    def test_a_phases_deadline_ends_with_the_phase(self):
+        """p1 ended well without its milestone: neither the hours after it nor the milestone reached then break it."""
+        spec = copy.deepcopy(SPEC)
+        spec["milestones"] = {"two": said("two")}
+        spec["phases"][0].update(milestones={"early": said("early")}, deadlines={"early": 600, "two": 600})
+        for wait, success in ((0, True), (700, False)):
+            env, _, _ = episode_env(spec)
+            if wait:
+                env.step("wait", seconds=wait)
+            for text in ("one", "two"):
+                env.step("announce", text=text)
+                env.phase_done()
+                self.assertEqual(env.evaluate()["decided"], None if success else "fail")
+            self.assertEqual(env.evaluate()["success"], success)
+
     def test_phase_questions_count_only_inside_their_window(self):
         env, _, _ = episode_env()
         env.world.begin()
