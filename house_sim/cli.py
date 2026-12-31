@@ -303,6 +303,8 @@ def main(argv=None):
             env = HouseEnv(config, task, args.seed, camera=args.camera)
         elif args.scenario:
             bundle = json.loads(Path(args.scenario).read_text(encoding="utf-8"))
+            if not isinstance(bundle, dict) or not {"world", "task"} <= set(bundle):
+                raise ValueError('Not a scenario: it is a JSON object {"world": ..., "task": ...}')
             env = HouseEnv(bundle["world"], bundle["task"], args.seed, camera=args.camera)
         elif args.house:
             env = HouseEnv(json.loads(Path(args.house).read_text(encoding="utf-8")), seed=args.seed, camera=args.camera)

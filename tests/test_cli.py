@@ -135,6 +135,19 @@ class QuickStartTests(unittest.TestCase):
         self.assertIn("evaluation", result)
 
 
+class WrongFileTests(unittest.TestCase):
+    def test_a_file_of_another_kind_is_said_to_be_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "file.json"
+            for option, message in (("--load-state", "Not a saved state"), ("--scenario", "Not a scenario")):
+                for text in ("[]", "{}", '"state"', '{"payload": [], "world": {}}'):
+                    path.write_text(text, encoding="utf-8")
+                    with self.subTest(option, text=text), contextlib.redirect_stderr(io.StringIO()) as said:
+                        with self.assertRaises(SystemExit):
+                            cli.main([option, str(path), "--headless", str(path)])
+                        self.assertIn(message, said.getvalue())
+
+
 class CheckFileTests(unittest.TestCase):
     def test_a_file_without_specs_is_no_pass(self):
         """A misspelt "specs" key verified nothing and exited 0."""

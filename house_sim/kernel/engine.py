@@ -2125,7 +2125,9 @@ class HouseEnv:
         which must match); without it an env saved with one raises IdleMissing on evaluation until env.idle is set.
         Passing one for a snapshot saved without one is a ValueError."""
         envelope = json.loads(Path(path).read_text(encoding="utf-8"))
-        payload = envelope["payload"]
+        payload = envelope.get("payload") if isinstance(envelope, dict) else None
+        if not isinstance(payload, dict):
+            raise ValueError("Not a saved state")
         if envelope.get("sha256") != digest(payload, allow_nan=True) or payload.get("format") != "house-state-v2":
             raise ValueError("Corrupt or unsupported state file")
         env = cls(payload["initial"], payload["task"], payload["seed"], payload["sensors"], perception=payload.get("perception"),
