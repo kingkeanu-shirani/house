@@ -49,7 +49,8 @@ on over the network from any room (`set` through its app, `print`; a handler nam
 `ctx.data["reached_unseen"]`), and one about a person reached over a remote channel. `look` and `face` at a thing out of
 sight aim where the robot last saw it (its memory, `camera.last_seen_point`), whether it is still there or not; at one it
 never saw they are refused, unless it is a fixture of the room's map. `raw_message` (the task runner's
-privileged results) keeps the guard's own words.
+privileged results) keeps the guard's own words. `undo` refuses because something has changed since only for what the
+robot perceives and for its own state; for the rest it is the inverse command, answered as if the robot had typed it.
 
 **The episode nonce** (review H8 / I5). An agent harness gives every episode a secret nonce in its task
 (`task["episode_nonce"]`, any non-empty string; `realism.new_nonce()` makes one). It is mixed into the handle salt and

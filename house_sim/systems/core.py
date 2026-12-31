@@ -2561,7 +2561,16 @@ def undo(ctx):
     require(bool(env._undo), "No reversible action to undo")
     record = env._undo[-1]
     state = ctx.w.s
-    require(all(get_path(state, d["path"]) == d["after"] for d in record["changes"] if d.get("after_exists", True)),
+
+    def known(path):
+        # realistic perception: that something out of view changed again is not told; there the undo is the inverse
+        # command and no more, answered as if the robot had typed it
+        kind, name = (path.split(".") + [""])[:2]
+        return not ctx.realistic or kind == "robot" or \
+            (name == state["robot"]["room"] if kind == "rooms" else env.perception.visible(state, name))
+
+    require(all(get_path(state, d["path"]) == d["after"] for d in record["changes"]
+                if d.get("after_exists", True) and known(d["path"])),
             "State changed since that action; undo would overwrite newer changes")
     inverse = copy.deepcopy(record["inverse"])
     env.perform(inverse, ctx)

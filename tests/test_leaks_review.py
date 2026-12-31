@@ -479,6 +479,26 @@ class RefusalTests(unittest.TestCase):
                                    for name in ("cat_1", "cat_9"))
                 self.assertEqual(hidden, unknown, (camera_mode, verb))
 
+    def test_an_undo_from_another_room_does_not_tell_what_changed_there(self):
+        box = {"box_1": thing(pos=[2, 1], size=(0.4, 0.4, 0.4), label="box", openable=True, open=False)}
+
+        def undone(camera_mode, come_back, **change):
+            env = env_of(box, camera_mode)
+            env.observe()
+            box_1 = env.realism.handles.handle("box_1")
+            self.assertTrue(env.step("open", box_1)["ok"] and env.step("go_to", "hall")["ok"])
+            env.world.s["entities"]["box_1"].update(change)
+            if come_back:
+                self.assertTrue(env.step("go_to", "lab")["ok"] and env.step("approach", box_1)["ok"])
+            result = env.step("undo")
+            return result["ok"], result["category"], result["message"]
+        for camera_mode in self.MODES:
+            with self.subTest(camera=camera_mode):
+                away = [undone(camera_mode, False, **change) for change in ({}, {"open": False})]
+                self.assertEqual(away, [(False, "perception", "That is not visible here")] * 2)
+                self.assertEqual(undone(camera_mode, True), (True, "", "Undid: close"))
+                self.assertIn("State changed since that action", undone(camera_mode, True, open=False)[2])
+
     def test_a_thing_turned_toward_a_hidden_pet_does_not_tell_where_it_is(self):
         table = {"table_1": thing(pos=[3, 1], size=(0.6, 0.6, 0.7), label="table", surface=True, accepts_items=True)}
         for name, spot in (("cup_1", [0.1, 0.1]), ("cup_2", [0.4, 0.4])):
