@@ -823,6 +823,24 @@ class ModeTests(BodyTestCase):
         low = make({"battery": 0.05}, perception="realistic")
         self.assertEqual(low.step("_t_work")["message"], body.ENERGY_TEXT)
 
+    def test_a_command_lasts_as_long_in_an_auto_order_as_in_a_step(self):
+        def work(ctx):
+            ctx.spend(0.7)
+            return "worked"
+        self.register("_t_computed", work, duration=lambda ctx: 16.35)
+        self.register("_t_declared", work, duration=2.5)
+        for perception, name, lasts in (("oracle", "_t_computed", 17.05), ("realistic", "_t_computed", 17.0),
+                                        ("oracle", "_t_declared", 3.2), ("realistic", "_t_declared", 3.5)):
+            with self.subTest(perception, name=name):
+                env = make(perception=perception)
+                env.step(name)
+                self.assertAlmostEqual(env.world.s["time_s"], lasts, places=6)
+                env = make(perception=perception)
+                env.step("watch", condition={"path": "time_s", "op": "gte", "value": 0}, commands=[{"action": name}],
+                         mode="auto")
+                message = env.step("wait", seconds=1)["message"]
+                self.assertTrue(message.startswith("Waited {:g} s | ".format(lasts)), message)
+
     def test_a_cut_walk_is_framed_by_the_geometric_camera(self):
         env = make({"battery": battery_for(8.0)}, camera="geometric")
         self.assertTrue(env.step("move", "kitchen")["ok"])

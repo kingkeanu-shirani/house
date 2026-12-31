@@ -895,8 +895,24 @@ class HouseEnv:
             if parent_ctx is not None or body.is_on(w.s):
                 raise
             # an auto order's command that ran the pack flat commits what happened before, as a step does
-            result, spent = "Powered down partway: " + str(exc), ctx.extra_time
+            result, spent = "Powered down partway: " + str(exc), self._shown_seconds(ctx.extra_time)
         return result, ctx, spent
+
+    def _shown_seconds(self, seconds):
+        """Computed time as a command spends it: whole seconds in realistic perception, so no hidden quantity behind it
+        (mass, liters, identity) can be read off the clock below one second -- not even by offsetting the clock with
+        actions of known fractional duration."""
+        return seconds if self.realism is None else whole_seconds(max(0.0, float(seconds)))
+
+    def _command_seconds(self, ctx):
+        """How long a command takes, a step's or an auto order's: its duration and the time its handler added; the
+        computed parts are _shown_seconds, a declared constant duration stays as it is."""
+        spec = ctx.spec
+        base = self._shown_seconds(spec.duration(ctx)) if callable(spec.duration) else float(spec.duration)
+        seconds = max(0.0, base + self._shown_seconds(ctx.extra_time))
+        # careful speed (TIER1_EMBODIMENT 4.9, M5): only the action's own seconds take longer (its nested leaves took
+        # theirs), and not at all for a duration that comes from the walking speed (timing="speed")
+        return body.careful_seconds(self.world.s, spec, seconds, self._shown_seconds(ctx.nested_s))
 
     def _leaf_body(self, ctx, parent_ctx):
         """The leaf's hooks, handler, time and energy: (result, seconds)."""
@@ -909,11 +925,14 @@ class HouseEnv:
         result = body.motion_result(ctx, result)    # a battery-cut message a domain's stop made false
         body.unrecorded_motion(ctx)     # a domain verb that moved the robot without ctx.motion still walked
         camera_mod.note_action(ctx)     # motion frames of a leaf that moved the robot (geometric mode)
-        seconds = spec.duration(ctx) if callable(spec.duration) else float(spec.duration)
+        if parent_ctx is None:
+            spent = self._command_seconds(ctx)      # an auto order's command: its time shows in the wait's
+        else:
+            # a nested leaf at careful speed takes longer for its own seconds too (body.careful_seconds); its parent
+            # adds the result as nested time and never multiplies it again
+            seconds = spec.duration(ctx) if callable(spec.duration) else float(spec.duration)
+            spent = body.careful_seconds(w.s, spec, seconds + ctx.extra_time, ctx.nested_s)
         body.quiet_guard(w.s, spec, ctx)
-        # a nested leaf at careful speed takes longer for its own seconds too (body.careful_seconds); its parent adds
-        # the result as nested time and never multiplies it again
-        spent = body.careful_seconds(w.s, spec, seconds + ctx.extra_time, ctx.nested_s)
         body.settle_energy(w, ctx, max(0.0, spent - ctx.nested_s), hold_check=body.HOLD_SAFETY_NET)
         self._robot_sound(ctx)
         if parent_ctx is not None:
@@ -1063,23 +1082,7 @@ class HouseEnv:
             result = body.motion_result(ctx, result)
             body.unrecorded_motion(ctx)     # a domain verb that moved the robot without ctx.motion still walked
             camera_mod.note_action(ctx)     # motion frames of any action that moved the robot (geometric mode)
-            if self.realism is not None:
-                # realistic perception: the computed parts of a step's duration (a duration function, time a handler
-                # added) last whole seconds, so no hidden quantity behind them (mass, liters, identity) can be read off
-                # the clock below one second -- not even by offsetting the clock with actions of known fractional
-                # duration; declared constant durations stay as they are
-                base = spec.duration(ctx) if callable(spec.duration) else float(spec.duration)
-                if callable(spec.duration):
-                    base = whole_seconds(max(0.0, float(base)))
-                seconds = base + whole_seconds(max(0.0, float(ctx.extra_time)))
-            else:
-                seconds = (spec.duration(ctx) if callable(spec.duration) else float(spec.duration)) + ctx.extra_time
-            seconds = max(0.0, seconds)
-            # careful speed (TIER1_EMBODIMENT 4.9, M5): only the action's own seconds take longer (its nested leaves
-            # took theirs), and not at all for a duration that comes from the walking speed (timing="speed"); in
-            # realistic perception the nested part counts in whole seconds, as the step's computed time does
-            nested = ctx.nested_s if self.realism is None else whole_seconds(max(0.0, float(ctx.nested_s)))
-            seconds = body.careful_seconds(state, spec, seconds, nested)
+            seconds = self._command_seconds(ctx)
             body.quiet_guard(state, spec, ctx)      # quiet mode: a noise_db computed from the action (fn(ctx))
             if spec.idle:
                 self._advance_mode = "idle"         # wait: the body system integrates the idle drain
@@ -1119,7 +1122,7 @@ class HouseEnv:
                 settle.settle(self, "action", ctx)
                 ok, category = True, ""
                 # the nested leaves' time (realistic perception: whole seconds, as computed durations are)
-                seconds = ctx.extra_time if self.realism is None else whole_seconds(max(0.0, float(ctx.extra_time)))
+                seconds = self._shown_seconds(ctx.extra_time)
                 w.log_writes()
                 self._monitor.sample(self, "action", at=state["time_s"] + seconds)
                 message = _with_notes("Powered down partway: " + str(exc), ctx.notes)
