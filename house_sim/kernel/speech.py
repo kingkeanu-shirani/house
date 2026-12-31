@@ -294,7 +294,7 @@ def tokenize(text):
     """The utterance's tokens (Tok: word, start, end in the original text): lower case, curly quotes straightened,
     "a.m." / "p.m." as am / pm, contractions split ("isnt" too), a possessive 's dropped, "cannot" as can + not, a
     qualifier in parentheses after a name left out ("the hook (3 lb)", "the mat (driver)"), one that says
-    where a thing is read like the words without them ("the switch (by the hall doorway)"), other parentheses as commas."""
+    where a thing is read like the words without them ("the switch (by the hall doorway)"), others as commas."""
     raw = str(text or "")
     low = said_back(_lower(raw).replace("\u2019", "'").replace("\u2018", "'"))
     low = re.sub(r"(?<![a-z0-9])'(?=[a-z0-9])", " ", low)       # an opening quote: "the 'garage door'"
