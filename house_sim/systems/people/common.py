@@ -16,6 +16,7 @@ effective speed, speech, quiet mode), whether a person's speech reaches the robo
 (robot_voice), and times of day are the household's wall clock (clock.wall: daylight saving time once the generator
 sets clock.dst).
 """
+import datetime
 import math
 import re
 
@@ -283,8 +284,9 @@ def in_window(state, start, end, now=None):
     return a <= now < b if a <= b else (now >= a or now < b)
 
 
-def weekday(state):
-    return wall(state).strftime("%A")
+def weekday(state, ago=0):
+    """The name of today, or of the day `ago` days before."""
+    return (wall(state) - datetime.timedelta(days=ago)).strftime("%A")
 
 
 def minute_and_weekday(state):

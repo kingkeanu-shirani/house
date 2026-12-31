@@ -1933,6 +1933,16 @@ class ClockTests(unittest.TestCase):
             state["time_s"] = 60 * minute
             self.assertEqual((C.minute_of_day(state), C.minute_and_weekday(state)), (minute, (minute, "Friday")))
 
+    def test_a_night_with_weekdays_lasts_until_its_morning(self):
+        """Monday's night ended at midnight, when it was Tuesday."""
+        plan = {"follow_schedule": True, "schedule": [{"from": "22:00", "to": "06:30", "activity": "sleeping",
+                                                       "days": ["Monday"]}]}
+        for start, awake in (("05T23:50:00", False), ("06T06:20:00", True), ("06T22:10:00", True), ("05T05:00:00", True)):
+            env, b, r = build([LIVING, {"op": "set", "target": "resident_1", "props": plan}], residents=ADULTS2,
+                              start="2026-10-" + start)
+            ok(self, env, "wait", seconds=1200)
+            self.assertEqual(person(env, "resident_1")["awake"], awake, start)
+
     def test_a_wake_a_quarter_of_an_hour_early_is_still_the_one_asked_for(self):
         for start, wanted in (("08:10:00", True), ("08:09:00", False), ("08:11:00", True)):
             env, b, r = build([{"op": "helper", "name": "people.sleeper",
