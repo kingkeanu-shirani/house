@@ -742,6 +742,16 @@ class Houses(unittest.TestCase):
         day, _ = self.houses["s0"]
         self.assertTrue(all(p["awake"] and not p.get("in_bed") for p in day["people"].values() if p["role"] != "infant"))
 
+    def test_children_who_share_a_bedroom_with_two_beds_have_one_each(self):
+        config, _ = generated(3004, residents={"composition": "couple_with_children"}, bedrooms=2, start="2026-06-02T06:20:00")
+        people, entities = config["people"], config["entities"]
+        self.assertEqual(people["child_1"]["home_room"], people["child_2"]["home_room"])
+        beds = [people[pid]["in_bed"] for pid in ("child_1", "child_2")]
+        self.assertEqual(len(set(beds)), 2, beds)
+        for pid, bed in zip(("child_1", "child_2"), beds):
+            self.assertIn(tuple(people[pid]["pos"]), geometry.footprint(entities[bed]))
+        self.assertEqual(people["resident_1"]["in_bed"], people["resident_2"]["in_bed"])       # the parents share theirs
+
     def test_an_unfurnished_house_has_nobody_asleep_without_a_bed(self):
         config = generator._generate(7, gen=2, furnish=False, start="2026-01-14T03:00:00", region="ca")
         self.assertTrue(config["people"])

@@ -398,6 +398,7 @@ def residents(config, rng, opts, registry):
                           and "crib" in [config["entities"][e].get("type")] + list(config["entities"][e].get("is_a", ())))
         else:
             beds = idx.find(home, ("bed",), where=lambda rec: rec.get("type") != "crib" and rec.get("location") == home)
+            beds = sorted(beds, key=lambda b: sum(other.get("in_bed") == b for other in people.values()))   # an empty one first
         cell, bed = None, None
         for bed in beds:
             room = idx.room_of(bed)
