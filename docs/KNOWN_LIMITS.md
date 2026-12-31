@@ -603,8 +603,11 @@ read only its own record.
 * A field no table gives a tier shows on inspection (about 700 fields of generated houses have none): the ones that told
   what no look can tell were found by a review, not by a rule, so another may be among them. A closed treat jar still
   shows how many treats it holds.
-* A visitor whose role the kernel counts as a stranger's (delivery, contractor, guest) stays an "unfamiliar person" in the
-  observation and in the robot's memory even when a close look recognized the face.
+* A visitor whose role the kernel counts as a stranger's (delivery, contractor, guest, paramedic) stays an "unfamiliar person" in the
+  observation and in the robot's memory even when a close look recognized the face. One glimpsed only through a doorway
+  is not remembered: out of that view their id is answered like one nobody has.
+* An `undo` whose inverse is `uninstall` of a dishwasher filter says from another room whether the bottom rack is in the
+  way.
 * Soil that was under something when the robot inspected the surface shows kind by kind, as if it had been inspected, once
   the thing is taken away, also from a distance.
 * The robot remembers a value that has changed since it looked, but not a field that has gone from the thing's record
