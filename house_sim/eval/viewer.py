@@ -79,6 +79,7 @@ DEV_SEEDS_FALLBACK = (0, 1, 2, 41, 97)     # splits.DEV_SEEDS / tasks.verify.SEE
 TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
+MAX_RUN_ON_S = 604800.0     # one week, as for the longest single wait; the longest budget of a spec is 64 hours
 MAX_DIFFS = 24              # diff rows kept per step (most relevant first)
 MAX_ROOM_ENTITIES = 400     # entities kept per room frame (direct children first, then nested)
 MSG_CHARS = 600
@@ -1600,6 +1601,21 @@ def _live_env(episode, warnings, trace=True):
     return env
 
 
+def _refuse_endless(episode):
+    """ViewerError when the house would run on for more than MAX_RUN_ON_S after the episode's end (HouseEnv.finish, the
+    idle run): a replay file says itself for how long, so a broken or forged number would never come to an end."""
+    finishes = [r["finish"] for r in episode["records"] if r.get("finish")]
+    if not finishes and not _harness_judged(episode):
+        return
+    task = episode.get("task") or {}
+    asked = [task.get("time_budget_s", 7200), -(episode.get("start_state") or {}).get("time_s", 0)]
+    asked += [(task.get("hardening") or {}).get(key, 0) for key in ("settle_s", "lookahead_s")]
+    asked += [finish.get("run_on_s") or 0 for finish in finishes if isinstance(finish, dict)]
+    if not all(float(seconds) <= MAX_RUN_ON_S for seconds in asked):        # not a number is no limit either
+        raise ViewerError("the source asks for more than {:g} s after the episode's end (its time budget?)".format(
+            MAX_RUN_ON_S))
+
+
 def _harness_judged(episode):
     """Whether the page ends with the harness's verdict (_verdict): a command log, an episode with its declared end
     (a schema-4 one always has it), or a replay whose observations were recorded, as the harness and the verifier
@@ -1671,6 +1687,7 @@ def build_viewer_data(source, view="both", private=False, verify_spec=False):
     records = episode["records"]
     have_changes = bool(records) and all(isinstance(r.get("changes"), list) for r in records) and episode.get("start_state") is not None
 
+    _refuse_endless(episode)
     env, live, state, recon = None, False, None, None
     try:
         env = _live_env(episode, warnings, trace=not have_changes)   # recorded changes make the re-run's trace redundant

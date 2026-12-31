@@ -9,8 +9,8 @@ python -m house_sim --viewer SOURCE [--out PATH] [--view both|oracle|perceived] 
 python tools/export_viewer.py SOURCE [--out PATH] [...]          # same thing (thin wrapper)
 ```
 
-The command writes the page and prints its path. Exit codes: 0 written, 1 unusable source, 2 test-split episode
-refused (see below).
+The command writes the page and prints its path. Exit codes: 0 written, 1 unusable source (malformed, or one that asks
+the house to run on for more than a week after the episode's end), 2 test-split episode refused (see below).
 
 ```python
 from house_sim.eval.viewer import export_viewer, extract_data
