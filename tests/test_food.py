@@ -473,6 +473,17 @@ class Batter(unittest.TestCase):
         self.assertIn("room", second["message"])
         self.assertIn(b["d1"], env.world.s["entities"])
 
+    def test_dough_goes_onto_a_sheet_of_foil_that_lines_the_tray(self):
+        """What the robot tears off a roll carries no liner mark: it is flat, and that is what counts."""
+        env, b, r = scene([
+            {"op": "spawn", "var": "tray", "type": "baking_sheet", "on": "{counter2}"},
+            {"op": "spawn", "var": "foil", "type": "generic_item", "on": "{tray}",
+             "props": {"category": "sheet", "wrap_material": "foil", "size_m": [0.4, 0.3, 0.001], "mass_kg": 0.01}},
+            {"op": "spawn", "var": "dough", "type": "cookie_dough", "on": "{counter}"}])
+        r.skill("approach", target=b["tray"])
+        res = step(env, "shape", b["dough"], b["tray"], form="balls", count=6)
+        self.assertTrue(res["ok"], res["message"])
+
 
 class Measuring(unittest.TestCase):
     def _flour_scene(self):

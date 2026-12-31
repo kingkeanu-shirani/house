@@ -506,9 +506,10 @@ def shape(ctx):
     weights = [g * scale_fix for g in weights]
     spacing = float(ctx.args["spacing_mm"]) / 1000.0
     sw, sd = (drec.get("surface_size_m") or (drec.get("size_m") or [0.4, 0.3])[:2])[:2]
-    # what lies there already keeps its place (a sheet of parchment is no obstacle)
+    # what lies there already keeps its place (a flat sheet of parchment or foil is no obstacle)
     there = [e for e in geometry.surface_items(w.s, dest)
-             if e != eid and w.ent(e).get("spos") is not None and not w.ent(e).get("liner")]
+             if e != eid and w.ent(e).get("spos") is not None and
+             (M.food(w.ent(e)) or (w.ent(e).get("size_m") or [0.1, 0.1, 0.1])[2] > 0.002)]
     taken = [(w.ent(e)["spos"], geometry.footprint_m(w.ent(e))) for e in there]
     pieces = []
     x, y = 0.01, 0.01
