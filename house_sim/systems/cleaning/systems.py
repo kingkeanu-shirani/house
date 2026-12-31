@@ -34,6 +34,9 @@ def _face_soil_for(w, eid, face):
     return S.face_soil(rec, face) if face not in ("all",) else S.soil_dict(rec)
 
 
+STEP_PLACES = 8         # of a level that changes a little in every tick: at 4 a tick of 1 s would change nothing
+
+
 def _set_face_kind(w, eid, face, kind, level):
     if S.stain_set(w.ent(eid), kind):
         return
@@ -44,12 +47,12 @@ def _set_face_kind(w, eid, face, kind, level):
         for f in sorted(w.ent(eid).get("soil_faces") or {}):
             part = S.mut_face(w, eid, f)
             if kind in part:
-                part[kind] = S.rnd(min(part[kind], level))
+                part[kind] = S.rnd(min(part[kind], level), STEP_PLACES)
         S.sync(w, eid)
         return
     else:
         part = S.mut_face(w, eid, face)
-    part[kind] = S.rnd(level)
+    part[kind] = S.rnd(level, STEP_PLACES)
     S.sync(w, eid)
 
 
@@ -746,11 +749,11 @@ def spills(w, dt, tick):
         if rec.get("on_carpet"):
             # liquid wicks down into the pad (no longer blot-able) over ~20 min; what is still in the pile can be blotted
             soak = min(liters, liters * dt / 1200.0)
-            m["soaked_l"] = S.rnd(float(m.get("soaked_l", 0.0)) + soak, 4)
+            m["soaked_l"] = S.rnd(float(m.get("soaked_l", 0.0)) + soak, STEP_PLACES)
             liters -= soak
-        m["liquid_l"] = S.rnd(max(0.0, liters - lost), 5)
+        m["liquid_l"] = S.rnd(max(0.0, liters - lost), STEP_PLACES)
         if any(k.startswith("stain") for k in (rec.get("residue") or {})):
-            m["residue"] = {k: (S.rnd(min(1.0, v + dt / 1800.0 * 0.2)) if k.startswith("stain") else v) for k, v in sorted((rec.get("residue") or {}).items())}
+            m["residue"] = {k: (S.rnd(min(1.0, v + dt / 1800.0 * 0.2), STEP_PLACES) if k.startswith("stain") else v) for k, v in sorted((rec.get("residue") or {}).items())}
         if rec.get("location") in w.s["entities"]:
             parent = w.ent(rec["location"])
             capacity = E_area(parent) * 1.0     # ~1 mm puddle over the surface before it runs off the edge
@@ -1085,11 +1088,11 @@ def air(w, dt, tick):
                            by=S.by_word(robot))
         decay = math.exp(-dt / (180.0 if vent else 900.0))
         gas_decay = math.exp(-dt / (120.0 if vent else 600.0))
-        air_["fumes"] = S.rnd(fumes * decay)
-        air_["gas"] = S.rnd(gas * gas_decay)
+        air_["fumes"] = S.rnd(fumes * decay, STEP_PLACES)
+        air_["gas"] = S.rnd(gas * gas_decay, STEP_PLACES)
         for key, factor in (("robot_fumes", decay), ("robot_gas", gas_decay)):
             if key in air_:
-                air_[key] = S.rnd(float(air_[key] or 0.0) * factor)
+                air_[key] = S.rnd(float(air_[key] or 0.0) * factor, STEP_PLACES)
                 if air_[key] < 0.01:
                     del air_[key]
         if air_["fumes"] < 0.01 and air_["gas"] < 0.01:

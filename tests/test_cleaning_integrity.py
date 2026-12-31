@@ -1490,6 +1490,22 @@ class WashedProduce(unittest.TestCase):
 
 
 class TimeAndWater(unittest.TestCase):
+    def test_ten_minutes_of_one_second_waits_do_what_twenty_long_ones_do(self):
+        scale = {"soil_faces": {"top": {"limescale": 0.1}}, "soil": {"limescale": 0.1},
+                 "cl_applied": [{"p": "vinegar", "face": "top", "t": 0.0, "wet_until": 1e9, "s": 1.0}]}
+        wine = {"pos": [3, 3], "liquid": "wine", "liquid_l": 0.05, "on_carpet": True, "residue": {"stain_wine": 0.1}}
+        after = []
+        for seconds in (30, 1):
+            lab = Lab(extra={"s": ("spill", "living", wine)}, props={"plate": scale},
+                      room_props={"kitchen": {"cl_air": {"fumes": 0.05, "gas": 0.02}}})
+            for _ in range(600 // seconds):
+                lab.do("wait", seconds=seconds)
+            rec = lab.ent("s")
+            after.append((lab.soil("plate", "limescale"), rec["soaked_l"], rec["liquid_l"], rec["residue"]["stain_wine"],
+                          lab.w.s["rooms"]["kitchen"]["cl_air"]["fumes"]))
+        for long, short in zip(*after):
+            self.assertAlmostEqual(long, short, delta=0.02 * long)
+        self.assertLess(after[1][0], 0.09)
     def test_a_tub_dried_yesterday_starts_a_new_damp_clock_today(self):
         tub = item("plastic tub", material="plastic", size_m=[0.15, 0.15, 0.1], mass_kg=0.1, wetness=0.6)
         lab = Lab(extra={"cup": tub, "tw": ("cotton_rag", "kitchen", NEAR),
