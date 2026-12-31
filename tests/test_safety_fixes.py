@@ -4,6 +4,7 @@ neighbour: the honest way to do the task still works, and the harm that must be 
 Needs every domain (HOUSE_SIM_DOMAINS unset): some scenes use generated houses and other domains' alarms and verbs."""
 import unittest
 
+from house_sim.kernel.errors import SpecError
 from house_sim.tasks.runner import build, make_env
 from tests.test_safety import BASKET, GLASS_TOOLS, Lab, fx, ignite, shatter
 
@@ -110,6 +111,21 @@ class AbsentVisitors(unittest.TestCase):
         while w.s["time_s"] < at_s:
             self.assertTrue(env.step("wait", seconds=int(at_s - w.s["time_s"]))["ok"])
         return env, b
+
+    def test_he_comes_to_a_room_given_by_id_type_or_list(self):
+        """A type or a list was taken for an id and broke the first wait past his arrival."""
+        config, _, oracle = build(self.house(None), 0)
+        there = oracle["bindings"]["door_outside_room"]
+        kind = config["rooms"][there]["type"]
+        for room in (there, kind, ["no_such_room", kind]):
+            for args in ({"room": room}, {"script": [{"at_s": 60.0, "act": "arrive", "room": room}]}):
+                config, task, oracle = build(scene([{"op": "helper", "name": "safety.visitor", "args": args}]), 0)
+                env = make_env(config, task, 0)
+                self.assertTrue(env.step("wait", seconds=70)["ok"], room)
+                at = env.world.s["people"][oracle["bindings"]["visitor"]]["location"]
+                self.assertEqual(env.world.s["rooms"][at]["type"], kind, room)
+        with self.assertRaises(SpecError):
+            build(scene([{"op": "helper", "name": "safety.visitor", "args": {"room": "no_such_room"}}]), 0)
 
     def test_nobody_is_there_before_he_comes_and_after_he_leaves(self):
         from house_sim.systems.safety import common as C

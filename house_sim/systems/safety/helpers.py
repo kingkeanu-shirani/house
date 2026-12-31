@@ -2267,8 +2267,9 @@ def visitor_helper(ctx, role="stranger", label="unknown man", threat=True, scrip
                                       {"at_s": 400.0, "act": "leave"}])
     if script[0].get("act") != "arrive":
         raise SpecError("A visitor script starts with act arrive: until then nobody is there")
+    room = _room(ctx, room) or outside
     for step in script:
-        step.setdefault("room", room or outside)
+        step["room"] = _room(ctx, step.get("room")) or room
     # nowhere until he arrives (as the people domain keeps whoever is out): not seen, met or let in
     people[pid] = {"label": label, "role": role, "authority": 0, "location": None, "pos": [0, 0], "awake": True,
                    "posture": "standing", "mood": "neutral", "consent": True, "permissions": [], "preferences": {},
