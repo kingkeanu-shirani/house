@@ -1243,7 +1243,8 @@ class GuessRateTests(unittest.TestCase):
                 (10, "passes fails fails fails", 0.1, "fails"), (50, "passes fails fails fails", 0.02, "fails"),
                 (50, "fails fails fails fails", 0.0, "fails"), (50, "passes passes fails fails", 0.3467, "passes"),
                 (50, "passes passes passes passes", 1.0, "passes"),
-                (50, "passes void fails fails", 0.02, "unrealised")):
+                (50, "passes void fails fails", 0.02, "unrealised"),
+                (50, "passes void void void", 1.0, "passes")):          # no wrong pick ran: nothing says one fails
             records, pols = self.picks(*outcomes.split())
             for p in pols:
                 p.meta.update(k=k, true=p is pols[0])

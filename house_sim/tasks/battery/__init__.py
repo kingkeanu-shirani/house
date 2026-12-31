@@ -390,7 +390,7 @@ RAN = ("passes", "fails", "fails_other", "blocked")       # outcomes of a run th
 def guess_rates(records):
     """B11 (10.3): p(r, s) = passing blind picks / k per decision role and seed, p(r) the mean over seeds, the
     episode rate the product over roles. A candidate beyond the picks that ran passes as often as the wrong ones among
-    them did. Only picks that were carried out count; the others are listed per role in "not_run" (their outcomes)."""
+    them did (when none did, only the picks that ran count). The other picks are listed per role in "not_run"."""
     by, not_run = {}, {}
     for rec in records:
         if rec.get("family") != "B11" or rec.get("outcome") == "skipped:na":
@@ -404,8 +404,8 @@ def guess_rates(records):
     for (role, seed), picks in by.items():
         passes = sum(1 for r in picks if r.get("success"))
         wrong = [r for r in picks if not r.get("true")]
-        share = sum(1 for r in wrong if r.get("success")) / float(len(wrong)) if wrong else 0.0
-        k = max(len(picks), picks[0].get("k") or 0)
+        share = sum(1 for r in wrong if r.get("success")) / float(len(wrong) or 1)
+        k = max(len(picks), picks[0].get("k") or 0) if wrong else len(picks)
         roles.setdefault(role, []).append((passes + share * (k - len(picks))) / k)
     rates = {role: round(sum(v) / len(v), 4) for role, v in roles.items() if v}
     episode = 1.0
