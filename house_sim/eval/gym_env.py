@@ -183,8 +183,8 @@ class HouseTaskEnv(object):
         index = self._next_index if seed is None else seed
         if isinstance(index, bool) or not isinstance(index, int) or index < 0:
             raise ValueError("seed must be an index >= 0 into the entry's train seeds, got {!r}".format(seed))
+        house_seed = sp.train_seeds(self.catalog_id, 1, start=index)[0]     # raises for an index past the range
         self._next_index = index + 1
-        house_seed = sp.train_seeds(self.catalog_id, 1, start=index)[0]
         refuse_test_seed(self.catalog_id, house_seed, sp)
         return house_seed
 

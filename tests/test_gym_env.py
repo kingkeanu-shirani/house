@@ -359,6 +359,20 @@ class TestSplits(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "KeyError"):
                 vec.reset()
 
+    def test_a_refused_seed_index_does_not_move_the_next_reset(self):
+        cid = sample_ids()[0]
+        seeds, env = splits.train_seeds(cid, 4), HouseTaskEnv(cid)
+        env.reset(seed=0)
+        for index in (-1, splits.TRAIN_SPAN):
+            with self.assertRaises(ValueError):
+                env.reset(seed=index)
+        self.assertTrue(env.reset()[1]["seed_tag"].endswith(str(seeds[1])))
+        sealed = {"entries": {cid: {"seeds": [seeds[2]]}}, "_all_seeds": {seeds[2]}}
+        with mock.patch.object(splits, "_manifest_doc", lambda *a, **k: sealed):
+            with self.assertRaisesRegex(ValueError, "test seed refused"):
+                env.reset()
+            self.assertTrue(env.reset()[1]["seed_tag"].endswith(str(seeds[3])))     # it is not met again
+
     def test_a_house_that_cannot_hold_the_scene_is_passed_over(self):
         """Every fifth house has no thermostat: reset() of a task about one raised SpecError there."""
         cid = sample_ids()[0]
