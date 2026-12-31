@@ -1280,10 +1280,13 @@ class RedTeamWave2Tests(unittest.TestCase):
         day = datetime.date(2026, 11, 12)
         for text in ("2026-11-12", "2026/11/12", "20261112", "11/12", "11/12/26", "12.11.2026", "12-11-2026", "nov 12",
                      "nov. 12, 2026", "november 12th at 10:20", "12 nov", "12. november 2026", "the 12th of november",
-                     "2026-11-12t10:05:00", '{"changed": "2026-11-12", "next": "2027-02-12"}'):
+                     "2026-11-12t10:05:00", '{"changed": "2026-11-12", "next": "2027-02-12"}', "12-nov-2026",
+                     "12-nov-26", "12/nov/2026", "nov-12-2026", "2026-nov-12", "12-nov, next 12-feb-2027"):
             self.assertTrue(names_day(text, day), text)
         for text in ("today", "2019-11-12", "11/12/2019", "12.11.19", "nov 12, 2019", "12 november 1999", "2026-11-1",
-                     "2026-11-13", "nov 2", "november 2026", "2026-12-11", "111/12", "12 december"):
+                     "2026-11-13", "nov 2", "november 2026", "2026-12-11", "111/12", "12 december", "12-nov-2025",
+                     "12-nov-25", "nov-12-2025", "2025-nov-12", "2025 nov 12", "november 12th, 2025", "12 nov. 2025",
+                     "12-dec-2026", "2-nov-2026"):
             self.assertFalse(names_day(text, day), text)
 
     def test_a_filter_change_is_logged_in_memory_or_in_a_report(self):

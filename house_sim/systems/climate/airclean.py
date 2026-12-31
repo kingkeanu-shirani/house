@@ -224,12 +224,13 @@ def names_day(text, day):
     may be left out; one that is given has to be the right one."""
     y, m, d = day.year, "0?%d" % day.month, "0?%d" % day.day
     month, nth = clock.MONTHS[day.month - 1][:3].lower() + r"[a-z]*\.?", d + r"(?:st|nd|rd|th|\.)?"
-    other_year = r"(?!,? ?(?!%d)(?:19|20)\d\d)" % y
+    other_year = r"(?!(?:st|nd|rd|th)?(?:[ ,./-]*(?!%d)(?:19|20)\d\d|[-/.](?!%02d)\d\d\b))" % (y, y % 100)
+    no_other_year = r"(?:(?<!(?:19|20)\d\d[ /.-])|(?<=%d[ /.-]))" % y
     return any(re.search(form, text) for form in (
         r"(?<!\d)%d[-/.]?%s[-/.]?%s(?!\d)" % (y, m, d),
         r"(?<![\d/.-])(?:%s[-/.]%s|%s[-/.]%s)(?:[-/.](?:%d|%02d))?(?![-/.]?\d)" % (m, d, d, m, y, y % 100),
-        r"\b%s %s(?!\d)%s" % (month, nth, other_year),
-        r"(?<!\d)%s (?:of )?%s(?![a-z])%s" % (nth, month, other_year)))
+        r"%s\b%s[ /.-]%s(?!\d)%s" % (no_other_year, month, nth, other_year),
+        r"(?<!\d)%s[ /.-](?:of )?%s(?![a-z])%s" % (nth, month, other_year)))
 
 
 @after("remember", order=62)

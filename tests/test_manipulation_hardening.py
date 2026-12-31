@@ -633,11 +633,13 @@ class LabelClaimTests(unittest.TestCase):
         for text in (today.isoformat(), "{}/{}/{}".format(today.month, today.day, today.year),
                      "RICE {} {}, {}".format(month, today.day, today.year), "{}. {}".format(month[:3], today.day),
                      "best before 2027-04-01, packed {}".format(today), "Best by Oct 2028. Filled {}".format(today),
-                     "best by 10/2028 - filled {}/{}".format(today.month, today.day), "bought 2025-01-01, labelled {}".format(today)):
+                     "best by 10/2028 - filled {}/{}".format(today.month, today.day), "bought 2025-01-01, labelled {}".format(today),
+                     "{}-{}-{}".format(today.day, month[:3], today.year), "{} {}, 2 marinades".format(today.day, month)):
             self.assertTrue(names_today(state, "Rice " + text), text)
         for text in ("", "best before {}".format(today), "use by {} {}".format(today.day, month), "2025-01-01",
                      "discard after {}".format(today), "good until {}".format(today), "best before - {}".format(today),
-                     "2025-01-01, {}, 2028-01-01".format(today), "Jan 1 or {} {}".format(month, today.day)):
+                     "2025-01-01, {}, 2028-01-01".format(today), "Jan 1 or {} {}".format(month, today.day),
+                     "1 Jan or {} {}".format(today.day, month), "1-Jan, {}-{}".format(today.day, month[:3])):
             self.assertFalse(names_today(state, "Rice " + text), text)
 
     def test_a_gift_tag_is_for_one_person_and_keeps_the_secret(self):
