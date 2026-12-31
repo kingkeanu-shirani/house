@@ -1292,8 +1292,9 @@ def connect_charger(ctx):
         hm["status"] = "charging"
         hm["connector_out"] = True
         return "Connector latched; charging{}".format(": " + "; ".join(notes) if notes else "")
-    battery = eid if rec.get("part_type") == "ebike_battery_500wh" else ((rec.get("slots") or {}).get("battery") or {}).get("item")
+    battery = _pack_of(eid, rec)
     require(battery and battery in w.s["entities"], "No e-bike battery there", "precondition")
+    on = [(e, w.ent(e)) for e in C.index(w, "chargeables", _chargeable) if (w.s["entities"].get(e) or {}).get("charging")]
     charger = ctx.args.get("destination") or next((h for h in C.known_held(w, ctx) if "charger" in (w.ent(h).get("tags") or [])), None)
     require(charger and charger in w.s["entities"], "Name the charger (destination)", "argument")
     chg = w.ent(charger)
@@ -1301,6 +1302,8 @@ def connect_charger(ctx):
     if not ctx.holding(charger):
         ctx.obj(charger, touch=True)
     require(chg.get("plugged_in"), "Plug the charger into an outlet first", "precondition")
+    require(not any(r.get("charger") == charger for _, r in on), "That charger is already in use: disconnect it first", "precondition")
+    require(not any(_pack_of(e, r) == battery for e, r in on), "That battery is already charging: disconnect it first", "precondition")
     notes = []
     brec = w.ent(battery)
     if brec.get("battery_swollen"):
@@ -1331,6 +1334,11 @@ def connect_charger(ctx):
     return "Charging the e-bike battery{}".format(": " + "; ".join(notes) if notes else "")
 
 
+def _pack_of(eid, rec):
+    """The e-bike pack a charger on eid charges: eid itself, or the one in its battery slot (None: there is none)."""
+    return eid if rec.get("part_type") == "ebike_battery_500wh" else ((rec.get("slots") or {}).get("battery") or {}).get("item")
+
+
 def _disconnect(ctx, eid, rec):
     w = ctx.w
     hand = ctx.free_hand()
@@ -1354,8 +1362,8 @@ def _disconnect(ctx, eid, rec):
     vm = w.mut(eid)
     require(vm.get("charging"), "It is not charging")
     vm["charging"] = False
-    for c in sorted(e for e, r in w.s["entities"].items() if r.get("connected_to") in (eid, ((rec.get("slots") or {}).get("battery") or {}).get("item"))):
-        w.mut(c)["connected_to"] = None
+    if rec.get("charger") in w.s["entities"]:
+        w.mut(rec["charger"])["connected_to"] = None
     return "Disconnected the charger"
 
 
@@ -1417,7 +1425,7 @@ def charging_system(w, dt, tick):
             continue
         if not _on_lead(w, eid, charger):
             continue
-        battery = eid if rec.get("part_type") == "ebike_battery_500wh" else ((rec.get("slots") or {}).get("battery") or {}).get("item")
+        battery = _pack_of(eid, rec)
         if not battery or battery not in w.s["entities"]:
             continue
         bm = w.ent(battery)

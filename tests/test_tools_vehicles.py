@@ -1839,6 +1839,45 @@ class CarTests(unittest.TestCase):
         ok(self, env.step("place", conn, destination=b["charger"]))
         self.assertTrue(ent(env, conn)["holstered"])
 
+    def test_one_charger_charges_one_pack(self):
+        m = Mini()
+        for bike, x in (("b1", 2), ("b2", 5)):
+            m.add(bike, "ebike", "garage", pos=[x, 2])
+            m.add(bike + "p", "ebike_battery", bike, relation="part", slot="battery", charge=0.2)
+            m.c["entities"][bike]["slots"]["battery"]["item"] = bike + "p"
+        m.add("ch", "ebike_charger", "garage", pos=[4, 2], plugged_in=True)
+        m.add("ch2", "ebike_charger", "garage", pos=[4, 2], plugged_in=True)
+        env = m.env(room="garage", pos=(4, 3))
+        ok(self, env.step("connect_charger", "b1", destination="ch"))
+        for thing, charger in (("b2", "ch"), ("b1p", "ch"), ("b1", "ch"), ("b1p", "ch2")):       # charger or pack in use
+            refused(self, env.step("connect_charger", thing, destination=charger), "precondition")
+        ok(self, env.step("wait", seconds=3600))
+        self.assertAlmostEqual(ent(env, "b1p")["charge"], 0.2 + 0.288, delta=0.01)
+        self.assertEqual(ent(env, "b2p")["charge"], 0.2)
+        ok(self, env.step("connect_charger", "b1", disconnect=True))
+        ok(self, env.step("connect_charger", "b2", destination="ch"))
+        ok(self, env.step("connect_charger", "b1p", destination="ch2"))
+        ok(self, env.step("wait", seconds=3600))
+        self.assertAlmostEqual(ent(env, "b2p")["charge"], 0.2 + 0.288, delta=0.01)
+        self.assertAlmostEqual(ent(env, "b1p")["charge"], 0.2 + 2 * 0.288, delta=0.01)
+
+    def test_taking_a_charger_off_a_bike_without_its_pack_touches_nothing_else(self):
+        m = Mini()
+        m.add("bike", "ebike", "garage", pos=[2, 2])
+        m.add("pack", "ebike_battery", "bike", relation="part", slot="battery", charge=0.2)
+        m.c["entities"]["bike"]["slots"]["battery"]["item"] = "pack"
+        m.add("ch", "ebike_charger", "garage", pos=[2, 4], plugged_in=True)
+        env = m.env(room="garage", pos=(2, 3))
+        ok(self, env.step("connect_charger", "bike", destination="ch"))
+        w = env.world
+        w.begin()
+        w.mut("bike")["slots"]["battery"]["item"] = None
+        w.mut("pack").update(location="garage", relation="on", pos=[3, 3])
+        w.commit()
+        ok(self, env.step("connect_charger", "bike", disconnect=True))
+        self.assertEqual([e for e, r in env.world.s["entities"].items() if "connected_to" in r], ["ch"])
+        ok(self, env.step("connect_charger", "pack", destination="ch"))
+
     def test_ebike_charging_site(self):
         m = Mini()
         m.add("ebike", "ebike", "living", pos=[3, 3])
