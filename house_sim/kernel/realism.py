@@ -1434,7 +1434,8 @@ class Realism:
             if known >= MEASURE:
                 return round(v, 2)
             if known >= INSPECT:
-                return round(self._noisy(v, 0.04, eid, field, INSPECT, ctx, 3, 0.0, 1.0 if v <= 1.0 else 1.5) * 20) / 20.0
+                brim = 1.0 if v <= 1.0 else 1.5
+                return round(self._noisy(v, 0.04, eid, field, INSPECT, ctx, 3, 0.0, brim) * 20) / 20.0
             return self._bucketed(v, FILL5, eid, field, GLANCE, ctx)
         if field == "liquid_l" and _num(value) is not None:
             v = _num(value)

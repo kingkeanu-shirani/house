@@ -663,7 +663,8 @@ class KernelRound5RealismTests(unittest.TestCase):
         extra = {"pitcher_{}".format(i): pitcher(1.0) for i in range(8)}
         env = self.env(dict(extra, over=pitcher(1.2), near=pitcher(0.98)))
         env.step("approach", self.h(env, "counter_1"))
-        words = {eid: [self.seen(env, eid)[f] for f in ("fill_level", "liquid_l")] for eid in ["over", "near"] + sorted(extra)}
+        words = {eid: [self.seen(env, eid)[f] for f in ("fill_level", "liquid_l")]
+                 for eid in ["over", "near"] + sorted(extra)}
         self.assertEqual(words.pop("over"), ["overflowing", "overflowing"])
         self.assertEqual(set(map(tuple, words.values())), {("full", "full")})
         numbers = []
