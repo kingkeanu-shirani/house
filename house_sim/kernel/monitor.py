@@ -464,6 +464,7 @@ def validate_task(task, phases=()):
                     validate_predicate(raw["pred"])
                     for key in ("after", "until"):
                         _check_anchor(raw.get(key), names)
+                    _check_label(raw.get("label"))
                 else:
                     validate_predicate(raw)
         for raw in scope.get("responses") or []:
@@ -484,6 +485,7 @@ def validate_task(task, phases=()):
                 raise ValueError("for_each_new is an entity selector")
             for key in ("after", "until"):
                 _check_anchor(raw.get(key), names)
+            _check_label(raw.get("label"))
         for name, raw in (scope.get("deadlines") or {}).items():
             if isinstance(raw, bool):
                 raise ValueError("deadline {}: seconds or an object".format(name))
@@ -501,6 +503,11 @@ def validate_task(task, phases=()):
         problems = validate_timing(scope.get("timing"), names, strict=False)
         if problems:
             raise ValueError(problems[0])
+
+
+def _check_label(label):
+    if "/" in str(label):
+        raise ValueError("label {!r}: a \"/\" sets a phase's own labels apart (<phase id>/<label>)".format(label))
 
 
 def _check_anchor(anchor, names):

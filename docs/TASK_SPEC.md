@@ -200,7 +200,8 @@ Inside a quantifier over entities `"$id"` is the selected one in `about` and `th
 * `held_for_s`: reached at the first sample where the predicate has held continuously that long. `count: true`:
   `count` rising edges and up to 50 `times` (read with `milestone_count`).
 * `never` / `always`: latched the first time the predicate holds / does not hold at a sample inside the window.
-  Failure labels `never:<label or index>`, `always:<label or index>`. The verifier rejects a `never` without an
+  Failure labels `never:<label or index>`, `always:<label or index>` (a label holds no "/": in a phase they are
+  `never:<phase id>/<label>`). The verifier rejects a `never` without an
   `after` window whose predicate already holds in the initial state.
 * Windows: `after` / `until` take a milestone name (open once it is reached / closed once it is reached),
   `"phase:<id>"` (after: from its start; until: to its end; `"phase:<id>:start"` / `":end"` are explicit) or seconds

@@ -429,6 +429,9 @@ class PersistenceTests(unittest.TestCase):
                      {"responses": [{"trigger": "nothing", "response": OPEN, "within_s": 5}]},
                      {"responses": [{"trigger": OPEN, "response": OPEN}]},
                      {"deadlines": {"x": {"by": "whenever"}}},
+                     {"never": [{"pred": OPEN, "label": "box/open"}]},       # latched, and reported by nobody
+                     {"always": [{"pred": OPEN, "label": "box/open"}]},
+                     {"responses": [{"trigger": OPEN, "response": OPEN, "within_s": 5, "label": "box/open"}]},
                      {"milestones": {"m": {"pred": OPEN, "held_for_s": -1}}}):
             with self.assertRaises((ValueError, TypeError)):
                 make_env(task)
