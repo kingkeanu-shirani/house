@@ -1010,6 +1010,25 @@ class Rates(unittest.TestCase):
             self.assertAlmostEqual(one, many, delta=0.002 * max(1.0, one))
         self.assertGreater(seen[0][0], 290.0)
 
+    def test_a_meal_is_the_same_meal_in_short_steps(self):
+        # admin-10: whether it was still hungry was asked once per tick, and a whole tick's food eaten then
+        for species in ("dog", "cat"):
+            seen = []
+            for seconds, times in ((300, 1), (10, 30), (2, 150)):
+                h = House()
+                h.pet("p", species, room="living", pos=[5, 5], hunger=0.5, behaviors={"steals_food": 0.0})
+                h.add("bowl", species + "_food_bowl", "living", pos=[5, 8], owner="p", food_g={species + "_kibble": 600.0},
+                      food_meta={species + "_kibble": {"wet": False, "served_s": 0.0, "density": 0.45}})
+                env = h.env("kitchen", [4, 5])
+                for _ in range(times):
+                    step(env, "wait", seconds=seconds)
+                seen.append(ent(env, "bowl")["food_g"][species + "_kibble"])
+                self.assertNotIn("_bite_s", pet(env, "p"))
+            self.assertLess(seen[0], 595.0)
+            for left in seen[1:]:
+                self.assertAlmostEqual(left, seen[0], delta=0.01, msg=species)
+
+    def test_a_bird_eats_and_leaves_hulls(self):
         h = House()
         h.add("cage", "bird_cage", "living", pos=[5, 3], occupant="p")
         h.pet("p", "bird", room="living", pos=[5, 3], enclosure="cage")
