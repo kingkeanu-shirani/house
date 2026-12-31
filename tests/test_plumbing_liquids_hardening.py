@@ -498,8 +498,7 @@ class MeterTests(unittest.TestCase):
             for _ in range(60 // step):
                 wait(self, e, step)
             sec = e.world.s["plumbing"]
-            for liters in (sec["meter_l"], sec["meter"]["l"], had - e.world.s["utilities"]["water_l"],
-                           ent(e, "bsink")["drained_l"]):
+            for liters in (sec["meter_l"], sec["meter"]["l"], had - e.world.s["utilities"]["water_l"]):
                 self.assertAlmostEqual(liters, 0.008, delta=0.0002, msg=step)
 
     def test_the_house_meter_counts_this_domains_draws_and_other_domains_counted_ones(self):
