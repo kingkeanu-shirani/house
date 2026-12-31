@@ -464,7 +464,8 @@ def treat_stain(ctx):
     m["pretreat"] = pretreat
     if lifted:
         m["_lifted"] = sorted(lifted)
-    m["wetness"] = round(min(1.0, max(float(m.get("wetness", 0.0)), 0.25 if water_t is not None else 0.1)), 4)
+    if agent or water_t is not None:            # a dry scraper wets nothing
+        m["wetness"] = round(min(1.0, max(float(m.get("wetness", 0.0)), 0.25 if water_t is not None else 0.1)), 4)
     if set_now:
         M.set_stain(w, target, set_now, "hot water set a protein stain")
     if arec is not None:

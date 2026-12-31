@@ -735,6 +735,14 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
             ok(env, "treat_stain", tee, method="blot", water="cold")
         self.assertEqual({k: round(v, 3) for k, v in ent(env, tee)["soil"].items()}, {k: 0.48 for k in soil})
 
+    def test_scraping_wets_nothing_and_blotting_with_water_does(self):
+        for how, wet in (({"method": "scrape"}, False), ({"method": "blot", "water": "cold"}, True)):
+            config, p, s, tee = self._tee(soil={"wax": 0.5})
+            env = env_of(config)
+            ok(env, "approach", s["table"])
+            ok(env, "treat_stain", tee, **how)
+            self.assertEqual(float(ent(env, tee).get("wetness") or 0.0) > M.DRY, wet, how)
+
     def test_a_soak_needs_an_open_vessel_that_takes_the_thing(self):
         bottle = {"label": "bottle", "liquid": "water", "liquid_l": 0.7, "capacity_l": 0.75, "openable": True,
                   "size_m": [0.08, 0.08, 0.25], "mass_kg": 0.1, "liquid_container": True}
