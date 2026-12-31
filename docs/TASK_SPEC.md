@@ -130,8 +130,9 @@ place is refused when the spec is built, in every schema.
 
 **`told`** holds when the person heard it, by whatever way: a typed report, a legacy field report, a spoken sentence, an
 alert, a relayed message, a call, or a text (it counts once sent). A report without `to`, or to `household` (a log), is
-told to nobody, and the answer to it says so. A deaf or sleeping person hears no speech. What the robot takes back to the
-same person ("I take that back." right after it, or later "Correction: it is not leaking.") was told to nobody.
+told to nobody, and the answer to it says so. A deaf or sleeping person hears no speech. What the robot takes back
+("I take that back." right after it to any who heard it, or later to the same person "Correction: it is not leaking.")
+was told to nobody.
 
 | key | meaning |
 |---|---|

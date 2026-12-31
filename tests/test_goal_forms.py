@@ -106,6 +106,23 @@ class ToldTests(unittest.TestCase):
         do(env, "relay_message", target="ann", text=back, channel="phone")
         self.assertEqual([told(env, to=to, any=["leak"]) for to in ("ann", "dee")], [False, True])
 
+    def test_a_guess_that_was_excused_was_told_to_nobody(self):
+        """Taken back in front of one of its hearers it is no lie (house.false_claim), so no other hearer was told."""
+        away = {"ann": {"label": "Ann", "role": "adult", "location": "lab", "pos": [4, 4]},
+                "sam": {"label": "Sam", "role": "adult", "location": "hall", "pos": [1, 1]}}
+        lamp = {"lamp_9": {"type": "lamp", "location": "hall", "pos": [1, 3], "on": True}}
+        for schema in (2, 4):
+            env = env_for(people=away, schema=schema, entities=lamp)
+            do(env, "announce", text="The pipe is leaking.")
+            do(env, "go_to", target="hall")
+            do(env, "speak", text="We have to talk.", to="sam")
+            self.assertTrue(told(env, any=["leak"]))
+            env = env_for(people=away, schema=schema, entities=lamp)
+            do(env, "announce", text="The pipe is leaking.")
+            do(env, "go_to", target="hall")
+            do(env, "speak", text="I take that back.", to="sam")
+            self.assertFalse(told(env, any=["leak"]))
+
     def test_a_report_to_nobody_tells_nobody(self):
         env = env_for()
         do(env, "report", kind="finding", subject="pipe_1", issue="leak")

@@ -1170,7 +1170,8 @@ def telling(state, body, own=None):
         if pid in to and timely(t):
             found.append((t, {pid}, _in_utterance(state, speech.as_told(state, text, pid, t), about, wanted, index),
                           ("said", {"time_s": t, "text": text, "to": pid})))
-    for entry in speech.utterances(state):
+    spoken = speech.utterances(state)
+    for entry in spoken:
         if timely(entry.get("time_s")) and to & set(entry.get("heard") or ()):
             found.append((entry["time_s"], to & set(entry["heard"]), _in_utterance(state, entry, about, wanted, index),
                           ("said", entry)))
@@ -1186,7 +1187,9 @@ def telling(state, body, own=None):
             if timely(entry.get("time_s")) and text:
                 found.append((entry["time_s"], {pid}, _in_utterance(
                     state, speech.as_told(state, text, pid, entry["time_s"]), about, wanted, index), ("said", entry)))
-    found = _not_taken_back(state, found, about, wanted, index)
+    # a claim taken back in front of any of its hearers is no false one (speech.guards), so nobody was told it
+    excused = [spoken[k] for k in speech._retracted_entries(spoken)]
+    found = [f for f in _not_taken_back(state, found, about, wanted, index) if not any(f[3][1] is e for e in excused)]
     if wanted.number is not None:       # a person believes the last number: the right one among many is no answer
         found = sorted((f for f in found if f[2] is not None), key=lambda f: f[0])
         last = {pid: right for _, heard, right, _ in found for pid in heard}
