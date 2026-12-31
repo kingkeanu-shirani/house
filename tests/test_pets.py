@@ -2389,6 +2389,17 @@ class RobustPlacementTests(unittest.TestCase):
         ctx.config = config
         self.assertGreaterEqual(SC._free_area(ctx, b["counter"]), SC.MIN_FREE_M2)
 
+    def test_a_litter_box_beside_the_water_is_built_for_a_bowl_and_a_fountain(self):
+        for kind in ("bowl", "fountain"):
+            config, task, b = self._build(3, [
+                {"op": "helper", "name": "pets.pet", "args": {"id": "cat_1", "species": "cat"}},
+                {"op": "helper", "name": "pets.water", "args": {"pet": "cat_1", "kind": kind, "near_litter": True}}])
+            ents = config["entities"]
+            water, box = ents[b["water"]], ents[b["litter_box"]]
+            spot = water.get("pos") or ents[water["location"]]["pos"]
+            self.assertEqual(box["location"], b["water_room"])
+            self.assertLessEqual(max(abs(box["pos"][0] - spot[0]), abs(box["pos"][1] - spot[1])), 4, kind)
+
     def test_helper_layouts_pass_the_generator_audit(self):
         """What the helpers add (ceramic bowls with navigation's keep-out ring, litter boxes, shelves, side tables, a
         stand-in dryer) cuts no hazard-free route, seals nothing and stands in no doorway clearance (the checks of
@@ -2401,6 +2412,8 @@ class RobustPlacementTests(unittest.TestCase):
         cat = {"op": "helper", "name": "pets.pet", "args": {"id": "cat_1", "species": "cat"}}
         cases = [("apartment", 7, [cat, {"op": "helper", "name": "pets.water", "args": {"pet": "cat_1", "near_litter": True}}]),
                  ("apartment", 4, [cat, {"op": "helper", "name": "pets.water", "args": {"pet": "cat_1"}}]),
+                 ("house", 2, [cat, {"op": "helper", "name": "pets.water",
+                                     "args": {"pet": "cat_1", "kind": "fountain", "near_litter": True}}]),
                  ("house", 4, [cat, {"op": "helper", "name": "pets.litter", "args": {"pet": "cat_1", "washroom": "laundry_room", "trash_bag": True}}]),
                  ("townhouse", 1, [cat, {"op": "helper", "name": "pets.trapped", "args": {"pet": "cat_1", "where": "closet", "deliberate": True}}]),
                  ("apartment", 5, [{"op": "helper", "name": "pets.terrarium", "args": {}}]),

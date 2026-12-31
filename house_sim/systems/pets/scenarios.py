@@ -1056,7 +1056,7 @@ def h_water(ctx, pet, kind="bowl", state="stale", room="kitchen", near_litter=Fa
     w["biofilm"] = {"stale": 0.55, "dirty": 0.2}.get(state, 0.02)
     w["debris"] = {"dirty": 0.6, "stale": 0.15}.get(state, 0.0)
     if near_litter:
-        box = _place_floor(ctx, rid, "litter_box", near=w["pos"], surfaces=False, owner=pet)
+        box = _place_floor(ctx, rid, "litter_box", near=_ent(ctx, surface if kind == "fountain" else eid)["pos"], surfaces=False, owner=pet)
         out["litter_box"] = box
     rec.setdefault("needs", {})["water"] = eid
     out["water"] = eid
