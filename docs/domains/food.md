@@ -217,7 +217,7 @@ unchanged.
 | `zest` | pressure light/firm | wash waxed fruit; zest before juicing | firm digs into bitter pith | |
 | `juice` | strain, pulp | halved citrus | juice by yield (lemon ~30 ml); seeds fall in unless strained | |
 | `crush` | force, passes | closed bag for crackers; glass as hammer breaks | crumbs, crushed garlic; outside a closed bag or mortar 15 % sprays away, once; passes of several calls add up | |
-| `grind` | setting, seconds | lid closed; powered grinder or mortar | particle size; grinder keeps flavour taint | |
+| `grind` | setting, seconds | lid closed; powered grinder or mortar | particle size (bursts add up); grinder keeps flavour taint | |
 | `mash` | strokes | cooked/soft food; masher/ricer/fork | mashed; overworking potatoes gluey | |
 | `crack_egg` | destination, surface flat/rim/edge, force | egg held | raw egg in destination, shell to hand; rim cracks add shell; rotten egg smells (sulfur) and ruins the batch; hard force breaks yolk/splatters | 6-9 s |
 | `separate_egg` | whites_to, yolk_to, method (shell, separator, hand) | | weak yolk breaks -> `yolk_fat_g` in whites (whites will not whip) | |

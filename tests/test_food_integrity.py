@@ -831,7 +831,7 @@ class CountsAndPieces(unittest.TestCase):
             r.do("grind", target=b["m"], seconds=seconds)
             sizes.append(food(env, b["x"])["particle_mm"])
         self.assertGreater(sizes[0], sizes[1])
-        self.assertEqual(sizes[1], sizes[2])
+        self.assertGreater(sizes[1], sizes[2])                              # 5 s more of the pestle grind on
 
     def grate(self, amounts):
         env, b, r = scene([spawn("x", "carrot", on("counter"), food={"qty_g": 200.0}, mass_kg=0.2,
@@ -1578,6 +1578,46 @@ class RolledDough(unittest.TestCase):
         r.skill("approach", target=b["dough"])
         r.do("roll_dough", target=b["dough"], passes=3, flour_g=0)
         self.assertGreater(food(env, b["dough"])["sheet"]["thickness_mm"], 8.0)
+
+
+class WorkInSeveralCommands(unittest.TestCase):
+    """The same grinding or mashing gives the same food in one command or in many."""
+
+    def grind(self, waits, grinder="spice_grinder", **props):
+        env, b, r = scene([spawn("grinder", grinder, on("counter"), **props),
+                           spawn("pepper", "food_item", inside("grinder"), mass_kg=0.02, volume_l=0.04,
+                                 food={"kind": "black_peppercorns", "cat": "spice", "phase": "granular", "qty_g": 20.0,
+                                       "density": 0.5})])
+        for seconds in waits:
+            r.do("grind", target=b["grinder"], seconds=seconds)
+        return food(env, b["pepper"])["particle_mm"]
+
+    def test_short_bursts_grind_on(self):
+        once = self.grind([20])
+        self.assertLess(once, 0.5)
+        self.assertAlmostEqual(self.grind([5] * 4), once, delta=0.005)
+        self.assertGreater(self.grind([5]), 2 * once)
+        self.assertEqual(self.grind([5] * 40), self.grind([120]))
+        self.assertEqual(self.grind([20, 1]), self.grind([21]))
+
+    def mash(self, strokes, temp=80.0):
+        env, b, r = scene([
+            spawn("pot", "saucepan", on("counter"), temperature_c=temp),
+            spawn("spuds", "potato", inside("pot"), food={"cooked": True, "qty_g": 600.0}, mass_kg=0.6, temperature_c=temp,
+                  _core_c=temp),
+            spawn("masher", "potato_masher", on("counter"))])
+        r.skill("fetch", obj=b["masher"])
+        for n in strokes:
+            r.do("mash", target=b["pot"], strokes=n)
+        return food(env, b["spuds"])["glue"]
+
+    def test_potatoes_get_as_gluey_in_short_strokes(self):
+        self.assertEqual(self.mash([30, 30]), 0.0)
+        once = self.mash([120])
+        self.assertAlmostEqual(once, 0.4, places=3)
+        self.assertAlmostEqual(self.mash([30] * 4), once, delta=0.001)
+        self.assertAlmostEqual(self.mash([10] * 12), once, delta=0.001)
+        self.assertGreater(self.mash([10] * 20), 0.9)
 
 
 class CrushedCrackers(unittest.TestCase):

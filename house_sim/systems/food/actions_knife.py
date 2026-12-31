@@ -1099,13 +1099,13 @@ def grind(ctx):
     if grec.get("tool_kind") == "mortar":
         C.tool(ctx, "pestle", ctx.args.get("tool"))
         secs = float(ctx.args.get("seconds") or 60)
-        size = max(0.2, 3.0 * math.exp(-secs / 40.0))
+        whole, finest, tau = 3.0, 0.2, 40.0         # mm, mm, s: ground t seconds it is whole * exp(-t / tau)
     else:
         if grec.get("plug_required") or grec.get("power_w"):
             require(is_powered(w, gid), "The grinder has no power", "resource")
         setting = ctx.args.get("setting") or "medium"
         secs = float(ctx.args.get("seconds") or {"fine": 25, "medium": 12, "coarse": 5}[setting])
-        size = max(0.15, 2.4 * math.exp(-secs / 10.0))
+        whole, finest, tau = 2.4, 0.15, 10.0
         if grec.get("openable") and grec.get("open"):
             for c in contents:
                 lost = 0.4 * M.qty(w.ent(c))
@@ -1114,7 +1114,7 @@ def grind(ctx):
             C.witness(w, "grinder_spray", source=gid, size_m=0.2, visual="powder sprays", target=gid)
         fill = M.vessel_food_ml(w.s, gid) / max(1.0, M.capacity_ml(grec))
         if fill > 1.0:
-            size *= 2.5
+            whole, finest = 2.5 * whole, 2.5 * finest
             m = w.mut(gid)
             m["motor_strain"] = True
     designated = grec.get("designated_for")
@@ -1124,13 +1124,19 @@ def grind(ctx):
             M.add_contam(w, gid, "flavor_" + k, 0.8)
         M.contact(w, gid, c, 0.6)
         m = w.mut(c)
-        m["food"]["particle_mm"] = round(min(size, float(m["food"].get("particle_mm") or size)), 3)
+        before = float(m["food"].get("particle_mm") or whole)       # it goes on from there, and never gets coarser
+        m["food"]["particle_mm"] = round(min(before, max(finest, min(before, whole) * math.exp(-secs / tau))), 3)
         m["food"]["cut"] = "ground"
         m["food"]["phase"] = "powder"
         if m["food"].get("cat") == "spice":
             m["food"]["kind"] = m["food"]["kind"] if m["food"]["kind"].startswith("ground_") else "ground_" + m["food"]["kind"]
     C.seconds(ctx, secs + 5.0)
     return {"target": gid, "particle_mm": max(w.ent(c)["food"]["particle_mm"] for c in contents)}
+
+
+def _glue(strokes):
+    """How gluey hot potatoes are after so many strokes in all (none up to 60, 0.4 after 120, 1 after 170)."""
+    return max(0.0, strokes - 60.0) * strokes / 18000.0
 
 
 @action("mash", params={"target": "entity", "tool": "?entity", "strokes": {"type": "int", "default": 40, "min": 1, "max": 400}},
@@ -1157,7 +1163,7 @@ def mash(ctx):
         glue = float(f.get("glue", 0.0))
         if f.get("starchy"):
             factor = 1.0 if float(rec.get("temperature_c", 21.0)) >= 60 else 2.5
-            glue = min(1.0, glue + factor * max(0.0, work - 60.0) / 300.0 * (strokes / max(1.0, work)) * (work / 60.0))
+            glue = min(1.0, glue + factor * (_glue(work) - _glue(work - strokes)))
         m = w.mut(fid)
         mf = m["food"]
         mf.update({"mash_work": work, "lump_frac": lumps, "glue": round(glue, 4), "cut": "mashed", "phase": "paste",
