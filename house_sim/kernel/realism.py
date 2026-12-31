@@ -2542,6 +2542,22 @@ class Realism:
         dark = self._dark_agents(state)
         return plain - set(dark) if dark else plain
 
+    def _unmet(self, state, raw):
+        """The visitors (VISITOR_ROLES) `raw` names by id, in lower case, whom the robot has not perceived (Mind), no
+        message, notice or speech it heard has named and no channel shows now (someone beyond a doorway): their id is
+        answered like one nobody has, so that a stranger is about is not told by typing it."""
+        found = {a.lower() for a, person in (state.get("people") or {}).items()
+                 if person.get("role") in VISITOR_ROLES and a not in self.env.mind.seen} - self._shown_words
+        found = found and found.intersection(w.lower() for w in TOKEN_RE.findall(str(raw)))
+        if found:
+            seen = self.env.perception.observe(self.env, records=False)
+            told = [v for k, v in seen.items() if k not in ("people", "pets", "grid", "request", "messages")] + [
+                state.get("notices"), [r.get("text") for r in state.get("requests") or ()],
+                [(m.get("text"), None if m.get("request") else m.get("speaker"))        # (request_sender hides it)
+                 for m in state.get("messages") or () if m.get("heard_by_robot")]]
+            found.difference_update(w.lower() for w in TOKEN_RE.findall(str(told)))
+        return found
+
     def _dark_agents(self, state):
         """{person/pet id: shape handle} for the people and pets in the robot's room while it is dark for the robot.
         The handle is issued per dark spell (a new spell starts whenever the robot's view of a room turns dark: it
@@ -2708,7 +2724,7 @@ class Realism:
         A word an earlier message showed stays as well: a defect "loose_rail" of a "panel_11" said back is that defect
         of that panel.
         Handles resolve only when this episode issued them (_resolve_handle). Rooms, people and
-        pets keep their ids, but in the dark a person or pet named by id is refused (DARK_WHO): the robot sees shapes,
+        pets keep their ids (a visitor from when the robot met or was told of them: _unmet), but in the dark a person or pet named by id is refused (DARK_WHO): the robot sees shapes,
         addressed by their shape handle. That holds for every parameter (about, subject, options, a predicate path...),
         not only the person-typed ones: a typed id never comes back as a shape handle; in free text (text parameters)
         such an id becomes "someone". What a RECORD_ACTIONS verb writes down keeps its handles as typed. A command over
@@ -2719,7 +2735,8 @@ class Realism:
         if they were the domain's)."""
         state = self.env.world.s
         dark = self._dark_agents(state)
-        agents = {a.lower() for group in ("people", "pets") for a in (state.get(group) or {})}
+        unmet = self._unmet(state, raw)
+        agents = {a.lower() for group in ("people", "pets") for a in (state.get(group) or {})} - unmet
         remote = str(raw.get("channel") or "").strip().lower() in REMOTE_CHANNELS
         dark_room = bool(self._last_view and self._last_view[1])
         # who cannot be named by id: while the robot sees shapes in its dark room everyone, present or not (a refusal
@@ -2730,7 +2747,7 @@ class Realism:
             unnamed = agents
         else:
             unnamed = {a.lower() for group in ("people", "pets") if shapes.intersection(state.get(group) or ())
-                       for a in state[group] if a not in self._geo_named}
+                       for a in state[group] if a not in self._geo_named} - unmet
         # the geometric camera's dark room may hold someone outside the last view: a command to or about one being by
         # name is refused in it whether or not anyone is there (what works on them would tell that they are, and who)
         geo = isinstance(state["robot"].get("view"), dict)
@@ -2757,7 +2774,7 @@ class Realism:
             # ids of things destroyed earlier are neutralised too (free text must not map them to handles either)
             lowered = ((len(state["entities"]), len(self._ever)), {e.lower() for e in state["entities"]} | {e.lower() for e in self._ever})
             self._lower_ids = lowered
-        entities = lowered[1]
+        entities = lowered[1] | unmet
         # names of parts of the command's own targets (slot "layer_2", key "burner_1"), and words shown earlier
         names = self._shown_words - entities
         # the key words of the targets' records (a slot "battery_1" of a remote the robot cannot tell from the other

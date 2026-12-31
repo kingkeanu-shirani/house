@@ -715,7 +715,8 @@ are unchanged (byte-identical houses).
   * free text and other non-entity string arguments neutralise to `"something"` every true entity id **and every word
     shaped like a generated id on a registry type name** (`fabric_softener_1`, `dishwasher_1_basket`;
     `realism.id_shaped`) whether or not such a thing exists, so the echo of `speak` / `remember` text is the same
-    either way. Rooms, people and pets keep their ids; words naming a part of the command's own target (dict keys and
+    either way. Rooms, people (a visitor once the robot met or was told of them) and pets keep their ids; words
+    naming a part of the command's own target (dict keys and
     string values of its record, e.g. slot `layer_2`, key `burner_1`) are kept even when id-shaped; other words
     (`layer_2` without such a target, hand-written names) are left alone.
   * label substitution in messages rewrites, for an unresolved look-alike, the names of its **whole group** (every

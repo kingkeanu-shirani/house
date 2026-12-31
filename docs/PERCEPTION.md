@@ -284,7 +284,9 @@ words of the target's record (a slot `battery_1` of a remote the robot cannot te
 anyway). So the echo of the agent's own words
 never tells which ids exist (review I6: item counts in closed parcels, off-screen events, a spec's variant) nor what
 the target is. A hand-written id without a number in a non-text parameter is the known residual (authored ids
-should be id-shaped). An issued handle in a non-entity parameter resolves even when its thing was destroyed since,
+should be id-shaped). The id of a visitor (`realism.VISITOR_ROLES`) counts as such a word until the robot has perceived
+them, a message, notice or speech it heard has named them, or while a channel shows them (`Realism._unmet`); residents
+and pets are no secret. An issued handle in a non-entity parameter resolves even when its thing was destroyed since,
 and every thing the command named by handle comes back as that handle (also when a domain writes an unknown id out in
 words, "apple 3"), so a reply about something seen earlier never says it is gone; an entity parameter refuses an
 out-of-view and a destroyed thing alike. A typed `report` about a thing the robot saw that has gone since, and `ask`

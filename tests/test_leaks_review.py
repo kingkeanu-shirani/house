@@ -385,6 +385,39 @@ class EchoExistenceTests(unittest.TestCase):
             replies.append(out)
         self.assertEqual(replies[0], replies[1])
 
+    def test_a_strangers_id_answers_like_nobodys_until_the_robot_meets_them(self):
+        def person(role, pos):
+            return {"label": role.title(), "role": role, "location": "hall", "pos": pos, "posture": "standing"}
+        for camera_mode in ("room", "geometric"):
+            env = env_of(people={"stranger_1": person("stranger", [1, 2]), "alice": person("adult", [2, 4])},
+                         camera_mode=camera_mode)
+
+            def replies(name):
+                until = {"path": "people.{}.location".format(name), "op": "eq", "value": "lab"}
+                steps = [env.step("speak", text=name + " is here"), env.step("wait", seconds=1, until=until),
+                         env.step("remember", "who", value=name), env.step("recall", "who"), env.step("inspect", name)]
+                return [(r["ok"], r["category"], re.sub(r"[0-9.]+", "0", r["message"])) for r in steps]
+            with self.subTest(camera=camera_mode):
+                self.assertEqual(replies("stranger_1"), replies("stranger_2"))
+                self.assertEqual(replies("stranger_1")[0][2], "something is here")
+                self.assertEqual(replies("alice")[0][2], "alice is here")           # a resident's name is no secret
+                self.assertTrue(env.step("go_to", "hall")["ok"] and env.step("look", "around")["ok"])
+                self.assertIn("stranger_1", env.mind.seen)
+                self.assertTrue(env.step("go_to", "lab")["ok"])
+                met = env.step("speak", text="stranger_1 is here")
+                self.assertEqual(met["message"], "stranger_1 is here")
+                self.assertTrue(env.step("wait", seconds=1, until={"path": "people.stranger_1.location", "op": "eq",
+                                                                   "value": "lab"})["ok"])
+
+    def test_a_visitor_the_robot_was_told_of_can_be_named(self):
+        env = env_of(people={"stranger_1": {"label": "Zeb", "role": "stranger", "location": "hall", "pos": [1, 2]}})
+        self.assertEqual(env.step("speak", text="stranger_1 came")["message"], "something came")
+        env.world.begin()
+        env.world.sec("messages").append({"step": env.world.s["steps"], "time_s": env.world.s["time_s"], "to": "robot",
+                                          "speaker": "stranger_1", "text": "Hello?", "heard_by_robot": True})
+        env.world.commit()
+        self.assertEqual(env.step("speak", text="stranger_1 came")["message"], "stranger_1 came")
+
     def test_a_word_that_a_message_showed_stays(self):
         """"panel_11" and "loose_rail", as an inspection shows them, are that panel and that defect when the robot says
         them back; a word it was never shown echoes as before, whether or not such a thing exists."""
