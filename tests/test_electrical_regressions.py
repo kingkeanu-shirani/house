@@ -1166,6 +1166,12 @@ class ClockTests(unittest.TestCase):
         ok(self, env, "wait", seconds=1800)
         self.assertFalse(ent(env, "ac").get("rang"), "summer time: Saturday on the wall, Friday 23:01 in standard time")
 
+    def test_a_superscript_digit_is_no_clock_time(self):
+        env = self._clock_house("2026-10-09T06:50:00", "07:00", room="bedroom").env()
+        ok(self, env, "approach", "ac")
+        refused(self, env, "set_time", "ac", time="\u00b2:30", ampm="am", category="argument")
+        ok(self, env, "set_time", "ac", time="2:30", ampm="am")
+
 
 class LeaveAndHarmTests(unittest.TestCase):
     """Red team, wave 2: whose word covers a power cut, and which harms no rule saw."""
