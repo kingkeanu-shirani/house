@@ -1620,6 +1620,45 @@ class WorkInSeveralCommands(unittest.TestCase):
         self.assertGreater(self.mash([10] * 20), 0.9)
 
 
+class UsedUp(unittest.TestCase):
+    """A loose food that a verb used up is no thing of 0 g; its empty package stays."""
+
+    def test_a_potato_grated_to_nothing_is_gone(self):
+        for stop, there in ((0, False), (25, True)):
+            with self.subTest(stop_at_mm=stop):
+                env, b, r = scene([spawn("bowl", "mixing_bowl", on("counter")), spawn("potato", "potato", on("counter")),
+                                   spawn("grater", "box_grater", on("counter"))])
+                r.skill("fetch", obj=b["potato"])
+                r.skill("fetch", obj=b["grater"])
+                r.do("approach", target=b["bowl"])
+                r.do("grate", target=b["potato"], destination=b["bowl"], stop_at_mm=stop)
+                state = env.world.s
+                self.assertEqual(b["potato"] in state["entities"], there)
+                self.assertEqual(b["potato"] in state["robot"]["hands"].values(), there)
+                self.assertGreater(M.vessel_food_g(state, b["bowl"]), 50.0)
+
+    def test_a_marinade_used_up_is_gone_and_a_rest_of_it_stays(self):
+        for ml, there in ((0, False), (20, True)):                          # (0 = all of it)
+            with self.subTest(amount_ml=ml):
+                env, b, r = scene([
+                    spawn("dish", "mixing_bowl", on("counter")), spawn("cup", "serving_bowl", on("counter")),
+                    spawn("chicken", "chicken_breast", on("counter")),
+                    spawn("marinade", "marinade", inside("cup"), package=None, open=True)])
+                r.do("approach", target=b["chicken"])
+                r.do("marinate", target=b["chicken"], marinade=b["marinade"], destination=b["dish"], amount_ml=ml)
+                self.assertEqual(b["marinade"] in env.world.s["entities"], there)
+                self.assertGreater(food(env, b["chicken"])["marinade"]["coverage"], 0.0)
+
+    def test_an_empty_package_stays(self):
+        env, b, r = scene([spawn("bowl", "mixing_bowl", on("counter")),
+                           spawn("flour", "all_purpose_flour", on("counter"), open=True, food={"qty_g": 50.0}),
+                           spawn("sieve", "flour_sifter", on("counter"))])
+        r.skill("fetch", obj=b["sieve"])
+        r.do("approach", target=b["bowl"])
+        r.do("sift", target=b["flour"], destination=b["bowl"])
+        self.assertEqual(food(env, b["flour"])["qty_g"], 0.0)
+
+
 class CrushedCrackers(unittest.TestCase):
     def crush(self, *calls):
         env, b, r = scene([spawn("x", "food_item", on("board"), mass_kg=0.2, size_m=[0.12, 0.12, 0.05],

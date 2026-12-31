@@ -796,6 +796,18 @@ def destroy_food(w, eid):
     w.destroy(eid)
 
 
+def clear_used_up(w, args):
+    """A loose food of which a verb left nothing is no thing any more, in the hand or in a vessel (args: what the verb was
+    given; an empty package stays)."""
+    from ..core import release_from_hands
+    entities = w.s["entities"]
+    for eid in [v for _, v in sorted(args.items()) if isinstance(v, str) and v in entities]:
+        for fid in [eid] + vessel_foods(w.s, eid):
+            if fid in entities and food(entities[fid]) and qty(entities[fid]) <= 0.01 and not entities[fid].get("package"):
+                release_from_hands(w, fid)
+                destroy_food(w, fid)
+
+
 def ensure_secret(m, key):
     secrets = list(m.get("secret_fields", []))
     if key not in secrets:
