@@ -2115,6 +2115,14 @@ class HelpersAndSkills(unittest.TestCase):
         self.assertEqual(env.world.s["weather"]["condition"], "clear")
         self.assertFalse(env.world.s["weather"].get("rain_mm_h"))
 
+    def test_a_rainy_irrigation_day_rains_on_the_yard(self):
+        env, b = self.build([{"op": "weather", "condition": "clear", "rain_mm_h": 0.0},
+                             {"op": "helper", "name": "plumbing_liquids.irrigation", "args": {"rain": True}}],
+                            seed=1, house={"dwelling": "house", "residents": "minimal", "pets": "none"})
+        fallen = env.world.s["weather"]["rain_24h_mm"]
+        wait(self, env, 3600)
+        self.assertGreater(env.world.s["weather"]["rain_24h_mm"], fallen)
+
     def test_a_weeping_relief_valve_stops_when_the_heater_is_not_fed(self):
         env, b = self.build([{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"seized": False}},
                              {"op": "helper", "name": "plumbing_liquids.hidden_leak", "args": {"source": "heater_relief"}}], seed=2)
