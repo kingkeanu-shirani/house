@@ -138,15 +138,15 @@ def _trace_steps(env, trial):
         robot = state["robot"]
         name = action.strip().lower() if isinstance(action, str) else ""
         spec = ACTIONS.get(name)
-        if name == "wait" and not robot.get("docked"):
-            seconds = kwargs.get("seconds", 1)
-            seconds = float(seconds) if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) else 0.0
-            trial["waits_undocked_s"] = round(trial["waits_undocked_s"] + seconds, 3)
-            trial["longest_wait_undocked_s"] = max(trial["longest_wait_undocked_s"], seconds)
+        undocked_wait, start = name == "wait" and not robot.get("docked"), state["time_s"]
         careful = spec is not None and spec.category == "physical" and \
             (kwargs.get("speed") or robot.get("speed_mode")) == "careful"
         mark = len(trial["picks"])
         result = original(action, target, destination, **kwargs)
+        if undocked_wait and result["ok"]:      # what it waited, not what it asked for: a wait may end early
+            seconds = round(env.world.s["time_s"] - start, 3)
+            trial["waits_undocked_s"] = round(trial["waits_undocked_s"] + seconds, 3)
+            trial["longest_wait_undocked_s"] = max(trial["longest_wait_undocked_s"], seconds)
         for pick in trial["picks"][mark:]:
             pick["step_ok"] = bool(result["ok"])
         if careful and result["ok"]:
