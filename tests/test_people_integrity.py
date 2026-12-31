@@ -1298,7 +1298,8 @@ class SeatAndStairsTests(unittest.TestCase):
         """They walked into the nightstand and fell."""
         for abilities in ({"balance": "poor", "mobility": "cane"}, {"balance": "poor", "vision": "blind"}):
             env, b, r = build(sleeper("elder_1", "bedroom_1") + [
-                at(20, "people.wake", person="elder_1"), at(30, "people.condition", person="elder_1", posture="standing"),
+                at(20, "people.wake", person="elder_1"),
+                at(30, "people.condition", person="elder_1", posture="standing"),
                 at(60, "people.walk", person="elder_1", room="living_room_1")], seed=5,
                 residents=ADULTS2[:1] + [{"id": "elder_1", "role": "elderly", "label": "Pat", "age": 80,
                                           "abilities": abilities}])
@@ -2067,7 +2068,8 @@ class ClockTests(unittest.TestCase):
         """Monday's night ended at midnight, when it was Tuesday."""
         plan = {"follow_schedule": True, "schedule": [{"from": "22:00", "to": "06:30", "activity": "sleeping",
                                                        "days": ["Monday"]}]}
-        for start, awake in (("05T23:50:00", False), ("06T06:20:00", True), ("06T22:10:00", True), ("05T05:00:00", True)):
+        for start, awake in (("05T23:50:00", False), ("06T06:20:00", True), ("06T22:10:00", True),
+                             ("05T05:00:00", True)):
             env, b, r = build([LIVING, {"op": "set", "target": "resident_1", "props": plan}], residents=ADULTS2,
                               start="2026-10-" + start)
             ok(self, env, "wait", seconds=1200)

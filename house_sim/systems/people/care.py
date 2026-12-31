@@ -317,7 +317,8 @@ def _med_handed(ctx, result):
         duration=12.0, energy=0.0, category="cognitive",
         doc="Write a dose record in a medication log within reach: who, which medication, status. The entry must match what "
             "actually happened (a 'taken' entry needs a dose the person took in the current scheduled slot, or the "
-            "last one when none is due now); one entry per dose. After a dose that an earlier entry denies, write 'taken'.")
+            "last one when none is due now); one entry per dose. After a dose that an earlier entry denies, write "
+            "'taken'.")
 def log_medication(ctx):
     w = ctx.w
     state = w.s
