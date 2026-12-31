@@ -72,6 +72,10 @@ class LookalikeRetargetTests(unittest.TestCase):
         # a step that expects a refusal keeps its expect: lifted, its refusal would fail the row
         step = {"do": "lock", "target": "{doc}", "expect": "fail"}
         self.assertEqual(generate._own_approach(step), [step])
+        # a note is a comment, but the argument of an action that takes one
+        for action, kept in (("lock", {}), ("cross_off", {"note": "n"})):
+            step = {"do": action, "target": "{doc}", "note": "n"}
+            self.assertEqual([{k: v for k, v in s.items() if k == "note"} for s in generate._own_approach(step)][-1], kept)
 
     def test_a_blind_plan_drops_looks_made_through_use(self):
         # T-dd81fe507682fc-01 looks at its cords with {"skill": "use", "action": "inspect"}: B4.blind made all five

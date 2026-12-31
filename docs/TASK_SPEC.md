@@ -283,7 +283,8 @@ robot's room, else through the app. Only a house without people posts nothing.
 ## Plans
 
 ```
-{"do": "open", "target": "{fridge}", ...}                one env.step; "expect": "fail" requires a refusal
+{"do": "open", "target": "{fridge}", ...}                one env.step; "expect": "fail" requires a refusal; "note" is
+                                                          a comment, but the argument of an action that takes a note
 {"skill": "fetch", "obj": "{plate}", ...}                a registered reference skill (privileged routing)
 {"save": "answer", "from": "last_answer.value"}           bind a value from the latest observation
 {"save_state": "x", "path": "entities.{p}.location"}      bind a value from privileged state (reference only)

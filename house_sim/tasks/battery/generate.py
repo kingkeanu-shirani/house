@@ -22,7 +22,7 @@ import statistics
 from ...kernel import plugins
 from ...kernel.predicates import root_room
 from .. import verify
-from ..runner import runner_made
+from ..runner import runner_made, step_args
 from . import accept as accept_mod
 from . import answers as answers_mod
 from . import budget as budget_mod
@@ -580,7 +580,7 @@ def _own_approach(step):
     command (lift); skills and loops already route. A step that expects a refusal stays as it is."""
     if not isinstance(step, dict) or "do" not in step or step.get("save") or "expect" in step:
         return [step]
-    args = {k: v for k, v in step.items() if k not in ("do", "target", "destination", "expect", "note")}
+    args = {k: v for k, v in step_args(step).items() if k not in ("target", "destination")}
     return lift({"action": step["do"], "target": step.get("target"), "destination": step.get("destination"),
                  "args": args}) or [step]
 

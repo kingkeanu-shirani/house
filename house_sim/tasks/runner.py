@@ -762,8 +762,8 @@ class Runner:
         """{argument: source} of a raw (unsubstituted) step: a whole "{name}" is that binding or save, a text naming
         bindings their first name's source, anything else a literal."""
         out = {}
-        for key, value in (raw or {}).items():
-            if key in ("do", "skill", "expect", "save", "from", "note"):
+        for key, value in (step_args(raw) if "do" in raw else raw).items():
+            if key in ("skill", "expect", "save", "from") or key == "note" and "do" not in raw:
                 continue
             names = VAR.findall(value) if isinstance(value, str) else VAR.findall(json.dumps(value)) \
                 if isinstance(value, (list, dict)) else []
@@ -851,7 +851,7 @@ class Runner:
                 continue
             step = substitute(raw, self.bindings)
             if "do" in step:
-                args = {k: v for k, v in step.items() if k not in ("do", "expect", "save", "from", "note")}
+                args = step_args(step)
                 self._prov = self._provenance(raw) if self.trace is not None else None
                 try:
                     if step["do"] == "wait" and any(args.get(k) for k in CONDITIONED_WAIT_ARGS):
@@ -951,6 +951,13 @@ class Runner:
         if value is MISSING:
             raise PlanError("Nothing observable at " + path)
         return self._bind_save(name, copy.deepcopy(value), "observe:" + str(path))
+
+
+def step_args(step):
+    """The arguments a "do" step gives its action. Its note is the author's comment, unless the action takes a note
+    (add_to_list, cross_off, record_inventory)."""
+    noted = "note" in getattr(ACTIONS.get(step["do"]), "params", ())
+    return {k: v for k, v in step.items() if k not in ("do", "expect", "save", "from") and (noted or k != "note")}
 
 
 _SIGNATURES = {}

@@ -753,6 +753,24 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(rec["flags"], ["low"])
         refused(self, env, "record_inventory", "paper goods", item="tissues", level=1.5, category="argument")
 
+    def test_a_plan_steps_note_is_on_the_line_it_writes(self):
+        from house_sim.tasks.battery.policies import BatteryRunner
+        add = {"do": "add_to_list", "target": "shopping", "item": "Milk", "note": "for {who}"}
+
+        def by_plan(env, b, r):
+            r.run([add, {"do": "wait", "seconds": 1, "note": "a comment: a wait takes no note"}])
+            self.assertEqual(r.trace[0]["prov"]["note"], "binding:who")
+            self.assertEqual(r.refusals, [])
+
+        def by_battery(env, b, r):
+            BatteryRunner(env, b).command(dict(add, note="for the cake"))
+        for write in (by_plan, by_battery):
+            with self.subTest(write.__name__):
+                env, b, r = build(SHELF, require=())
+                r.bindings["who"] = "the cake"
+                write(env, b, r)
+                self.assertEqual(env.world.s["household"]["lists"]["shopping"]["items"]["milk"]["note"], "for the cake")
+
     def test_lists_merge_partial_cross_off_and_history(self):
         env, b, r = build(SHELF, require=())
         ok(self, env, "add_to_list", "shopping", item="Milk", qty=1)
