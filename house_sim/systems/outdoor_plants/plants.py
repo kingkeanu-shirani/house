@@ -1228,11 +1228,11 @@ def care_answer(env, w, pid, topic, ctx, repeat):
     record = w.s["entities"].get(key)
     species = species_of(record) if record else key
     p = profile(species)
-    if record and record.get("artificial"):
-        text = "That one is fake - it never needs water."
-    elif record is None and species not in SPECIES:
+    if not (is_plant(record) if record else species in SPECIES):
         C.stat(w, "unnecessary_questions")
         return {"topic": topic, "value": "I don't know that plant.", "by": pid}
+    if record and record.get("artificial"):
+        text = "That one is fake - it never needs water."
     else:
         lo = p["water_at"]
         when = "let it dry out almost completely" if lo <= 0.15 else ("water when the top couple of cm feel dry" if lo < 0.4 else "keep it evenly moist")

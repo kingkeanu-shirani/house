@@ -1659,6 +1659,17 @@ class RulesTests(Case):
             w.commit()
             self.assertEqual(stat(env, name), 1)
 
+    def test_only_a_plant_has_care(self):
+        for key, name in (("table", "unnecessary_questions"), ("nothing", "unnecessary_questions"),
+                          ("fern", "necessary_questions"), ("pothos", "necessary_questions")):
+            env = Yard().env()
+            w = env.world
+            w.begin()
+            P.plants_answer(env, w, "resident_1", "plants:care:" + key, None)
+            w.commit()
+            self.assertEqual(stat(env, name), 1, key)
+            self.assertEqual("plants:care:" + key in w.sec("facts"), name == "necessary_questions", key)
+
     def test_a_worm_bin_by_its_documented_name_has_worms(self):
         c = Yard().c
         spec = {"catalog_id": "worm", "setup": [], "success": []}
