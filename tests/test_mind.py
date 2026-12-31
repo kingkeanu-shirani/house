@@ -212,6 +212,28 @@ class RecallTests(unittest.TestCase):
         self.assertEqual(stored["rule:quiet"]["value"], True)
         self.assertTrue(stored["rule:quiet"]["stored"].startswith("today"))
 
+    def test_a_memory_is_recalled_by_its_key_whatever_the_key_begins_with(self):
+        for perception in ("oracle", "realistic"):
+            env = play(make(perception))
+            self.assertTrue(env.step("snapshot", "tidy")["ok"])
+            for key in ("map", "snap:todo", "seen:hint", "plan"):
+                with self.subTest(perception=perception, key=key):
+                    self.assertTrue(env.step("remember", key, value="buy milk")["ok"])
+                    out = json.loads(env.step("recall", key)["message"])
+                    self.assertEqual(out.get("memories", out)[key]["value"], "buy milk")
+            self.assertEqual(sorted(json.loads(env.step("recall", "map")["message"])), ["hall", "lab", "memories"])
+            self.assertEqual(sorted(json.loads(env.step("recall", "snap:")["message"])), ["memories", "tidy"])
+
+    def test_realistic_recall_rounds_its_own_times_and_not_what_was_stored(self):
+        env = play(make("realistic"))
+        env.world.s["time_s"] += 0.25
+        env.step("remember", "tea", value={"wait_s": 12.7, "steps": [{"dose_s": 0.4}]})
+        tea = json.loads(env.step("recall", "tea")["message"])["tea"]
+        self.assertEqual(tea["value"], {"wait_s": 12.7, "steps": [{"dose_s": 0.4}]})
+        self.assertEqual(tea["stored_s"] % 1, 0)
+        for belief in json.loads(env.step("recall", "seen:")["message"]).values():
+            self.assertEqual(belief["seen_s"] % 1, 0)
+
     def test_realistic_recall_names_issued_handles_out_of_view(self):
         env = play(make("realistic", observe=False))
         handle = env.realism.handles.by_id["mug_1"]

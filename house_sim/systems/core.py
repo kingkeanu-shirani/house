@@ -2511,12 +2511,14 @@ def _mind(ctx):
     return mind
 
 
-def _stored(state, mind, entry):
+def _stored(ctx, mind, entry):
+    """A memory as recall reports it: the value exactly as it was stored, the time as the robot's clock reads."""
     t = entry.get("time_s") if isinstance(entry, dict) else None
     if t == -1:
         t = None                        # the memory setup op's "known before the episode"
     return {"value": copy.deepcopy(entry.get("value") if isinstance(entry, dict) else entry),
-            "stored": mind_mod._when(mind.start, state.get("time_s", 0.0), t), "stored_s": t}
+            "stored": mind_mod._when(mind.start, ctx.w.s.get("time_s", 0.0), t),
+            "stored_s": _round_s(t) if ctx.realistic and isinstance(t, float) else t}
 
 
 def _round_s(value):
@@ -2524,7 +2526,7 @@ def _round_s(value):
 
 
 def _whole_seconds(value, depth=0):
-    """Realistic perception: the times ("..._s" keys) in a memory message read whole seconds, as the robot's clock."""
+    """Realistic perception: the times ("..._s" keys) of the robot's Mind read whole seconds, as the robot's clock."""
     if depth > 6:
         return value
     if isinstance(value, dict):
@@ -2539,23 +2541,16 @@ def _whole_seconds(value, depth=0):
         doc=RECALL_DOC)
 def recall(ctx):
     prefix = ctx.args.get("target") or ""
-    state = ctx.w.s
     if ctx.realistic:
         ctx.env.realism.memory_output()             # the robot's own memory: issued handles, seen now or not
-    memory = state.get("memory", {})
     mind = _mind(ctx)
+    out = {k: _stored(ctx, mind, v) for k, v in sorted(ctx.w.s.get("memory", {}).items()) if k.startswith(prefix)}
     if prefix in MIND_FORMS or prefix.startswith(("seen:", "snap:")):
-        out = mind.recall(prefix)
-        stored = {k: _stored(state, mind, v) for k, v in sorted(memory.items()) if k.startswith(prefix)
-                  and prefix.startswith("seen")}
+        stored, out = out, mind.recall(prefix) or {}
+        if ctx.realistic:
+            out = _whole_seconds(out)
         if stored:
-            out = dict(out or {})
-            out["memories"] = stored
-        out = out if out is not None else {}
-    else:
-        out = {k: _stored(state, mind, v) for k, v in sorted(memory.items()) if k.startswith(prefix)}
-    if ctx.realistic:
-        out = _whole_seconds(out)
+            out = dict(out, memories=stored)
     return json.dumps(out, sort_keys=True, default=str)
 
 
