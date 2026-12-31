@@ -290,6 +290,29 @@ class KernelTests(unittest.TestCase):
             self.assertTrue(result["ok"], result["message"])
         self.assertEqual(e.world.s["entities"]["ring"]["location"], "box")
 
+    def test_undo_from_another_room_tells_nothing_about_the_thing(self):
+        """The refusal said whether somebody had closed the box since."""
+        said = {}
+        for closed in (False, True):
+            for away in (False, True):
+                e = HouseEnv(fixture(), perception="realistic")
+                e.observe()
+                box = e.realism.handles.handle("box")
+                near(e, box)
+                self.assertTrue(e.step("open", box)["ok"])
+                if away:
+                    self.assertTrue(e.step("go_to", "room_3")["ok"])
+                if closed:
+                    e.world.begin()
+                    e.world.mut("box")["open"] = False
+                    e.world.commit()
+                result = e.step("undo")
+                said[closed, away] = (result["ok"], result["category"], result["message"])
+                self.assertEqual(e.world.s["entities"]["box"]["open"], away and not closed)
+        self.assertEqual(said[False, True], said[True, True])
+        self.assertEqual((said[False, True][:2], said[True, False][0]), ((False, "perception"), False))
+        self.assertTrue(said[False, False][0])
+
     def test_what_an_undo_does_is_on_the_robots_record(self):
         e = HouseEnv(fixture())
         near(e, "box")

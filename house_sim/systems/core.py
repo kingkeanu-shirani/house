@@ -2580,10 +2580,10 @@ def undo(ctx):
     require(bool(env._undo), "No reversible action to undo")
     record = env._undo[-1]
     state = ctx.w.s
-    require(all(get_path(state, d["path"]) == d["after"] for d in record["changes"] if d.get("after_exists", True)),
-            "State changed since that action; undo would overwrite newer changes")
+    same = all(get_path(state, d["path"]) == d["after"] for d in record["changes"] if d.get("after_exists", True))
     inverse = copy.deepcopy(record["inverse"])
-    env.perform(inverse, ctx)
+    env.perform(inverse, ctx)           # its own refusal comes first: from another room undo tells no more than it does
+    require(same, "State changed since that action; undo would overwrite newer changes")
     env.note_inner(inverse["action"], inverse, ctx.nested_s)
     env._undo.pop()
     ctx.w.stat("undo_count")
