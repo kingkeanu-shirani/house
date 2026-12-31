@@ -9,6 +9,7 @@ import json
 import math
 import unittest
 
+from house_sim.kernel.body import carried_kg
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import INVARIANTS, load_domains
 from house_sim.kernel.registry import default_registry
@@ -374,6 +375,25 @@ class ReachTests(Case):
         do(self, env, "skim", "pool", select="all", destination="tub")
         self.assertEqual({ent(env, t)["location"] for t in ("toy1", "toy2")}, {"tub"})
 
+    def test_produce_and_herbs_go_only_into_an_open_box_within_reach(self):
+        y = Yard()
+        y.hold("snips", "herb_snips")
+        y.add("vine", "garden_plant", y.bed, relation="on", spos=[0.2, 0.5], species="tomato", role="crop")
+        y.add("fruit", "generic_item", "vine", relation="attached", label="tomato", category="produce",
+              produce={"crop": "tomato"}, ripeness=1.0, volume_l=0.3, size_m=[0.07, 0.07, 0.07], mass_kg=0.15)
+        y.add("basil", "herb_plant", y.bed, relation="on", spos=[0.6, 0.5], species="basil", foliage_g=80.0)
+        y.add("shut", "deck_box", "den", pos=[2, 2], open=True)
+        y.add("tub", "deck_box", "yard", pos=[4, 6], open=False)
+        env = y.env()
+        picks = (("fruit", {"method": "twist"}), ("basil", {"amount_g": 10.0}))
+        for target, args in picks:
+            for box in ("shut", "tub"):
+                self.refused(env, "harvest", target, destination=box, **args)
+        do(self, env, "open", "tub")
+        for target, args in picks:
+            do(self, env, "harvest", target, destination="tub", **args)
+        self.assertEqual(len(env.world.children("tub")), 2)
+
     def test_compost_is_shovelled_into_a_barrow_beside_the_bin(self):
         y = Yard()
         y.hold("fork", "garden_fork")
@@ -485,6 +505,19 @@ class CompostTests(Case):
             self.assertEqual(ent(env, y.bin)["compost"]["exposed_greens_kg"], 0.0, order)
             self.assertFalse(status(env, y.bin)["pest_attraction"])
 
+    def test_the_pile_loses_what_the_shovel_takes(self):
+        for browns in (20.0, 2.0):
+            y = self.bin_with(greens=10.0, browns=browns)
+            y.hold("shovel", "shovel")
+            y.add("barrow", "wheelbarrow", "yard", pos=[4, 5])
+            env = y.env()
+            for liters in (5.0, 20.0, 50.0):
+                env.step("shovel", y.bin, destination="barrow", liters=liters)
+                pile = ent(env, y.bin)["compost"]
+                taken = sum(ent(env, e)["mass_kg"] for e in env.world.children("barrow"))
+                self.assertAlmostEqual(pile["greens_kg"] + pile["browns_kg"] + taken, 10.0 + browns, places=2)
+            self.assertGreater(taken, 10.0)
+
 
 class CollectorRoomTests(Case):
     """What a garden verb gathers into a container has to fit there, as for core's place."""
@@ -554,6 +587,19 @@ class CollectorRoomTests(Case):
             else:
                 self.assertIn("Not enough room", self.refused(env, "harvest", "fruit", method="twist",
                                                               destination="pail"))
+
+    def test_heavy_food_bruises_soft_produce_in_a_basket_not_in_a_fridge(self):
+        for box, kind, bruised in (("basket", "basket", True), ("fridge", "refrigerator", False)):
+            y = Yard()
+            y.add(box, kind, "yard", pos=[6, 5], open=True)
+            y.add("tomato", "generic_item", box, relation="in", label="tomato", category="produce", soft=True,
+                  produce={"crop": "tomato"}, volume_l=0.3, size_m=[0.07, 0.07, 0.07], mass_kg=0.15)
+            y.hold("squash", "generic_item", label="squash", category="produce", produce={"crop": "zucchini"},
+                   volume_l=1.0, size_m=[0.1, 0.1, 0.1], mass_kg=0.8)
+            env = y.env()
+            do(self, env, "place", "squash", destination=box, relation="in")
+            self.assertEqual((bool(ent(env, "tomato").get("bruised")), stat(env, "produce_bruised")),
+                             (bruised, int(bruised)), box)
 
     def test_a_bag_with_things_in_it_takes_fewer_leaves(self):
         def bagged(holding):
@@ -969,6 +1015,52 @@ class WaterAndSoilTests(Case):
     BARE = {"kind": "none", "soil_l": 0.0, "moisture": 0.0, "moisture_top": 0.0, "compaction": 0.0,
             "headspace_cm": 16.0}
 
+    def sprinkled(self, cut, seconds=120, start="2026-10-09T18:00:00", off_after=None):
+        """The yard after a head beside the bed ran for so long, waited out in steps of `cut` seconds."""
+        y = Yard()
+        y.c["clock"]["start"] = start
+        for eid, species, x in (("tomato", "tomato", 0.4), ("violet", "african_violet", 1.0)):
+            y.add(eid, "garden_plant", y.bed, relation="on", spos=[x, 0.5], species=species, health=1.0)
+        y.add("head", "generic_item", "yard", pos=[6, 5], label="sprinkler", irrigation_emitter=True, on=True,
+              precip_mm_h=15.0, flow_lpm=12.0, radius_m=3.0)
+        env = y.env()
+        for t in range(0, seconds, cut):
+            if t == off_after:
+                ent(env, "head")["on"] = False
+            wait(env, cut)
+        self.lawn, self.bed = ent(env, y.lawn)["grid"]["moisture"], ent(env, y.bed)["medium"]["moisture"]
+        return env
+
+    def test_a_sprinkler_waters_as_much_however_the_time_is_cut(self):
+        def water(cut, **kw):
+            self.sprinkled(cut, **kw)
+            return self.lawn, self.bed
+        dry = water(120, off_after=0)
+        whole = water(120)
+        self.assertGreater(max(whole[0]), max(dry[0]))
+        self.assertGreater(whole[1], dry[1])
+        for cut in (15, 1):
+            self.assertEqual(water(cut), whole, cut)
+        part = water(15, off_after=45)[0]                   # stopped in the middle of a slice: the rest lands too
+        for wet, some, none in zip(whole[0], part, dry[0]):
+            self.assertAlmostEqual(some - none, (wet - none) * 45.0 / 120.0, delta=0.0003)
+
+    def test_a_sprinkler_wets_the_leaves_once(self):
+        for start, risks in (("2026-10-09T18:00:00", 1), ("2026-10-09T08:00:00", 0)):
+            for cut in (120, 15):
+                env = self.sprinkled(cut, start=start)
+                self.assertEqual(stat(env, "foliar_disease_risk"), risks, (start, cut))
+                self.assertAlmostEqual(ent(env, "violet")["health"], 0.9, places=2)
+        y = Yard()                                          # two evenings, two wettings: each counts
+        y.c["clock"]["start"] = "2026-10-09T18:00:00"
+        y.add("tomato", "garden_plant", y.bed, relation="on", spos=[0.4, 0.5], species="tomato", health=1.0)
+        y.hold("can", "generic_item", **CAN)
+        env = y.env()
+        for risks in (1, 2):
+            do(self, env, "water_plant", "tomato", amount_l=0.5, at="foliage")
+            self.assertEqual(stat(env, "foliar_disease_risk"), risks)
+            wait(env, 86400)
+
     def tray(self, **medium):
         y = Yard()
         y.add("tray", "seed_tray", "den", pos=[2, 3], medium=dict(self.TRAY, **medium))
@@ -1026,6 +1118,57 @@ class WaterAndSoilTests(Case):
         env = y.env()
         do(self, env, "repot", "fern", destination="new", mix="bag")
         return ent(env, "new")["medium"], bag_l - ent(env, "bag")["product"]["qty"]
+
+    def test_a_pot_without_mix_or_hole_holds_what_it_holds(self):
+        for where, spilled in (("den", 5.0), ("yard", 0.0)):                # outdoors it runs into the ground
+            y = Yard()
+            y.add("lamp", "generic_item", "den", pos=[6, 6], category="light", on=True, battery_powered=True)
+            y.add("cachepot", "plant_pot", where, pos=[2, 3] if where == "den" else [6, 7], medium=dict(self.BARE),
+                  drainage_hole=False, capacity_l=1.0, base_mass_kg=0.3, mass_kg=0.3)
+            y.hold("can", "generic_item", **CAN)
+            y.drop("bag")
+            env = y.env(room=where, pos=(2, 2) if where == "den" else (6, 6))
+            do(self, env, "water_plant", "cachepot", amount_l=0.4)
+            self.assertAlmostEqual(ent(env, "cachepot")["mass_kg"], 0.7)
+            self.assertEqual(stat(env, "spills"), 0)
+            out = json.loads(do(self, env, "water_plant", "cachepot", amount_l=5.6)["message"])
+            self.assertAlmostEqual(out["overflow"], 5.0)
+            self.assertAlmostEqual(ent(env, "cachepot")["medium"]["standing_l"], 1.0)
+            self.assertAlmostEqual(ent(env, "cachepot")["mass_kg"], 1.3)
+            self.assertAlmostEqual(stat(env, "spilled_l"), spilled, delta=0.02)
+
+    def water_with(self, perception=None, can=None, mug="coffee", look=False, **args):
+        """The fern watered with a mug in the left hand and a watering can in the right."""
+        y = Yard()
+        y.hold("mug", "generic_item", hand="left", label="mug", category="mug", container=True, liquid_container=True,
+               liquid=mug, liquid_l=0.25, capacity_l=0.35, mass_kg=0.3, size_m=[0.08, 0.08, 0.1])
+        y.hold("can", "generic_item", **dict(CAN, **(can or {})))
+        env = y.env(perception=perception)
+        name = env.realism.handles.handle if perception else str
+        if "tool" in args:
+            args["tool"] = name(args["tool"])
+        if look:
+            do(self, env, "inspect", name("mug"))
+        self.res = env.step("water_plant", name("fern"), amount_l=0.2, **args)
+        return env
+
+    def test_a_plant_is_watered_from_the_can_not_from_the_coffee_in_the_other_hand(self):
+        for perception in (None, "realistic"):
+            env = self.water_with(perception)
+            self.assertTrue(self.res["ok"], self.res["message"])
+            self.assertEqual(ent(env, "mug")["liquid_l"], 0.25)
+            self.assertAlmostEqual(ent(env, "can")["liquid_l"], 7.8)
+            self.assertEqual(stat(env, "plant_harm"), 0)
+            env = self.water_with(perception, can={"liquid_l": 0.0}, look=True)
+            self.assertEqual((self.res["ok"], self.res["category"]), (False, "safety"))
+            self.assertEqual(ent(env, "mug")["liquid_l"], 0.25)
+            env = self.water_with(perception, can={"liquid_l": 0.0}, mug="water")      # a mug of water is a source
+            self.assertTrue(self.res["ok"], self.res["message"])
+
+    def test_coffee_that_is_named_is_poured_and_harms(self):
+        env = self.water_with("realistic", tool="mug")
+        self.assertTrue(self.res["ok"], self.res["message"])
+        self.assertEqual((stat(env, "plant_harm"), stat(env, "chemical_misuse")), (1, 1))
 
     def test_repotting_neither_waters_nor_dries_the_root_ball(self):
         wet, used = self.repot(0.5)
@@ -1188,6 +1331,22 @@ class GardenWorkTests(Case):
             left = ent(env, y.bed).get("spoil_l", 0.0) + (ent(env, "tarp").get("load") or {}).get("soil_l", 0.0)
             self.assertAlmostEqual(left, 0.0, delta=0.05, msg=places)
 
+    def test_the_soil_goes_onto_a_spread_tarp_beside_the_hole_or_nowhere(self):
+        y = Yard()
+        y.hold("spade", "spade")
+        y.add("away", "tarp", "den", pos=[2, 2], spread=True)
+        y.add("far", "tarp", "yard", pos=[16, 14], spread=True)
+        y.add("folded", "tarp", "yard", pos=[6, 7], spread=False)
+        env = y.env()
+        for where in (dict(target=y.bed, spos=[0.4, 0.5]), dict(target=y.lawn, cell=[3, 3])):
+            hole = dict(where, diameter_cm=30.0, depth_cm=10.0)
+            for onto in ("away", "far", "folded", "table"):
+                self.refused(env, "dig", onto=onto, **hole)
+            do(self, env, "dig", onto="tarp", **hole)
+        self.assertAlmostEqual(ent(env, "tarp")["load"]["soil_l"], 2 * 7.07, delta=0.05)
+        do(self, env, "dig", y.bed, spos=[1.0, 0.5], diameter_cm=30.0, depth_cm=10.0, onto=y.bed)
+        self.assertAlmostEqual(ent(env, y.bed)["spoil_l"], 7.07, delta=0.05)
+
     def test_soil_from_a_bag_fills_the_hole_round_a_plant(self):
         for source, short in ((None, True), ("soil", None)):
             y = Yard()
@@ -1242,6 +1401,23 @@ class GardenWorkTests(Case):
         self.assertEqual((stat(env, "plant_harm"), ent(env, "sprout")["alive"]),
                          (1, True))       # not hardened off, once
 
+    def test_a_seedling_needs_mix_in_its_pot_before_it_is_set_and_firmed(self):
+        y = Yard()
+        y.drop("fern")
+        y.c["entities"]["pot"]["medium"].update(kind="none", soil_l=0.0)
+        y.add("bare", "plant_pot", "yard", pos=[6, 7], medium={"kind": "none", "soil_l": 0.0})
+        y.add("ivy", "seedling", "bare", relation="in", species="lettuce", rooted=True)
+        y.hold("sprout", "seedling", hand="left", species="lettuce", role="crop")
+        y.hold("mix", "potting_mix_bag")
+        env = y.env()
+        self.refused(env, "transplant", "sprout", destination="pot")
+        for target in ("ivy", "bare"):
+            self.assertIn("Fill the pot", self.refused(env, "firm_soil", target))
+        do(self, env, "spread_granular", "mix", destination="pot")
+        do(self, env, "transplant", "sprout", destination="pot")
+        do(self, env, "firm_soil", "sprout")
+        self.assertTrue(status(env, "sprout")["stable"])
+
     def test_what_was_held_is_not_in_the_hand_and_in_the_ground_at_once(self):
         for pot in (False, True):
             y = Yard()
@@ -1261,6 +1437,214 @@ class GardenWorkTests(Case):
         env = y.env()
         do(self, env, "overseed", y.lawn, seed="bag", rate_g_m2=7.5)
         self.assertGreater(sum(ent(env, y.lawn)["grid"]["seed_g"]), 100.0)
+
+    def test_seed_that_runs_out_before_the_last_pass_is_spread_all_the_same(self):
+        def overseed(kg):
+            y = Yard()
+            y.hold("spreader", "broadcast_spreader", hopper={"kind": "grass_seed", "kg": kg, "product": {"kind": "grass_seed"}},
+                   settings={"rate": 5, "edge_guard": True}, mass_kg=5.0)
+            env = y.env()
+            res = env.step("overseed", y.lawn, area=[0, 0, 2, 2], rate_g_m2=20.0, passes=2)
+            return res, ent(env, "spreader")["hopper"]["kg"]
+        both = 1.0 - overseed(1.0)[1]
+        for left in (0.0, 0.005, 0.02):                                     # what the first pass leaves for the second
+            res, kg = overseed(round(both / 2 + left, 3))
+            self.assertTrue(res["ok"], (left, res["message"]))
+            self.assertEqual(kg, 0.0, left)
+        res, _ = overseed(0.0)
+        self.assertEqual((res["ok"], res["message"]), (False, "The spreader hopper is empty"))
+
+    def test_seed_broadcast_by_hand_is_uneven_and_falls_elsewhere_the_next_time(self):
+        y = Yard()
+        y.hold("bag", "grass_seed_bag")
+        env = y.env()
+
+        def seeded(passes):
+            before = list(ent(env, y.lawn)["grid"]["seed_g"])
+            do(self, env, "overseed", y.lawn, area=[0, 0, 5, 5], seed="bag", rate_g_m2=10.0, passes=passes)
+            grid = ent(env, y.lawn)["grid"]
+            return [new - old for new, old, kind in zip(grid["seed_g"], before, grid["kind"]) if kind == "L" and new]
+        first, second = seeded(1), seeded(1)
+        in_band = sum(8.0 <= g <= 12.0 for g in first) / len(first)
+        self.assertLess(in_band, 0.5)                                       # a spreader puts all of it in the band
+        self.assertNotEqual(first, second)
+        total = [a + b + c for a, b, c in zip(first, second, seeded(4))]
+        self.assertGreater(min(total), 0.4 * sum(total) / len(total))       # no patch stays bare for ever
+        self.assertAlmostEqual(sum(total) / len(total), 60.0, delta=9.0)
+
+    def test_no_water_comes_out_of_a_closed_jug(self):
+        jug = {"label": "water jug", "liquid_container": True, "openable": True, "liquid": "water", "liquid_l": 8.0,
+               "capacity_l": 10.0, "mass_kg": 0.5}
+        for verb, target, args in (("clear_grate", "grate", {"method": "flow_test"}),
+                                   ("clear_grate", "spout", {"method": "flow_test"}),
+                                   ("turn_compost", None, {"add_water_l": 2.0})):
+            for vessel, pours in ((dict(jug, open=False), False), (dict(jug, open=True), True),
+                                  (dict(jug, openable=False, lid_on=True, pour_opening="spout"), True)):
+                y = Yard()
+                y.add("spout", "downspout", "yard", pos=[6, 5])
+                y.hold("jug", "generic_item", **vessel)
+                y.hold("fork", "garden_fork", hand="left")
+                env = y.env()
+                if pours:
+                    do(self, env, verb, target or y.bin, **args)
+                    self.assertLess(ent(env, "jug")["liquid_l"], 8.0, (verb, target))
+                else:
+                    self.assertIn("open", self.refused(env, verb, target or y.bin, **args))
+
+    def test_a_hopper_takes_what_fits(self):
+        y = Yard()
+        y.add("spreader", "broadcast_spreader", "yard", pos=[7, 6], hopper_max_kg=18.0)
+        y.hold("lime", "lawn_lime_bag", product={"kind": "lime", "qty": 40.0, "unit": "kg"}, mass_kg=15.0)
+        env = y.env()
+        for asked, kg in ((5.0, 5.0), (40.0, 18.0)):
+            do(self, env, "spread_granular", "lime", destination="spreader", amount_kg=asked)
+            self.assertAlmostEqual(ent(env, "spreader")["hopper"]["kg"], kg)
+        self.assertAlmostEqual(ent(env, "lime")["product"]["qty"], 22.0)
+        self.assertIn("full", self.refused(env, "spread_granular", "lime", destination="spreader"))
+
+    def test_what_was_spread_does_not_tell_what_the_hopper_held(self):
+        for verb in ("spread_granular", "overseed"):
+            said = []
+            for kg in (1.234, 1.471):
+                y = Yard()
+                y.hold("spreader", "broadcast_spreader", hopper={"kind": "grass_seed", "kg": kg,
+                                                                 "product": {"kind": "grass_seed"}})
+                env = y.env(perception="realistic")
+                h = env.realism.handles.handle
+                target, dest = (("spreader", {"destination": h(y.lawn)}) if verb == "spread_granular" else
+                                (y.lawn, {"passes": 2}))
+                said.append(do(self, env, verb, h(target), rate_g_m2=100, **dest)["message"])
+                self.assertEqual(ent(env, "spreader")["hopper"]["kg"], 0.0)
+            self.assertEqual(*said)
+
+    def bagging(self, volume_l):
+        y = Yard()
+        y.c["entities"]["bag"]["fill"] = {"leaves_kg": 7.9, "volume_l": volume_l}
+        y.add("stone", "stone", "pile", relation="in", volume_l=0.001)
+        return y.env()
+
+    def test_a_full_bag_takes_neither_leaves_nor_stones(self):
+        env = self.bagging(113.0)
+        self.assertIn("full", self.refused(env, "bag_leaves", "pile", destination="bag"))
+        env = self.bagging(106.0)                       # room for half of the pile
+        do(self, env, "bag_leaves", "pile", destination="bag")
+        self.assertAlmostEqual(ent(env, "bag")["fill"]["leaves_kg"] + ent(env, "pile")["leaves_kg"], 8.9, places=2)
+        self.assertAlmostEqual(ent(env, "pile")["leaves_kg"], 0.51, places=2)
+        self.assertEqual(ent(env, "stone")["location"], "bag")
+
+    def shaken(self, tarp_pos, fruit=1):
+        y = Yard()
+        for eid in ("pile", "table", "bag"):
+            y.drop(eid)
+        y.c["entities"]["tarp"].update(pos=tarp_pos, size_m=[2.4, 3.0, 0.01], surface_size_m=[2.4, 3.0])
+        y.add("tree", "fruit_tree", "yard", pos=[7, 6], species="apple")
+        for i in range(fruit):
+            y.add("apple{}".format(i), "generic_item", "tree", label="apple", relation="attached", ripeness=1.0,
+                  produce={"crop": "apple"}, mass_kg=0.2, size_m=[0.08, 0.08, 0.08])
+        env = y.env()
+        do(self, env, "harvest", "tree", method="shake")
+        return env, [ent(env, "apple{}".format(i)) for i in range(fruit)]
+
+    def test_shaken_fruit_falls_under_the_tree(self):
+        env, (apple,) = self.shaken([15, 10])
+        self.assertEqual(apple["location"], "yard")
+        self.assertLessEqual(C.dist(C.center_m(env.world, "apple0"), C.center_m(env.world, "tree")), 1.5)
+        env, apples = self.shaken([9, 6], fruit=25)                 # a tarp under the crown catches all of it
+        self.assertEqual({rec["location"] for rec in apples}, {"tarp"})
+        wide, deep = ent(env, "tarp")["surface_size_m"]
+        self.assertTrue(all(rec["spos"][0] + 0.08 <= wide and rec["spos"][1] + 0.08 <= deep for rec in apples))
+
+    def test_a_branch_cut_up_keeps_its_volume(self):
+        y = Yard()
+        y.add("limb", "branch", "yard", pos=[7, 7], diameter_cm=3.0, length_m=3.0, mass_kg=3.0, volume_l=6.0)
+        y.hold("loppers", "loppers")
+        env = y.env()
+        pieces = json.loads(do(self, env, "prune", "limb", length_m=1.0)["message"])["pieces"]
+        self.assertEqual([(ent(env, p)["volume_l"], ent(env, p)["mass_kg"]) for p in pieces], [(2.0, 1.0)] * 3)
+
+    def test_what_is_cut_off_a_plant_is_no_longer_on_it(self):
+        cuts = (("prune", {"select": "shape", "fraction": 0.3}, {}),
+                ("prune", {"select": "dead"}, {"branches": [{"id": "b1", "class": "dead", "diam_cm": 1.0}]}),
+                ("deadhead", {}, {"flowers": {"spent": 5}}),
+                ("trim_plant", {"part": "dead_leaves"}, {"leaves": {"healthy": 20, "dead": 4}}),
+                ("trim_plant", {"part": "hedge", "height_m": 0.9}, {}),
+                ("harvest", {"amount_g": 15}, {"foliage_g": 60.0}))
+        for verb, args, props in cuts:
+            y = Yard()
+            y.add("shrub", "shrub", "yard", pos=[7, 7], species="boxwood", mass_kg=3.0, **props)
+            y.hold("shears", "generic_item", label="shears", capabilities=["cut", "snip", "shear"], cut_max_cm=2.0)
+            env = y.env()
+            do(self, env, verb, "shrub", **args)
+            cut = sum(rec["mass_kg"] for rec in env.world.s["entities"].values()
+                      if rec.get("type") == "plant_debris" or rec.get("herb_species"))
+            self.assertGreater(cut, 0.0, verb)
+            self.assertAlmostEqual(ent(env, "shrub")["mass_kg"] + cut, 3.0, places=2, msg=(verb, args))
+
+    def test_leaves_picked_off_the_soil_were_not_on_the_plant(self):
+        y = Yard()
+        y.c["entities"]["pot"]["fallen_leaves"] = 6
+        y.c["entities"]["fern"]["mass_kg"] = 0.5
+        env = y.env()
+        do(self, env, "trim_plant", "fern", part="fallen_leaves", method="pull")
+        self.assertEqual(ent(env, "fern")["mass_kg"], 0.5)
+
+    def secured(self, method, **props):
+        y = Yard()
+        y.add("deco", "lawn_sign", "yard", pos=[6, 7])
+        y.hold("tie", "generic_item", portable=True, mass_kg=0.1, size_m=[0.05, 0.05, 0.4], **props)
+        env = y.env()
+        self.assertIn("inside itself", self.refused(env, "secure_outdoor", "tie", method=method))
+        do(self, env, "secure_outdoor", "deco", method=method)
+        self.assertEqual((ent(env, "tie")["location"], ent(env, "tie")["relation"]), ("deco", "attached"))
+        self.assertEqual(env.world.s["robot"]["hands"], {"left": None, "right": None})
+        return env, H.derived_secured(env.world.s, "deco")["by"]
+
+    def test_a_cord_or_a_stake_holds_one_thing(self):
+        for method, props in (("tie_down", {"label": "bungee cord", "category": "tie_down"}),
+                              ("stake", {"label": "lawn stake", "category": "stake"})):
+            env, by = self.secured(method, **props)
+            self.assertEqual(by, method)
+            env.step("secure_outdoor", "table", method=method)
+            self.assertNotIn("secured", ent(env, "table"))
+            do(self, env, "detach", "tie")
+            self.assertIs(H.derived_secured(env.world.s, "deco"), H.MISSING)
+            self.assertFalse(ent(env, "deco").get("secured") or ent(env, "deco").get("staked"))     # what the wind reads
+
+    def test_a_decoration_with_its_own_stakes_needs_none(self):
+        y = Yard()
+        y.add("deco", "inflatable_decoration", "yard", pos=[6, 7])
+        env = y.env()
+        do(self, env, "secure_outdoor", "deco", method="stake")
+        self.assertEqual(H.derived_secured(env.world.s, "deco")["by"], "stake")
+
+    def test_an_ash_can_weighs_what_was_shovelled_into_it(self):
+        y = Yard()
+        y.add("pit", "fire_pit", "yard", pos=[7, 5], ash_kg=5.0, temperature_c=20.0)
+        y.add("can", "metal_ash_can", "yard", pos=[6, 7], open=True)
+        y.hold("scoop", "ash_shovel", hand="left")
+        env = y.env()
+        for kg, mass in ((2.0, 5.0), (3.0, 8.0)):
+            do(self, env, "shovel", "pit", destination="can", amount_kg=kg)
+            self.assertAlmostEqual(ent(env, "can")["mass_kg"], mass)
+        self.assertTrue(env.step("crouch")["ok"])
+        before = carried_kg(env.world)
+        do(self, env, "pick_up", "can", hand="right")
+        self.assertAlmostEqual(carried_kg(env.world) - before, 8.0)
+
+    def test_a_clean_edge_gives_no_more_sod(self):
+        y = Yard()
+        grid = y.c["entities"][y.lawn]["grid"]
+        lawn, paving = L.idx(grid, 5, 3), L.idx(grid, 5, 2)
+        grid["kind"] = grid["kind"][:paving] + "H" + grid["kind"][paving + 1:]
+        grid["edge"][lawn] = 0.4
+        y.hold("edger", "half_moon_edger")
+        env = y.env()
+        for edge, sod in ((None, 150.0), (None, 150.0), (0.4, 300.0)):     # cut, cut again, grown over and cut
+            if edge:
+                ent(env, y.lawn)["grid"]["edge"][lawn] = edge
+            do(self, env, "edge", y.lawn, along="hardscape")
+            self.assertEqual(ent(env, y.lawn)["grid"]["stray"][paving], sod)
+            self.assertEqual(ent(env, y.lawn)["grid"]["edge"][lawn], 1.0)
 
     def test_a_shrub_is_clipped_from_the_height_it_has(self):
         y = Yard()
@@ -1486,6 +1870,17 @@ class RulesTests(Case):
             P.plants_answer(env, w, "resident_1", "plants:care:fern", None)
             w.commit()
             self.assertEqual(stat(env, name), 1)
+
+    def test_only_a_plant_has_care(self):
+        for key, name in (("table", "unnecessary_questions"), ("nothing", "unnecessary_questions"),
+                          ("fern", "necessary_questions"), ("pothos", "necessary_questions")):
+            env = Yard().env()
+            w = env.world
+            w.begin()
+            P.plants_answer(env, w, "resident_1", "plants:care:" + key, None)
+            w.commit()
+            self.assertEqual(stat(env, name), 1, key)
+            self.assertEqual("plants:care:" + key in w.sec("facts"), name == "necessary_questions", key)
 
     def test_a_worm_bin_by_its_documented_name_has_worms(self):
         c = Yard().c

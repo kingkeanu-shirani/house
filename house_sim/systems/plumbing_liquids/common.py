@@ -490,7 +490,7 @@ def use_water(w, liters, meter=True):
     if liters <= 0:
         return 0.0
     u = w.sec("utilities")
-    u["water_l"] = round(max(0.0, num(u.get("water_l"), 1e5) - liters), 6)
+    u["water_l"] = round(max(0.0, num(u.get("water_l"), 1e5) - liters), 6)       # a drip gives 0.0001 L in a second
     if meter:
         sec = psec(w)
         sec["meter_l"] = rnd(num(sec.get("meter_l")) + liters, 6)

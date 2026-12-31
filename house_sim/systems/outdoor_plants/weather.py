@@ -1281,7 +1281,7 @@ OWN_WATER_TYPES = ("plant", "plant_pot", "nursery_pot", "plant_saucer", "pebble_
 def kernel_exposure(state, eid):
     """False (left alone by the kernel's wind and rain laws) for the plants and the soil-water holders and water bodies
     whose rain is this domain's own water balance: plants (rain reaches their roots through rain_period_mm; wet foliage
-    is leaf_wet_h), pots and saucers, pebble and seed trays, beds, compost bins, the pool, the fire pit's ash, planting
+    is _leaf_dry_s), pots and saucers, pebble and seed trays, beds, compost bins, the pool, the fire pit's ash, planting
     holes and lawns (the kernel would pour the rain into them as free liquid). Their wind is nothing the kernel's
     frontal-area drag would move anyway (a plant sits in its pot or bed, a soil-filled pot is heavy for its outline;
     beds, pools and pits are fixtures). Covers, porch roofs and closed boxes need no hook: the kernel's own exposure

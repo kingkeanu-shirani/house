@@ -493,6 +493,8 @@ def move_ash(ctx, source_id, dest_id, kg):
     dm = w.mut(dest_id)
     C.flow(w, take, ("entity", source_id), ("entity", dest_id), kind=C.ASH)
     dm["ash_kg"] = round(float(dest.get("ash_kg", 0.0)) + take, 3)
+    if dest.get("portable"):
+        dm["mass_kg"] = round(float(dest.get("mass_kg", 0.0)) + take, 3)
     dm["ash_c"] = max(float(dest.get("ash_c", 0.0)), temp)
     C.mark_robot(w, dest_id, "ash")             # a later flare-up of this ash in the wind is the robot's
     holders = (w.s.get("metadata") or {}).get("op_ash_holders") or []

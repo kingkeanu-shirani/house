@@ -509,6 +509,18 @@ class MeterTests(unittest.TestCase):
                 self.assertAlmostEqual(before[1] - e.world.s["utilities"]["water_l"], 0.06, places=4)
                 self.assertAlmostEqual(ent(e, "bsink")["drained_l"] - before[2], 0.06, places=3)
 
+    def test_a_drip_counts_the_same_however_the_time_is_cut(self):
+        for step in (60, 2, 1):
+            m = Mini()
+            m.bath_sink(_worn={"drip_lpm": 0.008})
+            e = m.env(room="bath", pos=(3, 3))
+            had = e.world.s["utilities"]["water_l"]
+            for _ in range(60 // step):
+                wait(self, e, step)
+            sec = e.world.s["plumbing"]
+            for liters in (sec["meter_l"], sec["meter"]["l"], had - e.world.s["utilities"]["water_l"]):
+                self.assertAlmostEqual(liters, 0.008, delta=0.0002, msg=step)
+
     def test_the_house_meter_counts_this_domains_draws_and_other_domains_counted_ones(self):
         path = ledger.data("resources")["meters"]["water"]["path"]
         self.assertEqual(path, "plumbing.meter.l")

@@ -190,6 +190,7 @@ def fill_bag(ctx, bag_id, leaves_kg=0.0, clippings_kg=0.0, branches_kg=0.0, wet=
     from . import garden
     used = float(fill.get("volume_l", 0.0))
     take = min(1.0, max(0.0, garden.room_l(w, bag_id)) / vol) if vol > 1e-6 else 1.0
+    require(take >= 1.0 or take * add_kg > 0.01, "That bag is full", "precondition")
     fill["leaves_kg"] = round(float(fill.get("leaves_kg", 0.0)) + leaves_kg * take, 3)
     fill["clippings_kg"] = round(float(fill.get("clippings_kg", 0.0)) + clippings_kg * take, 3)
     fill["branches_kg"] = round(float(fill.get("branches_kg", 0.0)) + branches_kg * take, 3)
@@ -530,10 +531,11 @@ def clear_gutter(ctx, gid, method, drop, flush):
 
 
 def water_source_held(ctx, liters=5.0):
+    from . import hardening
     w = ctx.w
     for eid in w.held_items():
         rec = w.ent(eid)
-        if C.unresolved(ctx, eid):
+        if C.unresolved(ctx, eid) or hardening.shut(rec):
             continue                    # an unread look-alike or an unfamiliar thing is no water source, whatever it is
         if rec.get("tool_kind") in ("hose", "garden_hose", "watering_wand", "hose_nozzle") or rec.get("hose") or rec.get("category") in ("hose", "garden_hose"):
             from ...kernel import physics
@@ -560,12 +562,12 @@ def clear_downspout(ctx, did, method, flush):
         garden.debris_into(ctx, {"kind": "leaves", "kg": outlet, "green": False}, ctx.args.get("destination") if ctx.args.get("destination") in w.s["entities"] and w.s["entities"][ctx.args.get("destination")].get("container") else None, label="wet leaves", src=("entity", did))
     if flush or method == "flush":
         src, liters = water_source_held(ctx, 5.0)
-        require(src is not None, "Flushing needs a hose (or 5+ L of water) in hand", "resource")
+        require(src is not None, "Flushing needs a hose (or 5+ L of water in an open vessel) in hand", "resource")
         from . import hardening
         if liters is not None:
             hardening.down_the_drain(w, src, 5.0, did)
         else:
-            hardening.meter_water(w, 5.0)           # the hose's flush
+            hardening.hose_water(w, src, 5.0)
         clog = float(rec.get("clog", 0.0))
         if clog <= 0.5:
             m["clog"] = 0.0
@@ -608,12 +610,12 @@ def clear_grate(ctx, gid, method, destination):
             garden.debris_into(ctx, {"kind": "sediment", "kg": sediment, "green": False}, destination, label="silt", src=("drain", gid))
     elif method == "flow_test":
         src, liters = water_source_held(ctx, 5.0)
-        require(src is not None, "A flow test needs a hose or a few liters of water", "resource")
+        require(src is not None, "A flow test needs a hose or a few liters of water in an open vessel", "resource")
         from . import hardening
         if liters is not None:
             hardening.down_the_drain(w, src, 5.0, gid)
         else:
-            hardening.meter_water(w, 5.0)
+            hardening.hose_water(w, src, 5.0)
         flows = float(m.get("blockage", 0.0)) < 0.3 and float(m.get("pipe_debris_kg", 0.0)) < 1.0
         m["flow_tested"] = True
         m["flows"] = flows

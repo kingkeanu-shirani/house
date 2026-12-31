@@ -267,6 +267,25 @@ def meter_water(w, liters):
     node["l"] = round(_num(node.get("l")) + float(liters), 3)
 
 
+def hose_lpm(w, hose):
+    """What runs out of a hose's open end anyway (0 behind a shut nozzle or spigot)."""
+    P = sys.modules.get(PLUMBING.rsplit(".", 1)[0] + ".outdoor")
+    return P.running_lpm(w, hose) if P is not None else 0.0
+
+
+def hose_water(w, hose, liters):
+    """Take `liters` from a held hose. What runs out of an open end anyway is drawn and metered by plumbing_liquids'
+    hose_step: those litres are taken off what it lets run onto the ground, not drawn a second time."""
+    lpm = hose_lpm(w, hose)
+    if lpm > 0:
+        m = w.mut(hose)
+        m["_spraying_until_s"] = max(_num(m.get("_spraying_until_s")), _num(w.s.get("time_s"))) + 60.0 * liters / lpm
+        return
+    sec = w.sec("utilities")
+    sec["water_l"] = round(max(0.0, float(sec.get("water_l", 1e5)) - liters), 2)
+    meter_water(w, liters)
+
+
 # ---------------------------------------------------------------------------
 # unfamiliar things and unresolved look-alikes
 
@@ -417,7 +436,7 @@ derived_field("_op_status", derived_status, types=REFRESHED)
 @derived_field("secured")
 def derived_secured(state, eid):
     """secured holds while the thing is where it was secured and what holds it is still there (a thing lifted off, dragged away
-    or moved by anyone stops being secured; a cord or a ballast taken off stops it holding)."""
+    or moved by anyone stops being secured; a cord, a stake or a ballast taken off stops it holding)."""
     entities = state.get("entities") or {}
     rec = entities.get(eid)
     if not isinstance(rec, dict) or "secured" not in rec:
@@ -431,7 +450,8 @@ def derived_secured(state, eid):
     by = held.get("by")
     if by == "weight" and not any(r.get("location") == eid and r.get("ballast") for r in entities.values()):
         return MISSING
-    if by == "tie_down" and not any(r.get("location") == eid and r.get("relation") == "attached" for r in entities.values()):
+    if (by == "tie_down" or by == "stake" and not rec.get("stake_points")) and not any(
+            r.get("location") == eid and r.get("relation") == "attached" for r in entities.values()):
         return MISSING
     return held
 
@@ -479,18 +499,36 @@ def derived_bundle(state, eid):
 @after("pick_up", order=151)
 def _lifted_off(ctx, result):
     """Lifting a thing off its stakes, pins or ties ends what held it: its record and the wind's model stop counting it (a
-    tie-down cord stays on it and goes with it)."""
+    tie-down cord or a stake stays on it and goes with it)."""
     w = ctx.w
     rec = w.s["entities"].get(ctx.args.get("target") or "")
     held = rec.get("secured") if rec is not None else None
     if not isinstance(held, dict) or held.get("by") not in ("stake", "pins", "weight", "stacked"):
         return
-    m = w.mut(ctx.args["target"])
+    _let_go(w, ctx.args["target"])
+
+
+def _let_go(w, eid):
+    m = w.mut(eid)
     m.pop("secured", None)
     m.pop("_secured_at", None)
     for key in ("staked", "pinned"):
         if m.get(key):
             m[key] = False
+
+
+@before("detach", order=151)
+def _attached_to(ctx):
+    ctx.data["op_host"] = (ctx.w.s["entities"].get(ctx.args.get("target")) or {}).get("location")
+
+
+@after("detach", order=151)
+def _taken_off(ctx, result):
+    """Taking off the last cord or stake ends what held the thing, for the wind's model too."""
+    host = ctx.data.get("op_host")
+    held = (ctx.w.s["entities"].get(host) or {}).get("secured")
+    if isinstance(held, dict) and held.get("by") in ("tie_down", "stake") and derived_secured(ctx.w.s, host) is MISSING:
+        _let_go(ctx.w, host)
 
 
 # ---------------------------------------------------------------------------

@@ -60,6 +60,14 @@ def hour(state):
     return current.hour + current.minute / 60.0 + current.second / 3600.0
 
 
+def timer_runs(state, start_h, minutes, days=None):
+    """True while a weekly timer runs: `minutes` from the hour start_h of each of `days` (names of the days it starts
+    on; None: every day), past midnight too."""
+    return any(start_h <= hour(state) + 24.0 * back < start_h + minutes / 60.0
+               and (days is None or (now(state) - datetime.timedelta(days=back)).strftime("%A") in days)
+               for back in (0, 1))
+
+
 def model(state):
     """The clock model: 2 for generation-2 houses (holidays and latitude daylight in describe), 1 otherwise."""
     try:

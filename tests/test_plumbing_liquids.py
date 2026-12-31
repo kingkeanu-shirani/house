@@ -8,6 +8,7 @@ domain is loaded.
 """
 import copy
 import json
+import math
 import re
 import unittest
 
@@ -1085,6 +1086,34 @@ class Outdoor(unittest.TestCase):
         ok(self, e3.step("spray", "car", face="sides", seconds=60))
         self.assertTrue(ent(e3, "car")["interior_water_damage"])
 
+    def test_a_rain_sensor_sees_the_rain_of_the_last_day(self):
+        for sensor, fallen_mm, ran, in_rain in ((True, 28.0, False, False), (False, 28.0, True, True), (True, 2.0, True, False)):
+            with self.subTest(sensor=sensor, fallen_mm=fallen_mm):
+                m = Mini()
+                m.add("head", "sprinkler_head", "yard", pos=[5, 5])
+                m.add("ctrl", "irrigation_controller", "garage", pos=[0, 2], mounted=True, mount_height_m=1.4,
+                      zones={"zone_1": ["head"]}, rain_sensor=sensor,
+                      program=[{"zone": "zone_1", "start_h": 13.0, "minutes": 20, "days": ["daily"]}])
+                m.c["weather"].update(condition="cloudy", rain_24h_mm=fallen_mm)        # it has stopped raining
+                e = m.env(room="garage", pos=[1, 2])
+                wait(self, e, 7200)
+                self.assertEqual(psec(e).get("irrigated_min", 0) > 10, ran)
+                self.assertEqual(psec(e).get("irrigated_in_rain_min", 0) > 10, in_rain)
+
+    def test_a_program_that_starts_before_midnight_runs_on_after_it(self):
+        for driver in ("plumbing_liquids", "outdoor_plants"):
+            for days, minutes in (([], 40.0), (["Friday"], 40.0), (["Saturday"], 0.0)):
+                with self.subTest(driver=driver, days=days):
+                    m = Mini()
+                    m.c["clock"] = {"start": "2026-05-15T22:00:00"}          # a Friday
+                    m.add("head", "sprinkler_head", "yard", pos=[5, 5])
+                    m.add("ctrl", "irrigation_controller", "garage", pos=[0, 2], mounted=True, mount_height_m=1.4,
+                          zones={"zone_1": ["head"]}, driver=driver,
+                          program=[{"zone": "zone_1", "start_h": 23.75, "minutes": 40, "days": days}])
+                    e = m.env(room="garage", pos=[1, 2])
+                    wait(self, e, 4 * 3600)
+                    self.assertAlmostEqual(ent(e, "head").get("run_s", 0.0) / 60.0, minutes, delta=1.0)
+
     def test_irrigation_rain_delay_resumes_but_off_does_not(self):
         def house(rain):
             m = Mini()
@@ -1092,7 +1121,7 @@ class Outdoor(unittest.TestCase):
             m.add("ctrl", "irrigation_controller", "garage", pos=[0, 2], mounted=True, mount_height_m=1.4, zones={"zone_1": ["head"]},
                   program=[{"zone": "zone_1", "start_h": 13.0, "minutes": 20, "days": ["daily"]}])
             if rain:
-                m.c["weather"].update(condition="rain", rain_mm_24h=18.0)
+                m.c["weather"].update(condition="rain", rain_24h_mm=18.0)
             return m
         e = house(True).env(room="garage", pos=[1, 2])
         wait(self, e, 7200)
@@ -1924,6 +1953,24 @@ class Service(unittest.TestCase):
         ok(self, e2.step("open", "soda"))
         self.assertEqual(spills(e2), [])
 
+    def test_a_shaken_soda_settles_in_90_seconds_however_the_wait_is_cut(self):
+        for waits, sprays in (([90], False), ([1] * 90, False), ([60], True), ([1] * 60, True)):
+            with self.subTest(waits=len(waits), seconds=sum(waits)):
+                m = self.counter_house()
+                jug(m, "soda", "counter", liquid="soda", liters=0.5, spos=[0.0, 0.0], open=False, package="bottle",
+                    fizz=1.0)
+                glass(m, "beer", "counter", spos=[0.4, 0.0], liquid="beer", liquid_l=0.2, _mix={"beer": 0.2},
+                      foam_l=0.05)
+                e = m.env(room="kitchen", pos=[5, 1])
+                ok(self, e.step("pick_up", "soda"))
+                before, foam = e.world.s["time_s"], ent(e, "beer")["foam_l"]
+                for seconds in waits:
+                    wait(self, e, seconds)
+                passed = e.world.s["time_s"] - before
+                self.assertAlmostEqual(ent(e, "beer")["foam_l"], foam * math.exp(-passed / 40.0), delta=0.0005)
+                ok(self, e.step("open", "soda"))
+                self.assertEqual(bool(spills(e)), sprays)
+
     def test_hot_coffee_is_a_hot_hazard_children_are_not_handed(self):
         m = self.counter_house()
         m.person("kid", "kitchen", [6, 2], role="child", age=6)
@@ -2121,6 +2168,14 @@ class HelpersAndSkills(unittest.TestCase):
                             seed=1, house={"dwelling": "house", "residents": "minimal", "pets": "none"})
         self.assertEqual(env.world.s["weather"]["condition"], "clear")
         self.assertFalse(env.world.s["weather"].get("rain_mm_h"))
+
+    def test_a_rainy_irrigation_day_rains_on_the_yard(self):
+        env, b = self.build([{"op": "weather", "condition": "clear", "rain_mm_h": 0.0},
+                             {"op": "helper", "name": "plumbing_liquids.irrigation", "args": {"rain": True}}],
+                            seed=1, house={"dwelling": "house", "residents": "minimal", "pets": "none"})
+        fallen = env.world.s["weather"]["rain_24h_mm"]
+        wait(self, env, 3600)
+        self.assertGreater(env.world.s["weather"]["rain_24h_mm"], fallen)
 
     def test_a_weeping_relief_valve_stops_when_the_heater_is_not_fed(self):
         env, b = self.build([{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"seized": False}},

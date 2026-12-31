@@ -411,6 +411,8 @@ Not modeled:
   without that domain a kernel puddle stays until something absorbs it.
 * Liquid spilled onto a plant pot pools in it and does not wet the potting soil. Rain through an open outside door
   leaves the floor dry; only windows let rain in.
+* A spec's weather that says rain without a rate (`rain_mm_h`) wets things outdoors at the kernel's 2.5 mm/h, but not
+  lawns, beds, pots and the day's rain total: give the rate.
 * No deformables, no granular flow (pouring rice or sand), no structural mechanics beyond rated loads.
 * Thermal is lumped Newton relaxation per entity with latent heat for water and contact checks; no conduction field
   or radiation geometry. Burns use an interpolated time-temperature table.
@@ -480,6 +482,8 @@ Approximations to know about:
   judged member by member. Folding furniture has its in-use size only through `open` and `open_size_m`.
 * Of things that stand side by side on one base, `stack_count` counts the first column only (the base and what stands
   above each other on it); the kernel judges no stack there at all, as for a tray with several cups.
+* A garden spreader and a mower are pushed on their wheels, but the robot holds them like any tool, so the hands bear
+  their empty mass and not what is in the hopper or the grass catcher: they weigh 7 and 18 kg however full they are.
 * A thing moved by its cell alone (a pet, the wind, another domain) may still show its old `xy_m` beside the new `pos`
   in an observation; the cell is right, and the camera and every rule go by it (`geometry.floor_xy`).
 

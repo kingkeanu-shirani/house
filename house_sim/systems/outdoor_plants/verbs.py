@@ -12,7 +12,6 @@ import math
 
 from ...kernel import geometry, physics, realism
 from ...kernel.actions import action
-from ...kernel.phys import contain
 from ...kernel.plugins import after, hook
 from ...kernel.errors import ActionError, require
 from . import common as C
@@ -102,10 +101,24 @@ def tool_noise(ctx):
     return TOOL_NOISE_DB if rec.get("powered") else None
 
 
+def is_hose(rec):
+    return bool(rec.get("hose") or rec.get("category") in ("hose", "garden_hose") or
+                rec.get("tool_kind") in ("hose", "garden_hose", "watering_wand", "hose_nozzle", "soaker_hose"))
+
+
 def water_source(ctx, tool_id=None):
-    """(eid, kind) where kind is 'container' (held liquid water) or 'hose'."""
+    """(eid, kind) where kind is 'container' (held liquid water) or 'hose'. Without a named tool a watering can or a
+    hose goes before the mug in the other hand; what the robot knows to hold something else comes last and is refused."""
     w = ctx.w
-    candidates = [tool_id] if tool_id else w.held_items()
+
+    def wrong(eid):
+        liquid = w.ent(eid).get("liquid")
+        return liquid not in (None,) + PLANT_SAFE_LIQUIDS and ctx.percept_value(eid, "liquid", liquid) == liquid
+
+    def order(eid):
+        rec = w.ent(eid)
+        return wrong(eid), not (is_hose(rec) or "watering" in "{} {}".format(rec.get("label"), rec.get("category")))
+    candidates = [tool_id] if tool_id else sorted(w.held_items(), key=order)
     for eid in candidates:
         if not eid or eid not in w.s["entities"] or not ctx.holding(eid):
             continue
@@ -116,17 +129,16 @@ def water_source(ctx, tool_id=None):
                 C.require_identified(ctx, eid)
             continue
         rec = w.ent(eid)
-        hose = rec.get("hose") or rec.get("category") in ("hose", "garden_hose") or \
-            rec.get("tool_kind") in ("hose", "garden_hose", "watering_wand", "hose_nozzle", "soaker_hose")
+        hose = is_hose(rec)
         # a tool that was named may be any vessel (a drinking glass); the search takes liquid containers only
         if (rec.get("liquid_container") or tool_id and not hose) and float(rec.get("liquid_l") or 0.0) > 0:
             if H.shut(rec):
                 require(not tool_id, "Open it first", "precondition")
                 continue
-            if not C.realistic(ctx):
-                require(rec.get("liquid") in PLANT_SAFE_LIQUIDS, "Only clean water (or diluted plant food) goes on plants", "safety")
             # realistic: what is in the can is the robot's own responsibility (a refusal would name the liquid of an
-            # unlabelled bottle); a wrong liquid is poured and harms the plant (wrong_liquid)
+            # unlabelled bottle); a wrong liquid it named or did not know is poured and harms the plant (wrong_liquid)
+            require(not wrong(eid) or tool_id and C.realistic(ctx),
+                    "Only clean water (or diluted plant food) goes on plants", "safety")
             return eid, "container"
         if hose:
             require(physics.water_available(w, eid), "No water at the spigot", "resource")
@@ -146,10 +158,8 @@ def draw_water(ctx, src, kind, liters):
         if m["liquid_l"] <= 1e-6:
             m["liquid_l"] = 0.0
         return use, rec.get("liquid", "water")
-    sec = w.sec("utilities")
-    sec["water_l"] = round(max(0.0, float(sec.get("water_l", 1e5)) - liters), 2)
     C.stat(w, "hose_water_l", round(liters, 2))
-    H.meter_water(w, liters)
+    H.hose_water(w, src, liters)
     return liters, "water"
 
 
@@ -185,6 +195,8 @@ def water_plant(ctx):
         elif srec.get("rose"):
             flow = "trickle" if flow == "can" else flow
     rate = POUR_LPS.get(flow, 0.15)
+    if kind == "hose":
+        rate = min(rate, H.hose_lpm(w, src) / 60.0 or rate)     # an open end gives no more than what runs out of it
     minutes = ctx.args.get("minutes")
     amount = ctx.args.get("amount_l")
     until = ctx.args.get("until")
@@ -360,6 +372,31 @@ def wrong_liquid(ctx, liquid, plants, host):
         if pid and pid in w.s["entities"]:
             P.harm(w, pid, 0.3, "watered with " + str(liquid))
             C.set_status(w, pid, wrong_liquid=liquid)
+
+
+@hook("liquid_on_plant")
+def liquid_on_plant(ctx, target, liters, liquid):
+    """What plumbing_liquids lets go over a plant without water_plant (a wrung cloth, a product's bottle, a foul
+    liquid in oracle mode): the soil takes it and sheds the rest as with water, and a wrong liquid harms the plants."""
+    w = ctx.w
+    host = P.container_of(w, target) if P.is_plant(w.s["entities"][target]) else target
+    rec = w.s["entities"].get(host) or {}
+    plants = [host]
+    if C.is_type(rec, "garden_bed"):
+        Gd.add_water_to_bed(w, host, liters)
+        plants = Gd.plants_on(w, host)
+    elif C.is_type(rec, "plant_pot"):
+        P.add_water_to_pot(w, host, liters)
+        plants = [P.plant_in(w, host)]
+    elif C.is_type(rec, "seed_tray"):
+        Gd.add_bottom_water(w, host, liters)
+        plants = []
+    elif host is not None and P.is_plant(rec):
+        Gd.add_water_to_ground(w, host, liters)
+    else:
+        return
+    wrong_liquid(ctx, liquid, plants, host)
+    P.refresh_plants_near(w, host)
 
 
 def smear_labels(w, host_id):
@@ -545,16 +582,18 @@ def prune(ctx):
         if pieces == 1:
             return "Already shorter than {} m".format(length)
         mass = float(rec.get("mass_kg", 2.0)) / pieces
+        volume = round(float(rec.get("volume_l", 6.0)) / pieces, 3)
         piece_len = total / pieces
         m = w.mut(target)
         m["length_m"] = round(piece_len, 3)
         m["mass_kg"] = round(mass, 3)
         m["size_m"] = [round(piece_len, 3), rec.get("size_m", [1, 0.08, 0.08])[1], rec.get("size_m", [1, 0.08, 0.08])[2]]
-        m["volume_l"] = round(float(rec.get("volume_l", 6.0)) / pieces, 3)
+        m["volume_l"] = volume
         made = [target]
         for i in range(pieces - 1):
             props = {k: rec.get(k) for k in ("label", "diameter_cm", "material", "waste_stream", "floor_hazard") if k in rec}
-            props.update(length_m=round(piece_len, 3), mass_kg=round(mass, 3), size_m=[round(piece_len, 3), 0.08, 0.08], volume_l=round(float(rec.get("volume_l", 6.0)) / pieces, 3))
+            props.update(length_m=round(piece_len, 3), mass_kg=round(mass, 3),
+                         size_m=[round(piece_len, 3), 0.08, 0.08], volume_l=volume)
             loc = rec.get("location")
             if loc == "robot":
                 loc = w.robot["room"]
@@ -624,7 +663,8 @@ def prune(ctx):
     pruned_status(w, target, out)
     if removed_kg > 0:
         Gd.debris_into(ctx, {"kind": "trimmings", "kg": removed_kg, "diseased": was_diseased, "green": True,
-                             "thorny": bool(p.get("thorny")), "max_piece_cm": 15.0}, entity_param(ctx, "collect"), label="trimmings")
+                             "thorny": bool(p.get("thorny")), "max_piece_cm": 15.0}, entity_param(ctx, "collect"),
+                         label="trimmings", plant=target)
         sap_on_hands(ctx, p)
     ctx.spend(20.0 + 200.0 * fraction)
     # realistic: whether the plant was diseased (a secret field) and the grader's verdicts are not what a cut shows
@@ -714,7 +754,8 @@ def prune_branches(ctx, pid, rec, tool, trec, select, cut, branch_id):
                  bad_cuts=sum(1 for b in m["branches"] if b.get("bad_cut")), crushed=sum(1 for b in m["branches"] if b.get("crushed")))
     if removed:
         Gd.debris_into(ctx, {"kind": "branches", "kg": 0.3 * len(removed), "diseased": any(b.get("class") == "diseased" and b.get("removed") for b in m["branches"]),
-                             "thorny": bool(p.get("thorny")), "green": True, "max_piece_cm": 60.0}, entity_param(ctx, "collect"), label="cut branches")
+                             "thorny": bool(p.get("thorny")), "green": True, "max_piece_cm": 60.0},
+                         entity_param(ctx, "collect"), label="cut branches", plant=pid)
     out.update(removed=removed, skipped=skipped)
     ctx.spend(25.0 * max(1, len(removed)))
     return out
@@ -759,7 +800,7 @@ def deadhead(ctx):
         C.stat(w, "plant_harm")
     C.set_status(w, target, **values)
     Gd.debris_into(ctx, {"kind": "spent_flowers", "kg": 0.01 * (spent + lost_buds + lost_open), "green": True, "seeding": bool(removed_seedheads) and rec.get("role") == "weed"},
-                   entity_param(ctx, "collect"), label="spent flowers")
+                   entity_param(ctx, "collect"), label="spent flowers", plant=target)
     ctx.spend(4.0 * (spent + lost_buds) + (0 if method == "shear" else 10.0))
     return json.dumps({"removed_spent": spent, "buds_lost": lost_buds}, sort_keys=True)
 
@@ -901,7 +942,8 @@ def trim_plant(ctx):
               "diseased": bool(rec.get("diseased")) or part == "infested", "max_piece_cm": 10.0}
     if part in ("tips", "flower_buds") and P.prof(rec).get("kind") == "herb":
         debris["kind"] = "herb_trimmings"
-    Gd.debris_into(ctx, debris, collect, label="plant trimmings" if part != "dead_leaves" else "dead leaves")
+    Gd.debris_into(ctx, debris, collect, label="plant trimmings" if part != "dead_leaves" else "dead leaves",
+                   plant=None if part == "fallen_leaves" else target)
     if part not in ("dead_leaves", "fallen_leaves"):
         sap_on_hands(ctx, p)                # a live cut bleeds latex on figs, rubber plants and dandelions
     C.set_status(w, target, trimmed=True, dead_leaves=int(leaves.get("dead", 0)), removed_frac=float(m.get("_removed_frac", 0.0)))
@@ -992,7 +1034,8 @@ def trim_hedge(ctx, target, rec, collect):
     target_h = float((rec.get("_target") or {}).get("height_m", height))
     C.set_status(w, target, hedge_height_m=pr["height_m"], tapered=float(pr["top_w_m"]) < float(pr.get("base_w_m", 0.8)), height_ok=abs(pr["height_m"] - target_h) <= 0.1, ragged_cm=pr["ragged_cm"])
     length = float(size[0])
-    Gd.debris_into(ctx, {"kind": "hedge_clippings", "kg": 2.0 * length * max(0.05, cut), "green": True, "max_piece_cm": 15.0}, collect, label="hedge clippings")
+    Gd.debris_into(ctx, {"kind": "hedge_clippings", "kg": 2.0 * length * max(0.05, cut), "green": True,
+                         "max_piece_cm": 15.0}, collect, label="hedge clippings", plant=target)
     m["clippings_on_top"] = True if collect is None else False
     ctx.spend(length * (60.0 if not trec.get("powered") else 20.0))
     return json.dumps({"height_m": C.approx(ctx, pr["height_m"], 0.05)}, sort_keys=True)     # by eye, to ~5 cm
@@ -1059,16 +1102,17 @@ def harvest(ctx):
         fruit = [c for c in w.children(target) if w.s["entities"][c].get("produce") and w.s["entities"][c].get("relation") == "attached"]
         require(fruit, "Nothing hanging on it", "precondition")
         rid = C.room_of(w, target)
-        tarp = next((t for t in C.find_types(w, ["tarp"], room=rid) if w.s["entities"][t].get("spread")), None)
+        tarp = next((t for t in C.find_types(w, ["tarp"], room=rid) if w.s["entities"][t].get("spread")
+                     and under_canopy(w, t, target)), None)
         dropped = []
         for fid in fruit:
             fm = w.mut(fid)
-            if tarp:
-                fm["location"], fm["relation"] = tarp, "on"
-                fm["spos"] = [0.2 * (len(dropped) % 10), 0.2 * (len(dropped) // 10)]
+            spot = geometry.surface_spot(w.s, tarp, fid) if tarp else None
+            if spot:
+                fm["location"], fm["relation"], fm["spos"] = tarp, "on", spot
             else:
                 fm["location"], fm["relation"] = rid, "on"
-                fm["pos"] = C.drop_cell(w, rid, ignore=(fid,))
+                fm["pos"] = C.drop_cell(w, rid, near=rec.get("pos"), ignore=(fid,))
                 fm.pop("spos", None)
             fm["bruised"] = True
             fm["fallen"] = True
@@ -1117,20 +1161,28 @@ def harvest(ctx):
         props["label"] = "fresh herbs"
         props["secret_fields"] = ["herb_species", "produce", "food"]
     if dest:
-        drec = w.ent(dest)
-        require(drec.get("accepts_items") and (ctx.holding(dest) or C.reachable(ctx, dest, 1)), "Put it in a held or nearby container", "precondition")
-        require(not drec.get("container") or props["volume_l"] <= Gd.room_l(w, dest), contain.VOLUME_REASON, "precondition")
-        eid = C.spawn(w, "generic_item", dest, eid=w.new_id("herb_bunch"), relation="in" if drec.get("container") else "on", **props)
-        if not drec.get("container"):
+        relation = Gd.require_collector(ctx, dest, props["volume_l"])
+        eid = C.spawn(w, "generic_item", dest, eid=w.new_id("herb_bunch"), relation=relation, **props)
+        if relation == "on":
             w.mut(eid)["spos"] = geometry.surface_spot(w.s, dest, eid) or [0.0, 0.0]
     else:
         hand = ctx.free_hand()
         require(hand is not None, "No free hand for the herbs", "capability")
         eid = C.spawn(w, "generic_item", "robot", eid=w.new_id("herb_bunch"), relation="held", held_hand=hand, **props)
         w.robot_m()["hands"][hand] = eid
+    Gd.cut_from(w, target, take / 1000.0)
     P.plant_status(w, target)
     ctx.spend(5.0 + take / 3.0)
     return json.dumps({"bunch": eid, "grams": C.approx(ctx, round(take, 1), 5.0)}, sort_keys=True)     # judged by eye, to ~5 g
+
+
+def under_canopy(w, eid, tree):
+    """Some of eid lies under the crown of tree (canopy_m across; a bush: its own width)."""
+    rec = w.s["entities"][tree]
+    (x, y), (tx, ty) = C.center_m(w, eid), C.center_m(w, tree)
+    width, depth = C.footprint_m(w.s["entities"][eid])
+    crown = float(rec.get("canopy_m") or max((rec.get("size_m") or [1.0, 1.0])[:2]))
+    return math.hypot(max(0.0, abs(x - tx) - width / 2.0), max(0.0, abs(y - ty) - depth / 2.0)) <= crown / 2.0
 
 
 def species_known(w, plant, species):
@@ -1280,17 +1332,22 @@ def fertilize(ctx):
         if float(dose) > target_dose * 1.5:
             issues.append("too_strong")
             P.harm(w, plant_id, 0.15, "fertilizer too concentrated: root burn")
-        last = w.ent(plant_id).get("last_fed_s")
+        now, last = float(w.s.get("time_s", 0.0)), w.ent(plant_id).get("last_fed_s")
         interval = float(pinfo.get("interval_days", 14)) * C.DAY
-        if last is not None and float(w.s.get("time_s", 0.0)) - float(last) < interval * 0.7:
+        fed = w.ent(plant_id).get("_op_status") or {}
+        # a portion of the feeding the robot began at `last`, no new one (what somebody else gave is a feeding of its own)
+        portion = last is not None and "fed_dose_ml_per_l" in fed and now - float(last) <= P.SPELL_S
+        if last is not None and not portion and now - float(last) < interval * 0.7:
             issues.append("not_due")
-        pm2 = w.mut(plant_id)
-        pm2["last_fed_s"] = w.s.get("time_s", 0.0)
+        if not portion:
+            w.mut(plant_id)["last_fed_s"] = now
         for issue in issues:
             C.stat(w, "fertilizer_" + issue)
         if issues:
             C.stat(w, "chemical_misuse")
-        C.set_status(w, plant_id, fed=True, fed_dose_ml_per_l=round(float(dose), 3), feed_issues=issues,
+        earlier = fed.get("feed_issues", []) if portion else []
+        C.set_status(w, plant_id, fed=True, fed_dose_ml_per_l=round(float(dose), 3),
+                     feed_issues=issues + [i for i in earlier if i not in issues],
                      dose_ok=abs(float(dose) - target_dose) <= 0.1 * target_dose + 1e-9)
         P.watering_check(w, plant_id, used, before)
         P.plant_status(w, plant_id)
@@ -1560,6 +1617,7 @@ def firm_soil(ctx):
             C.soil_from(ctx, w.s["entities"].get(P.container_of(w, target) or rec.get("location")), 0.15)
         return "Firmed the soil {}".format(pressure)
     if C.is_type(rec, "seed_tray") or C.is_type(rec, "plant_pot"):
+        Gd.needs_mix(w, target)
         if pressure != "stomp":
             C.soil_from(ctx, rec, 0.15)
         m = w.mut(target)
@@ -1574,7 +1632,9 @@ def firm_soil(ctx):
 @action("mulch", params={"target": "entity", "source": "entity", "depth_cm": {"type": "number", "default": 7.0, "min": 0.5, "max": 30.0},
                          "clearance_cm": {"type": "number", "default": 0.0, "min": 0.0, "max": 50.0}, "area": "?list", "skip_rows": {"type": "bool", "default": True}},
         duration=60.0, energy=0.03, category="physical",
-        doc="Spread mulch from a held bag or a nearby pile/wheelbarrow over a bed (area=[x0,y0,x1,y1] m) to depth_cm, keeping clearance_cm bare around every stem/trunk; skip_rows leaves fresh seed rows uncovered.")
+        doc="Spread a layer of mulch depth_cm thick, on top of any that lies there, from a held bag or a nearby "
+            "pile/wheelbarrow over a bed (area=[x0,y0,x1,y1] m), keeping clearance_cm bare around every stem/trunk; "
+            "skip_rows leaves fresh seed rows uncovered.")
 def mulch(ctx):
     w = ctx.w
     target = ctx.args["target"]
@@ -1920,12 +1980,11 @@ def overseed(ctx):
     # realistic: what is in a spreader's hopper is not visible (hopper.kind is hidden); the robot spreads whatever it
     # holds, and an empty hopper is refused by granular_apply
     require(kind == "grass_seed" or (spreader and C.realistic(ctx)), "Load grass seed first", "precondition")
-    total = 0.0
     for i in range(int(ctx.args["passes"])):
         if i and supply_kg(w.ent(source)) <= 0.001:
             break                               # it ran out on the pass before
-        total += float(json.loads(granular_apply(ctx, source, target, ctx.args.get("rate_g_m2"), ctx.args.get("area"), None, None)).get("grams", 0.0))
-    return json.dumps({"grams": round(total, 1)}, sort_keys=True)
+        out = granular_apply(ctx, source, target, ctx.args.get("rate_g_m2"), ctx.args.get("area"), None, None)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1946,6 +2005,12 @@ def supply_kg(record):
     return qty if product.get("unit", "kg") == "kg" else qty * GRANULE_KG_L
 
 
+def spread_result(ctx, grams):
+    """What this action has spread so far. Realistic mode: judged by eye; the grams would tell what the hopper held."""
+    ctx.data["op_spread_g"] = grams = ctx.data.get("op_spread_g", 0.0) + grams
+    return json.dumps(gathered(ctx, grams / 1000.0) if C.realistic(ctx) else {"grams": round(grams, 1)}, sort_keys=True)
+
+
 def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
     """Apply granular material from source to dest. Returns JSON string with grams/liters."""
     w = ctx.w
@@ -1955,7 +2020,7 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
     if spreader:
         require(ctx.holding(source), "Hold the spreader by its handle to push it", "precondition")
         hopper = dict(srec.get("hopper") or {})
-        require(hopper.get("kind") and float(hopper.get("kg", 0.0)) > 0.01, "The spreader hopper is empty", "resource")
+        require(hopper.get("kind") and float(hopper.get("kg", 0.0)) > 0.001, "The spreader hopper is empty", "resource")
         pinfo = dict(hopper.get("product") or {"kind": hopper.get("kind")})
         dial = float((srec.get("settings") or {}).get("rate", 5))
         per_pass = rate if rate is not None else dial * SPREADER_G_PER_DIAL.get(hopper["kind"], 4.0)
@@ -1991,21 +2056,23 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
                 C.set_status(w, dest, applied_before_rain=True)
             if C.gust(w) > 7.0:
                 C.stat(w, "spread_in_wind")
-        return json.dumps({"grams": round(grams, 1)}, sort_keys=True)
+        return spread_result(ctx, grams)
     if Y.is_surface(drec):
         require(per_pass is not None, "Give rate_g_m2", "argument")
         grams = Y.deice(ctx, dest, source, float(per_pass)) if not spreader else _spreader_deice(ctx, source, dest, float(per_pass), pinfo)
-        return json.dumps({"grams": round(grams, 1)}, sort_keys=True)
+        return spread_result(ctx, grams)
     if C.is_type(drec, "broadcast_spreader"):
         require(not spreader, "Pour from the bag into the spreader", "argument")
-        kg = min(float(ctx.args.get("amount_kg") or drec.get("hopper_max_kg", 18.0)), supply_kg(srec))
-        require(kg > 0, "There is nothing left in it", "resource")
+        require(supply_kg(srec) > 0, "There is nothing left in it", "resource")
         hopper = dict(drec.get("hopper") or {})
         if C.realistic(ctx):
             # what is left in the hopper is not visible (hopper.kind is hidden), so a part-filled hopper is refused
             # whatever it holds, never "a different product"
             require(not hopper.get("kind") or float(hopper.get("kg", 0.0)) <= 0.01, "Empty the spreader before loading it", "precondition")
         require(hopper.get("kind") in (None, kind), "Empty the spreader before loading a different product", "precondition")
+        room_kg = float(drec.get("hopper_max_kg", 18.0)) - float(hopper.get("kg", 0.0))
+        require(room_kg > 0.001, "The spreader is full", "precondition")
+        kg = min(float(ctx.args.get("amount_kg") or room_kg), supply_kg(srec), room_kg)
         m = w.mut(dest)
         m["hopper"] = {"kind": kind, "kg": round(float(hopper.get("kg", 0.0)) + kg, 3), "product": pinfo}
         hopper_fill(w, dest)
@@ -2449,8 +2516,7 @@ def secure_outdoor(ctx):
     elif method == "tie_down":
         cord = C.find_held(ctx, lambda r: r.get("category") in ("tie_down", "rope") or r.get("tool_kind") in ("bungee", "rope", "ratchet_strap"))
         require(cord is not None, "Hold a bungee cord, rope or strap", "resource")
-        from ..core import release_from_hands
-        release_from_hands(w, cord)
+        lift_onto(ctx, cord, target)
         cm = w.mut(cord)
         cm["location"], cm["relation"] = target, "attached"
         cm.pop("held_hand", None)
@@ -2485,6 +2551,11 @@ def secure_outdoor(ctx):
     elif method == "stake":
         stake = C.find_held(ctx, lambda r: r.get("category") == "stake" or r.get("tool_kind") == "lawn_stake")
         require(stake is not None or rec.get("stake_points"), "Hold stakes", "resource")
+        if stake is not None:
+            lift_onto(ctx, stake, target)
+            sm = w.mut(stake)
+            sm["location"], sm["relation"] = target, "attached"
+            sm.pop("held_hand", None)
         m = w.mut(target)
         m["staked"] = True
         C.secure(m, "stake", 500.0)
