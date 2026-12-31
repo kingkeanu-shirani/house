@@ -946,6 +946,53 @@ class MicrowaveContentsTests(unittest.TestCase):
         self.assertLess(heated(180)["food"]["ice"], 0.01)
         self.assertGreater(heated(240)["_core_c"], 45.0)
 
+    def test_water_boils_away_in_a_smooth_mug_however_the_robot_waits(self):
+        """The heat that superheats the water is spent once, not again in every step: the rest boils water off."""
+        left = []
+        for cut in (600, 5):
+            kit = Kit("electric_coil")
+            kit.add("mw", "microwave", "counter_2")
+            kit.item("mug", "mw", relation="in", material="ceramic", size_m=[0.12, 0.09, 0.1], mass_kg=0.35, container=True,
+                     liquid_container=True, capacity_l=0.35, liquid="water", liquid_l=0.25)
+            env = kit.env()
+            ok(env, "approach", "mw")
+            ok(env, "set", "mw", setting="time_s", value=600)
+            ok(env, "start", "mw")
+            for _ in range(595 // cut or 1):
+                wait(env, min(cut, 595))
+            self.assertGreater(ent(env, "mug")["_mw"]["superheat_c"], 6.0)      # and it still erupts when lifted
+            left.append(ent(env, "mug")["liquid_l"])
+        self.assertTrue(all(0.18 < l < 0.22 for l in left), left)
+        self.assertAlmostEqual(left[1], left[0], delta=0.006)
+
+    def test_food_that_boils_dry_or_sprays_out_weighs_less(self):
+        """The hand and the scale (mass_kg) follow the grams that are left, the package's own weight stays."""
+        def food(tare, **kw):
+            return dict(size_m=[0.1, 0.07, 0.06], mass_kg=0.2 + tare, tare_kg=tare, volume_l=0.2, food=dict(
+                {"kind": "potato", "cat": "root_veg", "phase": "solid", "qty_g": 200.0}, **kw))
+        for tare in (0.0, 0.02):
+            kit = Kit("electric_coil")
+            kit.add("mw", "microwave", "counter_2")
+            kit.item("potato", "mw", relation="in", **food(tare))
+            env = kit.env()
+            ok(env, "approach", "mw")
+            ok(env, "set", "mw", setting="time_s", value=300)
+            ok(env, "start", "mw")
+            wait(env, 300)
+            rec = ent(env, "potato")
+            self.assertLess(rec["food"]["qty_g"], 170.0)
+            self.assertAlmostEqual(rec["mass_kg"], tare + rec["food"]["qty_g"] / 1000.0, places=3)
+            self.assertAlmostEqual(rec["volume_l"], rec["food"]["qty_g"] / 1000.0, delta=0.02)
+        kit = Kit("electric_coil")
+        jar = B.build_blender(kit.p, "counter_1", eid="blender")["blender_jar"]
+        kit.item("soup", jar, temperature_c=90.0, **food(0.0, kind="soup", phase="liquid"))
+        env = kit.env()
+        ok(env, "approach", "blender")
+        ok(env, "blend", "blender", seconds=20)
+        rec = ent(env, "soup")
+        self.assertLess(rec["food"]["qty_g"], 150.0)
+        self.assertAlmostEqual(rec["mass_kg"], rec["food"]["qty_g"] / 1000.0, places=3)
+
     def test_the_minute_belongs_to_the_dish_and_not_to_one_run(self):
         kit = Kit("electric_coil")
         kit.add("mw", "microwave", "counter_2")

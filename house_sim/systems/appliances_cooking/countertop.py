@@ -160,9 +160,10 @@ def _mw_liquid(w, cid, energy, dt, rid):
         excess = (t_new - boil) * cap
         smooth = C.mat(rec) in ("glass", "ceramic", "porcelain") and not any(True for _ in C.children(state, cid))
         if smooth and rec.get("liquid") in ("water", None):
-            sh = min(8.0, C.num(hm.get("superheat_c")) + excess / max(1.0, cap))
+            before = C.num(hm.get("superheat_c"))
+            sh = min(8.0, before + excess / max(1.0, cap))
             hm["superheat_c"] = C.rnd(sh, 2)
-            excess = max(0.0, excess - sh * cap)
+            excess = max(0.0, excess - (sh - before) * cap)
         boiled = excess / C.LATENT_J_PER_KG
         m["liquid_l"] = C.rnd(max(0.0, liq - boiled / dens), 5)
         if foam >= 1.0 and liq / max(0.05, C.num(rec.get("capacity_l"), 0.35)) > 0.6:
@@ -196,11 +197,8 @@ def _mw_food(w, fid, energy, dt, rid, mid):
         excess = (new_surf - 100.0) * mass * cp
         new_surf = 100.0
         hc["mw_boil_s"] = C.rnd(C.num(hc.get("mw_boil_s")) + dt, 1)
-        f = dict(m.get("food") or {})
-        lost_g = excess / C.LATENT_J_PER_KG * 1000.0
-        if f.get("qty_g") is not None:
-            f["qty_g"] = C.rnd(max(0.0, C.num(f["qty_g"]) - lost_g), 2)
-            m["food"] = f
+        if (m.get("food") or {}).get("qty_g") is not None:
+            C.set_food_g(m, C.num(m["food"]["qty_g"]) - excess / C.LATENT_J_PER_KG * 1000.0)
         if hc["mw_boil_s"] > 60.0:
             from ..core import add_soil
             add_soil(w, mid, "food", min(0.3, 0.003 * dt))
@@ -734,11 +732,8 @@ def _jar_spill(w, jar, fraction, rid):
         m["liquid_l"] = C.rnd(C.num(m["liquid_l"]) * (1.0 - fraction), 4)
     for c in C.children(state, jar):
         crec = state["entities"][c]
-        if C.is_food(crec):
-            f = dict(crec.get("food") or {})
-            if f.get("qty_g") is not None:
-                f["qty_g"] = C.rnd(C.num(f["qty_g"]) * (1.0 - fraction), 2)
-                w.mut(c)["food"] = f
+        if C.is_food(crec) and (crec.get("food") or {}).get("qty_g") is not None:
+            C.set_food_g(w.mut(c), C.num(crec["food"]["qty_g"]) * (1.0 - fraction))
     counter = C.parent_chain(state, jar)
     from ..core import add_soil
     for p in counter:
