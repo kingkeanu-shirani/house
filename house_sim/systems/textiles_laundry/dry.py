@@ -192,9 +192,9 @@ def dryer_tick(w, eid, dt):
         new_wet = max(0.0, wet - rate * minutes * factor * min(1.6, fab.get("dry_factor", 1.0)))
         new_core = max(new_wet, core - rate * minutes * factor * 0.6)
         m = w.mut(item)
-        m["wetness"] = round(new_wet, 4)
+        m["wetness"] = round(new_wet, 8)            # a second of drying is about 1e-4
         if r.get("thick"):
-            m["_core_wetness"] = round(new_core, 4)
+            m["_core_wetness"] = round(new_core, 8)
         M.note_wetness(w, item)
         if new_wet > target:
             all_dry = False
@@ -207,7 +207,7 @@ def dryer_tick(w, eid, dt):
             if fab.get("felts"):
                 exposure = float(r.get("_tumble_felt", 0.0)) + minutes
                 m = w.mut(item)
-                m["_tumble_felt"] = round(exposure, 2)
+                m["_tumble_felt"] = round(exposure, 6)
                 if exposure > 20:
                     M.add_shrink(w, item, 0.001 * minutes, "tumbled without heat (felting)")
         r = w.ent(item)
@@ -228,7 +228,7 @@ def dryer_tick(w, eid, dt):
         if cyc["lint"] >= 0.005:
             _lint_to_screen(w, eid)
     else:
-        m["vent_airflow"] = round(max(0.1, float(m.get("vent_airflow", 1.0)) - lint_made * 0.8), 4)
+        m["vent_airflow"] = round(max(0.1, float(m.get("vent_airflow", 1.0)) - lint_made * 0.8), 8)
         if not cyc.get("no_screen_warned"):
             cyc["no_screen_warned"] = True
             M.charge(w, "safety_violations", eid)
@@ -294,7 +294,7 @@ def _dryer_damage(w, item, r, heat, drum_t, minutes, cycle):
     allowed = M.max_tumble_rank(r)
     why = "tumble dried on {} heat".format(heat)
     exposure = float(r.get("_heat_exposure_min", 0.0)) + minutes
-    w.mut(item)["_heat_exposure_min"] = round(exposure, 2)
+    w.mut(item)["_heat_exposure_min"] = round(exposure, 6)
     if fab.get("heat_damage_c") and drum_t is not None and drum_t >= float(fab["heat_damage_c"]) and exposure >= 5:
         if fab.get("machine_ok") is False or r.get("fabric") in ("memory_foam", "foam", "leather", "suede", "mesh_synthetic", "rubber"):
             M.destroy_textile(w, item, why + " (melted/cracked/glue failed)")
@@ -1399,7 +1399,8 @@ def _tick_textile(w, eid, rec, dt, mode, rid, env, heaters, now):
         # surface (time constant CORE_WICK_S), so they trail the surface by a few hours instead of doubling the time
         wick = max(0.0, core - wet) / CORE_WICK_S
         core = max(wet, core - (rate * (0.55 if mode != "flat" else 0.45) + wick) * dt)
-    # stored at 1e-6 resolution: per-substep decrements of slow drying (~1e-4 per 30 s) must not be quantised away
+    # stored at 1e-6 resolution: per-substep decrements of slow drying (~1e-4 per 30 s) must not be quantised away; the
+    # creases, the fading and the soil below change ten times slower and are stored at 1e-8
     if abs(wet - float(rec.get("wetness", 0.0) or 0.0)) > 1e-7:
         changes["wetness"] = round(wet, 6)
     if rec.get("thick") and abs(core - float(rec.get("_core_wetness", wet) or 0.0)) > 1e-7:
@@ -1421,7 +1422,7 @@ def _tick_textile(w, eid, rec, dt, mode, rid, env, heaters, now):
         if damp_s >= 24 * 3600:
             level = M.soil_level(rec, "mildew") + 0.04 * hours
             soil = dict(rec.get("soil") or {})
-            soil["mildew"] = round(min(1.0, level), 4)
+            soil["mildew"] = round(min(1.0, level), 8)
             changes["soil"] = soil
             if level >= 0.1:
                 M.add_damage(w, eid, "mildew", 0.0, why="stored or left damp")
@@ -1431,14 +1432,14 @@ def _tick_textile(w, eid, rec, dt, mode, rid, env, heaters, now):
     prone = M.wrinkle_prone(rec)
     wrinkled = float(rec.get("wrinkled", 0.0) or 0.0)
     if mode in ("bunched", "held") and not rec.get("folded") and prone > 0.3 and wrinkled < 0.8 * prone + 0.1:
-        changes["wrinkled"] = round(min(0.8 * prone + 0.1, wrinkled + 0.03 * prone * hours * (3.0 if wet > 0.2 else 1.0)), 4)
+        changes["wrinkled"] = round(min(0.8 * prone + 0.1, wrinkled + 0.03 * prone * hours * (3.0 if wet > 0.2 else 1.0)), 8)
     elif mode in ("hung", "pinned") and wrinkled > 0.1 * prone:
         relax = 0.03 * hours * (3.0 if wet > 0.2 else 1.0) * (1.2 - prone)
-        changes["wrinkled"] = round(max(0.1 * prone, wrinkled - relax), 4)
+        changes["wrinkled"] = round(max(0.1 * prone, wrinkled - relax), 8)
     # sun fade outdoors
     if exposed and day > 0.5 and rec.get("color_class") in ("dark", "color", "red_bleeds") and not rec.get("inside_out") and mode in ("hung", "pinned", "flat", "draped", "spread"):
         faded = float(rec.get("faded", 0.0) or 0.0) + 0.012 * day * hours
-        changes["faded"] = round(faded, 4)
+        changes["faded"] = round(faded, 8)
         if faded >= 0.08:
             M.add_damage(w, eid, "sun_faded", 0.0, why="dark/colour item dried in direct sun", stat=False)
     # mats lying damp on wood/laminate trap moisture under them
@@ -1477,7 +1478,7 @@ def _tick_textile(w, eid, rec, dt, mode, rid, env, heaters, now):
         level = {"low": 0.2, "medium": 0.5, "high": 0.9}.get(pollen, pollen if isinstance(pollen, (int, float)) else 0.0)
         if level and float(level) >= 0.5 and day > 0.3:
             soil = dict(changes.get("soil") or rec.get("soil") or {})
-            soil["pollen"] = round(min(1.0, float(soil.get("pollen", 0.0)) + 0.05 * float(level) * hours), 4)
+            soil["pollen"] = round(min(1.0, float(soil.get("pollen", 0.0)) + 0.05 * float(level) * hours), 8)
             changes["soil"] = soil
     if changes:
         w.mut(eid).update(changes)
@@ -1823,7 +1824,7 @@ def _washer_device(w, eid, rec, dt):
             else:
                 biofilm = float(rec.get("_biofilm", 0.0)) + 0.002 * dt / 3600.0
                 m = w.mut(eid)
-                m["_biofilm"] = round(min(1.0, biofilm), 5)
+                m["_biofilm"] = round(min(1.0, biofilm), 8)
                 if biofilm >= 0.4 and M.odor_level(m, "musty") < 0.5:
                     M.set_odor(w, eid, "musty", 0.5)
                 if now - float(moist) > 48 * 3600:
@@ -1839,7 +1840,7 @@ def _washer_device(w, eid, rec, dt):
                         prone = M.wrinkle_prone(r)
                         cap = 0.85 * prone
                         if float(r.get("wrinkled", 0.0)) < cap:
-                            w.mut(item)["wrinkled"] = round(min(cap, float(r.get("wrinkled", 0.0)) + prone * 0.02 * dt / 60.0), 4)
+                            w.mut(item)["wrinkled"] = round(min(cap, float(r.get("wrinkled", 0.0)) + prone * 0.02 * dt / 60.0), 8)
     if rec.get("_chime_until") is not None and now > float(rec["_chime_until"]):
         w.mut(eid)["_chime_until"] = None
     # occupants (a cat napping in the drum) stay put until the robot disturbs them (opens or inspects the

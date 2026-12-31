@@ -528,13 +528,13 @@ def add_shrink(w, eid, fraction, why):
     if fraction <= 0:
         return 0.0
     rec = w.ent(eid)
-    total = round(min(0.4, float(rec.get("shrunk", 0.0) or 0.0) + fraction), 4)
+    total = round(min(0.4, float(rec.get("shrunk", 0.0) or 0.0) + fraction), 8)      # a dryer adds about 1e-5 a second
     m = w.mut(eid)
     m["shrunk"] = total
     if total >= 0.03:
         add_damage(w, eid, "shrink", fraction, why=why)
         m = w.mut(eid)
-        m["damage"]["shrink"] = total
+        m["damage"]["shrink"] = round(total, 4)
     return total
 
 

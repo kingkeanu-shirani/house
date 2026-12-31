@@ -67,7 +67,8 @@ tasks/authored/textiles_laundry__examples.json --workers 4`.
   `_core_wetness`, which evaporates at 45-55 % of the surface rate plus wicking to the surface (gap / 6 h), so it
   trails the surface by a few hours, and is only felt by `inspect target where=closely`. A fully dry predicate
   checks both (see recipes). Air-drying values are stored at 1e-6 resolution (a 30 s substep of slow drying moves
-  them ~1e-4, which 4-decimal rounding used to quantise into too-fast or frozen drying); a wool sweater dried flat
+  them ~1e-4, which 4-decimal rounding used to quantise into too-fast or frozen drying), the dryer's, creases and
+  fading at 1e-8, so waiting in short steps gives what one long wait gives; a wool sweater dried flat
   in a 20-24 C room takes ~1.5 days, its core a few hours more.
 * **Soil** `soil {kind: level}` uses the cleaning domain's kinds plus laundry stains (`stain_blood, stain_wine,
   stain_coffee, stain_tea, stain_juice, stain_oil, stain_food, stain_sunscreen, stain_makeup, stain_sweat,

@@ -548,6 +548,28 @@ class DryingIntegrityTests(unittest.TestCase):
             self.assertEqual(bool(ent(env, tee).get("softened") or ent(env, tee).get("scented")), not spent)
             self.assertTrue(ent(env, sheet)["spent"])
 
+    def test_drying_is_the_same_in_short_waits_as_in_long_ones(self):
+        def after(seconds, where):
+            config, p, s = build()
+            if where == "dryer":
+                item = p.inside(s["dryer"], "jeans", wetness=0.5, preshrunk=False, care=dict(WHITE_CARE, tumble="low"))
+            else:
+                line = p.mount("yard", "clothesline", height=1.8, cell=[2, 2])
+                item = p.hang(line, "jeans", drying_mode="hung", wetness=0.3, wrinkled=0.8, color_class="dark")
+            env = env_of(config)
+            if where == "dryer":
+                ok(env, "approach", s["dryer"])
+                ok(env, "switch_on", s["dryer"])
+                ok(env, "set", s["dryer"], setting="heat", value="high")
+                ok(env, "start", s["dryer"])
+            for _ in range(600 // seconds):
+                ok(env, "wait", seconds=seconds)
+            return {k: ent(env, item).get(k) or 0.0 for k in ("wetness", "wrinkled", "faded", "shrunk")}
+        for where, seconds, changed in (("dryer", 1, "shrunk"), ("line", 5, "faded")):
+            short, long = after(seconds, where), after(30, where)
+            self.assertGreater(long[changed], 0.0)
+            for key in long:
+                self.assertAlmostEqual(short[key], long[key], 3, (where, key))
 
 
 class FoldingAndStoringIntegrityTests(unittest.TestCase):
