@@ -961,10 +961,10 @@ run.json, the records and the logs together, and any one of them can only make i
 
 Every deviation is a label on the row (`random [oracle perception]`, `mock [no require_done, max_steps=4]`,
 `oracle [privileged, incomplete run]`, `llm:... [options 1a2b3c4d]`), so runs of one agent under different configs
-are never merged. Rows are ranked within (split, track): **standard**; **non-standard** (done protocol off, changed
-protocol caps, incomplete runs); **privileged** (a privileged agent or non-realistic perception). The markdown and
-HTML reports and the CLI show a rank only on test-split rows outside the privileged track (the JSON keeps every row's
-rank). The Protocol column lists the deviations, the Episodes column shows `N of M planned` on the rows of a partial
+are never merged. Rows are ranked by success rate within (split, track), equal rates sharing a rank: **standard**;
+**non-standard** (done protocol off, changed protocol caps, incomplete runs); **privileged** (a privileged agent or
+non-realistic perception). The markdown and HTML reports and the CLI show a rank only on test-split rows outside the
+privileged track (the JSON keeps every row's rank). The Protocol column lists the deviations, the Episodes column shows `N of M planned` on the rows of a partial
 run (M is the whole run's plan) and how many episodes `--verified-only` left out, and each row lists its runs' status
 and planned / run / skipped counts. Repeated trials of one episode (`--seeds 0 0 0`,
 or the same episodes in two runs of one config) are averaged per episode (each episode weighs the same, the order of

@@ -752,6 +752,16 @@ class ConfigLabellingTests(_TempDirCase):
         self.assertEqual(list(rows), ["llm:anthropic:claude-opus-5-5 [privileged]"])
         self.assertTrue(rows["llm:anthropic:claude-opus-5-5 [privileged]"]["privileged"])
 
+    def test_agents_with_the_same_success_rate_share_a_rank(self):
+        def ranks(*agents):
+            runs = [write_run(self.tmp, "run_{}_{}".format(len(agents), agent),
+                              [fake_record("T-t", i, success=i < wins, agent=agent) for i in range(3)], agent=agent)
+                    for agent, wins in agents]
+            return {name: row["rank"] for name, row in self._rows(*runs)[1].items()}
+        self.assertEqual(ranks(("zeta", 2), ("alpha", 2), ("mid", 1), ("best", 3), ("last", 1)),
+                         {"best": 1, "alpha": 2, "zeta": 2, "last": 4, "mid": 4})
+        self.assertEqual(ranks(("zeta", 0), ("alpha", 1)), {"alpha": 1, "zeta": 2})
+
     def test_done_protocol_caps_options_and_incomplete_runs_are_labelled(self):
         records = mixed_outcomes(2)
         base = write_run(self.tmp, "run_std", records)
@@ -772,8 +782,8 @@ class ConfigLabellingTests(_TempDirCase):
         self.assertEqual(rows["mock [no require_done]"]["protocol"], "no require_done")
         self.assertEqual(rows["mock"]["episodes"], 6)                    # no run's records replaced another's
         ranks = sorted((row["track"], row["rank"]) for row in summary["rows"])
-        self.assertEqual(ranks, [("non-standard", 1), ("non-standard", 2), ("non-standard", 3), ("standard", 1),
-                                 ("standard", 2)])
+        self.assertEqual(ranks, [("non-standard", 1), ("non-standard", 2), ("non-standard", 2), ("standard", 1),
+                                 ("standard", 1)])                       # the same records: a tie
         out = self.tmp / "out"
         lb.write_reports(summary, out)
         texts = outputs_text(out)

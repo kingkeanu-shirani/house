@@ -1723,10 +1723,11 @@ def aggregate(runs, resamples=DEFAULT_RESAMPLES, seed=DEFAULT_CI_SEED, spec_stat
         return (SPLIT_ORDER.get(row["split"], 9), row["split"], TRACKS.index(row["track"]),
                 -(value if value is not None else -1), row["agent"])
     rows.sort(key=order)
-    rank = Counter()
-    for row in rows:
-        rank[(row["split"], row["track"])] += 1
-        row["rank"] = rank[(row["split"], row["track"])]
+    place, first = Counter(), {}
+    for row in rows:                    # the same success rate is the same rank (1, 1, 3): a name breaks no tie
+        group = (row["split"], row["track"])
+        place[group] += 1
+        row["rank"] = first.setdefault((group, row["metrics"]["success_rate"]["value"]), place[group])
     public_ids = sorted({rec["catalog_id"] for run in runs for rec in run["episodes"] if rec["split"] != "test"})
     public_roots = _public_commitment_root()
     summary = OrderedDict()
