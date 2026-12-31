@@ -265,13 +265,6 @@ def _cubes_into(ctx, dest, released, notes):
         else:
             drop_cubes(w, C.room_of(w, dest), C.cell_of(w, dest), released)
             notes.append("the cubes bounced off onto the floor")
-    C.plog(w, "tray_emptied", tray=tray, into=dest, grams=C.rnd(released, 1))
-    ctx.data["seconds"] = 8.0
-    if V.realistic(ctx):
-        cubes = int(round(released / CUBE_G))
-        return "Twisted {} over {}: {}{}".format(tray, dest, "{} cubes released".format(cubes) if cubes <= 12 and not rec.get("joined") else "the ice came out",
-                                                 ": " + "; ".join(notes) if notes else "")
-    return "Twisted {} over {}: {:.0f} g of ice released{}".format(tray, dest, released, ": " + "; ".join(notes) if notes else "")
 
 
 def drop_cubes(w, rid, cell, grams):
