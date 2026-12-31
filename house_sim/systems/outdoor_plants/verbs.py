@@ -1603,7 +1603,9 @@ def firm_soil(ctx):
 @action("mulch", params={"target": "entity", "source": "entity", "depth_cm": {"type": "number", "default": 7.0, "min": 0.5, "max": 30.0},
                          "clearance_cm": {"type": "number", "default": 0.0, "min": 0.0, "max": 50.0}, "area": "?list", "skip_rows": {"type": "bool", "default": True}},
         duration=60.0, energy=0.03, category="physical",
-        doc="Spread mulch from a held bag or a nearby pile/wheelbarrow over a bed (area=[x0,y0,x1,y1] m) to depth_cm, keeping clearance_cm bare around every stem/trunk; skip_rows leaves fresh seed rows uncovered.")
+        doc="Spread a layer of mulch depth_cm thick, on top of any that lies there, from a held bag or a nearby "
+            "pile/wheelbarrow over a bed (area=[x0,y0,x1,y1] m), keeping clearance_cm bare around every stem/trunk; "
+            "skip_rows leaves fresh seed rows uncovered.")
 def mulch(ctx):
     w = ctx.w
     target = ctx.args["target"]
