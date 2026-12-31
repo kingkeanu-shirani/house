@@ -462,9 +462,10 @@ def _padlock_on(ctx, pad, host):
     pm = w.mut(pad)
     for key in ("spos", "pos", "shelf", "held_hand"):
         pm.pop(key, None)
-    room = w.robot["room"]
-    pm["location"], pm["relation"] = room, "attached"
-    pm["pos"] = list(C.doorway_cell(w.s, host, room) or w.robot.get("pos") or [0, 0])
+    where = host if hrec.get("portable") else w.robot["room"]         # it goes where a suitcase goes; a gate stays
+    pm["location"], pm["relation"] = where, "attached"
+    if where != host:
+        pm["pos"] = list(C.doorway_cell(w.s, host, where) or w.robot.get("pos") or [0, 0])
     pm["mounted"] = True
     pm["hanging_on"] = host
     pm["shackle_closed"] = True
@@ -473,7 +474,7 @@ def _padlock_on(ctx, pad, host):
     rm, mech = C.mut_mech(w, host)
     mech["hasp"] = hasp
     sync_hasp_lock(w, host)
-    w.log_move(pad, "robot", room)
+    w.log_move(pad, "robot", where)
     return "Snapped the padlock shut on the {}".format(C.ref(ctx, host, hrec.get("label", host)))
 
 
