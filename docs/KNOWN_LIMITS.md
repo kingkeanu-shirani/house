@@ -608,6 +608,8 @@ read only its own record.
   is not remembered: out of that view their id is answered like one nobody has.
 * An `undo` whose inverse is `uninstall` of a dishwasher filter says from another room whether the bottom rack is in the
   way.
+* What somebody shifted in front of the robot during a wait has to be read again when a standing order of that same wait
+  then takes it; taken in a later step it is still the thing the robot read.
 * Soil that was under something when the robot inspected the surface shows kind by kind, as if it had been inspected, once
   the thing is taken away, also from a distance.
 * The robot remembers a value that has changed since it looked, but not a field that has gone from the thing's record
