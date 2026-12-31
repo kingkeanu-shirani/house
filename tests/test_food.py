@@ -1146,6 +1146,22 @@ class DatesAndReports(unittest.TestCase):
         self.assertTrue(ent(env, b["pasta"])["_report_check"]["status"])
         self.assertNotIn("_expires", env.perception.redact(env.world.s, b["pasta"], ent(env, b["pasta"]), False, False))
 
+    def test_a_packing_date_is_no_expiry_date(self):
+        def turkey(days, date_type):
+            env, b, r = scene([{"op": "helper", "name": "food.dated", "args": {
+                "type": "deli_turkey_pack", "days": days, "var": "pack", "on": "{counter}", "date_type": date_type}}])
+            r.skill("approach", target=b["pack"])
+            r.do("inspect", target=b["pack"])
+            r.do("report", target=b["pack"], field="expired", value=True)
+            pack = ent(env, b["pack"])
+            return pack["_food_status"], pack["_report_check"]["expired"]
+        status, right = turkey(-1, "packed_on")
+        self.assertEqual((status["class"], right), ("ok", False))
+        self.assertGreater(status["days_left"], 3)
+        self.assertEqual(turkey(-60, "packed_on")[1], True)             # its life is over, whatever is printed
+        status, right = turkey(-1, "use_by")
+        self.assertEqual((status["class"], right), ("unsafe", True))
+
     def test_regional_date_labels_are_ambiguous_without_the_format(self):
         from house_sim.systems.food import model as M
         import datetime

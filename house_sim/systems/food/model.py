@@ -1501,7 +1501,7 @@ def status(state, rec, day=None):
     window = int(((state.get("household") or {}).get("food_rules") or {}).get("expiring_window_days", 3))
     if reasons:
         klass = "unsafe"
-    elif exp is not None and days_left is not None and days_left < 0 and kind_of_date in ("best_before", "sell_by"):
+    elif exp is not None and days_left is not None and days_left < 0 and kind_of_date in ("best_before", "sell_by", "packed_on"):
         if rec.get("perishable") and kind_of_date == "sell_by" and days_left < -5:
             klass = "unsafe"
             reasons.append("sell_by_long_past")

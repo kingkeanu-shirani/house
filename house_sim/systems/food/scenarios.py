@@ -742,8 +742,9 @@ def dated_props(ctx, type_name, days, date_type=None, opened_days_ago=None, fmt=
     if fmt:
         state["metadata"]["region"] = {"MDY": "us", "DMY": "uk", "YMD": "jp"}.get(fmt, fmt)
     life = float(props.get("life_days") or D.CATS.get(props.get("food", {}).get("cat", "other"), D.CATS["other"]).get("life", 7))
-    spoil = max(0.0, min(0.9, 1.0 - (int(days) + 1.0) / max(1.0, life))) if props.get("perishable") else 0.05
-    out = {"_expires": day.isoformat(), "date_type": dtype, "date_label": M.label_for_date(state, dtype, day), "_spoil": round(spoil, 4)}
+    keeps = int(days) + (int(life) if dtype == "packed_on" else 0)         # it keeps from the day it was packed
+    spoil = max(0.0, min(0.9, 1.0 - (keeps + 1.0) / max(1.0, life))) if props.get("perishable") else 0.05
+    out = {"_expires": (start + datetime.timedelta(days=keeps)).isoformat(), "date_type": dtype, "date_label": M.label_for_date(state, dtype, day), "_spoil": round(spoil, 4)}
     if opened_days_ago is not None:
         out["opened"] = True
         out["opened_on"] = (start - datetime.timedelta(days=int(opened_days_ago))).isoformat()
@@ -753,7 +754,8 @@ def dated_props(ctx, type_name, days, date_type=None, opened_days_ago=None, fmt=
 @scenario_helper("food.dated")
 def dated(ctx, type, days, var="item", into=None, on=None, shelf=None, date_type=None, opened_days_ago=None, fmt=None,
           spos=None, props=None, spoil=None, opened_label=False):
-    """Spawn a dated package: days from the start date (negative = past); returns {var: id}. opened_label: with
+    """Spawn a dated package: days from the start date (negative = past) to the printed date; returns {var: id}. A
+    packed_on date is no expiry: that is the food's life later. opened_label: with
     opened_days_ago, the household wrote the opening date on it in its own hand and date style ("milk; opened
     September 30, 2026" in the US, "30 September 2026" in the UK, clock.format_date "long": a handwritten food_label,
     read tier), the only way anyone can tell later when a pack was opened."""
