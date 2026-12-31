@@ -378,6 +378,18 @@ class TwinTests(_House):
         self.assertEqual(audit_diff(config, {}, self.scene("Empty the trash can.", [prior], audit=True)[2], {}), [])
         HouseEnv(config, seed=0, perception="realistic")
 
+    def test_a_thing_remembered_on_it_is_remembered_in_the_room(self):
+        """The robot's recall named the can, by an id, as the place of a thing that has since been moved."""
+        room = root_room(self.house, self.cans[0])
+        ops = [{"op": "spawn", "eid": "novel_1", "type": "book", "on": self.cans[0]},
+               {"op": "prior_knowledge", "seen": [{"entity": "novel_1", "at": "-2h"}]},
+               {"op": "move", "target": "novel_1", "to": "{k}"}]
+        own, _, config = self.scene("Empty the trash can.", ops)
+        self.assertEqual(own, [])
+        belief = HouseEnv(config, seed=0, perception="realistic").mind.belief("novel_1")
+        self.assertEqual((belief["room"], belief["label"]), (room, "book"))
+        self.assertNotIn(self.cans[0], json.dumps(belief))
+
     def test_one_put_away_or_in_another_room_stays(self):
         shut = {"op": "spawn", "var": "box", "type": "cabinet", "furniture": "{k}", "props": {"open": False}}
         away = {"op": "move", "target": self.cans[0], "to": "{box}", "relation": "in"}

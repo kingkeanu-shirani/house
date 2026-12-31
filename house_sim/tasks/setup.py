@@ -1934,6 +1934,9 @@ def _forget(prior, eids):
         for remembered in [past.get("seen"), past.get("records")] + scenes:
             for eid in eids:
                 (remembered or {}).pop(eid, None)
+        for belief in (past.get("seen") or {}).values():
+            if belief.get("location") in eids:
+                belief["location"] = belief.get("room")     # another thing seen on it: the room is still true
     prior["grants"] = [grant for grant in prior.get("grants") or [] if grant[0] not in eids]
 
 
