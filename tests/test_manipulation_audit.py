@@ -363,6 +363,28 @@ class CoverAndWrapTests(unittest.TestCase):
             self.assertEqual((ent(e, blanket)["location"], ent(e, blanket).get("used_as_wrap")), ("table", None))
         refused(self, e.step("unwrap", "vase"), "not wrapped")
 
+    def test_what_falls_off_a_cover_or_a_mat_is_gone_from_it(self):
+        m = table_house()
+        m.add("chair", "chair", "living", pos=[0, 4])
+        m.add("tarp", "tarp", "table", soil={"dust": 0.5})
+        m.add("mat", "generic_item", "living", label="doormat", category="doormat", size_m=[0.6, 0.4, 0.01], pos=[1, 4],
+              soil={"dirt": 0.5}, mass_kg=1.0)
+
+        def soil(e, eid, kind):
+            return (ent(e, eid).get("soil") or {}).get(kind, 0.0)
+        for method, left, chair in (("yank", 0.05, 0.25), ("fold_inward", 0.5, 0.0)):
+            e = m.env(hold={"right": "tarp"})
+            for _ in range(2):
+                ok(self, e.step("cover", "chair", tool="tarp"))
+                ok(self, e.step("uncover", "chair", method=method))
+                self.assertAlmostEqual(soil(e, "tarp", "dust"), left)
+                self.assertAlmostEqual(soil(e, "chair", "dust"), chair)      # the second time little is left to fall
+        e = m.env(pos=(1, 3))
+        for left in (0.25, 0.125):
+            ok(self, e.step("flip", "mat"))
+            self.assertAlmostEqual(soil(e, "mat", "dirt"), left)
+            self.assertAlmostEqual(soil(e, "floor_living", "dirt"), 0.5 - left)
+
     def test_tape_on_a_box_and_the_tape_of_its_seam_come_off_apart(self):
         m = table_house()
         m.add("box", "box", "table", spos=[0.1, 0.1], open=False, sealed=True, seams={"top": {"taped": "strip"}})

@@ -1587,7 +1587,9 @@ def flip(ctx):
         if not w.s["rooms"].get(rid, {}).get("outdoor"):
             fid = C.floor_id(w, rid)
             if fid:
-                add_soil(w, fid, "dirt", C.num(rec["soil"].get("dirt")) * 0.5)
+                fallen = C.num(rec["soil"].get("dirt")) * 0.5
+                add_soil(w, fid, "dirt", fallen)
+                add_soil(w, eid, "dirt", -fallen)
     run_hooks("manipulation.flipped", ctx, eid)
     ctx.data["manip_s"] = 3.0 + (8.0 if C.subtree_mass(w, eid) > 15 else 0.0)
     return "Flipped {}{}{}".format(eid, now, "; knocked " + ", ".join(C.id_order(ctx, knocked)) if knocked else "")

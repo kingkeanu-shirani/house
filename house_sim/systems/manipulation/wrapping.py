@@ -397,6 +397,7 @@ def uncover(ctx):
             fid = C.floor_id(w, rid)
             if fid:
                 add_soil(w, fid, kind, C.num(amount) * 0.4)
+            add_soil(w, tool, kind, C.num(amount) * -0.9)          # what showered off is no longer on the cover
         notes.append("debris showered off")
     if C.num(rec.get("temperature_c"), 21.0) > 80.0 and ctx.args.get("direction") == "toward":
         people = [p for p, person in sorted(w.s.get("people", {}).items()) if person.get("location") == rid]
