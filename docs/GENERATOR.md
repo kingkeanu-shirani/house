@@ -21,9 +21,9 @@ never another house. Options:
 | `dwelling` | `house`, `apartment`, `townhouse` (drawn when omitted) |
 | `floors`, `bedrooms`, `bathrooms` | whole numbers above 0 (drawn when omitted; a count given is the count built) |
 | `features` / `require` | rooms and features the house must have (`garage`, `porch`, `nursery`, `basement`, ...): a drawn dwelling that cannot hold one gives way (a patio needs a house or townhouse, a balcony an apartment, a half bath two floors); what cannot be built with the rest is a `ValueError` |
-| `residents` | `random`, `minimal` (one adult), `none`, a list of person records (`{"id", "role", "age", ...}`, kept as given), or in generation 2 `{"composition": preset}` |
-| `pets` | `random`, `none`, or a list of pet records |
-| `start` | local standard time the episode starts at (ISO) |
+| `residents` | `random`, `minimal` (one adult), `none`, a list of person records (`{"id", "role", "age", ...}`, kept as given; every id once, a `location` is a room of the house), or in generation 2 `{"composition": preset}` |
+| `pets` | `random`, `none`, or a list of pet records (the same rules) |
+| `start` | local standard time the episode starts at (ISO, without a UTC offset) |
 | `region` | `us`, `uk`, `eu`, `jp`, `ca` (drawn when omitted): units, voltage, appliances, shoes-off custom, climate |
 | `furnish` | `False` stops after the structure, the residents and the dock |
 

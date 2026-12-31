@@ -15,6 +15,7 @@ generation-2 furnishers (generator/furnishings.py, generator/belongings.py; orde
 that return at once for generation 1.
 """
 import copy
+import datetime
 import hashlib
 import json
 import random
@@ -90,18 +91,47 @@ def _gen1_types(registry):
     return old
 
 
-def _generate(seed, registry=None, furnish=True, start="2026-10-09T10:00:00", region=None, report=None, trace=None, gen=1, **opts):
-    """report: optional list that receives layout-audit warnings (strings; generation 2 adds "note gen2 ..." lines for
-    belongings and furnishings it skipped); trace: optional dict that receives {entity id: furnisher name} for
-    entities each furnisher created (tools/layout_audit.py)."""
-    if gen not in GENERATIONS:
+def _check_options(gen, furnish, start, opts):
+    """Refuse what no house can be built from as asked (docs/GENERATOR.md: a ValueError, never another house)."""
+    if type(gen) is not int or gen not in GENERATIONS:
         raise ValueError("gen must be 1 or 2, not {!r}".format(gen))
+    if not isinstance(furnish, bool):
+        raise ValueError("furnish must be True or False, not {!r}".format(furnish))
     unknown = sorted(set(opts) - set(OPTIONS))
     if unknown:
         raise ValueError("Unknown house options: " + ", ".join(unknown))
     for name in ("floors", "bedrooms", "bathrooms"):
-        if opts.get(name) is not None and not (isinstance(opts[name], int) and opts[name] > 0):
+        if opts.get(name) is not None and not (type(opts[name]) is int and opts[name] > 0):
             raise ValueError("{} must be a whole number above 0, not {!r}".format(name, opts[name]))
+    for name in ("features", "require"):
+        names = opts.get(name, ())
+        if not isinstance(names, (list, tuple, set)) or not all(isinstance(n, str) for n in names):
+            raise ValueError("{} must be a list of names, not {!r}".format(name, names))
+    when = datetime.datetime.fromisoformat(start) if isinstance(start, str) else None
+    if when is None or when.tzinfo or not 1 < when.year < 9999:
+        raise ValueError("start must be a local date and time in ISO form without a UTC offset, not {!r}".format(start))
+    for name in ("residents", "pets"):
+        records = opts.get(name)
+        if not isinstance(records, list):
+            continue
+        for record in records:
+            if not isinstance(record, dict) or not isinstance(record.get("id"), str):
+                raise ValueError("{}: a record needs an id: {!r}".format(name, record))
+            age = record.get("age")
+            if age is not None and (isinstance(age, bool) or not isinstance(age, (int, float)) or not 0 <= age <= 130):
+                raise ValueError("{}: {} has the age {!r}".format(name, record["id"], age))
+            for key in ("preferences", "profile"):
+                if not isinstance(record.get(key, {}), dict):
+                    raise ValueError("{}: {}.{} must be an object".format(name, record["id"], key))
+        if len({record["id"] for record in records}) != len(records):
+            raise ValueError("{}: two records have one id".format(name))
+
+
+def _generate(seed, registry=None, furnish=True, start="2026-10-09T10:00:00", region=None, report=None, trace=None, gen=1, **opts):
+    """report: optional list that receives layout-audit warnings (strings; generation 2 adds "note gen2 ..." lines for
+    belongings and furnishings it skipped); trace: optional dict that receives {entity id: furnisher name} for
+    entities each furnisher created (tools/layout_audit.py)."""
+    _check_options(gen, furnish, start, opts)
     if region not in (None,) + tuple(REGIONS):
         raise ValueError("Unknown region {!r} (known: {})".format(region, ", ".join(sorted(REGIONS))))
     load_domains()
@@ -150,6 +180,9 @@ def _generate(seed, registry=None, furnish=True, start="2026-10-09T10:00:00", re
     else:
         config["people"] = default_residents(rng, opts, config["rooms"], living)
         config["pets"] = default_pets(rng, opts, config["rooms"])
+    for who, record in list(config["people"].items()) + list(config["pets"].items()):
+        if "location" in record and record["location"] not in list(config["rooms"]):
+            raise ValueError("{} is in {!r}, which this house does not have".format(who, record["location"]))
     placer = Placer(config, registry, rng)
     # The robot's dock goes in first so every later placement keeps it reachable (the robot must be able to
     # leave it with 4-connected moves).

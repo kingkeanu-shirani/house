@@ -118,11 +118,32 @@ class OptionsAreChecked(unittest.TestCase):
             with self.assertRaises(ValueError, msg=opts):
                 generate_house(3, **dict({"furnish": False}, **opts))
 
+    def test_a_value_of_the_wrong_kind_is_refused_and_not_guessed_at(self):
+        """Some built another house without a word, some ended in a KeyError, TypeError, AttributeError or OverflowError."""
+        ann, rex = {"id": "ann", "role": "adult", "age": 40}, {"id": "rex", "species": "dog"}
+        for opts in ({"floors": True}, {"bedrooms": True}, {"furnish": "no"}, {"features": None}, {"require": [["garage"]]},
+                     {"start": None}, {"start": 20261009}, {"start": "soon"}, {"start": "0001-01-01T00:00:00"},
+                     {"start": "2026-10-09T10:00:00+02:00"}, {"residents": ["ann"]}, {"residents": [{"role": "adult"}]},
+                     {"residents": [ann, dict(ann, label="Bob")]}, {"residents": [dict(ann, age=-4)]},
+                     {"residents": [dict(ann, age="old")]}, {"residents": [dict(ann, location="attic_9")]},
+                     {"residents": [dict(ann, location=None)]}, {"residents": [dict(ann, preferences=None)]},
+                     {"residents": [dict(ann, profile=None)]}, {"pets": [{"species": "dog"}]}, {"pets": [rex, rex]},
+                     {"pets": [dict(rex, location="nowhere")]}, {"residents": {"composition": ["couple"]}},
+                     {"residents": {"composition": "couple", "children": 2}}):
+            for gen in (1, 2):
+                with self.assertRaises(ValueError, msg=(gen, opts)):
+                    _generate(3, gen=gen, **dict({"furnish": False}, **opts))
+        for gen in (True, 2.0, "2", None):
+            with self.assertRaises(ValueError, msg=gen):
+                _generate(3, gen=gen, furnish=False)
+
     def test_every_documented_value_is_accepted(self):
         listed = [{"id": "resident_1", "role": "adult", "age": 40}]
         for gen in (1, 2):
             for opts in ({}, {"residents": "random", "pets": "random"}, {"residents": "minimal"}, {"residents": listed},
                          {"pets": [{"id": "cat_1", "species": "cat", "label": "Tom"}]}, {"region": "jp"},
+                         {"residents": [dict(listed[0], location="kitchen_1", preferences={"diet": "vegan"})],
+                          "pets": [{"id": "cat_1", "species": "cat", "location": "kitchen_1"}], "start": "2027-01-15T06:30"},
                          {"dwelling": "townhouse", "floors": 2, "bedrooms": 2, "bathrooms": 1, "features": ["office"]}):
                 self.assertTrue(generate_house(3, gen=gen, furnish=False, **opts)["rooms"], opts)
 

@@ -310,9 +310,9 @@ def compose(rng, opts):
         # one adult in the generation-1 age range, so "minimal" spec houses keep the same household
         preset = "minimal"
         people = [{"role": "adult", "age": rng.randint(28, 60), "label": _Names(rng, region).next(), "relation": "self"}]
-    elif isinstance(spec, dict) and "composition" in spec:
+    elif isinstance(spec, dict) and set(spec) == {"composition"}:
         preset = spec["composition"]
-        if preset not in presets():
+        if preset not in list(presets()):
             raise ValueError("Unknown household composition {!r} (known: {})".format(preset, ", ".join(sorted(presets()))))
         people, relation = _draw_preset(rng, preset, region, fixed)
     elif spec == "random":
