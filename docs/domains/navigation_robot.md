@@ -65,7 +65,7 @@ sorted ids; randomness only via `ctx.rng`/`tick.rng`/the setup rng. Systems run 
 | `spirit_level`, `torpedo_level`, `digital_level` | read resolution 0.1 deg (digital 0.05) |
 | `carpenter_pencil` | `affordances: mark` |
 | `handrail` | fixture with `on_stairs: <connection>`, hidden `_loose`; furnished along the wall of the lower landing (footprint inside the room grid; `rail_length_m` keeps the full 3.5 m length when the wall is shorter) |
-| `robot_battery_pack` | `part_type` robot_battery, `charge_pct`, 1 kWh, 6.5 kg; `swollen`/`damaged` refuse |
+| `robot_battery_pack` | `part_type` robot_battery, `charge_pct`, 2.4 kWh, 14 kg; `swollen`/`damaged` refuse |
 | `battery_charging_station` | wall shelf charger 1 %/min |
 | `robot_lens_wipe` | microfiber, 20 uses |
 | `robot_vacuum`, `robot_vacuum_mop`, `robot_mower` | `rv` dict (below), `battery_level` 0..1, core `appliance` programs clean/spot/home; `docked` (mirrors `rv.docked`) marks a robot seated on its dock: part of the dock, not a loose floor item (no overlap, never kicked) |
