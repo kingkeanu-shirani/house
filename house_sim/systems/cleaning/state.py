@@ -1138,6 +1138,30 @@ def ready_ml(product, ml):
     return float(ml) * (1000.0 / float(info.get("dose_ml_per_l", 10.0)) if info.get("concentrate") else 1.0)
 
 
+TRACE_ML = 0.01     # of a product at label strength: what a used-up cloth still holds
+WIPE_ML = 2.0       # a pass over a face (or a floor cell) leaves there of the product a cloth or a sponge holds
+
+
+def loaded(product, ml):
+    """The share of its power a pass gets out of `ml` of a product on a cloth: less than a pass leaves does less."""
+    return min(1.0, ready_ml(product, ml) / WIPE_ML)
+
+
+def give_product(w, tool, ml):
+    """`ml` (at label strength) of the products a held cloth or sponge is loaded with stay on what it worked. A trace
+    keeps in it until it is rinsed: it is no clean cloth, and what reacts or is toxic is still told by it."""
+    load = w.ent(tool).get("cl_chem")
+    if load and not is_liquid_container(w.ent(tool)):
+        left = 1.0 - min(1.0, ml / max(1e-9, sum(ready_ml(p, v) for p, v in load.items())))
+        w.mut(tool)["cl_chem"] = {p: rnd(min(v, max(v * left, TRACE_ML / ready_ml(p, 1.0))), 6)
+                                  for p, v in sorted(load.items())}
+
+
+def holds_product(rec):
+    """Whether a tool or a vessel holds more of a product than the trace a used-up cloth keeps."""
+    return any(ready_ml(p, ml) > 2.0 * TRACE_ML for p, ml in (rec.get("cl_chem") or {}).items())
+
+
 def turbidity(rec):
     liters = float(rec.get("liquid_l", 0.0) or 0.0)
     return float(rec.get("cl_soil_g", 0.0) or 0.0) / liters if liters > 0 else 0.0
@@ -1496,7 +1520,7 @@ def dispenser(rec):
     trigger bottle holding liquid (plain water sprays like any spray). One rule for every member of the spray_bottle
     look-alike group, so apply_cleaner, disinfect and descale answer an unread plain bottle as they answer an unread
     product spray (phase-1 close-out review finding 6)."""
-    return bool(product_of(rec) or rec.get("cl_chem") or
+    return bool(product_of(rec) or holds_product(rec) or
                 (isinstance(rec.get("trigger"), dict) and rec.get("liquid_l") is not None))
 
 

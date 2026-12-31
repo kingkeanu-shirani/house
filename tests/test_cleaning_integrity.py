@@ -1959,6 +1959,63 @@ class WhatAToolHolds(unittest.TestCase):
             self.assertAlmostEqual(back + held, taken, delta=0.03, msg=kind)       # up to 0.02 l dries
 
 
+class ALoadedClothRunsDry(unittest.TestCase):
+    """What a cloth gives to a surface is gone from the cloth (cleaning-44)."""
+
+    def shelves_disinfected(self, reload):
+        """Which of three germy shelves are clean after one cloth with 20 ml of alcohol did them all."""
+        shelves = {"s{}".format(i): item("shelf", pos=[3 + i, 2], size_m=[0.5, 0.3, 0.8], surface=True, portable=False,
+                                         material="laminate", contamination={"raw_meat": 0.8}) for i in range(3)}
+        lab = Lab(extra=dict(shelves, spirit=("isopropyl_alcohol", "kitchen", NEAR)))
+        lab.hold("spirit", "cloth")
+        for i, shelf in enumerate(sorted(shelves)):
+            if i == 0 or reload:
+                lab.do("apply_cleaner", target="cloth", tool="spirit", amount_ml=20)
+            lab.go(shelf)
+            last = lab.step("disinfect", shelf, tool="cloth")
+            lab.wait(60)
+        return [S.contamination_of(lab.ent(s))["raw_meat"] < 0.01 for s in sorted(shelves)], last
+
+    def test_one_load_of_alcohol_does_one_shelf_and_a_fresh_load_the_next(self):
+        done, last = self.shelves_disinfected(reload=True)
+        self.assertEqual((done, last["ok"]), ([True, True, True], True))
+        done, last = self.shelves_disinfected(reload=False)
+        self.assertEqual((done, last["ok"]), ([True, False, False], False))
+        self.assertIn("Hold a disinfectant", last["message"])
+
+    def test_a_drop_of_degreaser_does_a_small_part_once_and_a_spoonful_a_few_surfaces(self):
+        def greased(ml, times=5):
+            lab = Lab(props={"cloth": {"cl_chem": {"degreaser": ml} if ml else {}}})
+            lab.hold("cloth")
+            lab.go("counter")
+            took = []
+            for _ in range(times):
+                lab.w.s["entities"]["counter"]["soil"] = {"grease": 0.8}
+                lab.do("wipe", target="counter", tool="cloth")
+                took.append(0.8 - lab.soil("counter", "grease"))
+            return took
+        dry, drop, spoon = greased(0.0), greased(0.5), greased(8.0)
+        self.assertTrue(dry[0] < drop[0] < spoon[0], (dry, drop, spoon))
+        self.assertAlmostEqual(drop[1], dry[1], delta=0.01)
+        self.assertAlmostEqual(spoon[3], spoon[0], delta=0.01)
+        self.assertAlmostEqual(spoon[4], dry[4], delta=0.01)
+
+    def test_a_used_up_cloth_is_still_no_clean_one_until_it_is_rinsed(self):
+        lab = Lab(props={"cloth": {"cl_chem": {"bleach": 0.02}}}, extra={"am": ("ammonia_cleaner", "kitchen", NEAR)})
+        lab.hold("cloth", "am")
+        lab.go("counter")
+        for _ in range(3):
+            lab.do("wipe", target="counter", tool="cloth")
+        self.assertFalse(S.holds_product(lab.ent("cloth")))
+        self.assertEqual(E.tool_products(lab.ent("cloth")), ["bleach"])
+        lab.do("apply_cleaner", target="counter", tool="am", amount_ml=20)
+        lab.do("wipe", target="counter", tool="cloth")
+        self.assertGreater(lab.sec()["gas_events"], 0)
+        lab.go("sink")
+        lab.do("rinse", target="cloth", destination="sink")
+        self.assertEqual(E.tool_products(lab.ent("cloth")), [])
+
+
 class WetToolsPutAway(unittest.TestCase):
     TUB = {"label": "plastic tub", "pos": [5, 3], "container": True, "accepts_items": True, "material": "plastic",
            "size_m": [0.6, 0.4, 0.2], "inner_size_m": [0.58, 0.38, 0.18], "capacity_l": 35.0, "portable": False}

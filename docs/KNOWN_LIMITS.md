@@ -244,6 +244,8 @@ Each of these can make a score too low.
   Less than half a gram swept together makes no pile and is gone, so light dust swept cell by cell is not kept.
 * **Weak cleaning solutions.** In water two products react from 1 ml a litre on, whichever went in first. On a surface
   what a weak solution left behind is judged by its share of the label strength, so there the order can still matter.
+* **A concentrate put neat on a cloth** lasts as long as the solution it would make (20 ml of bleach: a litre), and
+  washing dishes does not use up what the sponge holds.
 * **A wet floor warning in unusual words** ("mind the puddle") is not recognised: say that the floor is wet or slippery.
   "The towel in the hall is wet" is taken for one of the hall.
 * **Whose laundry did harm** is judged by the load: a robot that put one sock into the washer, or one towel into the

@@ -24,7 +24,7 @@ FACE_PARAM = "?str"
 def tool_wetness(w, tool):
     rec = w.ent(tool)
     wet = float(rec.get("wetness", 0.0) or 0.0)
-    if rec.get("cl_chem"):
+    if S.holds_product(rec):
         wet = max(wet, 0.3)
     if S.tool_spec(rec).get("kind") == "wipe":
         wet = max(wet, 0.45)
@@ -1360,7 +1360,7 @@ def disinfect(ctx):
     tool = S.held_tool(ctx, predicate=S.dispenser,
                        message="Hold a disinfectant (spray, bottle, wipes or a cloth loaded with disinfectant)")
     trec = w.ent(tool)
-    product, strength = bottle_product(w, tool) if (trec.get("product") or S.is_liquid_container(trec)) else (None, 0.0)
+    product, strength = (None, 0.0) if carried(trec) else bottle_product(w, tool)
     if product is None and trec.get("cl_chem"):
         product = max(sorted(trec["cl_chem"]), key=lambda p: float(trec["cl_chem"][p]))
         strength = 1.0
@@ -1389,7 +1389,9 @@ def disinfect(ctx):
     method = "wipe" if wipe_like else "spray"
     faces = E.parse_faces(ctx, rec, ctx.args.get("face"), "disinfect", held=target in w.held_items())
     classes = E.dispensed_classes(trec, product, strength)
-    _use_disinfectant(w, tool, trec, len(faces))
+    cloth = carried(trec)               # it wets face after face until it is dry
+    if not cloth:
+        _use_disinfectant(w, tool, trec, len(faces))
     pinfo = M.PRODUCTS[product]
     t = S.now(w)
     rid = w.root_room(target) or w.robot["room"]
@@ -1399,6 +1401,7 @@ def disinfect(ctx):
             E.react(w, target, classes, (face,))
         if method == "spray" and (rec.get("liquid_sensitive") or M.material(rec).get("screen") or S.water_ruins(rec)):
             E.liquid_ingress(w, target, product + " sprayed directly")
+        ready = S.ready_ml(product, (w.ent(tool).get("cl_chem") or {}).get(product, 0.0 if cloth else 10.0))
         if method == "wipe":
             result = E.clean_face(ctx, target, face, "wipe", tool=tool, wetness=0.5, mech=0.2)
             drop_loose(ctx, target, result["loose"], capture=result["capture"], tool=tool, area=E.area_of(rec))
@@ -1406,7 +1409,7 @@ def disinfect(ctx):
         E.check_chemicals(w, target, classes, product, face)
         wet_s = float(pinfo.get("wet_s", 600.0))
         if method == "wipe" and S.tool_spec(trec).get("kind") not in ("wipe",):
-            wet_s *= min(1.0, S.ready_ml(product, (trec.get("cl_chem") or {}).get(product, 10.0)) / 20.0)
+            wet_s *= min(1.0, ready / 20.0)
         if E.hot_surface(w, target)[0]:
             wet_s *= 0.2
         m = w.mut(target)
@@ -1415,6 +1418,8 @@ def disinfect(ctx):
                                                "ml": 10.0, "method": method, "kill_s": pinfo["kill_s"]})
         E.check_face_liquid(w, target, face, 0.6 if method == "spray" else 0.3, classes, product)
         S.add_residue(w, target, classes, 0.4)
+        if cloth:
+            S.give_product(w, tool, DISINFECT_ML - S.WIPE_ML)       # with what the wiping pass left there
     stands_on(w, target, product, classes)
     if method == "spray":
         overspray(ctx, target, product, 10.0, classes)
@@ -1436,10 +1441,16 @@ DISINFECT_ML = 10.0      # what one wetting of a face (or a floor patch) takes f
 
 
 def _use_disinfectant(w, tool, trec, applications):
-    """Take what the applications used out of a bottle or a refill (wipes count their sheets instead; a loaded cloth
-    carries its own)."""
-    if (trec.get("product") or S.is_liquid_container(trec)) and S.tool_spec(trec).get("kind") != "wipe":
+    """Take what the applications used out of a bottle, a refill or a loaded cloth (wipes count their sheets)."""
+    if carried(trec):
+        S.give_product(w, tool, DISINFECT_ML * max(1, applications))
+    elif S.tool_spec(trec).get("kind") != "wipe":
         take_from_bottle(w, tool, DISINFECT_ML * max(1, applications))
+
+
+def carried(trec):
+    """Whether a tool puts on what it was loaded with (a cloth, a sponge): it is no product's bottle and no vessel."""
+    return not (trec.get("product") or S.is_liquid_container(trec))
 
 
 def _disinfect_with_other(ctx, target, tool, trec, product, strength):

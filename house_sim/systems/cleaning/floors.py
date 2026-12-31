@@ -208,6 +208,8 @@ def work_cells(ctx, floor_id, cells, verb, sources_for, mech, wetness, kinds=Non
     S.sync(w, floor_id)
     if tool:
         S.load_tool(w, tool, sum(removed.values()) * 0.05)
+        if verb in ("wipe", "scrub"):
+            S.give_product(w, tool, S.WIPE_ML * len(cells))
     return removed
 
 
@@ -232,7 +234,7 @@ def floor_sources(w, floor_id, bucket=None, tool=None, contact=E.CONTACT_S):
     if tool:
         for product, ml in sorted((w.ent(tool).get("cl_chem") or {}).items()):
             if float(ml) > 0:
-                tool_classes += [(c, p, contact) for c, p in M.product_classes(product).items()]
+                tool_classes += [(c, p * S.loaded(product, ml), contact) for c, p in M.product_classes(product).items()]
     bucket_classes = []
     if bucket:
         bucket_classes = [(c, p, contact) for c, p in S.solution_classes(w.ent(bucket)).items()]
@@ -601,7 +603,7 @@ def clean_floor_cells(ctx, floor_id, verb, tool):
     puddles, soak_s = soak_puddles(ctx, rid, chosen, tool)
     puddles = "".join("; " + said for said in puddles)
     wet = float(w.ent(tool).get("wetness", 0.0) or 0.0)
-    if w.ent(tool).get("cl_chem"):
+    if S.holds_product(w.ent(tool)):
         wet = max(wet, 0.3)
     if verb == "dry":
         holds = S.absorbs_l(w, tool)
