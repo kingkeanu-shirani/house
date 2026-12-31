@@ -224,8 +224,8 @@ Sub-models:
 * **Cold** (its own system `appliances_cooking.cold`): compressor hysteresis, door open/ajar UA (a door held ajar by a
   jar at 21 C reaches ~10 C in 3 h), heat load from warm food (the food domain's `heat_load_w`) and from warm non-food
   things at the kernel's own cooling rates (`cold.item_heat_load_w`, section 10), door alarm after 2 min, temperature alarm, frost growth while running (+0.6 mm per hour
-  open, +0.25 mm/h ajar), defrost melting and meltwater (tray/towels contain it, otherwise a floor puddle and flood
-  above 3 L).
+  open, +0.25 mm/h ajar), defrost melting and meltwater (an open tray or box and towels contain it, otherwise a floor
+  puddle and flood above 3 L).
 * **On top is not inside** (`common.contents`): what stands on top of an oven, fridge, freezer or microwave is in room
   air. It neither cooks nor cools there, gives the unit no heat, and a dial there does not read the unit.
 * **Countertop**: microwave absorption by load, toaster element 235 C (both heat only for the time left on the cycle, and
@@ -1055,7 +1055,8 @@ element (its share of max_w at the knob), an induction zone with a pan, a gas bu
 at LITE lets through (10.55 kWh per m3), a range or wall oven's elements or gas burner with the thermostat's duty
 (`climate.energy.kwh` / `gas_kwh`, the device's kWh in `by_device`; climate's `cost_usd` and `peak_kwh` are not
 touched). A dishwasher's fills go on the water meter as each wash phase starts (prewash 25 %, main wash 35 %, rinse and
-final rinse 20 % each of the program's water). The oven left at 250 C for 40 minutes books about 1.75 kWh; before, none
+final rinse 20 % each of the program's water); with the water shut off the cycle stops at its next fill (`paused`, error
+`no_water`, display "No water") and goes on when it is started again with water. The oven left at 250 C for 40 minutes books about 1.75 kWh; before, none
 of these heaters booked anything.
 
 What carries a rating is on climate's meter. The kettle (on its base), slow, rice and pressure cooker, waffle maker,

@@ -1038,6 +1038,54 @@ class DishwasherCycleTests(unittest.TestCase):
         self.assertFalse(ent(env, kit.dw["dishwasher"])["_dw"].get("foam"))
         self.assertAlmostEqual(self.water(env) - start, 2 * first, places=3)
 
+    def test_a_cycle_whose_water_is_shut_off_stops_and_goes_on_when_it_is_back(self):
+        def main_valve(env, is_open):
+            env.world.begin()
+            env.world.sec("utilities")["main_water_open"] = is_open
+            env.world.commit()
+        for delay_h, filled in ((0, 0.25), (1, 0.0)):       # shut in the prewash, and before the first fill
+            with self.subTest(delay_h=delay_h):
+                kit = dw_kit()
+                add_dishes(kit)
+                dw = kit.dw["dishwasher"]
+                kit.c["entities"][dw]["settings"] = dict(kit.c["entities"][dw]["settings"], delay_h=delay_h)
+                env = kit.env()
+                load_all(env, kit, skip=("plate_2", "fork_1", "bowl_1"))
+                start = self.water(env)
+                cup = kit.dw["detergent_cup"]
+                for step in (("approach", "tub"), ("open", "tub"), ("pick_up", "pod_1"), ("approach", dw),
+                             ("place", "pod_1", cup), ("close", cup), ("close", dw), ("start", dw)):
+                    ok(env, *step)
+                wait(env, 60)
+                main_valve(env, False)
+                wait(env, 5 * 3600)
+                rec = ent(env, dw)
+                litres = rec["appliance"]["programs"][rec["appliance"]["program"]]["water_l"]
+                self.assertEqual((rec["appliance"]["state"], rec["appliance"]["error"], rec["display"]), ("paused", "no_water", "No water"))
+                self.assertAlmostEqual(self.water(env) - start, filled * litres, places=2)
+                self.assertGreater(ent(env, "plate_1")["soil"].get("food", 0.0), 0.3)
+                self.assertNotEqual(rec["load_state"], "clean")
+                main_valve(env, True)
+                ok(env, "start", dw)
+                wait(env, 4 * 3600)
+                self.assertEqual((ent(env, dw)["appliance"]["state"], ent(env, dw)["load_state"]), ("done", "clean"))
+                self.assertAlmostEqual(self.water(env) - start, litres, places=2)
+
+    def test_a_leaking_gasket_wets_the_floor_however_the_robot_waits(self):
+        floor = []
+        for cut in (300, 1):
+            kit = dw_kit()
+            env = kit.env()
+            gasket = next(e for e, r in kit.c["entities"].items() if r.get("ac_kind") == "gasket")
+            poke(env, gasket, settings=dict(ent(env, gasket).get("settings") or {}, seated=False))
+            ok(env, "approach", kit.dw["dishwasher"])
+            ok(env, "start", kit.dw["dishwasher"])
+            for _ in range(300 // cut):
+                wait(env, cut)
+            floor.append(sum(r.get("liquid_l", 0.0) for r in env.world.s["entities"].values() if r.get("type") in ("spill", "puddle")))
+        self.assertGreater(floor[0], 1.0)
+        self.assertAlmostEqual(floor[1], floor[0], delta=0.05)
+
     def test_washing_a_mixed_load_again_unmixes_it(self):
         kit = dw_kit()
         add_dishes(kit)

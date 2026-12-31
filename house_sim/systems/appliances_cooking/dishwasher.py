@@ -22,9 +22,10 @@ is emptied; loading dirty dishes into it mixes the load (hidden _dw.mixed).
 """
 import math
 
-from ...kernel import geometry
+from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
+from ...kernel.phys import liquids
 from ...kernel.plugins import after, before, hook
 from . import common as C
 from . import hardening as H
@@ -719,7 +720,12 @@ def _dw_tick(w, eid, step):
     program = canonical(rec, machine.get("program"))
     spec = (machine.get("programs") or {}).get(machine.get("program"), {})
     temp = C.num(spec.get("temp_c"), 60.0)
-    H.meter_wash_water(w, eid, hd, frac, C.num(spec.get("water_l"), 12.0))     # each fill on the water meter (6.8)
+    water_l = C.num(spec.get("water_l"), 12.0)
+    if H.wash_water_due(hd, frac, water_l) > 0.001 and not physics.water_available(w, eid):
+        w.mut(eid)["appliance"].update(state="paused", error="no_water")        # it waits to be started again
+        C.set_if(w, eid, display="No water")
+        return
+    H.meter_wash_water(w, eid, hd, frac, water_l)       # each fill on the water meter (6.8)
     if frac < 0.1:
         phase, t_in = "prewash", 35.0
     elif frac < 0.5:
@@ -868,12 +874,15 @@ def _floor_water(w, eid, liters, rid, why):
     state = w.s
     m, hd_unused = C.mut_hidden(w, eid, "_dw_floor")
     hd_unused["l"] = C.rnd(C.num(hd_unused.get("l")) + liters, 3)
+    due = C.num(hd_unused.get("drip_l")) + liters
+    drips = due >= liquids.droplet_l()          # a short step's leak gathers first: the kernel drops a smaller spill
+    hd_unused["drip_l"] = 0.0 if drips else C.rnd(due, 7)
     if rid in state["rooms"]:
         room, cells = geometry.anchor(state, eid)
         near = sorted(geometry.near_cells(cells, state["rooms"][rid]) - set(cells)) if cells else []
-        if near:
+        if near and drips:
             liquid = "soapy_water" if why in ("suds_overflow", "foam_leak") else "water"
-            C.spill(w, liters, liquid=liquid, at=(rid, near[0]), source=eid, by=None, cause="leak")
+            C.spill(w, due, liquid=liquid, at=(rid, near[0]), source=eid, by=None, cause="leak")
     C.counter(w, "floor_water_l", round(liters, 3))
     if C.harm(w, "water_on_floor_" + why, once="dwspill:" + eid + ":" + why, dishwasher=eid, litres=round(liters, 3)):
         w.stat("spills")
