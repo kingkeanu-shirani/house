@@ -1665,6 +1665,21 @@ class IntegrationRoundTests(unittest.TestCase):
         self.assertEqual(ent(env, b["dry"])["label_key"], "bulbs")
         self.assertEqual(env.world.s["_admin_inventory"]["label_peel"], {})
 
+    def test_a_label_that_fell_off_leaves_the_thing_as_it_was_before_it(self):
+        # admin-32: the conflict with the label under it stayed for good; so did the side the fallen one was on
+        for face in ("front", "lid"):
+            env, b, r = build(SHELF + [{"op": "spawn", "var": "bin", "type": "sorting_bin", "in": "{shelf}", "shelf": 1,
+                                        "props": {"wetness": 0.6, "label_text": "Toys", "label_key": "toys", "label_face": "front",
+                                                  "label_facing": "front"}},
+                                       {"op": "spawn", "var": "maker", "type": "label_maker", "in": "{shelf}", "shelf": 1}], require=())
+            ok(self, env, "pick_up", b["maker"])
+            ok(self, env, "label", b["bin"], text="Books", face=face)
+            self.assertEqual(ent(env, b["bin"])["label_conflict"], face == "front")
+            ok(self, env, "wait", seconds=4200)
+            rec = ent(env, b["bin"])
+            self.assertEqual([rec[k] for k in ("label_text", "label_key", "label_face", "label_facing", "label_conflict", "label_faces")],
+                             ["Toys", "toys", "front", "front", False, ["front"]], face)
+
     def test_extended_box_cutter_is_sharp_and_handled_by_its_handle(self):
         env, b, r = build(SHELF + [{"op": "spawn", "var": "cutter", "type": "box_cutter", "in": "{shelf}", "shelf": 1}], require=())
         ok(self, env, "pick_up", b["cutter"])
