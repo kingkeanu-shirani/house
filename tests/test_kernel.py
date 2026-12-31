@@ -313,6 +313,22 @@ class KernelTests(unittest.TestCase):
         self.assertEqual((said[False, True][:2], said[True, False][0]), ((False, "perception"), False))
         self.assertTrue(said[False, False][0])
 
+    def test_a_refused_undo_overwrites_nothing_on_the_last_of_the_pack_either(self):
+        """The inverse ran the pack flat, and what a robot did before it powers down is kept: the box was closed."""
+        e = HouseEnv(fixture())
+        near(e, "box")
+        self.assertTrue(e.step("open", "box")["ok"])
+        e.world.begin()
+        e.world.mut("box")["open"] = "half"
+        e.world.robot_m()["battery"] = 0.002
+        e.world.commit()
+        result = e.step("undo")
+        self.assertEqual((result["ok"], result["message"]),
+                         (False, "State changed since that action; undo would overwrite newer changes"))
+        self.assertEqual((e.world.s["entities"]["box"]["open"], e.world.s["robot"]["power_state"]), ("half", "on"))
+        self.assertTrue(e.step("close", "box")["ok"])
+        self.assertEqual(e.world.s["robot"]["power_state"], "off")      # the same command does run it flat
+
     def test_what_an_undo_does_is_on_the_robots_record(self):
         e = HouseEnv(fixture())
         near(e, "box")

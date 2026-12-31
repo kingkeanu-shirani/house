@@ -2582,7 +2582,11 @@ def undo(ctx):
     state = ctx.w.s
     same = all(get_path(state, d["path"]) == d["after"] for d in record["changes"] if d.get("after_exists", True))
     inverse = copy.deepcopy(record["inverse"])
-    env.perform(inverse, ctx)           # its own refusal comes first: from another room undo tells no more than it does
+    try:
+        env.perform(inverse, ctx)       # its own refusal comes first: from another room undo tells no more than it does
+    finally:
+        if not same:
+            ctx.w._power_down_step = None       # refused as a whole, also when the inverse ran the pack flat
     require(same, "State changed since that action; undo would overwrite newer changes")
     env.note_inner(inverse["action"], inverse, ctx.nested_s)
     env._undo.pop()
