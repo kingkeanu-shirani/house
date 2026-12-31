@@ -654,9 +654,10 @@ class FightingFire(unittest.TestCase):
     def test_a_burning_book_is_not_ruined_by_the_water_but_the_one_beside_it_is(self):
         book = ("generic_item", "counter", {"spos": [0.5, 0.3], "category": "book", "material": "paper",
                                             "size_m": [0.2, 0.15, 0.03], "mass_kg": 0.4})
-        self.assertEqual(self.pour("pour", 1.0, on="book", extra={"book": book}).stat("damage"), 0)
+        self.assertEqual(self.pour("pour", 2.0, on="book", extra={"book": book}).stat("damage"), 0)
         beside = (book[0], book[1], dict(book[2], spos=[0.8, 0.3]))
-        self.assertGreater(self.pour("pour", 1.0, on="book", extra={"book": book, "other": beside}).stat("damage"), 0)
+        # (the burning one soaks up 0.8 l of it)
+        self.assertGreater(self.pour("pour", 2.0, on="book", extra={"book": book, "other": beside}).stat("damage"), 0)
 
     def test_aim_takes_the_ready_extinguisher(self):
         lab = Lab(extra=fx(BASKET, EXT, JUG), robot={"room": "kitchen", "pos": [5, 5]})

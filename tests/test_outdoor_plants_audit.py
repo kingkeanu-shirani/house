@@ -58,13 +58,21 @@ def yard_kg(env):
     return sum(grams for _, _, grams in H.yard_parcels(env.world.s)) / 1000.0
 
 
+def cube(liters):
+    """The size of a cube that holds so much, a hair over."""
+    return [round((liters / 1000.0) ** (1.0 / 3.0) + 0.001, 3)] * 3
+
+
 class Case(unittest.TestCase):
     def refused(self, env, verb, target, **args):
-        """The step is refused and changes nothing but the clock."""
-        before = json.dumps(env.world.s["entities"], sort_keys=True, default=str)
+        """The step is refused and changes nothing but the clock (and what cools or warms with it)."""
+        def things():
+            return json.dumps({eid: {k: v for k, v in rec.items() if k != "temperature_c"}
+                               for eid, rec in env.world.s["entities"].items()}, sort_keys=True, default=str)
+        before = things()
         res = env.step(verb, target, **args)
         self.assertFalse(res["ok"], res["message"])
-        self.assertEqual(json.dumps(env.world.s["entities"], sort_keys=True, default=str), before)
+        self.assertEqual(things(), before)
         return res["message"]
 
 
@@ -488,7 +496,7 @@ class CollectorRoomTests(Case):
         y.c["entities"][y.bin]["compost"].update(greens_kg=20.0, browns_kg=20.0, bay="finished", maturity=0.95)
         y.hold("pail", "generic_item", hand="left", capacity_l=capacity_l, **self.PAIL)
         if holding:
-            y.add("ball", "generic_item", "pail", relation="in", volume_l=holding, size_m=[0.1, 0.1, 0.1])
+            y.add("ball", "generic_item", "pail", relation="in", volume_l=holding, size_m=cube(holding))
         y.hold("tool", tool, **props)
         return y
 
@@ -552,7 +560,7 @@ class CollectorRoomTests(Case):
             y = Yard()
             y.c["entities"]["pile"].update(leaves_kg=20.0, mass_kg=20.0)
             if holding:
-                y.add("ball", "generic_item", "bag", relation="in", volume_l=holding, size_m=[0.1, 0.1, 0.1])
+                y.add("ball", "generic_item", "bag", relation="in", volume_l=holding, size_m=cube(holding))
             env = y.env()
             do(self, env, "bag_leaves", "pile", destination="bag", compact="light")
             return ent(env, "bag")["fill"]["volume_l"]
