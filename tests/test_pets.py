@@ -310,6 +310,16 @@ class FeedingTests(unittest.TestCase):
         self.assertTrue(any(e.get("spilled") for e in env.world.s["entities"].values()))
         self.assertGreater(env.world.s["stats"]["spills"], 0)
 
+    def test_food_that_all_runs_over_a_full_bowl_is_no_meal(self):
+        for left_g, meals in ((900.0, 0), (300.0, 1)):
+            self.h.c["entities"]["dog_bowl"].update(
+                food_g={"dog_kibble": left_g}, food_meta={"dog_kibble": {"wet": False, "served_s": 0.0, "density": 0.4}})
+            env = self.h.env("kitchen", [4, 7], hold={"right": "kibble"})
+            r = ok(self, self._serve(env, amount=120, unit="g", measure="scale"))
+            self.assertEqual("overflowed" in r["message"], not meals)
+            self.assertEqual(pet(env, "dog_1")["meals_given"][self.key], meals)
+            self.assertEqual(len(ent(env, "log")["logged"]), meals)
+
     def test_unopened_bag_refused(self):
         self.h.c["entities"]["kibble"]["open"] = False
         env = self.h.env("kitchen", [4, 7], hold={"right": "kibble"})

@@ -368,9 +368,11 @@ def feed(ctx):
     put = grams - spilled
     marks = unsafe_marks(src)
     m = w.mut(bowl_id)
-    add_food(m, kind, put, {"wet": wet, "served_s": C.now(state), "density": density, "kcal_per_g": kcal,
-                            "for": bowl.get("owner"), **marks})
-    m["last_served"] = {"kind": kind, "g": round(put, 1), "t": C.now(state), "how": how}
+    in_bowl = put > 0.5 or not spilled      # not when all of it ran over the rim of a full bowl
+    if in_bowl:
+        add_food(m, kind, put, {"wet": wet, "served_s": C.now(state), "density": density, "kcal_per_g": kcal,
+                                "for": bowl.get("owner"), **marks})
+        m["last_served"] = {"kind": kind, "g": round(put, 1), "t": C.now(state), "how": how}
     consume_source(w, food_id, grams)
     notes = []
     if spilled > 0.5:
@@ -379,7 +381,9 @@ def feed(ctx):
         w.stat("spills")
         notes.append("{:.0f} g overflowed onto the floor".format(spilled) if exact else "food overflowed onto the floor")
     owner = bowl.get("owner")
-    if owner in state.get("pets", {}):
+    if not in_bowl:
+        notes.append("the bowl was full already, so none of it stayed in")
+    elif owner in state.get("pets", {}):
         note = account_serving(w, owner, kind, put, wet, ctx)
         if note and not realistic:
             # realistic perception: earlier meals and the daily allotment are learned from the log or by asking
