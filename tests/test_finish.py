@@ -31,7 +31,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from house_sim.kernel import plugins
+from house_sim.kernel import plugins, replays
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import MISSING, digest
 from house_sim.kernel.registry import default_registry
@@ -329,6 +329,26 @@ class FinishTests(unittest.TestCase):
             again = HouseEnv.replay(path)
         self.assertEqual(digest(again.world.s), digests[0])
         self.assertTrue(again._history[-1]["finish"])                  # the replay ran finish again
+
+    def test_a_replay_file_keeps_the_verdict_finish_gave(self):
+        """The house went on past the time budget after done: the file of a passed run said it failed for "budget"."""
+        env = HouseEnv(config(), task(time_budget_s=400), seed=3)
+        carry_cup(self, env)
+        result = env.finish(120, 600)
+        self.assertTrue(result["success"])
+        self.assertIn("budget", env.evaluate()["failures"])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "replay.json"
+
+            def kept(of):
+                of.save_replay(path)
+                return replays.read(path)["evaluation"]
+            self.assertEqual(kept(env), json.loads(json.dumps(result)))
+            self.assertEqual(kept(HouseEnv.replay(path)), json.loads(json.dumps(result)))
+            env.step("look")                    # an episode that goes on is judged as it stands
+            self.assertEqual(kept(env)["failures"], env.evaluate()["failures"])
+            env.reset()
+            self.assertFalse(kept(env)["success"])
 
     def test_finish_in_both_perception_and_camera_modes_on_an_authored_spec(self):
         if not domains_loaded("food"):

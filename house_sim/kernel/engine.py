@@ -591,6 +591,7 @@ class HouseEnv:
         self._ff = None
         self.last_fast_forward = None
         self._known_map, self._history, self._undo, self._snapshots = {}, [], [], {}
+        self._finished = None
         self._order_records = []            # commands auto standing orders carried out since the last history record
         self._monitor = monitor_mod.Monitor(self._task)         # temporal evaluation (kernel/monitor.py)
         self._milestones = self._monitor.milestones
@@ -1780,6 +1781,7 @@ class HouseEnv:
             record["state_hash"] = digest(state)
         self._record(record)
         self._last_score = result["score"]
+        self._finished = result         # the episode's verdict, with what the caller adds to it (perception labels)
         return result
 
     def _order_armed(self, since):
@@ -2201,7 +2203,9 @@ class HouseEnv:
                 # a claim's founded verdict (facts.speech_log) is judged on the observation log: a re-run needs it too
                 "record_observations": self.realism is not None and self.realism.record_observations,
                 "actions_hash": actions_fingerprint(), "steps": self._history, "final_hash": digest(self.world.s),
-                "evaluation": self.evaluate(), "metadata": {"physics_version": physics.physics_version()}}
+                # after finish its verdict: the house went on past done, and past the time budget, since
+                "evaluation": (self._finished if self._history and self._history[-1].get("finish") else None)
+                or self.evaluate(), "metadata": {"physics_version": physics.physics_version()}}
         replays_mod.write(path, data, compact=compact, keep_changes=keep_changes)
 
     @classmethod
