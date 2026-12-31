@@ -416,17 +416,19 @@ def walk_person(w, pid, dest_room, dest_cell=None, purpose="walk"):
         furniture = [e for e in geometry.room_entities(state, rid) if geometry.blocks(state["entities"][e])]
         mental = _mental_cells(p, rid, state) if low_vision else None
         robot_cell = tuple(state["robot"].get("pos") or (-9, -9)) if state["robot"].get("room") == rid else None
-        if mental is not None:
-            path = geometry.find_path(state, rid, start, [end], ignore=tuple(furniture) + (pid,), extra_blocked=mental)
-        else:
-            path = geometry.find_path(state, rid, start, [end], ignore=(pid,))
-        if path is None:
-            path = geometry.find_path(state, rid, start, [end], ignore=tuple(furniture) + (pid,))
+        # what they get up from (a bed between the nightstand and the wall): they climb over its edge when boxed in
+        own = [e for e in furniture if start in geometry.footprint(state["entities"][e])]
+        edge = {c for e in own for c in geometry.footprint(state["entities"][e])}
+        ways = [((), ()), (own, ())] if mental is None else [(furniture, mental), (furniture, set(mental) - edge)]
+        for ignore, extra in ways + [(furniture, ())]:
+            path = geometry.find_path(state, rid, start, [end], ignore=(pid, *ignore), extra_blocked=extra)
+            if path is not None:
+                break
         if path is None:
             outcome.update(walked=False, reason="no path in " + rid)
             break
         hazards = geometry.hazard_cells(state, rid)
-        actual_blocked = geometry.blocked_cells(state, rid, ignore=(pid,))
+        actual_blocked = geometry.blocked_cells(state, rid, ignore=(pid, *own))
         for c in path:
             if robot_cell is not None and tuple(c) == robot_cell:
                 outcome["blocked_by_robot"] = True

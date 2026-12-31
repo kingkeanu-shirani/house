@@ -7,7 +7,7 @@ Strict journaling:  HOUSE_SIM_STRICT=1 python -m unittest tests.test_people_inte
 """
 import unittest
 
-from house_sim.kernel import camera
+from house_sim.kernel import camera, geometry
 from house_sim.systems.people import common as C, model as M
 from tests.test_people import ADULTS2, build, ent, failures, msg, ok, person, plog, refused, stats
 from tests.test_people_hardening import build as hardened_build
@@ -1293,6 +1293,26 @@ class SeatAndStairsTests(unittest.TestCase):
                           residents=ADULTS2)
         ok(self, env, "wait", seconds=10)
         self.assertFalse(person(env, "resident_1").get("in_bed"))
+
+    def test_who_gets_up_between_the_nightstand_and_the_wall_climbs_over_the_bed(self):
+        """They walked into the nightstand and fell."""
+        for abilities in ({"balance": "poor", "mobility": "cane"}, {"balance": "poor", "vision": "blind"}):
+            env, b, r = build(sleeper("elder_1", "bedroom_1") + [
+                at(20, "people.wake", person="elder_1"), at(30, "people.condition", person="elder_1", posture="standing"),
+                at(60, "people.walk", person="elder_1", room="living_room_1")], seed=5,
+                residents=ADULTS2[:1] + [{"id": "elder_1", "role": "elderly", "label": "Pat", "age": 80,
+                                          "abilities": abilities}])
+            st = env.world.s
+            p = st["people"]["elder_1"]
+            room = p["location"]
+            if "vision" in abilities:
+                p["mental_map"] = {room: {e: list(ent(env, e)["pos"]) for e in geometry.room_entities(st, room)
+                                          if geometry.blocks(ent(env, e))}}
+            cells = {(x, y) for x in range(20) for y in range(20)} - set(geometry.blocked_cells(st, room))
+            self.assertIsNone(geometry.find_path(st, room, p["pos"], cells, ignore=("elder_1",)), "boxed in")
+            ok(self, env, "wait", seconds=120)
+            self.assertEqual((person(env, "elder_1")["location"], person(env, "elder_1")["posture"]),
+                             ("living_room_1", "standing"), plog(env).get("collisions"))
 
     def test_an_arm_offered_an_hour_ago_does_not_help_on_the_stairs(self):
         for wait_s, fell in ((0, False), (3600, True)):
