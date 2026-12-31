@@ -635,10 +635,10 @@ class ViewAndBlockTests(unittest.TestCase):
         def cells(env):
             return {tuple(c) for c in env.observe()["grid"]["blocked"]}
 
-        def put(env, pos):
+        def put(env, pos, eid="case"):
             w = env.world
             w.begin()
-            w.mut("case")["pos"] = list(pos)
+            w.mut(eid)["pos"] = list(pos)
             w.commit()
             env.step("wait", seconds=1)
         for light in (True, False):
@@ -663,6 +663,10 @@ class ViewAndBlockTests(unittest.TestCase):
             for verb, direction in (("drag", "west"), ("pull", "west"), ("push", "east")):
                 self.assertTrue(env.step(verb, handle(env, "chair"), direction=direction, distance_m=0.6)["ok"])
                 self.assertEqual(cells(env), {tuple(env.world.s["entities"]["chair"]["pos"])}, (light, verb))
+            env.step("drag", handle(env, "chair"), direction="west", distance_m=0.6)
+            left = cells(env)
+            put(env, (9, 8), "chair")                           # somebody moves it on, behind the robot's back
+            self.assertEqual(cells(env), left, light)
 
 
 # ----- people and pets -------------------------------------------------------------------------------------------------

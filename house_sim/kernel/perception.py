@@ -676,16 +676,18 @@ class Perception:
     @staticmethod
     def _mapped(env, rid, blocked, seen):
         """The blocked cells of rid on the robot's map (realistic perception, geometric camera): each thing where the
-        robot put or pushed it itself, else where it perceived it last (env.mind), else where it stood when the episode
-        began. What is moved unseen stays there until the robot perceives it elsewhere; a cell it sees free this step
-        (seen, not in blocked) is free."""
+        robot put or pushed it itself or perceived it last (env.mind), whichever is later, else where it stood when the
+        episode began. What is moved unseen stays there until the robot perceives it elsewhere; a cell it sees free
+        this step (seen, not in blocked) is free."""
         start, beliefs = env._baseline["entities"], env.mind.seen if env.mind is not None else {}
         out = set()
         for eid, entity in env.world.s["entities"].items():
             if not geometry.blocks(entity):
                 continue
-            own = env.writes.get((eid, "pos"), ("",))[0] == "robot"         # the last to write its place
-            known = entity if own else beliefs.get(eid) or start.get(eid)
+            known, placed_s = beliefs.get(eid), env.writes.placed_s(eid)
+            if placed_s is not None and (known is None or known["seen_s"] <= placed_s):
+                known = dict(entity, **env.writes.robot_placement(eid))
+            known = known or start.get(eid)
             if known is not None and known.get("location") == rid:
                 out.update(c for c in geometry.footprint(known) if c in blocked or c not in seen)
         return out
