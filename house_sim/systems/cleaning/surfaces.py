@@ -300,7 +300,6 @@ def apply_cleaner(ctx):
     bottle = S.held_tool(ctx, predicate=_pourable,
                          message="Hold the cleaner bottle or spray bottle (wipes: use wipe or disinfect)")
     brec = w.ent(bottle)
-    require(target != bottle, "Choose what to apply it to", "argument")
     method = ctx.args.get("method")
     product, strength = bottle_product(w, bottle)
     require(product is not None, "The bottle is empty", "resource")

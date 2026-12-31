@@ -1561,11 +1561,14 @@ def held_tool(ctx, param="tool", kinds=None, predicate=None, required=True, mess
     held thing the robot takes for an unfamiliar (novel) one is no tool it knows of (core.require_tool's rule): named,
     it gets the kernel's one identify-first refusal; unnamed, it is passed over -- so no answer depends on what it
     really is (phase-1 close-out breakage row: a held unfamiliar slicker brush dusted, every other one was refused).
+    The thing worked on is no tool on itself: named, it is refused; unnamed, it is passed over.
     ctx.data["tool"] names it for the hooks that run after the verb."""
     w = ctx.w
     explicit = ctx.args.get(param)
     held = w.held_items()
+    target = ctx.args.get("target")
     if explicit:
+        require(explicit != target, "A thing is no tool on itself: hold another one", "argument")
         require(explicit in held, "Hold the {} first".format(explicit if realistic(ctx) else w.s["entities"].get(explicit, {}).get("label", explicit)),
                 "precondition")
         refuse_unfamiliar(ctx, explicit)
@@ -1577,7 +1580,7 @@ def held_tool(ctx, param="tool", kinds=None, predicate=None, required=True, mess
         ctx.data["tool"] = explicit
         return explicit
     for eid in held:
-        if unfamiliar(ctx, eid):
+        if eid == target or unfamiliar(ctx, eid):
             continue
         rec = w.ent(eid)
         spec = tool_spec(rec)

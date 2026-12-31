@@ -1709,6 +1709,20 @@ class TheClothNotTheBottle(unittest.TestCase):
             self.assertFalse(lab.ent("apc").get("soil_load"))
         self.assertEqual(left[0], left[1])
 
+    def test_a_cloth_is_no_tool_on_itself(self):
+        soil = {"grease": 0.8, "crumbs": 0.6}
+        for verb in ("wipe", "scrub", "dry", "dust"):
+            lab = Lab(props={"cloth": {"soil": soil}})
+            lab.hold("cloth")
+            refused(self, lab, verb, "Hold", target="cloth")
+            refused(self, lab, verb, "no tool on itself", target="cloth", tool="cloth")
+        lab.hold("sponge", "cloth")
+        lab.do("scrub", target="cloth")                 # with the sponge, whichever hand holds it
+        self.assertLess(lab.soil("cloth", "grease"), 0.8)
+        lab.go("sink")
+        lab.do("wash", target="cloth")
+        lab.do("wash", target="sponge")
+
     def test_the_water_goes_into_the_cloth(self):
         for verb in ("dry", "absorb"):
             lab = Lab(props={"cloth": {"wetness": 0.0}})
