@@ -88,7 +88,8 @@ _REASON = re.compile(r"\b(?:because(?: of)?|since|due to|so(?= (?:it|they|there|
                      r"as(?= (?:it|they|there) (?!should|did|does|was|were|used|would)\b))\b")
 _MEASURE = re.compile(r"\(\d[^)]*\)$")
 _NUMBERED = re.compile(r"\b(?:(?:of|on|at|in|for|from) )?(?:the )?[a-z]+ \d+\b")       # "panel 5": which one, not what
-_QUESTION = re.compile(r"[^.!?\n]*(?:\?|\byes\s*(?:or|/)\s*no\b)")
+# a question, or what is none: taken whole, so that a long sentence is read once and not again from its every letter
+_QUESTION = re.compile(r"([^.!?\n]*(?:\?|\byes\s*(?:or|/)\s*no\b))|[^.!?\n]+")
 _LEVEL = re.compile(r"\b(\d+) thousandth")
 _CHOICE = re.compile(r"\d[^,.;]{0,12}\bor\b\s*\d")         # "37 or 38", "37 C or 38 C"
 _NUMBER = re.compile(r"(-?\d+(?:\.\d+)?)\s*(%|[a-z\u00b0]+)?", re.I)
@@ -320,6 +321,8 @@ def _clauses(text):
 def _before_asking(sentence):
     """What a sentence with a question mark says before it asks: "the pipe leaks, | may I shut it off?"."""
     text = sentence.group()
+    if sentence.group(1) is None:
+        return text
     toks = speech.tokenize(text)
     at = speech.asks_at([t.w for t in toks], 0, len(toks), True) if len(toks) > 1 else 0
     return text[:toks[at].s] + ". " if at else " "

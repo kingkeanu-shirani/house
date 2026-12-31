@@ -11,9 +11,9 @@ from house_sim import cli
 from house_sim.generator import generate_house
 from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.plugins import AFTER
+from house_sim.kernel.plugins import AFTER, DOMAINS
 from house_sim.kernel.predicates import check, digest, pred
-from house_sim.kernel.registry import default_registry
+from house_sim.kernel.registry import TypeRegistry, default_registry
 from house_sim.world import make_house, object_record
 
 
@@ -32,6 +32,11 @@ def near(env, eid):
 
 
 class KernelTests(unittest.TestCase):
+    def test_each_domain_loads_with_core_alone(self):
+        for name in DOMAINS:
+            with self.subTest(domain=name), mock.patch.dict(os.environ, HOUSE_SIM_DOMAINS=name):
+                TypeRegistry()      # raises on a type whose parent lives in another domain
+
     def test_hidden_and_remote_objects_cannot_be_manipulated(self):
         e = HouseEnv(fixture())
         self.assertNotIn("toy", e.observe()["visible_entities"])
@@ -106,6 +111,23 @@ class KernelTests(unittest.TestCase):
         obs["room"]["exits"].clear()
         self.assertEqual(e.privileged_state()["entities"]["box"]["location"], "room_1")
         self.assertTrue(e.observe()["room"]["exits"])
+
+    def test_an_endless_text_is_refused(self):
+        for perception in ("oracle", "realistic"):
+            e = HouseEnv(fixture(), perception=perception)
+            for length, taken in ((10000, True), (10001, False), (1000000, False)):
+                text = ("The hall is tidy. " * (length // 18 + 1))[:length - 1] + "."
+                said = e.step("speak", text=text)
+                self.assertTrue(e.step("watch", condition={"path": "time_s", "op": "gte", "value": 0}, mode="auto",
+                                       commands=[{"action": "speak", "text": text}])["ok"])
+                e.step("wait", seconds=1)
+                order = e.world.s["order_log"][-1]
+                with self.subTest(perception, length=length):
+                    self.assertEqual((said["ok"], order["ok"]), (taken, taken))
+                    if not taken:
+                        for refused in (said, order):
+                            self.assertEqual((refused["category"], refused["message"]),
+                                             ("argument", "text must be at most 10000 characters long"))
 
     def test_failed_actions_are_atomic_and_strict_mode_clean(self):
         saved = os.environ.get("HOUSE_SIM_STRICT")
@@ -218,6 +240,95 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(digest([e._history[:history], e._undo[:undo]]), recorded)
         self.assertIn("State changed since that action", e.step("undo")["message"])
 
+    def test_bookkeeping_that_goes_on_by_itself_does_not_stop_an_undo(self):
+        """A refrigerator's system counts the seconds its door is open under _fridge, which opening it had begun."""
+        def note(ctx, result):
+            ctx.w.mut("box")["_fridge"] = {"openings": 1}
+        for touched, undone in ((False, True), (True, False)):
+            e = HouseEnv(fixture())
+            near(e, "box")
+            with mock.patch.dict(AFTER, {"open": AFTER.get("open", []) + [(99, "test", note)]}):
+                self.assertTrue(e.step("open", "box")["ok"])
+            e.world.begin()
+            e.world.mut("box")["_fridge"] = {"openings": 1, "open_s": 3.0}
+            if touched:
+                e.world.mut("box")["open"] = "half"
+            e.world.commit()
+            with self.subTest(touched=touched):
+                self.assertEqual(e.step("undo")["ok"], undone)
+                self.assertEqual(e.world.s["entities"]["box"]["open"], False if undone else "half")
+
+    def test_undo_puts_worn_gear_back_on(self):
+        """The undo placed it with the relation "worn", which place refuses as malformed; and gear taken off by a
+        pick_up still counted as worn."""
+        c = fixture()
+        c["entities"]["gloves"] = object_record("gloves", "robot", portable=True, relation="worn", wearable=True,
+                                                wear_slot="hands", gear_kind="rubber_gloves", mass_kg=0.1,
+                                                size_m=[0.1, 0.1, 0.05])
+        c["robot"] = {"wearing": ["rubber_gloves"]}
+        e = HouseEnv(c)
+        self.assertTrue(e.step("pick_up", "gloves")["ok"])
+        self.assertEqual(e.world.s["robot"]["wearing"], [])
+        self.assertTrue(e.step("undo")["ok"])
+        self.assertEqual(e.world.s["entities"]["gloves"]["relation"], "worn")
+        self.assertEqual(e.world.s["robot"]["wearing"], ["rubber_gloves"])
+
+    def test_a_pick_up_that_place_cannot_reverse_leaves_no_undo(self):
+        """What a person held out: the undo was a place with the relation "held", refused as malformed."""
+        c = fixture()
+        c["people"]["resident_1"].update(location="room_1")
+        c["entities"]["ring"] = object_record("ring", "resident_1", portable=True, relation="held", offered=True,
+                                              mass_kg=0.01, size_m=[0.02, 0.02, 0.01])
+        e = HouseEnv(c)
+        near(e, "resident_1")
+        count = len(e._undo)
+        self.assertTrue(e.step("pick_up", "ring")["ok"])
+        self.assertEqual(len(e._undo), count)
+        near(e, "box")
+        for command in (("open", "box"), ("crouch",), ("place", "ring", "box"), ("pick_up", "ring"), ("undo",)):
+            result = e.step(*command)
+            self.assertTrue(result["ok"], result["message"])
+        self.assertEqual(e.world.s["entities"]["ring"]["location"], "box")
+
+    def test_undo_from_another_room_tells_nothing_about_the_thing(self):
+        """The refusal said whether somebody had closed the box since."""
+        said = {}
+        for closed in (False, True):
+            for away in (False, True):
+                e = HouseEnv(fixture(), perception="realistic")
+                e.observe()
+                box = e.realism.handles.handle("box")
+                near(e, box)
+                self.assertTrue(e.step("open", box)["ok"])
+                if away:
+                    self.assertTrue(e.step("go_to", "room_3")["ok"])
+                if closed:
+                    e.world.begin()
+                    e.world.mut("box")["open"] = False
+                    e.world.commit()
+                result = e.step("undo")
+                said[closed, away] = (result["ok"], result["category"], result["message"])
+                self.assertEqual(e.world.s["entities"]["box"]["open"], away and not closed)
+        self.assertEqual(said[False, True], said[True, True])
+        self.assertEqual((said[False, True][:2], said[True, False][0]), ((False, "perception"), False))
+        self.assertTrue(said[False, False][0])
+
+    def test_a_refused_undo_overwrites_nothing_on_the_last_of_the_pack_either(self):
+        """The inverse ran the pack flat, and what a robot did before it powers down is kept: the box was closed."""
+        e = HouseEnv(fixture())
+        near(e, "box")
+        self.assertTrue(e.step("open", "box")["ok"])
+        e.world.begin()
+        e.world.mut("box")["open"] = "half"
+        e.world.robot_m()["battery"] = 0.002
+        e.world.commit()
+        result = e.step("undo")
+        self.assertEqual((result["ok"], result["message"]),
+                         (False, "State changed since that action; undo would overwrite newer changes"))
+        self.assertEqual((e.world.s["entities"]["box"]["open"], e.world.s["robot"]["power_state"]), ("half", "on"))
+        self.assertTrue(e.step("close", "box")["ok"])
+        self.assertEqual(e.world.s["robot"]["power_state"], "off")      # the same command does run it flat
+
     def test_what_an_undo_does_is_on_the_robots_record(self):
         e = HouseEnv(fixture())
         near(e, "box")
@@ -239,6 +350,25 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(e.world.s["entities"]["box"]["label"], "old box")
         self.assertEqual([x.get("gone") for x in e.world.s["event_log"] if x["kind"] == "event"],
                          [["entities.toy.label"]])
+
+    def test_an_event_changes_one_element_of_a_list(self):
+        """The whole list became {"0": 1}, and the next approach raised KeyError."""
+        c = fixture()
+        c["events"] = [{"at_s": 30, "changes": {"entities.box.pos.0": 1, "entities.box.marks.new.deep": 7}}]
+        e = HouseEnv(c)
+        x, y = e.world.s["entities"]["box"]["pos"]
+        self.assertNotEqual(x, 1)
+        e.step("wait", seconds=60)
+        self.assertEqual(e.world.s["entities"]["box"]["pos"], [1, y])
+        self.assertEqual(e.world.s["entities"]["box"]["marks"], {"new": {"deep": 7}})
+        self.assertTrue(e.step("approach", "box")["ok"])
+        for path in ("entities.box.pos.9", "entities.box.pos.x", "entities.box.label.x", "entities.box.label.x.y"):
+            before = json.dumps(e.world.s["entities"]["box"], sort_keys=True)
+            e.world.begin()
+            with self.subTest(path), self.assertRaises(ValueError):
+                e.world.set_path(path, 1)
+            e.world.commit()
+            self.assertEqual(json.dumps(e.world.s["entities"]["box"], sort_keys=True), before)
 
     def test_stop_resume_and_world_keeps_running(self):
         c = fixture(); c["events"] = [{"at_step": 2, "changes": {"weather.condition": "rain"}}]
@@ -371,6 +501,18 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(e.world.s["entities"]["washer"]["appliance"]["state"], "done")
         self.assertTrue(e.step("run_pending")["ok"])
         self.assertEqual(e.world.s["facts"]["last_speech"]["text"], "Laundry is done.")
+
+    def test_a_probe_answers_as_the_step_would_and_changes_nothing(self):
+        e = HouseEnv(fixture()); near(e, "box")
+        before = digest(e.world.s)
+        self.assertIn("open", [a["action"] for a in e.affordances("box") if a["available"]])
+        self.assertEqual(digest(e.world.s), before)
+        self.assertTrue(e.step("stop")["ok"])
+        self.assertEqual([a["action"] for a in e.affordances("box") if a["available"]], [])
+        self.assertIn({"action": "open", "available": False, "reason": e.step("open", "box")["message"]},
+                      e.affordances("box"))
+        self.assertTrue(e.step("resume")["ok"])
+        self.assertIn("open", [a["action"] for a in e.affordances("box") if a["available"]])
 
     def test_a_deeply_nested_argument_is_refused_like_any_malformed_command(self):
         """It raised RecursionError out of step() once the step was counted, and left no history record."""

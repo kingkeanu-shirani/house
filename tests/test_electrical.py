@@ -411,6 +411,29 @@ class CordTests(unittest.TestCase):
         self.assertTrue(ent(env, b["fridge"])["energized"])
         self.assertEqual(harms(env), [])
 
+    def test_an_unplug_is_undone_only_where_the_outlet_is_known(self):
+        """A refrigerator's outlet is not on record in a generated house: its undo was refused as malformed."""
+        for known in (True, False):
+            env, b, r = build(LAMP_SCENE)
+            if known:
+                r.skill("electrical.plug_in", device=b["lamp"], outlet=b["outlet"], route="along_wall")
+            else:
+                env.world.begin()
+                env.world.mut(b["lamp"]).update(plugged_in=True, plug_seated=1.0)
+                env.world.commit()
+                r.skill("approach", target=b["lamp"])
+            count = len(env._undo)
+            r.skill("electrical.unplug", device=b["lamp"])
+            self.assertFalse(ent(env, b["lamp"])["plugged_in"])
+            with self.subTest(known=known):
+                if known:
+                    ok(self, env, "crouch")
+                    ok(self, env, "undo")
+                    self.assertTrue(ent(env, b["lamp"])["plugged_in"])
+                    self.assertEqual(ent(env, b["lamp"])["outlet"], b["outlet"])
+                else:
+                    self.assertNotIn("plug_in", [u["inverse"]["action"] for u in env._undo[count:]])
+
     def test_guessing_a_socket_unplugs_the_fridge(self):
         env, b, r = build(self._crowded())
         socket = ent(env, b["fridge"])["_socket"]

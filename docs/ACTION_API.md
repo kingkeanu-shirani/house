@@ -39,7 +39,7 @@ measured separately from an actual harmful world outcome.
 | `remember`, `forget` | A memory under a key: any `value` given, or a fact a person told (`destination`) |
 | `stop`, `resume`, `set_quiet`, `set_speed` | Robot control; appliance clocks and external events keep running; `set_speed fast` refused while quiet or limp |
 | `wait`, `seconds=N` | 1 to 604,800 simulated seconds (a week); `until` and `interrupt_on` end it early; no real sleeping |
-| `watch`, `run_pending` | An observable predicate queues commands (`run_pending` runs them) or, with `mode="auto"`, runs them by itself; each action uses normal guards and duration |
+| `watch`, `run_pending`, `cancel_watch N` | An observable predicate queues commands (`run_pending` runs them, one a step) or, with `mode="auto"`, runs them by itself; each action uses normal guards and duration. A refused queued command stays first in the queue; cancelling its order takes out what that order queued |
 | `snapshot NAME`, `diff NAME`, `undo` | Snapshot comparison; guarded inverse of last reversible action |
 
 Actions are registered in code with `@action` (`house_sim/kernel/actions.py` and each

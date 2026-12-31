@@ -37,11 +37,13 @@ def toggles(*times):
     return [{"at_s": t, "changes": {"entities.box.open": i % 2 == 0}} for i, t in enumerate(times)]
 
 
-def make_env(task, events=(), start=None):
+def make_env(task, events=(), start=None, fields=None):
     c = make_house(3, 1, 3)
     c["goal"] = None
     c["entities"]["box"] = object_record("box", "room_1", portable=True, accepts_items=True, openable=True, open=False,
                                          mass_kg=1, capacity_l=20, container=True, size_m=[0.3, 0.3, 0.3])
+    for eid in ("box", "cup"):
+        c["entities"][eid].update(fields or {})
     c["events"] = [copy.deepcopy(e) for e in events]
     if start:
         c["clock"] = {"start": start, "hemisphere": "north"}
@@ -380,6 +382,31 @@ class FootprintTests(unittest.TestCase):
                     monitor_mod._Sampler.dirty = original
             self.assertEqual(results[0], results[1], trial)
 
+
+    def test_a_thing_that_leaves_its_category_or_type_is_noticed(self):
+        for key, kind, other in (("category", "test_set", "debris"), ("type", "test_kind", "book")):
+            count = {"count": {"where": {key: kind}}}
+            task = {"always": [{"pred": dict(count, op="gte", value=2), "label": "all_there"}],
+                    "milestones": {"one_left": dict(count, op="eq", value=1)}}
+            for changes, failures in (({"entities.cup.color": "red"}, []),
+                                      ({"entities.cup." + key: other}, ["always:all_there"])):
+                env = make_env(task, [{"at_s": 95, "changes": changes}], fields={key: kind})
+                env.step("wait", seconds=300)
+                with self.subTest(key, changes=changes):
+                    self.assertEqual(env.evaluate()["failures"], failures)
+                    self.assertEqual("one_left" in env._milestones, bool(failures))
+
+    def test_a_thing_that_changes_its_category_twice_in_one_wait_is_noticed_both_times(self):
+        """It was looked at as it is and as the wait found it: never as the debris it was in between."""
+        debris = {"count": {"where": {"category": "debris"}}, "op": "eq", "value": 1}
+        task = {"milestones": {"broke": debris}, "always": [{"pred": debris, "label": "stays", "after": "broke"}]}
+        for waits in ([300], [30] * 10):
+            env = make_env(task, [{"at_s": 95, "changes": {"entities.cup.category": "debris"}},
+                                  {"at_s": 155, "changes": {"entities.cup.category": "waste"}}])
+            for seconds in waits:
+                env.step("wait", seconds=seconds)
+            self.assertIn("broke", env._milestones)
+            self.assertEqual(env.evaluate()["failures"], ["always:stays"], waits)
 
     def test_a_form_nested_in_a_quantifiers_check_is_sampled(self):
         """A mess that lies there from 95 s to 300 s, inside one wait: every rule here turns with it."""

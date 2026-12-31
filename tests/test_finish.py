@@ -221,6 +221,22 @@ class FinishTests(unittest.TestCase):
                 if not attributable:
                     self.assertIn("lamp_on", result["settle"]["consumed"])
 
+    def test_a_thing_that_breaks_out_of_its_category_is_charged_like_any_regression(self):
+        """What the rule counted is debris by the time it is judged."""
+        def broken(w, cause):
+            w.mut("lamp_1", cause=cause)["category"] = "debris"
+        lamps = {"count": {"where": {"category": "lamp"}}, "op": "gte", "value": 1}
+        for cause, attributable in ((None, False), ("cup_1", True)):
+            proc = Armed(broken, cause)
+            with self.subTest(cause=cause), system("tests.after_done", proc):
+                env = HouseEnv(config(), task([ON_TABLE, lamps], ["cup_on_table", "lamps"]), seed=0)
+                carry_cup(self, env)
+                proc.on = True
+                result = env.finish(60, 0)
+                self.assertEqual("settle:lamps" in result["failures"], attributable, result["failures"])
+                writers = [["physical", "tests.after_done"]]
+                self.assertEqual([c["writers"] for c in result["consumed"]], [] if attributable else [writers])
+
     def test_the_robots_own_standing_order_undoing_the_goal_fails_settle(self):
         env = HouseEnv(config(), task(), seed=0)
         carry_cup(self, env)
@@ -510,7 +526,7 @@ class RunOnTests(unittest.TestCase):
 class FastForwardTests(unittest.TestCase):
     def test_bad_arguments_are_refused(self):
         env = HouseEnv(config(), seed=0)
-        for args in ((0,), (604801,), (600, 45), (600, 0), (600, 7200), (True,)):
+        for args in ((0,), (604801,), (90.9,), (600, 45), (600, 0), (600, 7200), (True,)):
             with self.assertRaises(ValueError, msg=args):
                 env.fast_forward(*args)
 

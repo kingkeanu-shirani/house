@@ -135,6 +135,48 @@ class QuickStartTests(unittest.TestCase):
         self.assertIn("evaluation", result)
 
 
+class WrongFileTests(unittest.TestCase):
+    def test_a_file_of_another_kind_is_said_to_be_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "file.json"
+            for option, message in (("--load-state", "Not a saved state"), ("--scenario", "Not a scenario")):
+                for text in ("[]", "{}", '"state"', '{"payload": [], "world": {}}'):
+                    path.write_text(text, encoding="utf-8")
+                    with self.subTest(option, text=text), contextlib.redirect_stderr(io.StringIO()) as said:
+                        with self.assertRaises(SystemExit):
+                            cli.main([option, str(path), "--headless", str(path)])
+                        self.assertIn(message, said.getvalue())
+
+    def test_a_malformed_house_is_refused_in_words(self):
+        """People, pets and connections were not looked at: a traceback instead of a message."""
+        def broken(change):
+            house = {"schema_version": 2, "start_room": "hall", "entities": {"cup": {"location": "hall"}},
+                     "rooms": {"hall": {"exits": ["den"]}, "den": {"exits": ["hall"]}}}
+            change(house)
+            return json.dumps(house)
+
+        cases = [(lambda h, g=group, v=value: h.update({g: v}), group + " must be an object")
+                 for group in ("connections", "people", "pets", "robot", "clock", "utilities", "weather", "household")
+                 for value in (["x"], "x", 5)]
+        cases += [(lambda h, g=group: h.update({g: {"bob": "x"}}), "bob must be an object")
+                  for group in ("connections", "people", "pets")]
+        cases += [(lambda h: h["rooms"].update(den=5), "den must be an object"),
+                  (lambda h: h["entities"].update(cup={"location": "zed"}, zed=5), "zed must be an object"),
+                  (lambda h: h["rooms"]["hall"].update(size_m=[float("inf"), 2]), "hall.size_m must be positive")]
+        with tempfile.TemporaryDirectory() as folder:
+            path, wait = Path(folder) / "house.json", Path(folder) / "wait.jsonl"
+            wait.write_text('{"action": "wait"}\n', encoding="utf-8")
+            for change, message in cases:
+                path.write_text(broken(change), encoding="utf-8")
+                with self.subTest(path.read_text(encoding="utf-8")), contextlib.redirect_stderr(io.StringIO()) as said:
+                    with self.assertRaises(SystemExit):
+                        cli.main(["--house", str(path), "--headless", str(wait)])
+                    self.assertIn(message, said.getvalue())
+            path.write_text(broken(lambda h: h.update(connections=None, robot=None)), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                cli.main(["--house", str(path), "--headless", str(wait)])
+
+
 class CheckFileTests(unittest.TestCase):
     def test_a_file_without_specs_is_no_pass(self):
         """A misspelt "specs" key verified nothing and exited 0."""

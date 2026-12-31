@@ -148,6 +148,22 @@ class TwoPhaseTests(unittest.TestCase):
             again = HouseEnv.replay(replay)
             self.assertTrue(again.evaluate()["success"])
 
+    def test_a_loaded_episode_between_two_phases_still_shows_the_last_instruction(self):
+        def phase(pid, **more):
+            return dict({"id": pid, "success": [{"path": "time_s", "op": "gte", "value": 0}]}, **more)
+        task = {"phases": [phase("p1", instruction="Tidy the hall."), phase("p2", instruction="Water the plants."),
+                           phase("p3"), phase("p4", instruction="Later.", start={"at_s": 3000})]}
+        config, _, _ = build(copy.deepcopy(SPEC), 0)
+        for ended in range(4):
+            env = HouseEnv(copy.deepcopy(config), copy.deepcopy(task), 0)
+            for _ in range(ended):
+                env.phase_done()
+            with self.subTest(ended=ended), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "s.json"
+                env.save(path)
+                self.assertEqual(env.observe()["instruction"], "Water the plants." if ended else "Tidy the hall.")
+                self.assertEqual(HouseEnv.load(path).observe()["instruction"], env.observe()["instruction"])
+
 
 class ExogenousPhaseTests(unittest.TestCase):
     def spec(self, **p1):

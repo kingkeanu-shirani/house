@@ -16,7 +16,7 @@ from house_sim.kernel import body, plugins, timeline
 from house_sim.kernel.phys import lawbook
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.phys import observe
-from house_sim.kernel.plugins import HOOKS, hook
+from house_sim.kernel.plugins import ACTIONS, HOOKS, hook
 from house_sim.kernel.predicates import digest
 from house_sim.kernel.util import command_records
 from house_sim.world import make_house, object_record
@@ -237,6 +237,16 @@ class WaitTests(unittest.TestCase):
             self.assertEqual([h for h in happened if h[1] <= 20][:4],
                              [("bang", 8.25), ("tick", 11.0), ("tick", 15.0), ("tick", 19.0)], wait)
 
+    def test_an_event_whose_time_has_come_happens_at_once_however_the_robot_waits(self):
+        for at_s in (0, 0.0004):
+            for waits in ([60], [1] * 60, [7, 53]):
+                env = env_of(events=[{"at_s": at_s, "kind": "ding"}])
+                for seconds in waits:
+                    env.step("wait", seconds=seconds)
+                with self.subTest(at_s=at_s, waits=len(waits)):
+                    self.assertEqual([e["time_s"] for e in env.world.s["event_log"] if e["kind"] == "ding"], [0.001])
+                    self.assertEqual(env.world.s["time_s"], 60.0)
+
     def test_an_event_a_hair_after_the_clock_never_stops_it(self):
         """1.1 + 2.2 is 3.3000000000000003: at 3.3 the next substep was 0 s long, for ever (A-d9e7a4d5d112d2-01: the check of
         one spec had run for eight hours)."""
@@ -406,6 +416,20 @@ class AutoOrderTests(unittest.TestCase):
         self.assertTrue(result["ok"], result["message"])
         return result
 
+    def test_the_noise_of_an_order_or_an_undo_counts_as_a_commands(self):
+        said, commanded, ordered = {"action": "announce", "text": "Dinner"}, env_of(), env_of()
+        commanded.step(**said)
+        self.watch(ordered, {"path": "time_s", "op": "gte", "value": 0}, [said])
+        ordered.step("wait", seconds=5)
+        self.assertGreater(commanded.world.s["stats"]["noise"], 0)
+        self.assertEqual(ordered.world.s["stats"]["noise"], commanded.world.s["stats"]["noise"])
+        env = env_of()
+        env.step("approach", "box")
+        env.step("open", "box")
+        with mock.patch.object(ACTIONS["close"], "noise", 0.2):
+            self.assertTrue(env.step("undo")["ok"])                     # it closes the box
+        self.assertEqual(env.world.s["stats"]["noise"], 0.2)
+
     def test_a_refused_command_rolls_back_alone_and_other_orders_go_on(self):
         env = env_of()
         when = {"path": "time_s", "op": "gte", "value": 30}
@@ -443,6 +467,20 @@ class AutoOrderTests(unittest.TestCase):
         env.step("wait", seconds=30)
         self.assertEqual(env.world.s["order_log"][0]["t"], start)
         self.assertFalse(env.world.s["orders"][0]["due"])
+
+    def test_a_firing_that_waits_for_an_idle_moment_is_dropped_when_its_order_expires(self):
+        """A one-shot order ran long after it had expired; a persistent one did not."""
+        for persistent in (False, True):
+            for busy_until, runs in ((30, 1), (100, 0)):
+                with self.subTest(persistent=persistent, busy_until=busy_until):
+                    env = env_of()
+                    self.watch(env, {"path": "time_s", "op": "gte", "value": 5}, [{"action": "announce", "text": "x"}],
+                               persistent=persistent, expires_s=60)
+                    while env.world.s["time_s"] < busy_until:
+                        env.step("look")
+                    env.step("wait", seconds=5)
+                    self.assertEqual(len(env.world.s.get("order_log", ())), runs)
+                    self.assertEqual(bool(env.world.s["orders"][0].get("expired")), not runs)
 
     def test_max_runs_cooldown_and_expiry(self):
         toggles = [{"at_s": t, "changes": {"entities.box.open": i % 2 == 0}} for i, t in enumerate(range(15, 1200, 60))]
@@ -1042,6 +1080,54 @@ class StageCFixTests(unittest.TestCase):
             result = env.step("cancel_watch", target)
             self.assertEqual((result["ok"], result["message"]), (False, "No such order"), target)
         self.assertTrue(env.step("cancel_watch", "0")["ok"])
+
+    def test_cancel_watch_takes_back_what_its_order_queued(self):
+        """A queued command that can never run blocked every later one for the rest of the episode."""
+        def speak(text):
+            return {"action": "announce", "text": text}
+        env, now = env_of(), {"path": "time_s", "op": "gte", "value": 0}
+        first = [speak("one"), {"action": "pick_up", "target": "no_such_thing"}, speak("two")]
+        for commands in (first, [speak("two")], [{"action": "cancel_watch", "target": "1"}, speak("three")]):
+            self.assertTrue(env.step("watch", condition=now, commands=commands)["ok"])
+        env.step("wait", seconds=1)
+        self.assertTrue(env.step("run_pending")["ok"])
+        queued = copy.deepcopy(env.world.s["pending"])
+        self.assertFalse(env.step("run_pending")["ok"])
+        self.assertEqual(env.world.s["pending"], queued)                # refused: it can be tried again
+        self.assertTrue(env.step("cancel_watch", "0")["ok"])
+        self.assertEqual(env.world.s["pending"], queued[2:])            # the like command of order 1 stays
+        # a queued command that cancels: only the others of the order it names go
+        env.world.begin()
+        env.world.sec("pending").pop(0)
+        env.world.commit()
+        self.assertTrue(env.step("run_pending")["ok"])
+        self.assertEqual(env.world.s["pending"], [speak("three")])
+        self.assertTrue(env.step("run_pending")["ok"])
+        self.assertEqual(env.world.s["facts"]["last_speech"]["text"], "three")
+
+    def test_the_command_budget_belongs_to_the_episode(self):
+        """It was kept on the env alone: reset() went on with the last episode's, a loaded run began a fresh one."""
+        def ran(env):
+            return sum(e["ok"] for e in env.world.s.get("order_log", ()))
+
+        def episode(env):
+            env.step("watch", condition={"path": "time_s", "op": "gte", "value": 30},
+                     commands=[{"action": "announce", "text": str(i)} for i in range(5)], mode="auto")
+            env.step("wait", seconds=120)
+            return ran(env)
+
+        with mock.patch.object(timeline, "AUTO_BUDGET", 3):
+            env = env_of()
+            self.assertEqual(episode(env), 3)
+            env.reset()
+            self.assertEqual(episode(env), 3)
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "state.json"
+                env.save(path)
+                loaded = HouseEnv.load(path)
+            loaded.finish()             # goes on in the same step
+            env.finish()
+            self.assertEqual(loaded.world.s["order_log"], env.world.s["order_log"])
 
     def test_the_command_budget_is_per_hour_of_a_long_wait(self):
         old = timeline.AUTO_BUDGET

@@ -2844,10 +2844,12 @@ class Tier1AdoptionTests(unittest.TestCase):
                                {"op": "household", "collection": schedule},
                                {"op": "person", "id": "resident_1", "room": "garage_1"}],
                               require=("garage",), start="2026-10-09T08:00:00", gen=2)
-            self.assertEqual(env.world.s["household"]["waste_rules"]["collection_day"], "friday")
+            if default_registry().known("recycling_cart"):      # the cleaning domain writes the waste rules
+                self.assertEqual(env.world.s["household"]["waste_rules"]["collection_day"], "friday")
             for eid, rec in env.world.s["entities"].items():
                 if rec.get("type") == "recycling_guide":
                     self.assertIn("Collection: Friday.", rec["text"])
+            r.skill("approach", target="resident_1")
             for aspect, about in (("which", "bins"), ("when", "recycling"), ("when", "garbage day"), ("when", b["cart_recycling"]),
                                   ("when", "collection")):
                 said = msg(ok(self, env, "ask", "resident_1", aspect=aspect, about=about))["said"]

@@ -81,7 +81,8 @@ def wring(ctx):
 ```
 
 * Params: `"entity"`, `"?number"`, `"?str:a|b"`, `"cell"`, `"list"`, `"dict"`, `"bool"`, `"text"`, or a dict with
-  `type`/`default`/`min`/`max`/`choices`. `target` and `destination` receive env.step's positional args.
+  `type`/`default`/`min`/`max`/`choices`. `target` and `destination` receive env.step's positional args. A text of more
+  than 10,000 characters (`actions.MAX_TEXT`) is refused (`argument`).
 * `duration` seconds or `fn(ctx)`; add more with `ctx.spend(s)`. `noise` adds to `stats.noise` (quietness).
 * Energy (kernel v3.0): the robot body charges every action its activity power over its seconds plus its walking work
   (see "v3.0 robot body"); `energy=` is optional extra mechanical work (legacy % units), `noise_db=` the action's
@@ -770,7 +771,8 @@ are unchanged (byte-identical houses).
   `find_path` for the robot should pass `hazard_filter=ctx.route_filter`.
 * **Durations: whole seconds for computed parts** (finding "C8 rounding defeated by offsetting with actions of known
   duration"): in realistic mode the engine rounds a callable action duration and the time a handler added
-  (`ctx.extra_time`) to whole seconds (half up) before advancing the world; declared constant durations are kept.
+  (`ctx.extra_time`) to whole seconds (half up) before advancing the world, for a step and for an auto order's command
+  (whose time the wait's message tells); declared constant durations are kept.
   No hidden quantity behind a computed duration can be read below one second, offsets or not. Oracle mode keeps exact
   durations (realistic-mode worlds therefore keep slightly different clocks from oracle runs of the same commands).
 * **Wall mounts along their wall -- opt-in only** (G5 follow-up: other oblong wall mounts -- core wall cabinets,
@@ -1053,8 +1055,9 @@ flight of stairs are all or nothing) and the step returns ok=True with "Battery 
 down". When a domain stops that walk first (`ctx.cut_motion` at a blocker or a fall short of the cut point), the robot
 pays only what it walked and stays on, and the engine replaces the verb's battery-cut message with "Walked X m"
 (`body.motion_result(ctx, result)` after the after-hooks in `step` and `perform`; `ctx.data["motion_battery_cut_m"]`
-keeps the superseded cut). A step in which the robot powered down partway (a nested leaf ran the pack flat, the next one was refused)
-commits what happened: ok=True, "Powered down partway: ...", the nested time. A non-motion action whose energy exceeds
+keeps the superseded cut). A step or an auto order's command in which the robot powered down partway (a nested leaf ran
+the pack flat, the next one was refused) commits what happened: ok=True, "Powered down partway: ...", the nested time. A
+non-motion action whose energy exceeds
 what is left by at most the hidden buffer (0.5 % of the pack) completes and then powers down; a larger shortfall is an
 atomic refusal "Not enough battery left to finish this; dock or swap the battery first" (`stats.energy_refusals`).
 
@@ -1180,8 +1183,9 @@ observed(w, rule, realism=None, env=None) -> True | False | None
                                                 window without the network, realistic: the condition word only),
                                                 time_s / clock always; all / any / not three-valued
 holds_perceived(w, rule, realism=None, env=None) -> bool
-                                                check(state, rule) and observed(...) is True: what ends a wait's until,
-                                                fires a standing order and passes a guard
+                                                what ends a wait's until, fires a standing order and passes a guard:
+                                                oracle check(state, rule) and observed(...) is True; realistic observed(...)
+                                                is True alone, on the rendered values (the true state is not asked)
 entity_seen(w, eid, realism=None, env=None, field=None) -> bool
                                                 held; room camera: visible, not a dark shape, realistic not missed
                                                 from this viewpoint; geometric: camera.acuity above a shape (realistic:
@@ -1206,10 +1210,11 @@ wait_message(waited, run, idle_ctx)             "Waited N s[ (until condition me
 ```
 
 Actions (the action fingerprint changes): `wait(seconds, until=?, interrupt_on=?)` and `watch(condition, commands,
-persistent, mode="queue"|"auto", guard=?, max_runs=?, cooldown_s=?, expires_s=?)`; `cancel_watch` and `run_pending`
-are unchanged. A default `wait` and a queue-mode `watch` behave and write exactly as before (an order record gains
-keys only when the new parameters are used). `until`, `condition` and `guard` also take the shorthand
-`timeline.UNTIL_FORMS` (`condition_shorthand`): `"rain"` / `"dry"` (until only), `{"weather": <condition>}`,
+persistent, mode="queue"|"auto", guard=?, max_runs=?, cooldown_s=?, expires_s=?)`; `run_pending` is unchanged and
+`cancel_watch` also takes the commands its order has queued out of the queue. An auto order that fired while the robot
+was busy and is still due when it expires does not run. A default `wait` and a queue-mode `watch` behave and write
+exactly as before (an order record gains keys only when the new parameters are used). `until`, `condition` and `guard` also
+take the shorthand `timeline.UNTIL_FORMS` (`condition_shorthand`): `"rain"` / `"dry"` (until only), `{"weather": <condition>}`,
 `{"rain": true|false}` (rain is `weather.condition` in rain or storm), `{"person_enters": <person>}` /
 `{"person_leaves": <person>}` (their location against the robot's room when the command is given; `condition` for
 `weather`, `person_in_room` and `person_left` are accepted spellings); the predicate it

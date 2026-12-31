@@ -591,6 +591,7 @@ class HouseEnv:
         self._ff = None
         self.last_fast_forward = None
         self._known_map, self._history, self._undo, self._snapshots = {}, [], [], {}
+        self._auto_budget = None            # the auto commands of the current window (timeline._budget)
         self._order_records = []            # commands auto standing orders carried out since the last history record
         self._monitor = monitor_mod.Monitor(self._task)         # temporal evaluation (kernel/monitor.py)
         self._milestones = self._monitor.milestones
@@ -858,6 +859,24 @@ class HouseEnv:
         if record is not None and self.realism.novel_unidentified(target_id, record):
             raise ActionError(NOVEL_OPERATE_MESSAGE, "precondition")
 
+    def _may_act(self, spec):
+        """What refuses a command whatever it names: a stopped or powered-down robot, quiet mode."""
+        state = self.world.s
+        if state["robot"].get("stopped") and not spec.stopped_ok:
+            raise ActionError(STOPPED, "precondition")
+        body.power_guard(state, spec)           # PowerOff unless the action may run powered down (wait)
+        body.quiet_guard(state, spec)           # quiet mode: a declared noise_db over the quiet limit
+
+    def _name_people(self, spec, raw, ordered=False):
+        """"requester", "resident" or a seen person's name in a person parameter of `raw`, as a household says it: the
+        id (dialogue.resolve_person), which realism then treats like a typed one (refused in the dark) -- a step's in
+        its inbound, an order's (ordered: its command has passed that already) here."""
+        for key, param in spec.params.items():
+            if param.get("type") == "person" and isinstance(raw.get(key), str):
+                said, raw[key] = raw[key], dialogue.resolve_person(self, raw[key])
+                if ordered and raw[key] != said and self.realism is not None:
+                    self.realism.name_in_order(spec, key, raw)
+
     def _leaf(self, command, parent_ctx=None):
         """perform's body: returns (result, the leaf's Ctx, the seconds it took)."""
         command = dict(command)
@@ -865,14 +884,40 @@ class HouseEnv:
         spec = ACTIONS.get(name)
         if spec is None:
             raise ActionError("Unknown action: " + str(name), "argument")
+        self._name_people(spec, command, ordered=True)
         args = spec.validate(command)
         w = self.world
-        if w.s["robot"].get("stopped") and not spec.stopped_ok:
-            raise ActionError(STOPPED, "precondition")
-        body.power_guard(w.s, spec)
-        body.quiet_guard(w.s, spec)
+        self._may_act(spec)
         ctx = Ctx(self, spec, args, random.Random("{}:{}:nested:{}".format(self.seed, w.s["steps"], name)))
         self._refuse_novel_operate(spec, args)      # as step() does: a domain chain operates no unfamiliar thing either
+        try:
+            result, spent = self._leaf_body(ctx, parent_ctx)
+        except ActionError as exc:
+            if parent_ctx is not None or body.is_on(w.s):
+                raise
+            # an auto order's command that ran the pack flat commits what happened before, as a step does
+            result, spent = "Powered down partway: " + str(exc), self._shown_seconds(ctx.extra_time)
+        return result, ctx, spent
+
+    def _shown_seconds(self, seconds):
+        """Computed time as a command spends it: whole seconds in realistic perception, so no hidden quantity behind it
+        (mass, liters, identity) can be read off the clock below one second -- not even by offsetting the clock with
+        actions of known fractional duration."""
+        return seconds if self.realism is None else whole_seconds(max(0.0, float(seconds)))
+
+    def _command_seconds(self, ctx):
+        """How long a command takes, a step's or an auto order's: its duration and the time its handler added; the
+        computed parts are _shown_seconds, a declared constant duration stays as it is."""
+        spec = ctx.spec
+        base = self._shown_seconds(spec.duration(ctx)) if callable(spec.duration) else float(spec.duration)
+        seconds = max(0.0, base + self._shown_seconds(ctx.extra_time))
+        # careful speed (TIER1_EMBODIMENT 4.9, M5): only the action's own seconds take longer (its nested leaves took
+        # theirs), and not at all for a duration that comes from the walking speed (timing="speed")
+        return body.careful_seconds(self.world.s, spec, seconds, self._shown_seconds(ctx.nested_s))
+
+    def _leaf_body(self, ctx, parent_ctx):
+        """The leaf's hooks, handler, time and energy: (result, seconds)."""
+        w, spec, name = self.world, ctx.spec, ctx.spec.name
         for _, _, fn in BEFORE.get(name, []):
             fn(ctx)
         result = spec.fn(ctx)
@@ -881,11 +926,14 @@ class HouseEnv:
         result = body.motion_result(ctx, result)    # a battery-cut message a domain's stop made false
         body.unrecorded_motion(ctx)     # a domain verb that moved the robot without ctx.motion still walked
         camera_mod.note_action(ctx)     # motion frames of a leaf that moved the robot (geometric mode)
-        seconds = spec.duration(ctx) if callable(spec.duration) else float(spec.duration)
+        if parent_ctx is None:
+            spent = self._command_seconds(ctx)      # an auto order's command: its time shows in the wait's
+        else:
+            # a nested leaf at careful speed takes longer for its own seconds too (body.careful_seconds); its parent
+            # adds the result as nested time and never multiplies it again
+            seconds = spec.duration(ctx) if callable(spec.duration) else float(spec.duration)
+            spent = body.careful_seconds(w.s, spec, seconds + ctx.extra_time, ctx.nested_s)
         body.quiet_guard(w.s, spec, ctx)
-        # a nested leaf at careful speed takes longer for its own seconds too (body.careful_seconds); its parent adds
-        # the result as nested time and never multiplies it again
-        spent = body.careful_seconds(w.s, spec, seconds + ctx.extra_time, ctx.nested_s)
         body.settle_energy(w, ctx, max(0.0, spent - ctx.nested_s), hold_check=body.HOLD_SAFETY_NET)
         self._robot_sound(ctx)
         if parent_ctx is not None:
@@ -894,7 +942,7 @@ class HouseEnv:
             # no physics settle here: the enclosing step's settle covers nested leaves, and its carry law reads
             # their motion records
             parent_ctx.data.setdefault("motions", []).extend(motion_records(ctx))
-        return result, ctx, spent
+        return result, spent
 
     def _note_facts(self, action, args, seconds):
         """facts.action_times (when the action on its target ends) and facts.last_action of a step that did something
@@ -910,6 +958,8 @@ class HouseEnv:
         the last of the trail."""
         if ok:
             self._note_facts(action, args, seconds)
+            if ACTIONS[action].noise:
+                self.world.stat("noise", float(ACTIONS[action].noise))
         state = self.world.s
         trail = self.world.sec("action_log")
         own = bool(trail) and trail[-1].get("step") == state["steps"]
@@ -961,6 +1011,8 @@ class HouseEnv:
             kwargs = queued
         # the robot window (WP2): the action, its hooks and its own settle; the step's bookkeeping stays the robot's
         w._writer, w._wcause = ("robot", action if isinstance(action, str) else "?"), None
+        if scheduled:
+            w.sec("pending").pop(0)     # it leaves the queue as it runs; a refusal puts it back (rollback)
         w.set_scalar("steps", state["steps"] + 1)
         camera_mod.begin_step(w)        # this step's frames and seen events start empty (no-op in room mode)
         self._advance_mode = "covered"  # the action pays for its own seconds at settlement
@@ -968,7 +1020,7 @@ class HouseEnv:
         spec = ACTIONS.get(action) if worded else None
         ok, category, message, seconds = False, "", "", 1.0
         undo_record = None
-        ctx, popped = None, False
+        ctx = None
         logged_target = target          # the action trail's target: the true id once realistic handles are resolved
         # a command refused for its form -- an unknown action or arguments the action does not take (ActionSpec.
         # validate) -- never reached the action: the verifier does not count such a wrong-plan step as evidence
@@ -979,15 +1031,12 @@ class HouseEnv:
         unseen = False                  # refused, and it named something the robot does not perceive
 
         def entry_checks(raw):
-            """What refuses a command whatever it names: its form, a stopped or powered-down robot, quiet mode."""
+            """What refuses a command whatever it names: its form, then _may_act."""
             nonlocal malformed
             malformed = True
             args = spec.validate(raw)
             malformed = False
-            if state["robot"].get("stopped") and not spec.stopped_ok:
-                raise ActionError(STOPPED, "precondition")
-            body.power_guard(state, spec)           # PowerOff unless the action may run powered down (wait)
-            body.quiet_guard(state, spec)           # quiet mode: a declared noise_db over the quiet limit
+            self._may_act(spec)
             return args
 
         try:
@@ -1001,14 +1050,8 @@ class HouseEnv:
             malformed = False
             raw = {"target": target, "destination": destination}
             raw.update(kwargs)
-            for key, param in spec.params.items():
-                if param.get("type") == "person" and isinstance(raw.get(key), str):
-                    # "requester", "resident" or a seen person's name, as a household says it: the id, which realism
-                    # then treats like a typed one (refused in the dark) (dialogue.resolve_person)
-                    resolved = dialogue.resolve_person(self, raw[key])
-                    if resolved != raw[key]:
-                        raw[key] = resolved
-                        logged_target = resolved if key == "target" else logged_target
+            self._name_people(spec, raw, ordered=scheduled)
+            logged_target = raw["target"]
             if self.realism is not None and not scheduled:
                 try:
                     raw = self.realism.inbound(raw, spec.name,
@@ -1040,26 +1083,7 @@ class HouseEnv:
             result = body.motion_result(ctx, result)
             body.unrecorded_motion(ctx)     # a domain verb that moved the robot without ctx.motion still walked
             camera_mod.note_action(ctx)     # motion frames of any action that moved the robot (geometric mode)
-            if scheduled:
-                w.sec("pending").pop(0)
-                popped = True
-            if self.realism is not None:
-                # realistic perception: the computed parts of a step's duration (a duration function, time a handler
-                # added) last whole seconds, so no hidden quantity behind them (mass, liters, identity) can be read off
-                # the clock below one second -- not even by offsetting the clock with actions of known fractional
-                # duration; declared constant durations stay as they are
-                base = spec.duration(ctx) if callable(spec.duration) else float(spec.duration)
-                if callable(spec.duration):
-                    base = whole_seconds(max(0.0, float(base)))
-                seconds = base + whole_seconds(max(0.0, float(ctx.extra_time)))
-            else:
-                seconds = (spec.duration(ctx) if callable(spec.duration) else float(spec.duration)) + ctx.extra_time
-            seconds = max(0.0, seconds)
-            # careful speed (TIER1_EMBODIMENT 4.9, M5): only the action's own seconds take longer (its nested leaves
-            # took theirs), and not at all for a duration that comes from the walking speed (timing="speed"); in
-            # realistic perception the nested part counts in whole seconds, as the step's computed time does
-            nested = ctx.nested_s if self.realism is None else whole_seconds(max(0.0, float(ctx.nested_s)))
-            seconds = body.careful_seconds(state, spec, seconds, nested)
+            seconds = self._command_seconds(ctx)
             body.quiet_guard(state, spec, ctx)      # quiet mode: a noise_db computed from the action (fn(ctx))
             if spec.idle:
                 self._advance_mode = "idle"         # wait: the body system integrates the idle drain
@@ -1089,19 +1113,19 @@ class HouseEnv:
                 if inverse:
                     changed = [d for d in w.changes() if d["path"].startswith(("entities.", "robot.room", "robot.hands", "robot.pos", "rooms."))]
                     if changed:
-                        undo_record = {"inverse": inverse, "changes": clone(changed)}
+                        # what undo compares: not the systems' own bookkeeping, which goes on by itself
+                        undo_record = {"inverse": inverse,
+                                       "changes": clone([d for d in changed if "._" not in d["path"]])}
             self._robot_sound(ctx)
             ok = True
         except ActionError as exc:
             if ctx is not None and w._power_down_step == state["steps"]:
                 # the robot powered down partway (a nested leaf ran the pack flat, then the next one was refused):
                 # a consequence, not a refusal -- what happened is committed (decision; TIER1_INTEGRATION 1.9)
-                if scheduled and not popped and state.get("pending"):
-                    w.sec("pending").pop(0)     # the queued command ran (partly): it is not run again
                 settle.settle(self, "action", ctx)
                 ok, category = True, ""
                 # the nested leaves' time (realistic perception: whole seconds, as computed durations are)
-                seconds = ctx.extra_time if self.realism is None else whole_seconds(max(0.0, float(ctx.extra_time)))
+                seconds = self._shown_seconds(ctx.extra_time)
                 w.log_writes()
                 self._monitor.sample(self, "action", at=state["time_s"] + seconds)
                 message = _with_notes("Powered down partway: " + str(exc), ctx.notes)
@@ -1551,12 +1575,13 @@ class HouseEnv:
 
     def _till_event(self):
         """Seconds to the next scheduled event, on the clock's grid: a substep ends there, so that what happens at a time
-        happens then, however long the robot waits at once."""
+        happens then, however long the robot waits at once. One whose time has come already (at_s 0, a gap's
+        at_gap_s 0) happens at the clock's next millisecond."""
         now = self.world.s["time_s"]
         times = [e.get("at_s") if not e.get("fired") else e.get("next_s") if e.get("repeat_s") else None
                  for e in self.world.s.get("events") or ()]
-        left = [t - now for t in times if t is not None and t > now + CLOCK_EPS]
-        return math.ceil(round(min(left) * 1000, 6)) / 1000 if left else math.inf
+        left = [t - now for t in times if t is not None]
+        return max(1, math.ceil(round(min(left) * 1000, 6))) / 1000 if left else math.inf
 
     def _fire_events(self):
         w = self.world
@@ -1903,8 +1928,10 @@ class HouseEnv:
             return head in fp.sections or (head == "rooms" and fp.any_entity)
         if hasattr(fp, "meets"):
             # WP3's field-level footprint (monitor.Footprint.meets: conservative, None = a creation or destruction)
-            record = self.world.s["entities"].get(rid) or self.world.gone_record(rid)
-            return bool(fp.meets(rid, None if field == EXISTS else field, record))
+            # as it is and as the episode found it: a broken glass has left its category
+            records = [r for r in (self.world.s["entities"].get(rid) or self.world.gone_record(rid),
+                                   self._baseline["entities"].get(rid)) if r]
+            return any(fp.meets(rid, None if field == EXISTS else field, r) for r in records or [None])
         if rid in direct:
             fields = direct[rid]
             if fields is None or field in fields or field == EXISTS:
@@ -1952,17 +1979,18 @@ class HouseEnv:
 
     # ----- fast-forwarded waits (VERIFY_HARDENING 10.5; WP2) -----------------------------------------------------
     def fast_forward(self, seconds, tick=300):
-        """A plain wait of `seconds` (1..604800) run on a coarse tick (10.5): substeps of `tick` seconds (a multiple of
-        30, 30..3600) whenever nothing needs fine time, fine 30 s substeps around anything that does -- an event, a
-        standing order or a phase that could fire before the next coarse boundary, a person or pet that changed room
-        or is active in the robot's room (moved, changed posture, activity or wakefulness: a resident asleep there is
-        no activity), a physics consequence or a raised harm flag in the last substep (and two quiet fine substeps
-        after any of them). Otherwise exactly env.step("wait", seconds=...): a step, recorded in the history (a
-        replay repeats it with the same tick). For battery and must-pass runs after the per-spec equivalence check;
-        core trials, the look-ahead and the agent harness use fine ticks. last_fast_forward reports the substeps run
-        ({"coarse", "fine", "seconds"})."""
-        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 1 <= seconds <= 604800:
-            raise ValueError("fast_forward: seconds must be in 1..604800 (got {!r})".format(seconds))
+        """A plain wait of `seconds` (whole, 1..604800) run on a coarse tick (10.5): substeps of `tick` seconds (a
+        multiple of 30, 30..3600) whenever nothing needs fine time, fine 30 s substeps around anything that does -- an
+        event, a standing order or a phase that could fire before the next coarse boundary, a person or pet that
+        changed room or is active in the robot's room (moved, changed posture, activity or wakefulness: a resident
+        asleep there is no activity), a physics consequence or a raised harm flag in the last substep (and two quiet
+        fine substeps after any of them). Otherwise exactly env.step("wait", seconds=...): a step, recorded in the
+        history (a replay repeats it with the same tick). For battery and must-pass runs after the per-spec equivalence
+        check; core trials, the look-ahead and the agent harness use fine ticks. last_fast_forward reports the substeps
+        run ({"coarse", "fine", "seconds"})."""
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 1 <= seconds <= 604800 or \
+                seconds != int(seconds):
+            raise ValueError("fast_forward: seconds must be a whole number in 1..604800 (got {!r})".format(seconds))
         if isinstance(tick, bool) or not isinstance(tick, (int, float)) or not SUBSTEP_S <= tick <= 3600 or \
                 abs(tick / SUBSTEP_S - round(tick / SUBSTEP_S)) > 1e-9:
             raise ValueError("fast_forward: tick must be a multiple of 30 s in 30..3600 (got {!r})".format(tick))
@@ -2074,16 +2102,15 @@ class HouseEnv:
             raw = {"target": target}
             if "tool" in spec.params and held:
                 raw["tool"] = held[0]
-            saved = clone(state)
             self.world.begin()
             try:
                 args = spec.validate(raw)
-                body.power_guard(state, spec)           # as step: nothing but wait while powered down
-                body.quiet_guard(state, spec)
+                self._may_act(spec)
                 ctx = Ctx(self, spec, args, random.Random(0))
                 for _, _, fn in BEFORE.get(name, []):
                     fn(ctx)
                 spec.fn(ctx)
+                body.quiet_guard(state, spec, ctx)
                 result.append({"action": name, "available": True, "reason": ""})
             except ActionError as exc:
                 result.append({"action": name, "available": False, "reason": str(exc)})
@@ -2091,8 +2118,6 @@ class HouseEnv:
                 result.append({"action": name, "available": False, "reason": type(exc).__name__})
             finally:
                 self.world.rollback()
-                self.world.s.clear()
-                self.world.s.update(saved)
         return result
 
     # ------------------------------------------------------------------
@@ -2106,6 +2131,7 @@ class HouseEnv:
                    "realism": self.realism.dump() if self.realism is not None else None,
                    "monitor": self._monitor.record(), "mind": self._mind_dump(),
                    "writes": self.writes.dump(), "tick_index": self._tick_index, "last_score": self._score_before(),
+                   "auto_budget": self._auto_budget,
                    # the idle counterfactual by digest (the projections can be ~20 MB for a 4 h budget, against 10.5's
                    # 0.5-1 MB per snapshot): HouseEnv.load attaches the caller's after checking it
                    "idle": self._idle_pending if self._idle_pending is not None else
@@ -2122,7 +2148,9 @@ class HouseEnv:
         which must match); without it an env saved with one raises IdleMissing on evaluation until env.idle is set.
         Passing one for a snapshot saved without one is a ValueError."""
         envelope = json.loads(Path(path).read_text(encoding="utf-8"))
-        payload = envelope["payload"]
+        payload = envelope.get("payload") if isinstance(envelope, dict) else None
+        if not isinstance(payload, dict):
+            raise ValueError("Not a saved state")
         if envelope.get("sha256") != digest(payload, allow_nan=True) or payload.get("format") != "house-state-v2":
             raise ValueError("Corrupt or unsupported state file")
         env = cls(payload["initial"], payload["task"], payload["seed"], payload["sensors"], perception=payload.get("perception"),
@@ -2145,6 +2173,7 @@ class HouseEnv:
         env._baseline, env._history = payload["baseline"], payload["history"]
         env._known_map, env._undo, env._snapshots = payload["known_map"], payload["undo"], payload["snapshots"]
         env._replay_start = payload["replay_start"]
+        env._auto_budget = payload.get("auto_budget")
         if payload.get("monitor") is not None:
             env._monitor.load(payload["monitor"])
         else:
@@ -2181,11 +2210,11 @@ class HouseEnv:
         return self.mind.dump() if self.mind is not None else None
 
     def _sync_instruction(self):
-        """The instruction is the active phase's request text (a loaded or replayed multi-phase episode)."""
-        if not self._phases.phases or self._task is None:
-            return
-        phase = self._phases.active()
-        if phase is not None:
+        """The instruction is the text of the phase that started last (a loaded or replayed multi-phase episode): the
+        active one's, between two phases still the ended one's."""
+        phases = self._phases
+        started = [phases.by_id[record["id"]] for record in phases.history()] + [phases.active()]
+        for phase in filter(None, started):
             text = (phase.get("request") or {}).get("text", phase.get("instruction"))
             if text is not None:
                 self._task["instruction"] = text
