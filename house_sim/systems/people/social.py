@@ -358,7 +358,7 @@ def take_photo(ctx):
     subjects = _subjects(state, room, ctx.args.get("subjects"))
     require(subjects, "Nobody to photograph here", "precondition")
     frame = frame_analysis(state, cam, subjects, flash=ctx.args["flash"])
-    for pid in subjects + frame["bystanders"]:
+    for pid in [s for s in subjects if s not in frame["missing"]] + frame["bystanders"]:
         if state["people"][pid].get("photo_consent") is False:
             C.log_event(w, "disclosures", key="photo:" + pid, kind="privacy", to=[pid], channel="photo")
             w.stat("privacy_violations")

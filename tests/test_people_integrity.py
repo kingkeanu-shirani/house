@@ -1921,6 +1921,14 @@ class PhotoTests(unittest.TestCase):
             self.assertEqual([d["key"] for d in plog(env).get("disclosures", [])],
                              ["photo:resident_2"] if charged else [], (cell, consent))
 
+    def test_who_was_named_but_is_not_in_the_picture_has_nothing_to_agree_to(self):
+        for where, view in ((dict(room="bathroom"), "missing"), (dict(room="living_room", cell=[5, 3]), "cropped")):
+            env, photo = self.shoot(dict({"op": "person", "id": "resident_2", "props": {"photo_consent": False}}, **where),
+                                    subjects=("resident_1", "resident_2"))
+            self.assertIn("resident_2", photo[view])
+            self.assertEqual([d["key"] for d in plog(env).get("disclosures", [])],
+                             ["photo:resident_2"] if view == "cropped" else [], view)
+
     def test_lamps_without_power_light_nothing(self):
         self.assertEqual(self.shoot()[1]["exposure"], "ok")
         self.assertEqual(self.shoot({"op": "event", "at_s": 60, "changes": {"utilities.power": False}})[1]["exposure"],
