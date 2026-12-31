@@ -794,6 +794,24 @@ class Houses(unittest.TestCase):
         self.assertLessEqual(best[2] / best[1], 1.6, best)
 
 
+class DresserTests(unittest.TestCase):
+    def test_one_open_drawer_tips_no_dresser(self):
+        """Bedroom dressers that nothing holds to the wall fell over the first drawer that was opened."""
+        from house_sim.tasks import skills
+        from house_sim.tasks.runner import Runner
+        load_domains()
+        env = HouseEnv(generate_house(7, gen=2), seed=7)
+        ents, runner = env.world.s["entities"], Runner(env, {}, strict=True)
+        loose = [e for e in sorted(ents) if ents[e]["type"] == "dresser" and not ents[e]["anchored"]]
+        self.assertTrue(loose)
+        for dresser in loose:
+            drawers = [e for e in sorted(ents) if ents[e].get("location") == dresser and ents[e]["type"] == "drawer"]
+            self.assertLess(max(ents[d]["mass_kg"] for d in drawers), 5.0)
+            skills.approach(runner, drawers[0])
+            self.assertTrue(env.step("open", drawers[0])["ok"])
+            self.assertFalse(ents[dresser].get("tipped"), dresser)
+
+
 class EntryKeysTests(unittest.TestCase):
     """Phase 1 (K-FIX) adoption requests: admin_inventory 5 (a key bowl with no entry bench or side table was skipped
     in 47 of 220 houses: it falls back to the shoe rack or a console top) and mechanisms 6 / GEN (the residents' key

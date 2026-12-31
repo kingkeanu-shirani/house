@@ -119,7 +119,7 @@
    "worse": "true"
   },
   "date": "identity",
-  "depth_rank": "placement",
+  "depth_rank": "bookkeeping",
   "derived_from": "bookkeeping",
   "designated_for": "identity",
   "discarded_t": "bookkeeping",

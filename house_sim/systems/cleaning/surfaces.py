@@ -514,6 +514,7 @@ def apply_to_face(ctx, target, product, amount, strength, classes, method, bottl
             S.damage(w, target, "artwork_wicked", 0.4, "liquid wicked under the frame glass")
         if method == "spray" and M.material(rec).get("textile") and pinfo.get("classes", {}).get("chlorine"):
             S.damage(w, target, "bleached", 0.6, "bleach on fabric")
+    stands_on(w, target, product, classes)
     if method == "spray":
         overspray(ctx, target, product, amount, classes)
     if pinfo.get("oily") and method == "spray":
@@ -521,6 +522,20 @@ def apply_to_face(ctx, target, product, amount, strength, classes, method, bottl
     timing = timing or method
     ctx.data["seconds"] = 2.0 + 1.5 * len(faces) + (20.0 if timing == "paste" else 0.0) + (30.0 if timing == "wrap" else 0.0)
     return "Applied {} to {} ({}); dwell until wiped".format(S.product_text(ctx, product, bottle), target, ", ".join(faces))
+
+
+def stands_on(w, target, product, classes):
+    """A cleaner put straight on bare food taints it, as overspray does; the robot's on anything else stands there until
+    a pass takes it off (S.scale_residue). A disinfectant works by drying on: any on a toy, elsewhere one that needs no
+    rinse."""
+    rec, info = w.ent(target), M.PRODUCTS.get(product, {})
+    if not classes or product in M.EDIBLE:
+        return
+    if rec.get("food") and not rec.get("package"):
+        S.add_contamination(w, target, "chemical", 0.3)
+    if S.robot_acting(w) and not info.get("pet_safe") and not (
+            product in M.DISINFECTANTS and (rec.get("category") in ("toy", "pet_toy") or not info["rinse"])):
+        w.mut(target)["_cl_left"] = product
 
 
 def overspray(ctx, target, product, amount, classes):
@@ -1379,6 +1394,7 @@ def disinfect(ctx):
                                                "ml": 10.0, "method": method, "kill_s": pinfo["kill_s"]})
         E.check_face_liquid(w, target, face, 0.6 if method == "spray" else 0.3, classes, product)
         S.add_residue(w, target, classes, 0.4)
+    stands_on(w, target, product, classes)
     if method == "spray":
         overspray(ctx, target, product, 10.0, classes)
     S.add_fumes(w, rid, float(pinfo.get("fumes", 0.0)) * 0.1 * len(faces))

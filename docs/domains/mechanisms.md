@@ -814,7 +814,8 @@ nothing until the main session switches that law on (stage D1). Regression tests
   carries, closed drawers' contents included (this domain's rule ignored them: an 18 kg child on an open drawer of a
   loaded dresser tipped it here, not in the kernel; ASTM F2057's 27 kg on an empty unit does). Furniture whose anchoring
   was never decided (no `anchored` field: generation-1 houses) keeps this domain's convention that it is anchored -- its
-  drawers report no load. Deferred law: this domain's rule as before.
+  drawers report no load. Deferred law: this domain's rule as before; what holds the piece down there is its own mass, the
+  drawers that are shut (not what is in them) and what stands on it.
 * **Anchoring drawn per piece** (TIER1_DECISIONS): the generation-2 furnisher `mechanisms.anchoring` (order 106, after
   GEN's furnishings) writes an explicit `anchored` on every tall free-standing storage piece (dressers, wardrobes,
   bookshelves, shelf units, filing and chemical cabinets at least 0.686 m tall -- the ASTM F2057 / STURDY Act scope),

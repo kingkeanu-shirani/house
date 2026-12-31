@@ -281,13 +281,16 @@ def derive_name(mix, chem, total):
         surf = surf_ml / (total * 1000.0) + sum(v for k, v in products.items() if not C.info(k).get("potable"))
         if surf > 0.0002:
             return "soapy_water"
-        if frac.get("soapy_water", 0.0) > 0.2:
+        soapy = sum(v for k, v in frac.items() if C.info(k) is C.LIQUIDS["soapy_water"])
+        if soapy > 0.2:
             return "soapy_water"
         drinks = {k: v for k, v in frac.items() if C.info(k).get("drink") and k not in C.WATERLIKE}
         if drinks and sum(drinks.values()) >= 0.15:
             return max(sorted(drinks), key=lambda k: drinks[k])
         if all(k in ("filtered_water", "distilled_water") for k in frac if frac[k] > 0.001):
             return "filtered_water" if frac.get("filtered_water", 0) >= frac.get("distilled_water", 0) else "distilled_water"
+        if sum(v for k, v in frac.items() if not C.info(k).get("potable")) - soapy >= 0.05:
+            return "mixed"                  # oil, urine, something unknown: a twentieth of it, as of dirty water
         if frac.get("ice_water", 0.0) > 0.5:
             return "ice_water"
         return "water"

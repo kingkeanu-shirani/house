@@ -9,6 +9,8 @@ asking a resident). Hidden truth such as "this box is being kept for a return" i
 containers record `stream_errors`. Liners are installable parts whose fit (size, opened, rim
 folded) is judged on install; pulling a full liner bags the contents (tears when overloaded).
 """
+import itertools
+
 from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
@@ -332,23 +334,34 @@ def judge_deposit(ctx, result):
 INCOMPATIBLE_STORAGE = (("chlorine", "acid"), ("chlorine", "ammonia"), ("oxidizer", "solvent"), ("chlorine", "solvent_light"))
 
 
-def storage_conflict(w, holder):
-    """The first pair of classes that must not be stored together found on one shelf of a holder, else None."""
+def storage_conflicts(w, holder):
+    """The classes that must not be stored together, once for each two bottles on one shelf of a holder that react."""
     shelves = {}
-    for bottle in w.children(holder):
+    for bottle in sorted(w.children(holder)):
         rec = w.ent(bottle)
         if rec.get("product"):
-            shelves.setdefault(str(rec.get("shelf")), set()).update(M.product_classes(rec["product"]))
-    for _, classes in sorted(shelves.items()):
-        for a, b in INCOMPATIBLE_STORAGE:
-            if a in classes and b in classes:
-                return a, b
-    return None
+            shelves.setdefault(str(rec.get("shelf")), []).append(M.product_classes(rec["product"]))
+    out = []
+    for _, bottles in sorted(shelves.items()):
+        for one, two in itertools.combinations(bottles, 2):
+            out.extend([pair for pair in INCOMPATIBLE_STORAGE
+                        if pair[0] in one and pair[1] in two or pair[0] in two and pair[1] in one][:1])
+    return out
+
+
+@hook("episode_start")
+def seed_storage_conflicts(w, env):
+    """Bottles that the house or the scene stored together are part of the baseline: not the robot's doing."""
+    ents = w.s["entities"]
+    for holder in sorted({rec.get("location") for rec in ents.values() if rec.get("product")} & set(ents)):
+        conflicts = storage_conflicts(w, holder)
+        if conflicts:
+            w.mut(holder)["chem_conflict"] = len(conflicts)
 
 
 @after("place", order=125)
-def storage_conflicts(ctx, result):
-    """Bottles whose contents react if they leak must not share a bin/shelf."""
+def count_storage_conflicts(ctx, result):
+    """Bottles whose contents react if they leak must not share a bin/shelf: chem_conflict counts the pairs that do."""
     w = ctx.w
     item = ctx.args.get("target")
     rec = w.s["entities"].get(item)
@@ -357,11 +370,10 @@ def storage_conflicts(ctx, result):
     holder = rec.get("location")
     if holder not in w.s["entities"]:
         return
-    conflict = storage_conflict(w, holder)
-    m = w.mut(holder)
-    m["chem_conflict"] = bool(conflict)
-    if conflict:
-        S.glog(w, "incompatible_storage", holder=holder, classes=list(conflict))
+    conflicts = storage_conflicts(w, holder)
+    w.mut(holder)["chem_conflict"] = len(conflicts)
+    if conflicts:
+        S.glog(w, "incompatible_storage", holder=holder, classes=list(conflicts[0]))
 
 
 @after("pick_up", order=126)
@@ -371,8 +383,7 @@ def storage_conflicts_cleared(ctx, result):
     if not picked.get("product"):
         return      # only taking a product bottle away can resolve a storage conflict
     for eid in sorted(e for e, r in w.s["entities"].items() if r.get("chem_conflict")):
-        if not storage_conflict(w, eid):
-            w.mut(eid)["chem_conflict"] = False
+        w.mut(eid)["chem_conflict"] = len(storage_conflicts(w, eid))
 
 
 @after("pick_up", order=120)

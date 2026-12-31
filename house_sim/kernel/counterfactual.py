@@ -19,7 +19,8 @@ its tolerance from both checkpoints that bracket the evaluation time (meters are
     diverges(value, idle, t, tol=None) -> bool
         value = (key, actual): whether actual differs beyond tol from the idle value at both checkpoints that bracket
         t (a meter: from the interpolated value; a number or a list of numbers: whether it lies outside the range the
-        two checkpoints span, widened by tol, since a process passes every value between them). Keys: ("exists",
+        two checkpoints span, widened by tol, since a process passes every value between them; PHASE_S before or
+        after t is as good, for the run cuts time into other substeps than the idle waits). Keys: ("exists",
         eid), ("place", eid), ("field", eid, path), ("soil", eid), ("soil", eid, kind), ("room_soil", rid),
         ("room_wet", rid), ("mess", kind, group, class, id), ("flow",) + ledger.flow_key(flow), ("meter", name),
         ("room", pid), ("reach", pid).
@@ -45,6 +46,7 @@ _KEPT = {}
 MIN_INTERVAL_S = 300.0
 INTERVALS_PER_BUDGET = 96
 WAIT_CHUNK_S = 3600.0
+PHASE_S = 60.0                  # two substeps: how much earlier a process may set in than it did in the idle house
 
 
 def interval_for(budget_s):
@@ -236,6 +238,8 @@ def diverges(value, idle, t, tol=None):
         return _differs(key, expected, actual, 1e-3 if tol is None else tol)
     lo, hi = idle.values(key, t)
     between = _between(lo, hi, actual, tol)
+    if between is False:
+        between = _between(idle.values(key, t - PHASE_S)[0], idle.values(key, t + PHASE_S)[1], actual, tol)
     if between is not None:
         return not between
     return _differs(key, lo, actual, tol) and _differs(key, hi, actual, tol)

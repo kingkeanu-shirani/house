@@ -50,6 +50,12 @@ def is_refuse(rec):
     return rec.get("gear_kind") == "disposable_gloves" and bool(rec.get("used"))
 
 
+@hook("carried_contamination")
+def carried_contamination(state, eid):
+    """{tag: level} of what eid leaves on a thing it touches, by its nature or by what is on it."""
+    return M.effective_contam(state, eid)
+
+
 @hook("episode_start")
 def mark_refuse(w, env):
     """Food refuse carries the kernel's waste flag from the baseline on (episode_start runs before the baseline)."""

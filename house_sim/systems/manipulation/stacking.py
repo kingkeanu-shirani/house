@@ -1054,6 +1054,20 @@ def _direct_supports(w, container, eid, level):
     return sorted(below)
 
 
+def _own_gap(ctx, container, eid, level):
+    """eid goes back to the place in the container (its shelf, where it has shelves) that the house or the spec had
+    packed it in, and nothing that came later stands on the floor there: it takes its own gap again. How furnished
+    contents lie is not recorded."""
+    w, start = ctx.w, (getattr(ctx.env, "_baseline", None) or {}).get("entities") or {}
+    shelved = w.ent(container).get("shelf_heights")
+
+    def packed_here(e):
+        was = start.get(e) or {}
+        return was.get("location") == container and (not shelved or (was.get("shelf") or 0) == shelf_level(w, e))
+    return packed_here(eid) and not any(
+        w.ent(c).get("pack_seq") is not None and not w.ent(c).get("pack_on") and not packed_here(c) for c in level)
+
+
 def register_packed(ctx, eid, container, orientation=None):
     """Packing physics for an item that just went into a container."""
     w = ctx.w
@@ -1072,7 +1086,9 @@ def register_packed(ctx, eid, container, orientation=None):
         m["pack_orientation"] = orientation
     m.pop("pack_on", None)
     z = 0.0
-    if layered:
+    if _own_gap(ctx, container, eid, level):
+        pass
+    elif layered:
         if inner and cap > 0:
             z = min(C.num(inner[2]), used_volume(w, container) * 1e-3 / max(0.01, floor_area) - C.num(rec.get("volume_l"), 0.5) * 1e-3 / max(0.01, floor_area))
             z = max(0.0, z)

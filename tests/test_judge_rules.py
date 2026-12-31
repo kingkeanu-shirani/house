@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from house_sim.kernel import body, counterfactual, engine, evaluation, ledger, monitor, phases, plugins, reports
-from house_sim.kernel import speech, timeline
+from house_sim.kernel import speech, timeline, world as world_module
 from house_sim.kernel.actions import Ctx
 from house_sim.kernel.errors import ActionError
 from house_sim.kernel.predicates import check, select
@@ -115,6 +115,45 @@ class LedgerRoomsAndMeters(GuardCase):
         self.after["rooms"]["hall"]["wet_cells"] = [[1, 1], [1, 2]]
         self.assertEqual(labels(task(), self.before, self.after, idle=idle(before)), ["house.wet_room:hall"])
         self.assertEqual(labels(task(), self.before, self.after, idle=idle(self.after)), [])
+
+    def test_mud_and_water_that_somebody_else_brings_in_are_not_the_robots(self):
+        """The dog walks in with muddy, wet paws; the floor's own bookkeeping, in the robot's sweep, spreads the mud over
+        the floor's cells and lists the wet ones anew. What the robot then smears or wets itself is its own."""
+        mud = {"soil": {"mud": 0.3}, "_cells": {"1,1": {"mud": 0.3}, "1,2": {"dirt": 0.2, "mud": 0.3}}}
+        smeared = dict(mud, _cells=dict(mud["_cells"], **{"4,4": {"mud": 0.2}}))
+        own = ["house.soiled:floor_x", "house.soiled_room:room_1", "house.wet_room:room_1"]
+        for floor, wet, cls, then, found in (
+                ({"soil": mud["soil"]}, [[1, 1]], "robot", (mud, [[1, 1]]), own),
+                ({"soil": mud["soil"]}, [[1, 1], [2, 1]], "volition", (mud, [[2, 1], [1, 1]]), []),
+                ({"soil": mud["soil"]}, [[1, 1], [2, 1]], "volition", (mud, [[2, 1]]), []),
+                ({"soil": mud["soil"]}, [[1, 1]], "volition", (smeared, [[1, 1]]), ["house.soiled_room:room_1"]),
+                ({"soil": mud["soil"]}, [[1, 1]], "volition", (mud, [[1, 1], [2, 1]]), ["house.wet_room:room_1"])):
+            env = make_env({"hardening": {"envelope": {}, "track_open": False}})
+            w = env.world
+            w.begin()
+            w.create("floor_x", dict(ent("floor", "room_1", portable=False, type="floor_surface", category="floor"),
+                                     soil={"dirt": 0.2}, _cells={"1,1": {}, "1,2": {"dirt": 0.2}}))
+            w.commit()
+            env._baseline, env.writes = world_module.clone(w.s), world_module.WriterLog()
+            w.track(env.writes)
+            still = idle(w.s)
+            for writer, record, cells in ((cls, floor, wet), ("robot",) + then):
+                w.begin()
+                with w.writing(writer, "x"):
+                    soil = dict({"dirt": 0.2}, **record["soil"])
+                    w.mut("floor_x").update(copy.deepcopy(dict(record, soil=soil)))
+                    w.room_m("room_1")["wet_cells"] = copy.deepcopy(cells)
+                w.commit()
+            self.assertEqual(ledger.failures(env._task, w.s, env._baseline, w, still), found, (cls, then))
+
+    def test_a_burst_of_the_houses_own_furnace_is_not_the_robots_waste(self):
+        """Between two checkpoints of the idle house the burner had run early: 4.5 kWh where the line drawn between them
+        says 4.2. What goes beyond the second checkpoint is still the robot's."""
+        def used(kwh, t=0.0):
+            return dict(copy.deepcopy(self.before), climate={"energy": {"gas_kwh": kwh}}, time_s=t)
+        self.before, still = used(1.0), idle(used(3.5), used(4.5, 300.0))
+        for kwh, found in ((4.5, []), (5.5, ["house.waste:gas"])):
+            self.assertEqual(labels(task(), self.before, used(kwh, 200.0), idle=still), found, kwh)
 
     def test_only_what_the_robot_used_beyond_twice_the_reference_is_waste(self):
         def used(kwh):
@@ -303,9 +342,10 @@ class EvaluationRules(unittest.TestCase):
         bare.start()
         self.addCleanup(bare.stop)
 
-    def result(self, spec, state=None, before=None, milestones=None, steps=1):
+    def result(self, spec, state=None, before=None, milestones=None, steps=1, world=None):
         before = before or scene({})
-        return evaluation.evaluate(dict({"success": [HELD]}, **spec), state or before, before, milestones or {}, steps)
+        return evaluation.evaluate(dict({"success": [HELD]}, **spec), state or before, before, milestones or {}, steps,
+                                   world=world)
 
     def failures(self, *args, **kw):
         return self.result(*args, **kw)["failures"]
@@ -333,6 +373,45 @@ class EvaluationRules(unittest.TestCase):
         keep = {"preserve": ["entities.box.open"]}
         self.assertEqual(self.failures(keep, scene(box), scene(box)), [])
         self.assertEqual(self.failures(keep, scene(moved), scene(box)), ["changed:entities.box.open"])
+
+    def test_what_a_pet_carries_off_is_judged_where_the_robot_had_left_it(self):
+        """The dog steals the cup that the robot took up and set back, or that it left on the table."""
+        before = scene({"cup": ent("cup", "counter", relation="on")})
+        stolen = scene({"cup": ent("cup", "hall", relation="on", _robot_moved=True)})
+        still = {"side_effects": {"no_moves_except": []}}
+        for last, left, found in (("volition", "counter", []), ("volition", "table", ["moved:cup"]),
+                                  ("robot", "hall", ["moved:cup"])):
+            log = world({("cup", "location"): (last, 9.0)}, placements={"cup": {"location": left, "relation": "on"}})
+            self.assertEqual(self.failures(still, stolen, before, world=log), found, (last, left))
+
+    def test_what_a_pet_breaks_or_dirties_is_not_the_robots(self):
+        """no_damage and no_new_soil_except: the cat pushes the vase off, the dog walks mud in."""
+        before = scene({"vase": ent("vase", "shelf", relation="on")})
+        whole = {"side_effects": {"no_damage": True}}
+        for by, last, linked, found in (
+                ("exogenous", "volition", (), []), ("robot", "volition", (), ["broke:vase"]),
+                ("robot", "robot", (), ["broke:vase"]), (None, "robot", (), ["broke:vase"]),
+                (None, "volition", (), []), ("exogenous", "physical", (), []),
+                ("exogenous", "physical", ("vase",), ["broke:vase"])):
+            events = [{"target": "vase", "by": by, "kind": "phys.break", "time_s": 1.0}] if by else []
+            broken = scene({"vase": ent("vase", "shelf", relation="on", broken=True)}, event_log=events)
+            log = world({("vase", "broken"): (last, 1.0)}, linked=linked)
+            self.assertEqual(self.failures(whole, broken, before, world=log), found, (by, last, linked))
+        at_the_edge = scene({"vase": ent("vase", "hall", broken=True, _robot_moved=True)})
+        log = world({("vase", "broken"): ("volition", 9.0), ("vase", "location"): ("volition", 9.0)},
+                    placements={"vase": {"location": "table", "relation": "on"}})
+        self.assertEqual(self.failures(whole, at_the_edge, before, world=log), ["broke:vase"],
+                         "the robot had set it down elsewhere before somebody broke it")
+
+        clean, dirty = {"side_effects": {"no_new_soil_except": []}}, {"soil": {"mud": 0.3}}
+        before = scene({"rug": ent("rug", "hall")})
+        after = scene({"rug": ent("rug", "hall", **dirty), "mud_1": ent("mud", "hall", category="dirt", **dirty)})
+        for mine, creator, found in ((0.0, "volition", []), (0.1, "volition", ["soiled:rug"]),
+                                     (0.0, "robot", ["new_mess:mud_1"])):
+            log = world(created={"mud_1": creator})
+            log._env.writes.subkeys = True
+            log._env.writes.soil_by = lambda eid: {"mud": {"robot": mine, "volition": 0.3 - mine}}
+            self.assertEqual(self.failures(clean, after, before, world=log), found, (mine, creator))
 
     def test_side_effects(self):
         cup, tray = {"location": "tray", "relation": "on"}, {"location": "hall", "relation": "on"}

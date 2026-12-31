@@ -183,6 +183,11 @@ def _amount(value):
     return float(value) if isinstance(value, (int, float)) else 0.0
 
 
+def cell_key(cell):
+    """"c,r" of a floor cell [c, r]."""
+    return ",".join(map(str, cell)) if isinstance(cell, (list, tuple)) else str(cell)
+
+
 def _record_key(rid):
     """A writer-log record id ("mug_1", "connections:door_1", ...) -> the journal key (kind, name)."""
     head, sep, rest = rid.partition(":")
@@ -209,7 +214,8 @@ class WriterLog(Mapping):
 
     As a mapping: writes[(rid, field)] -> (class, name, t), the last writer of that field; rid is an entity id or
     "rooms:<id>", "people:<id>", "pets:<id>", "connections:<id>"; field is a top-level field, "<field>.<sub-key>" for
-    each changed key of an entity's dict field (one level; not of "_" fields), "$exists" for a creation or destruction,
+    each changed key of an entity's dict field (one level; not of "_" fields), "wet_cells.<c>,<r>" for each cell that a
+    write added to a room's wet_cells (the list is written anew as it dries), "$exists" for a creation or destruction,
     None for a top-level section ("section:<name>"). class is one of WRITER_CLASSES; name the action, system,
     "event:<kind>", "order:<action>", "physics.settle", ...; t the simulated time of the writer's last write in that
     frame (a long wait is one frame: t is then the time of its writer's last touch of the record).
@@ -778,6 +784,10 @@ class World:
             fields.sort()
         for field in fields:
             pend.append(("w", rid, field, wr[0], wr[1], t, causes))
+            if field == "wet_cells" and kind == "rooms":
+                had = set() if before is MISSING else set(map(cell_key, before.get(field) or ()))
+                pend.extend(("w", rid, "wet_cells." + cell, wr[0], wr[1], t, causes)
+                            for cell in map(cell_key, after.get(field) or ()) if cell not in had)
             if kind != "entities" or field.startswith("_"):
                 continue
             old = {} if before is MISSING else before.get(field)

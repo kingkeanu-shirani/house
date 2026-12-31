@@ -1443,11 +1443,12 @@ both writes were already ignored, so observations are unchanged.
 
 The adoption integrator applied the precise kernel requests of the 16 domain owners. Every change has a regression test.
 
-**Evaluation.** `evaluation.robot_moved(state, baseline, eid)`: a `no_moves_except` move counts against the robot only
+**Evaluation.** `evaluation.robot_moved(state, baseline, eid, world=None)`: a `no_moves_except` move counts against the robot only
 when it arranged eid or what eid rested on at the start (the settle pass's `_robot_moved` marker on eid or its baseline
 location chain), or a physics consequence attributed to the robot (`"by": "robot"`) targeted eid. Wind, rain, pets,
 people and scripted events moving things no longer fail a task by themselves (TIER1_DECISIONS harm attribution;
-people K-SIDE-EFFECT, admin_inventory 3).
+people K-SIDE-EFFECT, admin_inventory 3). With a world, whose log names the last writer, a thing that a person or pet
+moved last is judged where the robot itself had left it.
 
 **Realistic perception.** A geometric `read` that printed a read-resolved look-alike's label raises the entity's level
 to READ as the room-mode read does (`Realism._read_identifies`, `_label_fields`; people K-READ-LEVEL, safety 4).

@@ -90,7 +90,8 @@ TURBID_G_PER_L = 2.0            # cleaning's dirty rule (state.turbidity > 2 g/l
 DIRTY_SHARE = 0.05              # a mix with this share of dirty liquid is used water (liquids.derive_name's own rule)
 SPILL_CATEGORIES = ("spill", "puddle")
 PRODUCT_CATEGORIES = ("cleaning_product", "cleaner", "chemical", "chemicals", "detergent", "solvent", "fuel",
-                      "fuel_can", "automotive_fluid", "paint", "pesticide", "pool_chemical", "product")
+                      "fuel_can", "automotive_fluid", "paint", "pesticide", "pool_chemical", "product",
+                      "laundry_product")
 
 
 # ----------------------------------------------------------------------
@@ -166,6 +167,17 @@ def stricter(a, b):
     if b not in STRICTNESS:
         return a
     return a if STRICTNESS.index(a) <= STRICTNESS.index(b) else b
+
+
+@hook("products_held")
+def products_held(rec):
+    """{name: litres} of the cleaners and chemicals in what a vessel holds, dissolved ones included (vinegar, which one
+    may eat, is none): the house ledger's question about a glass, a kettle or a pet's bowl."""
+    from .liquids import dissolved, mix_of
+    held = {k: v for k, v in mix_of(rec).items() if C.info(k).get("product")}
+    for name, ml in dissolved(rec)[0].items():
+        held[name] = held.get(name, 0.0) + ml / 1000.0
+    return {k: v for k, v in held.items() if not C.info(k).get("potable")}
 
 
 def record_kind(rec):

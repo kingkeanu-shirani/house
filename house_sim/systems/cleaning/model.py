@@ -185,6 +185,7 @@ PRODUCTS = {
     "water": {"label": "Water.", "classes": {}, "wet_s": 600, "rinse": False, "fumes": 0.0},
     "distilled_water": {"label": "Distilled water.", "classes": {}, "wet_s": 300, "rinse": False, "fumes": 0.0, "screen_safe": True},
 }
+EDIBLE = ("baking_soda", "cooking_oil", "vinegar")        # products that do food and its dishes no harm
 DISINFECTANTS = sorted(k for k, v in PRODUCTS.items() if v.get("kill_s"))
 
 # Chemicals that must never meet (toxic gas or corrosive vapour). Order-free pairs of classes.

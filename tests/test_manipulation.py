@@ -1192,6 +1192,45 @@ class PackTests(unittest.TestCase):
         ok(self, e.step("unpack", "box"))
         self.assertEqual(ent(e, "glass")["location"], "robot")
 
+    def test_what_came_out_of_a_shut_drawer_or_pack_fits_in_it_again(self):
+        for portable in (False, True):               # a kitchen drawer, a pack of paper rolls
+            m = Mini()
+            m.add("store", "moving_box_medium", "living", pos=[2, 2], open=True, portable=portable,
+                  inner_size_m=[0.4, 0.3, 0.12], capacity_l=14.4)
+            for eid in ("a", "b", "c", "new"):
+                m.add(eid, "generic_item", "living" if eid == "new" else "store", label="tin " + eid, mass_kg=0.2,
+                      size_m=[0.2, 0.2, 0.1], volume_l=3.0)
+            e = m.env(pos=(1, 2))
+            e.step("crouch")
+            ok(self, e.step("close", "store"))
+            ok(self, e.step("open", "store"))
+            ok(self, e.step("pick_up", "b"))
+            ok(self, e.step("place", "b", "store", relation="in"))
+            ok(self, e.step("close", "store"))
+            ok(self, e.step("open", "store"))
+            ok(self, e.step("pick_up", "new"))
+            ok(self, e.step("place", "new", "store", relation="in"))       # one more has no room beside them
+            self.assertFalse(e.step("close", "store")["ok"], portable)
+            for eid in ("new", "a", "b", "c"):
+                ok(self, e.step("pick_up", eid))
+                ok(self, e.step("place", eid, "living"))
+            for eid in ("new", "a", "b", "c"):                             # nor when it takes their place first
+                ok(self, e.step("pick_up", eid))
+                ok(self, e.step("place", eid, "store", relation="in"))
+            self.assertFalse(e.step("close", "store")["ok"], portable)
+
+    def test_a_thing_from_another_shelf_of_the_cupboard_has_no_gap_there(self):
+        m = Mini()
+        m.add("cab", "cabinet", "living", pos=[1, 1], open=True, shelf_heights=[0.0, 0.3], inner_size_m=[0.4, 0.3, 0.6])
+        for eid, shelf in (("pot", 0), ("bowl", 1)):
+            m.add(eid, "generic_item", "cab", shelf=shelf, label=eid, mass_kg=0.2, size_m=[0.25, 0.25, 0.1], volume_l=3.0)
+        e = m.env(pos=(1, 2))
+        e.step("crouch")
+        for shelf, below in ((0, None), (1, ["bowl"]), (0, None)):
+            ok(self, e.step("pick_up", "pot"))
+            ok(self, e.step("place", "pot", "cab", relation="in", shelf=shelf))
+            self.assertEqual(ent(e, "pot").get("pack_on"), below, shelf)
+
 
 class ArrangeAlignGoalTests(unittest.TestCase):
     def _shelf_task(self):

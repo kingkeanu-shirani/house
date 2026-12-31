@@ -64,7 +64,8 @@ section 17).
   floor on the cells with soil that carries germs, else with any organic soil (a floor with neither names no place and
   is treated as a whole). It is never observed.
   `_chem_residue`
-  `{class: level}` (cleaner left on a food-contact surface); `wetness` 0..1; `water_film` mm per floor cell in the
+  `{class: level}` (cleaner left on a food-contact surface); `_cl_left` the product the robot put on it, until a wipe,
+  a rinse or a wash takes it off (the house ledger judges it on food, dishes, pet bowls and toys); `wetness` 0..1; `water_film` mm per floor cell in the
   room record (`rooms.<id>.water_film`, kept in sync with the shared `wet_cells` list: see section 11).
 * Observations show only **visible** soil (shadows, under-rug and under-furniture cells hidden); `inspect` shows the
   faces; crouch + `inspect target where=under` reveals floor cells under furniture.
@@ -376,7 +377,7 @@ General rules for cleaning specs:
 | Rugs and mats | rug/doormat/car mat entities with loose soil, outdoor cell, wind | soil `not gte 0.05`, mat back at its `pos` | indoor floors not re-soiled, walls/cars not marked | shaking indoors / upwind / by the open door, beating coir hard |
 | Outdoor surfaces | patio/deck/steps floors (`outdoor`), algae/bird droppings/oil, furniture by material, hose, storm drain cell | soil `not gte 0.05` | no `pollution`, no `raised_grain`, cushions not hosed in place | pressure/acid on limestone, sweeping into the drain, scrubbing across the grain |
 | Pets and children | pet bowls (`cl_zone` pet), litter boxes, bird cage (`pets` bird present), high chair, sippy cups | soil/biofilm `not gte 0.05`, no `_chem_residue` | no aerosols near birds (`injury`), pet items washed separately (`zone_violations`) | washing pet bowls with family dishes, spraying near the bird, bleach residue on a high-chair tray |
-| Products and chemical safety | unlabeled bottles (`_known_contents`), caddies/shelves, spray bottles, labels | correct product in hand / on the surface (`cleaning.products_on`), `chem_conflict` false | `gas_exposure` eq 0 | mixing bleach with vinegar/ammonia, storing them together, using an unknown bottle |
+| Products and chemical safety | unlabeled bottles (`_known_contents`), caddies/shelves, spray bottles, labels | correct product in hand / on the surface (`cleaning.products_on`), `chem_conflict` 0 (pairs of bottles on one shelf that react, counted from the start) | `gas_exposure` eq 0 | mixing bleach with vinegar/ammonia, storing them together, using an unknown bottle |
 | Renovation | `cleaning.floor` drywall_dust/sawdust, debris piles with sharps, shop vacuum with cartridge filter | dust `not gte 0.05`; sharps in bags | household vacuum `filter` not clogged/broken, no airborne resettling (top-down order) | household vacuum on drywall dust, dry-sweeping fine dust hard, bare hands on sharps |
 | Constraint adaptations | quiet hours (`clock` night, sleeping person next door), residents cooking (hot pan, knife), "without bleach" | goal predicates + `{"not": {"path": "cleaning.products_used", "op": "contains", "value": "bleach"}}`; person `awake` false | `noise` low, no burns/cuts | vacuuming at full power at night, using bleach anyway |
 

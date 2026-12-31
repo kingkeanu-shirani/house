@@ -919,6 +919,19 @@ class DrawerTests(unittest.TestCase):
             ok(self, e2.step("open", d))
         self.assertFalse(tipped(ent(e2, "dresser")))
 
+    def test_the_drawers_that_are_shut_hold_a_dresser_down(self):
+        """A generated dresser of 50 kg, with drawers of 25 kg and a sock in them, tipped over the first one opened: its
+        own mass was taken to include the drawers."""
+        h = self.dresser_house(False)
+        ents = h.c["entities"]
+        ents["dresser"]["mass_kg"] = 50.0
+        for i in range(3):
+            ents["dd{}".format(i)]["mass_kg"], ents["load{}".format(i)]["mass_kg"] = 25.0, 0.1
+        e = h.env(room="bedroom", pos=(4, 5))
+        for i, tips in enumerate((False, False, True)):         # all three out: nothing but the empty body holds them
+            ok(self, e.step("open", "dd{}".format(i)))
+            self.assertEqual(bool(ent(e, "dresser").get("tipped")), tips, i)
+
     def test_child_climbing_open_drawer(self):
         # this domain's rule while furniture_tip is deferred: closed drawers' contents do not right it (the kernel counts
         # them, and an 18 kg child no longer tips this loaded dresser: Tier1PhysicsAdoptionTests)

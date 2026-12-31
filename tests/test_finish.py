@@ -451,6 +451,22 @@ class RunOnTests(unittest.TestCase):
                     self.assertGreater(result["end_time_s"], at)
                     self.assertEqual([f for f in result["failures"] if not f.startswith("house.")], failures)
 
+    def test_what_an_order_does_to_the_house_counts_after_the_time_budget_too(self):
+        """A schema 2 / 3 run passed; its own rule then turns on the stove, before or after the budget has run out."""
+        cfg = config()
+        cfg["entities"]["stove_1"] = make("generic_item", "kitchen", label="stove", switchable=True, on=False,
+                                          pos=[1, 1], portable=False)
+        for at in (600, 2000):
+            for harmful, failures in ((True, ["house.changed:stove_1.on"]), (False, [])):
+                with self.subTest(at=at, harmful=harmful):
+                    env = HouseEnv(copy.deepcopy(cfg), task(house_ledger={}), seed=0)
+                    carry_cup(self, env)
+                    ok(self, env, "watch", condition={"path": "time_s", "op": "gte", "value": at}, mode="auto",
+                       commands=[{"action": "switch_on" if harmful else "switch_off", "target": "stove_1"}])
+                    result = env.finish()
+                    self.assertGreater(result["end_time_s"], at)
+                    self.assertEqual((result["success"], result["failures"]), (not failures, failures))
+
     def test_a_repeating_order_is_waited_for_though_it_has_fired_before(self):
         """Its first firing was skipped by the guard, or ran before done and was put right: the next one counts."""
         later = {"path": "time_s", "op": "gte", "value": 900}

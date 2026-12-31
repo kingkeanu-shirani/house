@@ -454,6 +454,17 @@ class TestFloorContacts(unittest.TestCase):
         ok(self, step(env2, "walk_to", cell=[10, 4]))
         self.assertTrue(env2.world.s["entities"]["ornament"]["broken"])
 
+    def test_the_answer_says_that_the_robot_stepped_on_something_soft(self):
+        """A pet's bed is squashed and dirtied under the foot and stays where it is: before, no word said so."""
+        self.m.add("bed", "generic_item", "living", pos=[5, 4], label="pet bed", soft=True, mass_kg=2.0,
+                   size_m=[0.45, 0.45, 0.12])
+        for perception in ("oracle", "realistic"):
+            env = self.m.env(pos=(1, 4), perception=perception)
+            told = ok(self, step(env, "walk_to", cell=[10, 4]))["message"]
+            name = "bed" if perception == "oracle" else env.realism.handles.by_id["bed"]
+            self.assertIn("the robot stepped on " + name, told)
+            self.assertGreater(env.world.s["entities"]["bed"]["soil"]["dirt"], 0)
+
     def test_heavy_carton_is_not_shoved_along(self):
         # a flat-pack carton (light box, ~36 kg of panels inside) too big to step over: a careful robot stops in front of
         # it, a walking one trips over it; it never slides along the route

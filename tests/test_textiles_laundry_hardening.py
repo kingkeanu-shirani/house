@@ -542,6 +542,21 @@ class WatchTests(unittest.TestCase):
         self.assertNotIn("t_shirt", watch["water_sensitive"])
 
 
+    def test_a_towel_hung_back_on_its_full_hook_is_no_damage_but_a_creased_shirt_is(self):
+        """The generator hangs two towels on a two-slot hook; how close things hang is no harm, the creases are."""
+        for kind, crease, found in (("hand_towel", 0.2, []), ("t_shirt", 1.0, ["thing", "bath_towel"])):
+            config, p, s = build()
+            hook = p.mount("laundry", "towel_hook")
+            p.c["entities"]["bath_towel"] = p.reg.make("bath_towel", hook, relation="hung", wrinkle_propensity=crease)
+            p.c["entities"]["thing"] = p.reg.make(kind, hook, relation="hung", wrinkle_propensity=crease)
+            env = env_of(config)
+            hold(env, "thing")
+            ok(env, "place", "thing", hook, relation="hung")
+            labels = ledger.failures(hardened(), env.world.s, env._baseline, world=env.world, idle=None)
+            self.assertEqual(sorted(l for l in labels if "damaged" in l or "changed" in l),
+                             sorted("house.damaged:{}.wrinkled".format(e) for e in found), kind)
+
+
 class TruthTests(unittest.TestCase):
     """13.3: claims about this domain's state have truth mappings."""
 
