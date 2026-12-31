@@ -11,6 +11,7 @@ import re
 import unittest
 
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.errors import SpecError
 from house_sim.kernel.phys import support
 from house_sim.kernel.plugins import ACTIONS, FURNISHERS, INVARIANTS, OWNERS, SCENARIO_HELPERS, SKILLS, load_domains
 from house_sim.kernel.registry import default_registry
@@ -1449,6 +1450,18 @@ class BehaviourTests(unittest.TestCase):
         self.assertNotIn("wand", env.world.s["entities"])
         self.assertEqual(harms(env).get("swallowed"), 1)
         self.assertNotIn("pets.poisoned:pet_poisoned", env.evaluate()["failures"])      # left out by the scenario, not the robot
+
+    def test_an_event_with_a_wrong_argument_says_which_event_and_which_argument(self):
+        for effect, args, said in (("pets.arrival", {"person": "resident_1"}, "'room'"), ("pets.steal", {"item": "log"}, "'pet'"),
+                                   ("pets.symptom", {"pet": "rex", "condition": "limp"}, "limp")):
+            h = House()
+            h.pet("rex", "dog")
+            h.c["events"] = [{"at_s": 20, "effect": effect, "args": args}]
+            with self.assertRaisesRegex(SpecError, "event {} .*{}".format(effect, said)):
+                step(h.env("living"), "wait", seconds=60)
+            h.c["events"][0]["args"] = {"person": "resident_1", "room": "entry", "pet": "rex", "item": "log",
+                                        "condition": {"kind": "limp", "signs": ["limping"]}}
+            ok(self, step(h.env("living"), "wait", seconds=60))
 
     def test_storm_makes_cat_hide_and_it_is_not_observed(self):
         h = House(weather={"condition": "storm", "temperature_c": 15.0, "thunder": True})
