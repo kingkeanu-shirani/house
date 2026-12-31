@@ -58,6 +58,13 @@ def ensure_parts(record):
     return parts
 
 
+def _since_joined(record, own):
+    """What happened to a stack as a whole since its papers were put together: holes go through all of it, the rest is
+    what its own paper (the part own) did not bring along."""
+    return {k: record[k] for k in SHEET_MARKS + SHEET_STATE
+            if record.get(k) and (k == "punch_holes" or record[k] != own.get(k))}
+
+
 def on_work_surface(w, eid):
     rec = w.ent(eid)
     if rec.get("location") == "robot":
@@ -485,12 +492,13 @@ def collate(ctx):
         require(not w.children(eid) or all(w.ent(c).get("relation") == "attached" for c in w.children(eid)), "Empty it first", "precondition")
     require(ctx.holding(a) or on_work_surface(w, a), "Hold or reach the first stack", "precondition")
     mb = w.mut(b)
-    ensure_parts(mb)
     ma = w.mut(a)
-    ensure_parts(ma)
-    parts = dict(mb.get("parts", {}))
-    for key, meta in ma.get("parts", {}).items():
-        parts.setdefault(key, meta)
+    parts = {}
+    for stack in (mb, ma):
+        own = ensure_parts(stack).get(stack.get("doc_key")) or {}
+        since = {k: v for k, v in _since_joined(stack, own).items() if k in SHEET_MARKS}
+        for key, meta in stack["parts"].items():
+            parts.setdefault(key, dict(meta, **since))
     mb["parts"] = parts
     if ctx.args.get("position") == "underneath":
         mb["sheets"] = sheets_of(mb) + sheets_of(ma)
@@ -556,9 +564,7 @@ def sort_pages(ctx):
         refresh_paper(m)
         return "Only one document in the stack"
     own = doc.get("doc_key") if doc.get("doc_key") in keys else keys[0]
-    # holes go through the whole stack, and so does what happened to it since the papers were put together
-    marks = {k: doc[k] for k in SHEET_MARKS + SHEET_STATE
-             if doc.get(k) and (k == "punch_holes" or doc[k] != parts.get(own, {}).get(k))}
+    marks = _since_joined(doc, parts.get(own, {}))
     created = []
     merged = admin_facts(w).get("merged") or {}
     inside = [eid for eid in sorted(merged) if merged_into(w.s, eid) == doc_id]

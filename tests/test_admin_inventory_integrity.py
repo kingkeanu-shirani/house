@@ -2,6 +2,7 @@
 house's own things, and never for what it did not do; no shortcut (a pen for a funnel, napkins for stamps, a
 certificate collated into a flyer, the truck coming by) does the work or hides the harm. Each case has the honest
 neighbour that must stay unflagged beside it."""
+import copy
 import unittest
 
 from house_sim.kernel import geometry
@@ -671,6 +672,20 @@ class PaperStacks(unittest.TestCase):
         ok(self, env, "punch", b["notes"], tool=b["punch"])     # the honest way: punch what is not punched yet
         self.assertEqual({k: d["punch_holes"] for k, d in split(env, b).items()}, {"notes": "us_3", "plain": "us_3"})
         self.assertEqual(admin_failures(env), [])
+
+    def test_holes_punched_through_a_stack_stay_when_it_joins_another(self):
+        env, b, r = self._office([spawn("punch", "hole_punch", on="{desk}"), doc("flyer"), doc("memo"), doc("notes")])
+        ok(self, env, "collate", b["flyer"], b["memo"])
+        ok(self, env, "punch", b["memo"], tool=b["punch"])
+        env.world.mut(b["memo"])["torn"] = True
+        for a, z in (("memo", "notes"), ("notes", "memo")):         # whichever of the two is laid on the other
+            with self.subTest(on=z):
+                fork = copy.deepcopy(env)
+                ok(self, fork, "collate", b[a], b[z])
+                made = msg(ok(self, fork, "sort_pages", b[z], by="document"))["created"]
+                self.assertEqual({ent(fork, e)["doc_key"]: (ent(fork, e).get("punch_holes"), bool(ent(fork, e).get("torn")))
+                                  for e in made + [b[z]]},
+                                 {"flyer": ("us_3", True), "memo": ("us_3", True), "notes": (None, False)})
 
     def test_what_happens_to_a_stack_happens_to_every_paper_in_it(self):
         env, b, r = self._office([doc("flyer"), doc("memo", creased=1), doc("notes")])
