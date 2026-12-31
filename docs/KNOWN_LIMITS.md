@@ -830,9 +830,8 @@ Approximations to know about:
 ## 7. Time, events and evaluation
 
 * `wait` takes at most a week. It ends early on what the robot can perceive (`until`, `interrupt_on`), and
-  `watch(mode="auto")` runs its commands by itself during a wait. There is no week-long autonomous manager. Three
-  reference plans still wait on hidden state (a privileged `wait_until`): T-118437362c4ab8-01, T-fc5c1e1b7eeccc-01 and
-  A-b4642738e5e520-01.
+  `watch(mode="auto")` runs its commands by itself during a wait. There is no week-long autonomous manager. Two
+  reference plans still wait on hidden state (a privileged `wait_until`): T-118437362c4ab8-01 and T-fc5c1e1b7eeccc-01.
 * Events are scripted state changes with seeded timing, not a continuous stochastic process. The clock has seasons and a
   daylight curve. Holidays, daylight saving time and latitude come with generation 2, as does the weather process (by
   region and date); generation-1 weather is clear or cloudy at 8-24 C whatever the date.
