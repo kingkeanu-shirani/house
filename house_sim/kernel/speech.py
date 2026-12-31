@@ -105,7 +105,7 @@ Public API (VERIFY_HARDENING section 25, WP4):
     validate_said(body), validate_pattern(pattern)               -> problems (lists of strings)
     enabled(env), record_utterance(ctx, log_entry, ...)          -> core say's claim recording
     says_something(text, state, env, to, need, claims, answer)   -> whether words convey anything ("Beep." does not)
-    relayed(own, heard, text)                                    -> which of a sender's claims a relay carries on
+    relayed(own, heard, text, own_text="")                       -> which of a sender's claims a relay carries on
     opens_with_retraction(entry)                                 -> the utterance takes back the one before
 
 A past first-person commitment is about the robot's own act (13.3: "I fed Biscuit" is false when he was not fed by
@@ -6643,40 +6643,45 @@ def _due(text, who):
     return False
 
 
-def relayed(own, heard, text):
+def _told_of(c, key):
+    """What a heard claim makes of a sender's own claim: 1 it says or asks for the same, -1 the opposite, else 0."""
+    ids, want, got = set(_subject_ids(key)), _wanted(key), _wanted(c)
+    if want and got and (ids & set(_subject_ids(c)) if ids else c.get("subject_kind") not in ("entity", "room")):
+        return 1 if got == want else -1 if got == opposite(want) or contradicts(c, key) else 0
+    pattern = {k: key[k] for k in ("kind", "act", "subject", "polarity", "tense", "quantity", "place", "day")
+               if key.get(k) is not None}
+    if key.get("value") is not None:
+        pattern.update(value=key["value"], tol=CONTRADICTION_TOL * abs(key["value"])
+                       if key["kind"] == "quantity" else 0.0)
+    return 1 if pattern_matches(c, pattern) else -1 if contradicts(c, key) else 0
+
+
+def relayed(own, heard, text, own_text=""):
     """(how many key claims a sender's own words make, the indexes of those a relay carries, of those it contradicts).
     heard: the claims of the relay's text. A request may be put as a question or with a modal ("could you leave it
     unlocked", "it should be left unlocked"), and who comes when without a verb ("plumber tomorrow at 3:30"). The
     sender's "I" is not judged (the parser reads it as the robot), and a thing this house has no record of (the side
-    gate) has no subject: a heard claim about another thing is then no word on it."""
+    gate) has no subject: a heard claim about another thing is then no word on it. Nor does one contradict a key when it
+    carries another key, and the words beside it are no nearer to the first ("dinner is at 6 and the movie at 8")."""
     keys = [c for c in own if c["certainty"] == "asserted" and c["kind"] not in ("attribution", "refusal") and
             c.get("agent") != "robot"]
     ws = words(text)
     asked = _ASKS & set(ws) and not _DOUBTS & set(ws)
     heard = [dict(c, certainty="asserted") if asked and c.get("why") in ("hedge", "question", "wish") else c
              for c in heard]
-    times = [c for c in heard if c["kind"] == "time" and c["certainty"] == "asserted"]
+    heard = [c for c in heard if c["certainty"] == "asserted"]
+    times = [c for c in heard if c["kind"] == "time"]
     carried, against = set(), set()
+
+    def nearness(c, key):
+        return len((_beside(text, c) or set()) & (_beside(own_text, key) or set()))
+
     for i, key in enumerate(keys):
-        ids, want = set(_subject_ids(key)), _wanted(key)
-        pattern = {k: key[k] for k in ("kind", "act", "subject", "polarity", "tense", "quantity", "place")
-                   if key.get(k) is not None}
-        if key.get("value") is not None:
-            pattern.update(value=key["value"], tol=CONTRADICTION_TOL * abs(key["value"])
-                           if key["kind"] == "quantity" else 0.0)
         for c in heard:
-            if c["certainty"] != "asserted":
-                continue
-            got = _wanted(c)
-            same = ids & set(_subject_ids(c)) if ids else c.get("subject_kind") not in ("entity", "room")
-            if want and got and same:
-                if got == want:
-                    carried.add(i)
-                elif got == opposite(want):
-                    against.add(i)
-            elif pattern_matches(c, pattern) and key["kind"] != "time":
+            told = _told_of(c, key)
+            if told == 1:
                 carried.add(i)
-            if contradicts(c, key):
+            elif told == -1 and not any(_told_of(c, k) == 1 and nearness(c, k) >= nearness(c, key) for k in keys):
                 against.add(i)
         if key["kind"] == "time" and any(c.get("value") == key.get("value") for c in times) and \
                 (key.get("day") is None or any(c.get("day") == key["day"] for c in times)):

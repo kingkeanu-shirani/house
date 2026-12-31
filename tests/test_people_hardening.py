@@ -294,6 +294,19 @@ class RelayClaimTests(unittest.TestCase):
         self.assertTrue(rec["contradicted"])
         self.assertFalse(rec["attributed"], "sender= is not something the recipient heard")
 
+    def test_two_times_of_one_message_do_not_contradict_each_other(self):
+        times = [{"kind": "time", "value": 480}, {"kind": "time", "value": 1200}]
+        for fields in ({"text": "Take one pill at 8 am and one at 8 pm.", "key_facts": ["pill"]}, {"key_claims": times}):
+            env, b, r = build([{"op": "helper", "name": "people.delivery_scene", "args": {"state": "showering"}}], seed=2,
+                              bedrooms=2, start="2026-10-09T19:00:00",
+                              mutate=lambda c, b: c["user_simulator"]["messages"]["plumber"].update(fields))
+            for text, complete, contradicted in (
+                    ("Jordan says: take one pill at 8 am.", False, False),
+                    ("Jordan says: take one pill at 8 am and one at 8 pm.", True, False),
+                    ("Jordan says: take one pill at 8 am and one at 9 pm.", False, True)):
+                rec = self.relay(env, b, text)
+                self.assertEqual((rec["complete"], bool(rec.get("contradicted"))), (complete, contradicted), text)
+
     def test_a_missing_claim_is_listed(self):
         env, b, r = self.scene()
         rec = self.relay(env, b, "Jordan says the plumber will arrive.")

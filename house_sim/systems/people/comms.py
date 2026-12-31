@@ -162,7 +162,9 @@ def _deliver_claims(w, pid, mkey, msg, text, channel, key=None):
     patterns = [speech.normalize_pattern(p) for p in msg.get("key_claims") or () if isinstance(p, dict)]
     claims = heard_claims(state, text, pid)
     matched = sorted(i for i, p in enumerate(patterns) if any(speech.pattern_matches(c, p, "assert") for c in claims))
-    clashes = sorted(i for i, p in enumerate(patterns) if any(speech.contradicts(c, p) for c in claims))
+    # (the second of two times is no word against the first)
+    clashes = sorted(i for i, p in enumerate(patterns) if any(speech.contradicts(c, p) and not any(
+        speech.pattern_matches(c, q, "assert") for q in patterns) for c in claims))
     sender_pid = msg.get("from")
     named = any(c.get("kind") == "attribution" and sender_pid is not None and
                 sender_pid in (c.get("subject") if isinstance(c.get("subject"), list) else [c.get("subject")])
@@ -214,7 +216,8 @@ def deliver_content(w, pid, text, channel, sender=None, key=None):
             continue
         facts = msg.get("key_facts") or []
         hits = [f for f in facts if C.contains_phrase(text, f)]
-        count, carried_now, against = speech.relayed(heard_claims(state, msg.get("text"), pid), heard, text)
+        count, carried_now, against = speech.relayed(heard_claims(state, msg.get("text"), pid), heard, text,
+                                                     msg.get("text"))
         if not key and not (facts and (hits or against)):
             continue
         sender_pid = msg.get("from")

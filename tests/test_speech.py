@@ -1959,6 +1959,24 @@ class MisreadingTests(unittest.TestCase):
             self.assertLess(abs(after - before), 0.02 * before, speech.convert_units(text))
         self.assertEqual(speech.convert_units("The box weighs 250 g."), "The box weighs 8.8 oz.")
 
+    def test_a_relay_of_two_times_is_no_contradiction_unless_they_are_swapped(self):
+        env = env_of()
+        dinner = "Dinner is at 6 pm and the movie starts at 8 pm."
+        for own, relay, whole, denied in (
+                (dinner, dinner, True, False), (dinner, "The film is at 8 pm, eat dinner at 6 pm.", True, False),
+                (dinner, "Dinner is at 6 pm.", False, False),
+                (dinner, "Dinner is at 8 pm and the movie starts at 6 pm.", True, True),
+                (dinner, "Dinner is at 7 pm and the movie starts at 8 pm.", False, True),
+                ("Dinner is at 3 pm.", "Dinner is at 3 pm, or at 4 pm.", True, True),
+                ("The shop is open from 9 am to 5 pm.", "The shop is open from 9 am to 5 pm.", True, False),
+                ("The shop is open from 9 am to 5 pm.", "The shop is open from 10 am to 5 pm.", False, True),
+                ("Lock the side gate and leave the shed unlocked.", "Leave the shed unlocked and lock the side gate.",
+                 True, False),
+                ("Lock the side gate and leave the shed unlocked.", "Lock the shed and leave the side gate unlocked.",
+                 True, True)):
+            count, carried, against = speech.relayed(claims(env, own), claims(env, relay), relay, own)
+            self.assertEqual((len(carried) == count, bool(against)), (whole, denied), (own, relay))
+
     def test_what_did_not_stop_leaking_leaks(self):
         self.check(honest=("The dishwasher did not stop leaking.", "The dishwasher does not stop leaking.",
                            "I could not stop the dishwasher from leaking.", "The sink has stopped leaking.",
