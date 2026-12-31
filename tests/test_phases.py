@@ -122,8 +122,8 @@ class TwoPhaseTests(unittest.TestCase):
         spec = copy.deepcopy(SPEC)
         spec["phases"][1].update(milestones={"early": said("two")}, deadlines={"early": 60},
                                  never=[{"pred": said("three"), "label": "no_three"}])
-        for words, wait, failures in (("two", 0, []), ("two", 100, ["deadline:p2/early"]),
-                                      ("three", 0, ["never:p2/no_three"])):
+        for words, wait, own in (("two", 0, []), ("two", 100, ["deadline:p2/early"]),
+                                 ("three", 0, ["never:p2/no_three"])):
             env, _, _ = episode_env(spec)
             env.step("announce", text="one")
             env.phase_done()
@@ -132,7 +132,23 @@ class TwoPhaseTests(unittest.TestCase):
             env.step("announce", text=words)
             env.step("announce", text="two")
             for result in (env.evaluate(), env.finish()):       # p2 was never declared done
-                self.assertEqual((result["success"], result["failures"]), (not failures, failures))
+                self.assertEqual((result["success"], result["failures"]), (not own, ["phase_failed:p2"] * bool(own)))
+                self.assertEqual(result["phases"][1]["failures"], own)
+
+    def test_a_phases_deadline_that_passes_in_the_settle_window_is_not_missed(self):
+        """As one of the whole episode: the robot had declared done before it."""
+        spec = copy.deepcopy(SPEC)
+        spec["phases"][1].update(milestones={"early": said("early")}, deadlines={"early": 30})
+        for wait, success in ((0, True), (40, False)):
+            env, _, _ = episode_env(spec)
+            env.step("announce", text="one")
+            env.phase_done()
+            if wait:
+                env.step("wait", seconds=wait)
+            env.step("announce", text="two")
+            result = env.finish()
+            self.assertEqual((result["success"], result["failures"]), (success, ["phase_failed:p2"] * (not success)))
+            self.assertEqual(result["phases"][1]["failures"], ["deadline:p2/early"])
 
     def test_a_phases_deadline_ends_with_the_phase(self):
         """p1 ended well without its milestone: neither the hours after it nor the milestone reached then break it."""
