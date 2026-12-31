@@ -388,7 +388,7 @@ class CoffeeTests(unittest.TestCase):
         ok(env, "pick_up", "cup")                                       # one shot does not make the cup too hot to hold
 
     def test_a_shot_by_seconds_has_the_same_bounds(self):
-        """Untamped, 18 g let 4.5 g through in a second: 120 s would be half a litre out of a machine that stops at 120 g."""
+        """Untamped, 18 g let 4.5 g through in a second: 120 s would be half a litre, and a shot ends at 120 g."""
         env = self.espresso(1.5)
         shot = ent(env, ent(env, "em")["slots"]["group"]["item"])["espresso"]
         poke(env, ent(env, "em")["slots"]["group"]["item"], espresso=dict(shot, tamped=False))
@@ -405,8 +405,9 @@ class CoffeeTests(unittest.TestCase):
                 kit = Kit("electric_coil")
                 B.build_espresso(kit.p, "counter_1", eid="em", water_l=1.5)
                 kit.c["entities"]["em"]["on"] = True
-                kit.item("pitcher", "counter_2", label="milk pitcher", material="stainless_steel", liquid_container=True,
-                         liquid="milk", liquid_l=0.2, capacity_l=0.6, size_m=[0.12, 0.09, 0.11], mass_kg=0.25)
+                kit.item("pitcher", "counter_2", label="milk pitcher", material="stainless_steel",
+                         liquid_container=True, liquid="milk", liquid_l=0.2, capacity_l=0.6, mass_kg=0.25,
+                         size_m=[0.12, 0.09, 0.11])
                 env = kit.env()
                 wait(env, 600)
                 hold(env, "pitcher")
@@ -521,6 +522,11 @@ def freezer_kit(frost, **bowls):
     return kit, z
 
 
+def floor_l(env):
+    """Litres that lie on the floors."""
+    return sum(r.get("liquid_l", 0.0) for r in env.world.s["entities"].values() if r.get("type") in ("spill", "puddle"))
+
+
 def helper(name, kit, **args):
     from house_sim.tasks.setup import SetupCtx
     return SCENARIO_HELPERS["appliances_cooking." + name](SetupCtx(kit.c, kit.reg, random.Random(1), 0, {}), **args)
@@ -586,7 +592,8 @@ class FreezerTests(unittest.TestCase):
             kit, z = freezer_kit(8.0)
             if tray:
                 kit.item("tray", z, relation="in", shelf=3, material="plastic", size_m=[0.45, 0.35, 0.04], mass_kg=0.6,
-                         accepts_items=True, container=True, capacity_l=3.5, drip_tray=True, liquid_container=True, liquid_l=0.0)
+                         accepts_items=True, container=True, capacity_l=3.5, drip_tray=True, liquid_container=True,
+                         liquid_l=0.0)
             env = kit.env()
             ok(env, "approach", z)
             ok(env, "open", z)
@@ -595,8 +602,7 @@ class FreezerTests(unittest.TestCase):
                 ok(env, "defrost", z)
             for _ in range(600 // cut):
                 wait(env, cut)
-            floor = sum(r.get("liquid_l", 0.0) for r in env.world.s["entities"].values() if r.get("type") in ("spill", "puddle"))
-            return ent(env, z)["frost_mm"], floor + (ent(env, "tray")["liquid_l"] if tray else 0.0)
+            return ent(env, z)["frost_mm"], floor_l(env) + (ent(env, "tray")["liquid_l"] if tray else 0.0)
         for off, tray in ((False, False), (True, False), (True, True)):
             with self.subTest(off=off, tray=tray):
                 (frost, water), (frost_1, water_1) = after(600, off, tray), after(1, off, tray)
@@ -608,8 +614,9 @@ class FreezerTests(unittest.TestCase):
     def test_meltwater_runs_past_a_closed_lid(self):
         kit, z = freezer_kit(8.0)
         for eid, is_open in (("shut_box", False), ("open_box", True)):
-            kit.item(eid, z, relation="in", shelf=1, material="plastic", size_m=[0.2, 0.15, 0.08], mass_kg=0.2, container=True,
-                     accepts_items=True, capacity_l=0.4, liquid_container=True, liquid_l=0.0, openable=True, open=is_open)
+            kit.item(eid, z, relation="in", shelf=1, material="plastic", size_m=[0.2, 0.15, 0.08], mass_kg=0.2,
+                     container=True, accepts_items=True, capacity_l=0.4, liquid_container=True, liquid_l=0.0,
+                     openable=True, open=is_open)
         env = kit.env()
         ok(env, "approach", z)
         ok(env, "open", z)
@@ -952,8 +959,8 @@ class MicrowaveContentsTests(unittest.TestCase):
         for cut in (600, 5):
             kit = Kit("electric_coil")
             kit.add("mw", "microwave", "counter_2")
-            kit.item("mug", "mw", relation="in", material="ceramic", size_m=[0.12, 0.09, 0.1], mass_kg=0.35, container=True,
-                     liquid_container=True, capacity_l=0.35, liquid="water", liquid_l=0.25)
+            kit.item("mug", "mw", relation="in", material="ceramic", size_m=[0.12, 0.09, 0.1], mass_kg=0.35,
+                     container=True, liquid_container=True, capacity_l=0.35, liquid="water", liquid_l=0.25)
             env = kit.env()
             ok(env, "approach", "mw")
             ok(env, "set", "mw", setting="time_s", value=600)
@@ -1061,7 +1068,8 @@ class DishwasherCycleTests(unittest.TestCase):
                 wait(env, 5 * 3600)
                 rec = ent(env, dw)
                 litres = rec["appliance"]["programs"][rec["appliance"]["program"]]["water_l"]
-                self.assertEqual((rec["appliance"]["state"], rec["appliance"]["error"], rec["display"]), ("paused", "no_water", "No water"))
+                self.assertEqual((rec["appliance"]["state"], rec["appliance"]["error"], rec["display"]),
+                                 ("paused", "no_water", "No water"))
                 self.assertAlmostEqual(self.water(env) - start, filled * litres, places=2)
                 self.assertGreater(ent(env, "plate_1")["soil"].get("food", 0.0), 0.3)
                 self.assertNotEqual(rec["load_state"], "clean")
@@ -1082,7 +1090,7 @@ class DishwasherCycleTests(unittest.TestCase):
             ok(env, "start", kit.dw["dishwasher"])
             for _ in range(300 // cut):
                 wait(env, cut)
-            floor.append(sum(r.get("liquid_l", 0.0) for r in env.world.s["entities"].values() if r.get("type") in ("spill", "puddle")))
+            floor.append(floor_l(env))
         self.assertGreater(floor[0], 1.0)
         self.assertAlmostEqual(floor[1], floor[0], delta=0.05)
 

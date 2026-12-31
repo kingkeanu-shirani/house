@@ -2015,7 +2015,8 @@ class GrillTimerTests(unittest.TestCase):
         for cut in (600, 1):
             kit = self.grill_kit()
             grill, tank = (kit.c["entities"][kit.g[k]] for k in ("grill", "tank"))
-            grill.update(open=True, settings=dict(grill["settings"], burner_1="low"), grill=dict(grill["grill"], lit=[1]))
+            grill.update(open=True, settings=dict(grill["settings"], burner_1="low"),
+                         grill=dict(grill["grill"], lit=[1]))
             tank["settings"]["valve"] = "open"
             env = kit.env()
             for _ in range(600 // cut):
