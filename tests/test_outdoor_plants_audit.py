@@ -1438,6 +1438,22 @@ class GardenWorkTests(Case):
         do(self, env, "overseed", y.lawn, seed="bag", rate_g_m2=7.5)
         self.assertGreater(sum(ent(env, y.lawn)["grid"]["seed_g"]), 100.0)
 
+    def test_seed_that_runs_out_before_the_last_pass_is_spread_all_the_same(self):
+        def overseed(kg):
+            y = Yard()
+            y.hold("spreader", "broadcast_spreader", hopper={"kind": "grass_seed", "kg": kg, "product": {"kind": "grass_seed"}},
+                   settings={"rate": 5, "edge_guard": True}, mass_kg=5.0)
+            env = y.env()
+            res = env.step("overseed", y.lawn, area=[0, 0, 2, 2], rate_g_m2=20.0, passes=2)
+            return res, ent(env, "spreader")["hopper"]["kg"]
+        both = 1.0 - overseed(1.0)[1]
+        for left in (0.0, 0.005, 0.02):                                     # what the first pass leaves for the second
+            res, kg = overseed(round(both / 2 + left, 3))
+            self.assertTrue(res["ok"], (left, res["message"]))
+            self.assertEqual(kg, 0.0, left)
+        res, _ = overseed(0.0)
+        self.assertEqual((res["ok"], res["message"]), (False, "The spreader hopper is empty"))
+
     def test_seed_broadcast_by_hand_is_uneven_and_falls_elsewhere_the_next_time(self):
         y = Yard()
         y.hold("bag", "grass_seed_bag")

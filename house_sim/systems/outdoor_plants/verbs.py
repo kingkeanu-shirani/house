@@ -1989,7 +1989,7 @@ def granular_apply(ctx, source, dest, rate, area, thickness_cm, clearance_cm):
     if spreader:
         require(ctx.holding(source), "Hold the spreader by its handle to push it", "precondition")
         hopper = dict(srec.get("hopper") or {})
-        require(hopper.get("kind") and float(hopper.get("kg", 0.0)) > 0.01, "The spreader hopper is empty", "resource")
+        require(hopper.get("kind") and float(hopper.get("kg", 0.0)) > 0.001, "The spreader hopper is empty", "resource")
         pinfo = dict(hopper.get("product") or {"kind": hopper.get("kind")})
         dial = float((srec.get("settings") or {}).get("rate", 5))
         per_pass = rate if rate is not None else dial * SPREADER_G_PER_DIAL.get(hopper["kind"], 4.0)
