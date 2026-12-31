@@ -117,9 +117,9 @@ class MilestoneTests(unittest.TestCase):
 
     def test_held_for_s_needs_continuous_truth(self):
         task = {"milestones": {"kept": {"pred": OPEN, "held_for_s": 90}}}
-        env = make_env(task, toggles(95, 155, 245))       # open for 60 s (too short), again from 245
+        env = make_env(task, toggles(95, 155, 240))       # open for 60 s (too short), again from 240
         env.step("wait", seconds=600)
-        self.assertEqual(env._milestones["kept"]["time_s"], 335.0)
+        self.assertEqual(env._milestones["kept"]["time_s"], 330.0)
 
     def test_counted_milestones_and_milestone_count(self):
         task = {"milestones": {"chime": {"pred": OPEN, "count": True}},

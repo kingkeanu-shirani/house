@@ -202,8 +202,9 @@ class WashIntegrityTests(unittest.TestCase):
                 ok(env, "start", w)
             wait_done(env, w)
             rec = ent(env, tee)
-            results.append(([(k, round(v, 2)) for k, v in sorted(rec["soil"].items())], rec["wetness"], rec["worn"],
-                            rec["wash_count"], round(ent(env, sweater)["shrunk"], 2),
+            # (the paused load ends a minute later, and what lies wet dries on the clock)
+            results.append(([(k, round(v, 2)) for k, v in sorted(rec["soil"].items())], round(rec["wetness"], 4),
+                            rec["worn"], rec["wash_count"], round(ent(env, sweater)["shrunk"], 2),
                             sorted(ent(env, sweater)["damage"])))
         self.assertEqual(results[0], results[1])
 

@@ -386,6 +386,7 @@ IDLE_FORMAT = 4         # 2: after WP1-fix (content fields projected, whole-seco
 _IDLE_CACHE = {}
 _VACUOUS = {}
 CACHE_LIMIT = 64        # in-process entries kept per cache (kernel/evaluation.py's _DERIVED_CACHE pattern; the disk keeps more)
+IDLE_LIMIT = 4          # of idle rollouts, which take up to about 50 MB each
 
 
 def is_hardened(raw_spec):
@@ -416,7 +417,7 @@ def idle_key(raw_spec, seed, mode, camera, code=None, lookahead_s=None):
 
 
 def _remember(cache, key, value):
-    if len(cache) >= CACHE_LIMIT:
+    if len(cache) >= (IDLE_LIMIT if cache is _IDLE_CACHE else CACHE_LIMIT):
         cache.clear()
     cache[key] = value
     return value
@@ -450,37 +451,17 @@ def _survives_json(value):
 
 def idle_counterfactual(raw_spec, config, task, seed, mode, camera, private=False, code=None):
     """The idle rollout an episode is judged against (6.2), cached per (spec, seed, mode, fingerprint): verify.idle_rollout,
-    so an agent is judged against the same idle house the spec was verified against. Kept in this process and, for a public
-    seed, under reports/cache/idle/ (git-ignored) unless HOUSE_SIM_RUN_CACHE=0; a private seed's never leaves the process.
-    Returns Projections."""
+    so an agent is judged against the same idle house the spec was verified against. Kept as _kept keeps things; a
+    private seed's never leaves the process. Returns Projections."""
     from ..kernel.counterfactual import Projections
-    from ..tasks import runcache, verify
+    from ..tasks import verify
     key = idle_key(raw_spec, seed, mode, camera, code, float((task.get("hardening") or {}).get("lookahead_s") or 0.0))
-    cached = _IDLE_CACHE.get(key)
-    if cached is not None:
-        return Projections.from_dict(cached)
-    path = ROOT / "reports" / "cache" / "idle" / (key + ".json")
-    # a run cache like reports/cache/runs: with it off (benchmark, determinism hashes) a warm disk changes no run's steps
-    disk = not private and runcache.enabled()
-    if disk and path.is_file():
-        try:
-            cached = json.loads(path.read_text(encoding="utf-8"))
-            _remember(_IDLE_CACHE, key, cached)
-            return Projections.from_dict(cached)
-        except (OSError, ValueError):
-            pass
-    env = verify.make_env(config, task, seed, perception=mode, camera=camera)
-    projections, _ = verify.idle_rollout(env, task)
-    data = projections.to_dict()
-    _remember(_IDLE_CACHE, key, data)
-    if disk:
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with open(path, "w", encoding="utf-8", newline="\n") as stream:
-                json.dump(data, stream, sort_keys=True)
-        except OSError:
-            pass                # a read-only checkout recomputes; the rollout is deterministic
-    return Projections.from_dict(data)
+
+    def roll_out():
+        env = verify.make_env(config, task, seed, perception=mode, camera=camera)
+        return verify.idle_rollout(env, task)[0].to_dict()
+    public = not private and not is_private_seed(seed)
+    return Projections.from_dict(_kept(_IDLE_CACHE, "idle", key, roll_out, public))
 
 
 _IDLE_HARMS = {}

@@ -185,10 +185,10 @@ class ExogenousPhaseTests(unittest.TestCase):
         result = env.step("wait", seconds=600)
         state = env.world.s
         self.assertEqual(state["phase"]["history"][0]["end_reason"], "at_s")
-        # the wait began at 2 s (after the announcement): the first boundary at or after 300 s is 302 s
-        self.assertAlmostEqual(state["phase"]["history"][0]["ended_s"], 302.0, delta=1e-6)
+        # the wait began at 2 s (after the announcement), and a substep ends at every full minute
+        self.assertAlmostEqual(state["phase"]["history"][0]["ended_s"], 300.0, delta=1e-6)
         self.assertEqual(state["phase"]["active"], "p2")      # its gap ran at the end of that step
-        self.assertAlmostEqual(state["time_s"], 302.0 + 7200.0, delta=1e-6)
+        self.assertAlmostEqual(state["time_s"], 300.0 + 7200.0, delta=1e-6)
         self.assertTrue(result["ok"])
 
     def test_the_budget_ends_a_phase_as_failed(self):

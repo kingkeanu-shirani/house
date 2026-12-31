@@ -25,7 +25,7 @@ from house_sim.eval import leaderboard as lb
 from house_sim.eval import run as R
 from house_sim.eval import splits
 from house_sim.kernel.plugins import load_domains
-from house_sim.tasks import checklog, escapes, verify
+from house_sim.tasks import checklog, escapes, runcache, verify
 from house_sim.tasks.spec import expand
 
 from tests.test_verify_hardening import book_spec, legacy_spec
@@ -1153,6 +1153,9 @@ class HarnessTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="review_run_"))
         self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        cache = mock.patch.dict(os.environ, {"HOUSE_SIM_RUN_CACHE_DIR": str(self.tmp / "cache")})
+        cache.start()
+        self.addCleanup(cache.stop)
         R._IDLE_CACHE.clear()
 
     def episode(self, spec, seed=0):
@@ -1179,15 +1182,14 @@ class HarnessTests(unittest.TestCase):
     def test_a_schema_4_episode_ends_with_finish_and_its_idle_counterfactual(self):
         spec = book_spec()
         agent = A.make_agent("oracle")
-        with mock.patch.dict(os.environ, {"HOUSE_SIM_RUN_CACHE": "1", "HOUSE_SIM_RUN_CACHE_DIR": str(self.tmp / "runs")}):
+        with mock.patch.dict(os.environ, {"HOUSE_SIM_RUN_CACHE": "1"}):
             record, extra = self.run_one(spec, agent)
         self.assertEqual(extra["error"], None)
         self.assertTrue(record["success"], record["failures"])
         self.assertEqual(record["failures"], [])
         # the rollout is cached: on disk for a public seed, keyed by the spec, seed, modes, fingerprint and data
-        cached = list((self.tmp / "reports" / "cache" / "idle").glob("*.json"))
-        self.assertEqual(len(cached), 1)
-        self.assertIn("checkpoints", json.loads(cached[0].read_text(encoding="utf-8")))
+        values = [json.loads(p.read_text(encoding="utf-8"))["value"] for p in (self.tmp / "cache").rglob("*.json")]
+        self.assertEqual(sum(isinstance(v, dict) and "checkpoints" in v for v in values), 1)
 
     def test_an_agent_that_does_nothing_is_judged_as_the_verifier_judges(self):
         spec = book_spec()
@@ -1227,7 +1229,7 @@ class HarnessTests(unittest.TestCase):
         def counting(env, t, horizon_s=None):
             calls.append(1)
             return real(env, t, horizon_s)
-        with mock.patch.object(R, "ROOT", self.tmp), mock.patch.object(verify, "idle_rollout", counting):
+        with mock.patch.object(verify, "idle_rollout", counting):
             one = R.idle_counterfactual(spec, config, task, 0, "realistic", "room", private=True, code="c")
             self.assertEqual(list((self.tmp).rglob("*.json")), [])      # nothing of a private seed on disk
             two = R.idle_counterfactual(spec, config, task, 0, "realistic", "room", private=True, code="c")
@@ -1235,7 +1237,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(one.digest(), two.digest())
 
     def test_with_the_run_cache_off_the_disk_rollout_is_neither_read_nor_written(self):
-        """HOUSE_SIM_RUN_CACHE=0 (benchmark, determinism hashes): a warm reports/cache/idle must not skip the rollout."""
+        """HOUSE_SIM_RUN_CACHE=0 (benchmark, determinism hashes): a warm run cache must not skip the rollout."""
         from house_sim.tasks.runner import build
         spec = book_spec()
         config, task, _ = build(spec, 0, perception="realistic")
@@ -1245,7 +1247,7 @@ class HarnessTests(unittest.TestCase):
         def counting(env, t, horizon_s=None):
             calls.append(1)
             return real(env, t, horizon_s)
-        with mock.patch.object(R, "ROOT", self.tmp), mock.patch.object(verify, "idle_rollout", counting):
+        with mock.patch.object(verify, "idle_rollout", counting):
             with mock.patch.dict(os.environ, {"HOUSE_SIM_RUN_CACHE": "1"}):
                 R.idle_counterfactual(spec, config, task, 0, "realistic", "room", code="c")
             warm = list(self.tmp.rglob("*.json"))
@@ -1329,15 +1331,19 @@ class HarnessTests(unittest.TestCase):
             self.assertEqual(R.idle_key(spec, 0, "oracle", "room"), R.idle_key(spec, 0, "oracle", "room", code="memo"))
 
     def test_the_in_process_caches_are_bounded(self):
-        """B-lean-1: one harness process keeps at most CACHE_LIMIT rollouts (the disk keeps a public seed's)."""
+        """B-lean-1: one harness process keeps at most IDLE_LIMIT rollouts, up to 50 MB each; those of public seeds on
+        disk count towards the run cache's limit, which deletes the oldest."""
         from house_sim.tasks.runner import build
         spec = book_spec()
         config, task, _ = build(spec, 0, perception="realistic")
-        R._IDLE_CACHE.update({"k{}".format(i): {} for i in range(R.CACHE_LIMIT)})
-        with mock.patch.object(R, "ROOT", self.tmp):
-            R.idle_counterfactual(spec, config, task, 0, "realistic", "room", private=True, code="c")
-        self.assertLessEqual(len(R._IDLE_CACHE), R.CACHE_LIMIT)
-        self.assertIn(R.idle_key(spec, 0, "realistic", "room", "c", 0.0), R._IDLE_CACHE)
+        with mock.patch.dict(os.environ, {"HOUSE_SIM_RUN_CACHE": "1"}):
+            for code in range(R.IDLE_LIMIT + 1):
+                R.idle_counterfactual(spec, config, task, 0, "realistic", "room", code="c{}".format(code))
+        self.assertLessEqual(len(R._IDLE_CACHE), R.IDLE_LIMIT)
+        self.assertIn(R.idle_key(spec, 0, "realistic", "room", "c{}".format(R.IDLE_LIMIT), 0.0), R._IDLE_CACHE)
+        self.assertEqual(len(list(self.tmp.rglob("*.json"))), R.IDLE_LIMIT + 1)
+        runcache.prune(max_bytes=0)
+        self.assertEqual(list(self.tmp.rglob("*.json")), [])
 
     def test_question_failures_are_not_harm(self):
         """B-bugs-5: docs/EVAL_HARNESS.md: harm_flags are not about the goal, process, side effects or questions."""

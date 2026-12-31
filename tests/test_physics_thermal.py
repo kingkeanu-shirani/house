@@ -670,7 +670,7 @@ class MovedHeatTests(unittest.TestCase):
                     self.do(env, "wait", seconds=stay)
                     warmed = (self.temp(env, "spoon") - start) / (200.0 - start)
                     # once the clock ran, a body that stays put is behind by the time since then, as any other
-                    behind = env.world.s["_sched"]["thermal"]
+                    behind = env.world.s["time_s"] % 120.0
                     behind = behind if behind < stay else 0.0
                     self.assertAlmostEqual(warmed, 1.0 - math.exp(-(stay - behind) / 120.0), delta=0.001,
                                            msg=(what, wait, stay))
@@ -679,7 +679,7 @@ class MovedHeatTests(unittest.TestCase):
                         self.assertIn("too hot", result["message"])
                     elif stay == 1:
                         self.assertTrue(result["ok"], result["message"])
-                        self.do(env, "wait", seconds=130)
+                        self.do(env, "wait", seconds=240)
                         self.assertLess(self.temp(env, "spoon"), 24.0)
 
     def test_what_the_robot_carries_outside_cools_for_the_time_it_is_outside(self):

@@ -1391,10 +1391,11 @@
    },
    "setup": [
     {
-     "op": "find",
-     "var": "tstat",
-     "type": "thermostat",
-     "pick": "first"
+     "op": "helper",
+     "name": "climate.thermostat",
+     "args": {
+      "var": "tstat"
+     }
     },
     {
      "op": "set",
@@ -1445,10 +1446,13 @@
      "pick": "first"
     },
     {
-     "op": "spawn",
-     "var": "tester",
-     "type": "battery_tester",
-     "on": "{counter}"
+     "op": "helper",
+     "name": "appliances_cooking.place_item",
+     "args": {
+      "type": "battery_tester",
+      "on": "{counter}",
+      "var": "tester"
+     }
     },
     {
      "op": "person",

@@ -256,6 +256,24 @@ class WaitTests(unittest.TestCase):
                 env.step("wait", seconds=10)
             self.assertEqual([e["time_s"] for e in env.world.s["event_log"] if e.get("kind") == "tick"], times)
 
+    def test_a_things_temperature_does_not_depend_on_how_the_wait_was_cut(self):
+        """A periodic system ran once 120 s had gathered, on a clock that the cuts moved, and took the house of that
+        moment for all of them: a lit bulb was touchable after 5 waits of 60 s and too hot after 6 of 50 s."""
+        found = set()
+        for cuts in ([300], [60] * 5, [50] * 6, [100] * 3, [43] * 6 + [42], [1, 299], [8] * 37 + [4]):
+            env = env_of(events=[{"at_s": 130, "changes": {"rooms.room_1.temperature_c": 5.0}}])
+            env.world.s["entities"]["box"]["temperature_c"] = 80.0
+            for seconds in cuts:
+                env.step("wait", seconds=seconds)
+            self.assertEqual(env.world.s["time_s"], 300.0)
+            found.add(env.world.s["entities"]["box"]["temperature_c"])
+        self.assertEqual(len(found), 1, found)
+        self.assertLess(found.pop(), 80.0)
+
+    def test_a_period_no_substep_is_sure_to_end_at_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "multiple of 60"):
+            plugins.system("zz_test_bad_period", period=90)
+
     def test_until_already_true_ends_at_once(self):
         env = env_of()
         result = env.step("wait", seconds=600, until={"path": "entities.box.open", "op": "eq", "value": False})

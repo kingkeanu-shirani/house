@@ -235,6 +235,8 @@ Each of these can make a score too low.
   Forgiving these would let a robot ask by trying.
 * **A yes that is not recognised.** Whether an owner's own request already allows a pet's medicine or throwing a thing
   away is read sentence by sentence. An unusual wording is no yes, and the robot has to ask.
+* **A thing no look finds.** In a few of a hundred houses the battery tester of T-df60f56a4cce54-01 lies at the back of
+  the counter behind taller things, where its own reference plan does not see it; a robot has to clear them away first.
 * **Another command for the same act.** Which commands write one record is in docs/CONVENTIONS.md section 12, from a
   sweep of all 243 specs on 2026-12-27: at each step that advanced a goal, every other command was tried on the same
   things. These pairs are left as they are, because the acts differ or the record cannot be told from the other command:
@@ -350,9 +352,14 @@ Not modeled:
   leaves the floor dry; only windows let rain in.
 * No deformables, no granular flow (pouring rice or sand), no structural mechanics beyond rated loads.
 * Thermal is lumped Newton relaxation per entity with latent heat for water and contact checks; no conduction field
-  or radiation geometry. Burns use an interpolated time-temperature table. A body that stays put is looked at every
-  120 s and takes the ambient of that moment for all of them (an oven that heats up around it, a person who carries it
-  outside).
+  or radiation geometry. Burns use an interpolated time-temperature table. A body that stays put takes the ambient of
+  each look at it (every 120 s) for all of the time since the last (an oven that heats up around it, a person who
+  carries it outside).
+* The slow systems (temperatures, the energy meter, drying, spoilage, plants) run at fixed times, every 1 to 10 minutes,
+  and take the house of that moment for the whole period: a lamp switched on 10 s before such a time warms, and is
+  booked, for 120 s, and one switched off then for none. Food, and the air in a refrigerator, keep other times, some of
+  them counted from the start of each command: the same wait cut into other pieces leaves chilled food some tenths of a
+  degree warmer or colder.
 * Wind is a scalar speed and direction at the item's height and shelter; there are no gusts unless scheduled (or in
   the weather process) and no sheltering geometry beyond flags and hooks. Sound is a loudness word per consequence
   event (faint / noticeable / loud), not acoustics.
@@ -857,6 +864,9 @@ What the hardened verification does not solve, and what is still open:
   episode still scores what chance gives it; a test-split row shows the figure in run.json, corrects for chance only
   specs with a HARDENED record and is ranked by the success rate; the training reward (`house_sim/eval/gym_env.py`) is
   still paid per episode. Runs made before records named their branch have neither figure.
+* What a task's own failure condition costs in the training reward depends on when it comes true: only the success
+  before the episode ends, also a harm flag (-1) in the look-ahead after a declared done, so that running out the
+  clock pays more there than a wrong done (docs/TRAINING.md, Reward).
 * Dataset demonstrations come from privileged reference plans (routes and `avoid` lists computed from true state);
   wrong plans are the spec authors' plausible mistakes, not a sample of agent failures (docs/DATASET.md).
 * JSON integrity hashes and fingerprints detect accidental changes, not malicious code or signed provenance; a hostile

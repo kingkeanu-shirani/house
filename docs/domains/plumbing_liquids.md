@@ -836,7 +836,7 @@ soap (`generic_item` product dish_soap, amount_ml) on the counter (`counter_item
 (`counter_items required=false`) or in the sink;
 for detection tasks set taps running (`bathroom running=true`) and people `using` fixtures (leave theirs alone),
 appliances with water programs running (they sound like filling, they are not taps).
-Success: `plug` closed, `liquid_l` band (enough to cover the plates, with displacement room: 25-65 % of basin_l), `temperature_c` 38-49,
+Success: `plug` closed, `liquid_l` band (enough to cover the plates, with displacement room: 25-65 % of basin_l), `temperature_c` 40-49,
 `soap_ml_per_l` 0.5-2.5, `water_running` false, handle `settings` 0, `reports.<sink>.dripping` for worn washers,
 `_unattended_s`/`water_running` per fixture, `overflowed_l` not > 0.
 Side effects: `preserve` stop positions (the faucet, not the supply; a tap that drips when shut may have its two stops

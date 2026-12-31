@@ -429,6 +429,7 @@ filter (`fits_inside`: a bathroom wastebasket does not take a 16x25 in filter) a
 | Helper | Args -> bindings |
 |---|---|
 | `climate.hvac` | system furnace_ac/heat_pump/boiler/mini_split, mode, units, heat_c, cool_c, hold, thermostat_type, thermostat_room, schedule {period: {...}}, setpoints, setback_c, night_c, register_kind, filter_dirt, merv, nominal, spare, power_source battery + battery_charge, zone_rooms, room_temp_c, condenser, schedule_enabled -> thermostat, hvac, thermo_room, units, registers, returns, radiators, filter, spare, condenser, mini_splits, mode, heat_setpoint, cool_setpoint (rebuilds the house's HVAC) |
+| `climate.thermostat` | var -> the house's own thermostat, untouched; a house without one (split units in each room) gets the heat pump of `climate.hvac` with its thermostat |
 | `climate.tidy_doorways` | Deprecated (kernel v2.3 houses keep loose floor items out of doorway clearance and off every route; no climate example uses it any more): (none) -> tidied, moves tall loose floor items standing in a doorway clearance to a keep_access cell |
 | `climate.rooms` | temps / rh / co2 / odor / pm25: {room id or type or "all"/"conditioned": value} |
 | `climate.weather` | temperature_c, humidity, condition, wind_mps, wind_from_deg, aqi, pollen, rain_mm_h, diurnal {min_c,max_c}, latitude, tariff, hardness_ppm -> outdoor_c |

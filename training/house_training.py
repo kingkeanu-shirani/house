@@ -59,9 +59,11 @@ def play(env, agent, seed=None):
 def group_advantages(returns):
     """GRPO's advantage: each return minus the group mean, over the group's standard deviation (all zero when every
     member scored the same: such a group carries no signal)."""
+    if max(returns) - min(returns) < 1e-9:      # the same score, apart from rounding (progress terms, the mean)
+        return [0.0] * len(returns)
     mean = sum(returns) / len(returns)
     std = math.sqrt(sum((r - mean) ** 2 for r in returns) / len(returns))
-    return [0.0 if std == 0 else (r - mean) / std for r in returns]
+    return [(r - mean) / std for r in returns]
 
 
 _CATALOGS = {}
@@ -124,3 +126,17 @@ def dpo_examples(path, **options):
         out.append({"prompt": render(agent, context["instruction"], catalog, history, context["observation"]),
                     "chosen": _reply(record["chosen"]), "rejected": _reply(record["rejected"])})
     return out
+
+
+def fitting(examples, tok, max_length):
+    """The SFT or DPO examples of at most max_length tokens: a trainer cuts longer ones without a word."""
+    def tokens(example):
+        return max(len(tok.apply_chat_template(example["prompt"] + example[answer], return_dict=False))
+                   for answer in ("completion", "chosen", "rejected") if answer in example)
+    kept = [example for example in examples if tokens(example) <= max_length]
+    if len(kept) < len(examples):
+        print("{} of {} examples are longer than --max-length {} and left out".format(
+            len(examples) - len(kept), len(examples), max_length))
+    if not kept:
+        raise SystemExit("no example fits --max-length {}".format(max_length))
+    return kept

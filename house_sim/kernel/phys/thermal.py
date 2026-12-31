@@ -339,8 +339,9 @@ def moved(w, places, room):
     up to date from pass to pass, and the next run gives it the rest (_sched.thermal_moved: {id: seconds of the period
     it has had})."""
     state = w.s
-    entities, robot, sched = state["entities"], state["robot"], state.get("_sched") or {}
-    elapsed, since = float(sched.get("thermal", 0.0)), sched.get(MOVED) or {}
+    entities, robot = state["entities"], state["robot"]
+    now_s, since = float(state["time_s"]), (state.get("_sched") or {}).get(MOVED) or {}
+    elapsed = now_s - (now_s + 1e-6) // 120.0 * 120.0           # since the last run, on the clock's grid (engine)
     tops = set(places)
     if room != robot.get("room"):
         tops.update(e for e in (robot.get("hands") or {}).values() if e in entities)
