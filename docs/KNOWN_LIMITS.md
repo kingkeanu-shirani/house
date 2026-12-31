@@ -415,7 +415,8 @@ Approximations to know about:
 * Wind slides objects only with its sustained speed; a gust lifts sheets and tips tall things over (a wheeled bin
   blows over), but does not shove a light low object along, so light things blow about less often than in gusty
   reality.
-* A container without `inner_size_m` lets a thing stick out lengthwise. A thing given its own `size_m` but no `volume_l`
+* A container without `inner_size_m` lets a thing stick out lengthwise, and one whose `capacity_l` is more than its own
+  box holds (a heap, a placeholder size) takes a thing of any size. A thing given its own `size_m` but no `volume_l`
   keeps the volume of its type (at most its box), so several big custom boxes can count too little against a capacity.
 * A tipped piece of furniture keeps its upright footprint; a roll ends at the room's downhill edge without checking
   furniture in the way; sliding on a sloped floor is not modeled.
