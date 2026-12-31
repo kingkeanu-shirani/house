@@ -11,6 +11,7 @@ import unittest
 from house_sim.kernel import geometry
 from house_sim.kernel.plugins import load_domains
 from house_sim.systems.manipulation import common as C
+from house_sim.systems.manipulation.goals import EVALUATORS
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_manipulation import Mini, _setup, ent, ok, stat  # noqa: E402
@@ -1394,6 +1395,27 @@ class OneVolumeRuleTests(unittest.TestCase):
 
 
 # ======================================================================================
+class LayoutGoalTests(unittest.TestCase):
+    def test_a_pile_is_no_grid_and_a_grid_on_a_turned_tray_is(self):
+        goal = {"items": ["b0", "b1", "b2", "b3"], "rows": 2, "cols": 2, "within": "table"}
+        spots = [[0.0, 0.0], [0.2, 0.0], [0.0, 0.15], [0.2, 0.15]]       # the books touch, none overlaps
+        for tray, rot in ((False, 0), (True, 0), (True, 90)):
+            m = table_house(size_m=[1.0, 0.6, 0.75], surface_size_m=[1.0, 0.6])
+            m.add("tray", "generic_item", "table", label="tray", spos=[0.3, 0.05], size_m=[0.42, 0.32, 0.02], rot=rot,
+                  accepts_items=True, surface=True)
+            for i, spos in enumerate(spots):
+                m.add("b%d" % i, "book", "tray" if tray else "table", spos=list(spos), size_m=[0.2, 0.15, 0.03])
+            e = m.env(pos=(1, 3))
+            self.assertTrue(self.judge(e, "grid", **goal), (tray, rot))
+        m = table_house(size_m=[1.0, 0.6, 0.75], surface_size_m=[1.0, 0.6])
+        for i in range(4):
+            m.add("b%d" % i, "book", "table", spos=[0.25 * i, 0.4], size_m=[0.2, 0.15, 0.03])
+        e = m.env(pos=(1, 3))
+        for i in (1, 2, 3):
+            ok(self, e.step("pick_up", "b%d" % i))
+            ok(self, e.step("stack", "b%d" % i, "b0"))
+        self.assertFalse(self.judge(e, "grid", **goal))
+
 class ArrangeAndAlignTests(unittest.TestCase):
     def test_a_bench_arranged_with_a_turn_needs_room_for_the_turned_bench(self):
         for cell, yaw, fits in (([5, 6], 90, False), ([5, 6], 0, True), ([3, 6], 90, True)):
