@@ -2198,6 +2198,23 @@ class HelpersAndSkills(unittest.TestCase):
             cab = env.world.ent(b["leak_source"])["_leak"]["to"]["entity"]
             self.assertIsNone(leaks._catcher_at(env.world, None, None, inside=cab), source)
 
+    def test_nothing_standing_beside_a_hidden_leak_catches_it_by_luck(self):
+        for source in ("toilet_supply", "heater_relief"):
+            leak = [{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"seized": False}},
+                    {"op": "helper", "name": "plumbing_liquids.hidden_leak", "args": {"source": source}}]
+            env, b = self.build(leak, seed=2)
+            to = env.world.ent(b["leak_source"])["_leak"]["to"]
+            env, b = self.build([{"op": "spawn", "var": "bucket", "type": "mop_bucket", "floor": to["room"]},
+                                 {"op": "set", "target": "{bucket}", "props": {"pos": to["cell"]}}] + leak, seed=2)
+            self.assertEqual(env.world.ent(b["bucket"])["pos"], to["cell"])
+            wait(self, env, 60)
+            self.assertEqual(env.world.ent(b["leak_source"])["_leak"]["_where"], "floor", source)
+
+    def test_a_laundry_basket_holds_no_water(self):
+        """A plastic basket full of holes under a leak counted as its bucket."""
+        for kind, holds in (("laundry_basket", False), ("mop_bucket", True)):
+            self.assertEqual(L.holds_liquid(dict(default_registry().resolve(kind), type=kind)), holds, kind)
+
     def test_water_service_and_close_valve_skill(self):
         env, b = self.build([{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"valve_kind": "ball", "seized": False}}], seed=0)
         self.run_skill(env, b, [{"skill": "plumbing_liquids.close_valve", "valve": "{main}"}])

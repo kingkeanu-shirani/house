@@ -269,15 +269,16 @@ def hold_capacity_l(state, eid, phys=None):
 # side, back or bottom (a roll-top bread box: its view "opening") lets poured liquid run straight out
 OPEN_WEAVE_MATERIALS = ("wire", "mesh", "mesh_synthetic", "stainless_mesh", "nylon_coated_steel", "wicker", "rattan")
 SIDE_OPENINGS = ("front", "side", "back", "bottom")
+SLOTTED_TYPES = ("laundry_basket",)     # holes in its plastic; as a field it would move the houses of generation 1
 
 
 def drains_through(rec):
     """Liquid poured into rec runs straight through to what is below it: perforated (a colander: `perforated`, or
-    `holes_mm` > 0) or an open weave (OPEN_WEAVE_MATERIALS by the record's material word). An explicit
-    `watertight: true` (a lined basket) decides."""
+    `holes_mm` > 0), slotted by its type (SLOTTED_TYPES) or an open weave (OPEN_WEAVE_MATERIALS by the record's
+    material word). An explicit `watertight: true` (a lined basket) decides."""
     if rec.get("watertight") is True:
         return False
-    if rec.get("perforated") or num(rec.get("holes_mm")) > 0:
+    if rec.get("perforated") or num(rec.get("holes_mm")) > 0 or rec.get("type") in SLOTTED_TYPES:
         return True
     return str(rec.get("material") or "").lower() in OPEN_WEAVE_MATERIALS
 
