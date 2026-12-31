@@ -417,6 +417,46 @@ class FastenerTests(unittest.TestCase):
             ok(self, e.step("fasten", "shirt", start=start))
             self.assertEqual(ent(e, "shirt")["fasteners"]["buttons"]["closed_count"], closed)
 
+    def bottle(self, **props):
+        m = table_house()
+        m.add("bottle", "generic_item", "table", label="bottle", spos=[0.1, 0.1], liquid_container=True, liquid="water",
+              liquid_l=0.4, capacity_l=0.5, **props)
+        for i in (1, 2):
+            m.add("cap%d" % i, "generic_item", "table", label="cap", spos=[0.2 + 0.2 * i, 0.1], size_m=[0.03, 0.03, 0.02],
+                  thread={"turns_to_seat": 1.5, "spec_nm": 1.0})
+        return m
+
+    def test_a_bottle_takes_one_cap(self):
+        e = self.bottle().env()
+        ok(self, e.step("pick_up", "cap1"))
+        ok(self, e.step("twist", "cap1", "bottle", turns=1.6))
+        ok(self, e.step("pick_up", "cap2"))
+        refused(self, e.step("twist", "cap2", "bottle", turns=1.6), "take that off first")
+        ok(self, e.step("untwist", "cap1"))
+        ok(self, e.step("twist", "cap2", "bottle", turns=1.6))
+        self.assertEqual((ent(e, "bottle")["cap"]["id"], ent(e, "bottle")["sealed"]), ("cap2", True))
+        m = table_house()
+        m.add("tub", "generic_item", "table", label="tub", spos=[0.1, 0.1], container=True, lid_fit="round")
+        for i in (1, 2):
+            m.add("lid%d" % i, "generic_item", "table", label="lid", spos=[0.2 + 0.3 * i, 0.1], lid_fit="round",
+                  size_m=[0.1, 0.1, 0.01])
+        e = m.env()
+        ok(self, e.step("pick_up", "lid1"))
+        ok(self, e.step("snap", "lid1", "tub"))
+        ok(self, e.step("pick_up", "lid2"))
+        refused(self, e.step("snap", "lid2", "tub"), "take that off first")
+
+    def test_a_sofa_takes_all_its_legs(self):
+        m = Mini()
+        m.add("sofa", "sofa", "living", pos=[1, 1])
+        for i in (1, 2):
+            m.add("leg%d" % i, "generic_item", "living", label="sofa leg", size_m=[0.05, 0.05, 0.15], pos=[1, 3],
+                  thread={"turns_to_seat": 6.0, "spec_nm": 2.0, "max_nm": 8.0})
+        e = m.env(pos=(1, 3), hold={"right": "leg1", "left": "leg2"})
+        for leg in ("leg1", "leg2"):
+            ok(self, e.step("screw_together", leg, "sofa", turns=6.0))
+            self.assertTrue(ent(e, leg)["joined"]["seated"])
+
     def test_one_set_of_pads_protects_one_chair(self):
         sets = (("felt", {"pad_kind": "felt"}, "pads"), ("slider", {"category": "furniture_slider"}, "on_sliders"))
         for kind, props, shield in sets:

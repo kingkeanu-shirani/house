@@ -393,6 +393,14 @@ def _cap_and_container(w, eid):
     raise ActionError("Nothing threaded is fitted on it", "precondition")
 
 
+def _require_bare(w, base, *marks):
+    """A neck or a rim takes one cap: what is fitted there (it has one of the marks) comes off first."""
+    for child in w.children(base):
+        rec = w.ent(child)
+        require(rec.get("relation") != "attached" or not any(rec.get(k) for k in marks),
+                "It has a cap or lid on already; take that off first", "precondition")
+
+
 def update_seal(w, container):
     if container not in w.s["entities"]:
         return
@@ -454,6 +462,8 @@ def _vent_or_spray(w, container, vent):
 def _engage(ctx, part, base, direction, turns, torque_limit, aligned):
     w = ctx.w
     C.require_apart(w, part, base)
+    if w.ent(base).get("liquid_container"):         # a bottle has one neck; a sofa takes four legs
+        _require_bare(w, base, "thread")
     prec = w.ent(part)
     thread = dict(_thread(prec))
     tighten = "cw" if thread.get("hand", "right") == "right" else "ccw"
@@ -862,6 +872,7 @@ def snap(ctx):
         drec = ctx.obj(dest, touch=True)
         C.require_apart(w, eid, dest)
         require(rec.get("snap_cap") or rec.get("lid_fit") or rec.get("fits"), "That is not a snap lid or cap", "precondition")
+        _require_bare(w, dest, "snap_cap", "lid_fit", "fits")
         matches = rec.get("fits") == dest or (rec.get("lid_fit") is not None and rec.get("lid_fit") == drec.get("lid_fit"))
         corners_needed = int(C.num(rec.get("corners"), 1))
         corners = int(ctx.args.get("corners") if ctx.args.get("corners") is not None else corners_needed)
