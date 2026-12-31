@@ -314,13 +314,13 @@ class TwinTests(_House):
     """One thing answers to the request: the house's own second one leaves (red team: two bicycles with soft tires,
     two armchairs, two kitchen cans, and only the one the setup added was scored)."""
 
-    def scene(self, instruction, ops=(), **props):
+    def scene(self, instruction, ops=(), audit=False, **props):
         config = copy.deepcopy(self.house)
         spec = {"catalog_id": CID, "instruction": instruction,
                 "success": [{"path": "entities.{can}.fill_level", "op": "lte", "value": 0.0}]}
         ops = KITCHEN + list(ops) + [{"op": "spawn", "var": "can", "type": "kitchen_trash_can", "floor": "{k}",
                                       "props": props}]
-        bindings = apply_setup(config, ops, default_registry(), 0, spec)
+        bindings = apply_setup(config, ops, default_registry(), 0, spec, audit=audit)
         own = [e for e in self.cans if e in config["entities"]]
         self.assertIn(bindings["can"], config["entities"])
         return own, bindings.get("_twins"), config
@@ -351,6 +351,18 @@ class TwinTests(_House):
         self.assertEqual(own, self.cans)
         self.assertEqual(len(left), 1)
         self.assertIn(self.cans[0], left[0])
+
+    def test_what_the_robot_remembers_of_it_leaves_with_it(self):
+        room = root_room(self.house, self.cans[0])
+        prior = {"op": "prior_knowledge", "seen_rooms": {"rooms": [room], "at": "-2h", "level": "inspect"},
+                 "snapshots": {"before": {"room": room, "at": "-2h"}}}
+        self.assertIn(self.cans[0], run([prior], config=self.house)[0]["prior_knowledge"]["records"])
+        own, left, config = self.scene("Empty the trash can.", [prior])
+        self.assertEqual((own, left), ([], None))
+        self.assertNotIn('"{}"'.format(self.cans[0]), json.dumps(config["prior_knowledge"]))
+        self.assertTrue(config["prior_knowledge"]["seen"] and config["prior_knowledge"]["snapshots"]["before"]["entities"])
+        self.assertEqual(audit_diff(config, {}, self.scene("Empty the trash can.", [prior], audit=True)[2], {}), [])
+        HouseEnv(config, seed=0, perception="realistic")
 
     def test_one_put_away_or_in_another_room_stays(self):
         shut = {"op": "spawn", "var": "box", "type": "cabinet", "furniture": "{k}", "props": {"open": False}}

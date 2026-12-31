@@ -1927,11 +1927,21 @@ def twins(ctx, own):
     return out
 
 
+def _forget(prior, eids):
+    """Take things that never were in the scene out of what the robot remembers (the section prior_knowledge)."""
+    for past in (prior, prior.get("import") or {}):
+        scenes = [snap.get("entities") for snap in (past.get("snapshots") or {}).values()]
+        for remembered in [past.get("seen"), past.get("records")] + scenes:
+            for eid in eids:
+                (remembered or {}).pop(eid, None)
+    prior["grants"] = [grant for grant in prior.get("grants") or [] if grant[0] not in eids]
+
+
 def remove_twins(ctx, own):
     """Take the twins (twins) out of the scene with what is in and on them, a detector with its base. One of another
     kind stays (the oven beside the "wall oven" panel), and so does one that something else refers to (a sink on its
     valves, a table where a person keeps things) or that stores the household's things; returns those as texts for the
-    lint."""
+    lint. That the robot remembers it is no such reference (the audit build has no prior_knowledge): the memory goes."""
     problems, entities = [], ctx.config["entities"]
     for target, eid in twins(ctx, own):
         if eid not in entities:
@@ -1946,7 +1956,8 @@ def remove_twins(ctx, own):
                 break
             gone |= more
         rest = json.dumps([{e: rec for e, rec in entities.items() if e not in gone},
-                           {k: v for k, v in ctx.config.items() if k != "entities"}, ctx.bindings], default=str)
+                           {k: v for k, v in ctx.config.items() if k not in ("entities", "prior_knowledge")},
+                           ctx.bindings], default=str)
         same = any(twin.get(key) == record.get(key) for key in ("type", "label", "category"))
         if not same or not gone <= own or any('"{}"'.format(e) in rest for e in gone) or \
                 ("storage_furniture" in (twin.get("is_a") or ()) and len(gone) > 1):
@@ -1954,6 +1965,8 @@ def remove_twins(ctx, own):
                 eid, twin.get("label"), target, record.get("label")))
         else:
             op_remove(ctx, {"target": top})
+            if "prior_knowledge" in ctx.config:
+                _forget(ctx.config["prior_knowledge"], gone)
     return problems
 
 
