@@ -1830,6 +1830,40 @@ class TestMeasure(unittest.TestCase):
         ok(self, step(env2, "wait", seconds=600))
         self.assertEqual(env2.world.s["entities"]["washer"].get("_walked_mm", 0), 0)
 
+    def test_measuring_takes_the_held_tool_that_fits_and_works(self):
+        # the first held tool alone was asked: a laser, or a flat one, in the left hand kept the tape in the right unused
+        def measured(hold, laser=(), tape=(), **kw):
+            self.m.c["entities"]["laser"].update(dict(battery_level=1.0), **dict(laser))
+            self.m.c["entities"]["tape"].update(dict(broken=False), **dict(tape))
+            r = step(self.m.env(pos=(3, 3), hold=hold), "measure", "chair", dimension="width", **kw)
+            return json.loads(r["message"])["method"] if r["ok"] else (r["category"], r["message"])
+        both, flat = {"left": "laser", "right": "tape"}, {"battery_level": 0.0}
+        self.assertEqual(measured(both), "laser", "with none asked for, the first that works")
+        self.assertEqual(measured(both, method="tape"), "tape")
+        self.assertEqual(measured(both, laser=flat), "tape")
+        self.assertEqual(measured({"left": "tape", "right": "laser"}, tape={"broken": True}), "laser")
+        self.assertEqual(measured(both, laser=flat, method="estimate"), "estimate", "an estimate needs no tool")
+        self.assertEqual(measured(both, laser=flat, tape={"broken": True}),
+                         ("resource", "That measuring tool's battery is flat"))
+        self.assertEqual(measured(both, tape={"broken": True}, method="tape"),
+                         ("resource", "That measuring tool is damaged"))
+        self.assertEqual(measured(both, tool="laser", method="tape"), ("argument", "That tool is a laser"))
+        self.assertEqual(measured({"left": "laser"}, laser=flat), ("resource", "That measuring tool's battery is flat"))
+        self.assertEqual(measured({}, method="tape"), ("capability", "Hold a tape measure or laser meter"))
+
+    def test_a_dead_level_reads_nothing(self):
+        # a broken level, and a digital one with a flat battery, still gave the tilt to 0.05 degrees
+        self.m.add("dlvl", "digital_level", "living")
+        self.m.c["entities"]["chair"]["tilt_deg"] = 1.35
+        def checked(hold, **dead):
+            self.m.c["entities"]["dlvl"].update(dict(dict(battery_level=1.0, broken=False), **dead))
+            r = step(self.m.env(pos=(3, 3), hold=hold), "check_level", "chair")
+            return json.loads(r["message"])["tilt_x_deg"] if r["ok"] else r["category"]
+        self.assertEqual(checked({"left": "dlvl"}), 1.35)
+        self.assertEqual(checked({"left": "dlvl"}, battery_level=0.0), "resource")
+        self.assertEqual(checked({"left": "dlvl"}, broken=True), "resource")
+        self.assertAlmostEqual(checked({"left": "dlvl", "right": "lvl"}, broken=True), 1.35, delta=0.1)
+
     def test_mark_measured_vs_eyeballed(self):
         self.m.add("wall", "wall_surface", "living", pos=[6, 0], mounted=True)
         env = self.m.env(pos=(6, 1), hold={"right": "tape", "left": "pencil"})

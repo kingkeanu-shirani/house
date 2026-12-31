@@ -153,21 +153,39 @@ def fixed_rng(ctx, *parts):
     return random.Random("nav-instrument|{}|{}".format(seed, "|".join(str(p) for p in parts)))
 
 
-def instrument(ctx, tool_id):
+def dead_instrument(rec):
+    """Why a held tape, laser meter or level gives no reading at all, or None."""
+    if rec.get("broken"):
+        return "That measuring tool is damaged"
+    if rec.get("battery_powered") and C.num(rec.get("battery_level"), 1.0) <= 0.02:
+        return "That measuring tool's battery is flat"
+    return None
+
+
+def instrument(ctx, tool_id, method=None):
+    """(tool id, its record, method) to measure with: the first held tape or laser that fits the method asked for and
+    works. An estimate with none in hand and none asked for."""
     w = ctx.w
-    candidates = C.tool_candidates(ctx, tool_id)        # never an unfamiliar held thing (phase-1 close-out)
-    for eid in candidates:
+    dead = other = None
+    for eid in C.tool_candidates(ctx, tool_id):         # never an unfamiliar held thing (phase-1 close-out)
         if not eid or not ctx.holding(eid):
             continue
         rec = w.ent(eid)
         if rec.get("tool_kind") in ("tape_measure", "laser_meter") or "measure" in (rec.get("affordances") or []):
-            require(not rec.get("broken"), "That measuring tool is damaged", "resource")
-            if rec.get("battery_powered"):
-                require(C.num(rec.get("battery_level"), 1.0) > 0.02, "The laser meter's battery is flat", "resource")
-            return eid, rec
-    if tool_id:
-        raise ActionError("Hold the measuring tool first", "precondition")
-    return None, None
+            kind = "laser" if rec.get("tool_kind") == "laser_meter" else "tape"
+            if method == "estimate":
+                return eid, rec, method
+            if method not in (None, kind):
+                other = other or "That tool is a {}".format(kind)
+            elif dead_instrument(rec) is None:
+                return eid, rec, kind
+            else:
+                dead = dead or dead_instrument(rec)
+    require(dead is None, dead, "resource")
+    require(other is None, other, "argument")
+    require(not tool_id, "Hold the measuring tool first", "precondition")
+    require(method in (None, "estimate"), "Hold a tape measure or laser meter", "capability")
+    return None, None, "estimate"
 
 
 CASE_LENGTH_SOURCES = ("case_length_mm", "label_text")     # fields that tell a tape's case length when known at read tier
@@ -248,16 +266,7 @@ def measure(ctx):
     # reading the tape needs the cameras (the body's imaging: switched on, no privacy mode, no room policy, working)
     ctx.require_imaging()
     require(C.light_level(state, state["robot"]["room"]) >= 0.2 or C.robot_has_light(state), "Too dark to read a measurement", "perception")
-    tool_id, trec = instrument(ctx, ctx.args.get("tool"))
-    method = ctx.args.get("method")
-    if method in (None, "tape", "laser"):
-        if trec is None:
-            require(method is None, "Hold a tape measure or laser meter", "capability")
-            method = "estimate"
-        else:
-            kind = "laser" if trec.get("tool_kind") == "laser_meter" else "tape"
-            require(method in (None, kind), "That tool is a {}".format(kind), "argument")
-            method = kind
+    tool_id, trec, method = instrument(ctx, ctx.args.get("tool"), ctx.args.get("method"))
     if method == "tape" and ctx.args.get("add_case"):
         # adding the case length is arithmetic the robot does with the number printed on the case: realistic perception
         # needs that number read first (the tape's case_length_mm is hidden; its label states it), else add_case would
@@ -379,13 +388,13 @@ def check_level(ctx):
     target = ctx.args["target"]
     rec = ctx.obj(target, touch=True)
     ctx.require_imaging()       # the bubble (or the eyeballed tilt) is read with the cameras
-    tool = None
-    for eid in C.tool_candidates(ctx, ctx.args.get("tool")):
-        if eid and ctx.holding(eid) and (w.ent(eid).get("tool_kind") == "spirit_level" or "check_level" in (w.ent(eid).get("affordances") or [])):
-            tool = eid
-            break
+    levels = [eid for eid in C.tool_candidates(ctx, ctx.args.get("tool")) if eid and ctx.holding(eid) and (
+        w.ent(eid).get("tool_kind") == "spirit_level" or "check_level" in (w.ent(eid).get("affordances") or []))]
     if ctx.args.get("tool"):
-        require(tool, "Hold the level first", "precondition")
+        require(levels, "Hold the level first", "precondition")
+    tool = next((eid for eid in levels if dead_instrument(w.ent(eid)) is None), None)
+    if levels and tool is None:
+        raise ActionError(dead_instrument(w.ent(levels[0])), "resource")
     tilt, wobble = true_tilt(rec)
     # fixed per (target, axis, instrument): re-reading does not re-dither, so many readings average to nothing finer
     # than the level's resolution (or the eyeball's +/-0.8 deg)
