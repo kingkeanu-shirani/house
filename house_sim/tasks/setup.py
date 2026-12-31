@@ -635,8 +635,6 @@ def _arm_out(robot, hand):
 
 
 ROBOT_FAULT_KEYS = ("op", "kind", "part", "severity", "latent", "at_s", "until_s", "choose", "var")
-# consequences a fault has at onset that a reset-time fault (written into the config) must carry itself
-FAULT_IMPLIES = {"water_ingress": ("camera_failed", "actuator_failed")}
 
 
 def _fault_option(option):
@@ -669,7 +667,7 @@ def op_robot_fault(ctx, op):
     (0-1, the kind's default when absent), "latent" (only for faults the robot can miss: arm_weak, gripper_slip,
     battery_degraded, speaker_failed), "at_s", "until_s"}, or "choose": ["camera_dirty", "arm_weak:left", "none", ...]
     drawn with the setup RNG. At reset (at_s absent or 0) it is written into the robot's fault_state and normalize
-    applies it (water_ingress brings its camera_failed and actuator_failed with it); a later at_s schedules the event
+    applies it, with the faults it brings (body_faults.FAULT_IMPLIES); a later at_s schedules the event
     robot.fault. until_s ends it with a robot.clear_fault event (network_down: the network comes back on its own).
     var binds the choice ("none" when no fault was drawn) and var + "_id" its fault id (None)."""
     from ..kernel import body_faults
@@ -728,8 +726,6 @@ def op_robot_fault(ctx, op):
             raise SpecError("robot_fault: arm_failed on the {} hand, which holds {}".format(part, robot["hands"][part]))
         states = robot.setdefault("fault_state", {})
         states[fid] = dict(args, source="setup")
-        for implied in FAULT_IMPLIES.get(kind, ()):
-            states.setdefault(implied, {"kind": implied, "source": "water"})
     else:
         ctx.config.setdefault("events", []).append({"at_s": float(at_s), "effect": "robot.fault", "args": args})
     if until_s is not None and kind != "network_down":

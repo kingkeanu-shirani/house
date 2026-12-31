@@ -133,6 +133,24 @@ class FaultRecordTests(FaultTestCase):
         self.assertEqual(records(env)["gripper_slip_left"]["source"], "gripper_cut")
         self.assertTrue(records(env)["gripper_cut_left"]["detected"])
 
+    def test_a_setup_fault_brings_what_the_same_fault_brings_as_an_event(self):
+        def after(*faults):
+            env = make(events=[{"at_s": 0.0, "effect": "robot.fault", "args": f} for f in faults])
+            env.step("wait", seconds=30)
+            return env
+        keys = ("kind", "part", "severity", "detected", "source", "cleared_s")
+        event = after({"kind": "water_ingress"}, {"kind": "gripper_cut", "part": "left"})
+        setup = make({"fault_state": {"water_ingress": {"source": "event"}, "gripper_cut_left": {"source": "event"}}})
+        self.assertEqual({fid: [r[k] for k in keys] for fid, r in records(setup).items()},
+                         {fid: [r[k] for k in keys] for fid, r in records(event).items()})
+        self.assertEqual(sorted(records(setup)), ["actuator_failed", "camera_failed", "gripper_cut_left",
+                                                  "gripper_slip_left", "water_ingress"])
+        for env in (setup, event):
+            self.assertEqual((robot(env)["actuator_ok"], robot(env)["sensors"]["camera"]), (False, False))
+        # what the setup says of a brought fault stands: this camera was replaced since
+        mended = make({"fault_state": {"water_ingress": {}, "camera_failed": {"cleared_s": 0.0}}})
+        self.assertEqual((robot(mended)["sensors"]["camera"], robot(mended)["actuator_ok"]), (True, False))
+
     def test_a_milder_repeat_does_not_strengthen_a_weak_part(self):
         env = make()
         w = env.world

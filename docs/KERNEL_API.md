@@ -1010,7 +1010,8 @@ exposure), `kernel/proprio.py` (`obs.robot` rendering; wired by BODY-FAULTS) and
 
 **State.** `schema.normalize` builds the robot with `body.apply_profile(config["robot"], state)`: every kernel robot
 field is materialized from its default (profile values, `profile_overrides` applied), the config's own fields win,
-legacy fault strings become `{"kind", "time_s": None, "legacy": True}`, `fault_state` entries of the setup are applied,
+legacy fault strings become `{"kind", "time_s": None, "legacy": True}`, `fault_state` entries of the setup are applied
+with the faults they bring (`water_ingress`: camera and actuators; `gripper_cut`: a slip of that hand),
 `arms_ok` mirrors `arm_health > 0`, and `battery_temp_c` (the start room's temperature, outdoors the weather's),
 `power_state` (off when the gauge starts at 0) and `battery_min_pct` are derived. Kernel fields: `battery` (true state
 of charge, % of `battery_wh` x `battery_health`), `body_profile`, `mass_kg`, `height_m`, `width_m`, `reach_m`,
