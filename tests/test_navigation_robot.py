@@ -1618,6 +1618,31 @@ class TestReach(unittest.TestCase):
         self.assertEqual(env2.world.s["entities"]["vase"]["location"], "shelf")
         self.assertFalse(env2.world.s["entities"]["vase"]["broken"])
 
+    def test_a_step_that_the_aid_does_not_have_is_refused(self):
+        # step 0 was taken for "none given" and the robot climbed to the top
+        self.m.c["entities"]["stool"]["open"] = True
+        env = self.m.env(room="kitchen", pos=(3, 1))
+        for index in (0, 3):
+            r = step(env, "climb_on", "stool", step=index)
+            self.assertEqual((r["ok"], r["message"]), (False, "That aid has steps 1..2"), index)
+        ok(self, step(env, "climb_on", "stool", step=1))
+        self.assertEqual(env.world.s["entities"]["stool"]["occupied_step"], 1)
+
+    def test_an_aid_somebody_stands_on_is_not_climbed(self):
+        # the robot climbed up to her, and its step_down then took her off the books
+        self.m.c["entities"]["stool"].update(open=True, occupied_by="ann", occupied_step=2)
+        self.m.person("ann", "kitchen", [2, 1])
+        env = self.m.env(room="kitchen", pos=(3, 1))
+        r = step(env, "climb_on", "stool")
+        self.assertEqual((r["ok"], r["category"], r["message"]), (False, "precondition", "Somebody is standing on it"))
+        self.assertEqual(env.world.s["entities"]["stool"]["occupied_by"], "ann")
+        # what a person who left the room had been standing on is free
+        self.m.person("ann", "living", [2, 2])
+        env = self.m.env(room="kitchen", pos=(3, 1))
+        ok(self, step(env, "climb_on", "stool"))
+        ok(self, step(env, "step_down"))
+        self.assertNotIn("occupied_by", env.world.s["entities"]["stool"])
+
     def test_the_robot_falls_when_what_it_stands_on_goes_from_under_it(self):
         self.m.c["entities"]["stool"]["open"] = True
         for verb, args in (("close", {}), ("push", {}), ("flip", {}), ("tilt", {"angle_deg": 45}),
