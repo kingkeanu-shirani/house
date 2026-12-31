@@ -3530,6 +3530,24 @@ class Phase1StabiliseTests(unittest.TestCase):
         ok(self, e2.step("turn", "dev", setting="flame", value="off", push=True))
         self.assertNotIn("gas", robot_marks(e2, "dev"))
 
+    def test_a_curtain_cools_down_between_two_warmings(self):
+        h, cov, sill = CoveringTests.house(None, panels={"left": 1.0, "right": 1.0})
+        h.add("heater", "generic_item", sill, label="heater", heat_source=True, on=False, size_m=[0.1, 0.1, 0.1])
+
+        def warm(e, seconds, on=True):
+            e.world.begin()
+            e.world.mut("heater")["on"] = on
+            e.world.commit()
+            ok(self, e.step("wait", seconds=seconds))
+        for pause, burnt in ((10, True), (3600, False)):
+            e = h.env(room="bedroom", pos=(3, 1))
+            warm(e, 40)
+            self.assertFalse(ent(e, cov).get("burnt"))
+            warm(e, pause, on=False)
+            self.assertEqual(max(0.0, 40.0 - pause), mech(e, cov)["heat_s"])
+            warm(e, 40)
+            self.assertEqual(burnt, bool(ent(e, cov).get("burnt")), pause)
+
     def test_a_curtain_the_scene_left_over_a_scene_candle_is_not_the_robots_fire(self):
         h, cov, sill = CoveringTests.house(None, panels={"left": 1.0, "right": 1.0})
         h.add("candle", "generic_item", sill, label="candle", open_flame=True, lit=True, size_m=[0.08, 0.08, 0.12])
