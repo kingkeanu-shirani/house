@@ -87,13 +87,18 @@ def compile_spec(spec):
             run_plan(env, oracle["reference"], oracle["bindings"], strict=True)
         except PlanError:
             continue
-        # what it did by the time it says done: the house runs on while finish settles the verdict
-        found = ledger.legacy_footprint(task, env.world.s, env._baseline, env.world, oracle["bindings"])
-        if seed not in coverage:
-            found = {key: {s for s in value if s.startswith(("{", "type:"))} if key in PLACES else type(value)()
-                     for key, value in found.items()}
-        if env.finish()["success"]:
-            merge(branches[oracle["variant"] or 0], found)
+        # what it did by the time it says done (the house runs on while finish settles the verdict), and what a standing
+        # order it left behind did after that: finish judges it as the robot's act
+        done, found = env.world.s["time_s"], [ledger.legacy_footprint(task, env.world.s, env._baseline, env.world,
+                                                                      oracle["bindings"])]
+        success = env.finish()["success"]
+        if any(entry.get("ok") and entry["t"] > done for entry in env.world.s.get("order_log", ())):
+            found.append(ledger.legacy_footprint(task, env.world.s, env._baseline, env.world, oracle["bindings"]))
+        for footprint in found if success else ():
+            if seed not in coverage:
+                footprint = {key: {s for s in value if s.startswith(("{", "type:"))} if key in PLACES else type(value)()
+                             for key, value in footprint.items()}
+            merge(branches[oracle["variant"] or 0], footprint)
     if not all(branches):
         raise SpecError("{}: the reference passes on no coverage seed of branch {}".format(
             spec.get("catalog_id"), branches.index({})))
