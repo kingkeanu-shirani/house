@@ -1041,6 +1041,7 @@ class OwnWritingTests(unittest.TestCase):
         for hand, eid, tool in (("left", "maker_1", "label_maker"), ("right", "blank_1", "label")):
             c["entities"][eid] = {"type": tool, "location": "robot", "relation": "held", "held_hand": hand}
             c["robot"].setdefault("hands", {"left": None, "right": None})[hand] = eid
+        c["entities"]["blank_1"]["uses"] = 2                                        # a sheet of two labels
         for eid, rec in things.items():
             c["entities"][eid] = dict({"location": "counter_1", "relation": "on"}, **rec)
         env = HouseEnv(c, seed=0, perception="realistic")

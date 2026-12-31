@@ -568,7 +568,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | condition | `stretched` | stretched_out, baggy, misshapen, out_of_shape | field stretched |
 | condition | `dye_transfer` | color_bleed, colour_bleed, colour_run, color_run, turned_pink | field dye_damage |
 | condition | `scorched` | scorch, scorch_mark, singed, iron_burn | field damage, field scorched |
-| condition | `melted` | melt, glazed, shiny_patch, iron_shine | field damage, field shine |
+| condition | `melted` | melt, glazed, shiny_patch, iron_shine | field damage |
 | condition | `wrinkled` | creased, crumpled, rumpled, wrinkly | field wrinkled |
 | condition | `missing_button` | button_missing, lost_button, loose_button, button_off | field buttons |
 | condition | `split_seam` | seam_split, open_seam, seam_coming_apart | field seams |

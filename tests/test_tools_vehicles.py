@@ -2441,7 +2441,7 @@ class MoreToolTests(unittest.TestCase):
         m.add("anchor", "wall_anchor", "living", pos=[3, 2])
         m.add("nail", "picture_hook_nail", "living", pos=[2, 2])
         m.add("hammer", "claw_hammer", "living", pos=[2, 2])
-        m.person("dad", "living", [10, 10])
+        m.person("dad", "living", [9, 10])
         env = m.env(pos=(2, 1), hold={"right": "drill", "left": "anchor"})
 
         def holes():
