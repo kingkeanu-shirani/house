@@ -1977,8 +1977,8 @@ class HouseEnv:
 
     # ----- fast-forwarded waits (VERIFY_HARDENING 10.5; WP2) -----------------------------------------------------
     def fast_forward(self, seconds, tick=300):
-        """A plain wait of `seconds` (whole, 1..604800) run on a coarse tick (10.5): substeps of `tick` seconds (a multiple of
-        30, 30..3600) whenever nothing needs fine time, fine 30 s substeps around anything that does -- an event, a
+        """A plain wait of `seconds` (whole, 1..604800) run on a coarse tick (10.5): substeps of `tick` seconds (a
+        multiple of 30, 30..3600) whenever nothing needs fine time, fine 30 s substeps around anything that does -- an event, a
         standing order or a phase that could fire before the next coarse boundary, a person or pet that changed room
         or is active in the robot's room (moved, changed posture, activity or wakefulness: a resident asleep there is
         no activity), a physics consequence or a raised harm flag in the last substep (and two quiet fine substeps

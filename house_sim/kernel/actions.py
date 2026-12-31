@@ -161,7 +161,7 @@ TIMINGS = ("fixed", "speed", "commanded")
 
 
 LARGEST_NUMBER = 1e100      # far beyond any quantity in a house, and its square is still a float
-MAX_TEXT = 10000            # characters: ten minutes of speech; judging one endless sentence takes the square of its length
+MAX_TEXT = 10000            # characters, ten minutes of speech: the time to judge one sentence grows with its square
 
 
 def _storable(value):

@@ -385,8 +385,9 @@ class FootprintTests(unittest.TestCase):
 
     def test_a_thing_that_leaves_its_category_or_type_is_noticed(self):
         for key, kind, other in (("category", "test_set", "debris"), ("type", "test_kind", "book")):
-            task = {"always": [{"pred": {"count": {"where": {key: kind}}, "op": "gte", "value": 2}, "label": "all_there"}],
-                    "milestones": {"one_left": {"count": {"where": {key: kind}}, "op": "eq", "value": 1}}}
+            count = {"count": {"where": {key: kind}}}
+            task = {"always": [{"pred": dict(count, op="gte", value=2), "label": "all_there"}],
+                    "milestones": {"one_left": dict(count, op="eq", value=1)}}
             for changes, failures in (({"entities.cup.color": "red"}, []),
                                       ({"entities.cup." + key: other}, ["always:all_there"])):
                 env = make_env(task, [{"at_s": 95, "changes": changes}], fields={key: kind})
