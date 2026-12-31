@@ -150,8 +150,8 @@ class WrongFileTests(unittest.TestCase):
     def test_a_malformed_house_is_refused_in_words(self):
         """People, pets and connections were not looked at: a traceback instead of a message."""
         def broken(change):
-            house = {"schema_version": 2, "start_room": "hall", "rooms": {"hall": {"exits": ["den"]}, "den": {"exits": ["hall"]}},
-                     "entities": {"cup": {"location": "hall"}}}
+            house = {"schema_version": 2, "start_room": "hall", "entities": {"cup": {"location": "hall"}},
+                     "rooms": {"hall": {"exits": ["den"]}, "den": {"exits": ["hall"]}}}
             change(house)
             return json.dumps(house)
 

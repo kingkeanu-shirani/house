@@ -72,7 +72,8 @@ def validate(config):
             if rid not in rooms[other].get("exits", []):
                 _fail("Connections must be two-way: {}, {}".format(rid, other))
         size = room.get("size_m")
-        if size is not None and (not isinstance(size, list) or len(size) < 2 or not all(isinstance(v, (int, float)) and 0 < v < math.inf for v in size[:2])):
+        if size is not None and (not isinstance(size, list) or len(size) < 2 or
+                                 not all(isinstance(v, (int, float)) and 0 < v < math.inf for v in size[:2])):
             _fail(rid + ".size_m must be positive and finite [width, depth]")
     if connections is not None:
         for cid, conn in connections.items():

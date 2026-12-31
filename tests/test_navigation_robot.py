@@ -340,7 +340,8 @@ class TestFloorContacts(unittest.TestCase):
     def test_only_what_is_portable_is_kicked(self):
         """The walk knocked the legacy layout's sink and tables (records of 10 cm and 0.4 kg) across the floor."""
         for name, x, portable in (("register", 4, False), ("toy", 7, True)):
-            self.m.add(name, "generic_item", "living", pos=[x, 4], portable=portable, size_m=[0.1, 0.1, 0.1], mass_kg=0.4)
+            self.m.add(name, "generic_item", "living", pos=[x, 4], portable=portable, size_m=[0.1, 0.1, 0.1],
+                       mass_kg=0.4)
         env = self.m.env(pos=(1, 4))
         result = step(env, "walk_to", cell=[10, 4])
         ok(self, result)
