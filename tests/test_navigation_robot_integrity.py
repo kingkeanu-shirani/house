@@ -634,6 +634,14 @@ class RobotVacuumTests(unittest.TestCase):
             levels.append(env.world.s["entities"]["can"]["fill_level"])
         self.assertLess(levels[0], levels[1])
         self.assertGreater(levels[2] - levels[1], 2 * levels[1])        # 400 g against 81 g
+        # a scene's own can that cleaning does not know as a bin takes it too, and is not soiled by it (the reference of
+        # spec X-f05f58a6388176-01 empties the bin into one)
+        self.m.c["entities"]["can"].update(category="trash", portable=False, waste_bin=False)
+        env = self.m.env(pos=(5, 5))
+        before = json.dumps(env.world.s["entities"]["can"].get("soil") or {})
+        ok(self, step(env, "empty_robot_vacuum", "rv1", "can"))
+        self.assertEqual(json.dumps(env.world.s["entities"]["can"].get("soil") or {}), before)
+        self.assertEqual(env.world.s["entities"]["floor_living"].get("soil") or {}, {})
 
     def test_a_scheduled_run_can_be_paused(self):
         self.vacuum(pos=(11, 9), state="docked", docked=True, schedule=[{"at": "12:01"}])
