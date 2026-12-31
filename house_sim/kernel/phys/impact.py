@@ -542,6 +542,8 @@ def _break(w, eid, cause, who):
     m["damage"] = current
     inside = contained(m)
     if mode == "shatter":
+        if inside:
+            m["_pieces_in"] = True      # until uncontained lets them out
         if _break_shows(m):
             m["shattered"] = True
         if p.cls in SHARP_CLASSES:
@@ -590,7 +592,8 @@ def uncontained(w, eid, by=None, cmap=None):
     released anything; False when the item is gone, not broken, still contained or its pieces are already out."""
     state = w.s
     rec = state["entities"].get(eid)
-    if rec is None or not rec.get("broken") or contained(rec) or rec.get("_pieces_out"):
+    if rec is None or not rec.get("broken") or contained(rec) or rec.get("_pieces_out") or \
+            rec.get("shattered") and not rec.get("_pieces_in"):         # it shattered in the open and was wrapped later
         return False
     p = support.phys(state, eid)
     mode = break_mode(p) or "crack"
@@ -598,6 +601,7 @@ def uncontained(w, eid, by=None, cmap=None):
         return False                # a crack, a chip or a bruise has no loose pieces to release
     m = w.mut(eid)
     m["_pieces_out"] = True
+    m.pop("_pieces_in", None)
     m["shattered"] = True
     if p.cls in SHARP_CLASSES and m.get("location") in state["rooms"]:
         m["floor_hazard"] = "sharp"

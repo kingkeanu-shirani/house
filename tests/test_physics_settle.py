@@ -1247,6 +1247,19 @@ class CrossLayerContractTests(unittest.TestCase):
         ok(self, env, "wait", seconds=300)
         return env, sorted(set(env.world.s["entities"]) - before)
 
+    def test_a_glass_that_broke_in_the_open_has_no_pieces_left_to_release(self):
+        env, _ = self.dropped()
+        w = env.world
+        w.begin()
+        for wrap in self.WRAPS.values():
+            w.mut("jar")["wrapped"] = dict(wrap)
+            w.mut("jar").pop("wrapped")
+            w.mut("jar").pop("floor_hazard", None)
+            self.assertFalse(impact.uncontained(w, "jar", by="robot"))
+            self.assertNotIn("floor_hazard", w.s["entities"]["jar"])
+        w.commit()
+        self.assertEqual(phys_events(env, "phys.uncontained"), [])
+
     def test_a_fully_wrapped_glass_breaks_inside_its_wrap(self):
         """Wrap containment: breaking an item whose wrap covers it creates no entity and no floor hazard outside the
         wrap (the defect: safety's phys.broke hook scattered 15 shards, 7 of them floor hazards)."""
