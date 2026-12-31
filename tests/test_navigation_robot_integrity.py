@@ -112,6 +112,38 @@ class CompositeWalkTests(unittest.TestCase):
                 self.assertEqual((r["status"], r["person_room"], env.evaluate()["failures"]), ("arrived", "hall", []))
 
 
+class ShortWalkTests(unittest.TestCase):
+    """What a walk that ends early leaves in the robot's memory."""
+
+    def test_a_room_it_did_not_reach_is_not_visited(self):
+        m = Mini()
+        m.add("box", "generic_item", "robot", mass_kg=19.0, size_m=[0.3, 0.3, 0.2], two_handed=True)
+        env = m.env(room="hall", pos=(1, 6), hold={"both": "box"})
+        r = step(env, "move", "upstairs")
+        self.assertIn("did not reach upstairs", r["message"])
+        self.assertNotIn("upstairs", env.world.s["facts"].get("visited", {}))
+        # a visit before it stays, with its time; and a flight climbed counts
+        m.c["entities"]["box"].update(location="hall", relation="on", pos=[2, 6])
+        env = m.env(room="hall", pos=(1, 6))
+        ok(self, step(env, "move", "upstairs"))
+        ok(self, step(env, "move", "hall"))
+        ok(self, step(env, "walk_to", cell=[1, 6]))
+        visited = dict(env.world.s["facts"]["visited"])
+        for verb, args in (("crouch", {}), ("pick_up", {"target": "box", "hand": "both"}), ("stand", {})):
+            ok(self, step(env, verb, **args))
+        self.assertIn("did not reach upstairs", step(env, "move", "upstairs")["message"])
+        self.assertEqual(env.world.s["facts"]["visited"], visited)
+
+    def test_the_odometer_counts_what_was_walked(self):
+        m = Mini()
+        m.c["rooms"]["yard"].setdefault("floor_hazards", []).append(
+            {"cell": [4, 3], "kind": "mud", "depth_cm": 20, "source": "x"})
+        env = m.env(room="yard", pos=(1, 3))
+        r = step(env, "walk_to", cell=[9, 3])
+        self.assertEqual(env.world.s["robot"]["pos"], [4, 3], r["message"])
+        self.assertAlmostEqual(env.world.s["nav"]["odometry_m"], 1.5)
+
+
 class DarkRoomTests(unittest.TestCase):
     def test_a_closed_door_hides_whether_the_room_is_lit(self):
         said, went = [], []
