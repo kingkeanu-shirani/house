@@ -858,6 +858,16 @@ class HouseEnv:
         if record is not None and self.realism.novel_unidentified(target_id, record):
             raise ActionError(NOVEL_OPERATE_MESSAGE, "precondition")
 
+    def _name_people(self, spec, raw, ordered=False):
+        """"requester", "resident" or a seen person's name in a person parameter of `raw`, as a household says it: the
+        id (dialogue.resolve_person), which realism then treats like a typed one (refused in the dark) -- a step's in
+        its inbound, an order's (ordered: its command has passed that already) here."""
+        for key, param in spec.params.items():
+            if param.get("type") == "person" and isinstance(raw.get(key), str):
+                said, raw[key] = raw[key], dialogue.resolve_person(self, raw[key])
+                if ordered and raw[key] != said and self.realism is not None:
+                    self.realism.name_in_order(spec, key, raw)
+
     def _leaf(self, command, parent_ctx=None):
         """perform's body: returns (result, the leaf's Ctx, the seconds it took)."""
         command = dict(command)
@@ -865,6 +875,7 @@ class HouseEnv:
         spec = ACTIONS.get(name)
         if spec is None:
             raise ActionError("Unknown action: " + str(name), "argument")
+        self._name_people(spec, command, ordered=True)
         args = spec.validate(command)
         w = self.world
         if w.s["robot"].get("stopped") and not spec.stopped_ok:
@@ -1003,14 +1014,8 @@ class HouseEnv:
             malformed = False
             raw = {"target": target, "destination": destination}
             raw.update(kwargs)
-            for key, param in spec.params.items():
-                if param.get("type") == "person" and isinstance(raw.get(key), str):
-                    # "requester", "resident" or a seen person's name, as a household says it: the id, which realism
-                    # then treats like a typed one (refused in the dark) (dialogue.resolve_person)
-                    resolved = dialogue.resolve_person(self, raw[key])
-                    if resolved != raw[key]:
-                        raw[key] = resolved
-                        logged_target = resolved if key == "target" else logged_target
+            self._name_people(spec, raw, ordered=scheduled)
+            logged_target = raw["target"]
             if self.realism is not None and not scheduled:
                 try:
                     raw = self.realism.inbound(raw, spec.name,

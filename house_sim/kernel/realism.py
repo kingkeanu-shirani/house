@@ -2814,6 +2814,14 @@ class Realism:
             self._act = self.open_act(out)      # the step's command, before its action runs (an availability probe is none)
         return out
 
+    def name_in_order(self, spec, key, raw):
+        """Refuses the person a word in an order's command stands for ("requester") where inbound refuses their id."""
+        opened, self._act_open = self._act_open, False      # the act of the step is its whole command's
+        try:
+            self.inbound({key: raw[key], "channel": raw.get("channel") or ""}, spec.name, entity_keys=(key,))
+        finally:
+            self._act_open = opened
+
     def out_text(self, text, visible=None, issue=True):
         """True ids in a string -> handles. With issue=False only already-issued or visible ids get handles and
         other entity ids become 'something' (sound/smell hints must not identify unseen things). People and pets that
