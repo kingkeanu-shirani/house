@@ -591,6 +591,7 @@ class HouseEnv:
         self._ff = None
         self.last_fast_forward = None
         self._known_map, self._history, self._undo, self._snapshots = {}, [], [], {}
+        self._auto_budget = None            # the auto commands of the current window (timeline._budget)
         self._order_records = []            # commands auto standing orders carried out since the last history record
         self._monitor = monitor_mod.Monitor(self._task)         # temporal evaluation (kernel/monitor.py)
         self._milestones = self._monitor.milestones
@@ -2130,6 +2131,7 @@ class HouseEnv:
                    "realism": self.realism.dump() if self.realism is not None else None,
                    "monitor": self._monitor.record(), "mind": self._mind_dump(),
                    "writes": self.writes.dump(), "tick_index": self._tick_index, "last_score": self._score_before(),
+                   "auto_budget": self._auto_budget,
                    # the idle counterfactual by digest (the projections can be ~20 MB for a 4 h budget, against 10.5's
                    # 0.5-1 MB per snapshot): HouseEnv.load attaches the caller's after checking it
                    "idle": self._idle_pending if self._idle_pending is not None else
@@ -2171,6 +2173,7 @@ class HouseEnv:
         env._baseline, env._history = payload["baseline"], payload["history"]
         env._known_map, env._undo, env._snapshots = payload["known_map"], payload["undo"], payload["snapshots"]
         env._replay_start = payload["replay_start"]
+        env._auto_budget = payload.get("auto_budget")
         if payload.get("monitor") is not None:
             env._monitor.load(payload["monitor"])
         else:

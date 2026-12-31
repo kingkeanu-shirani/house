@@ -1091,6 +1091,30 @@ class StageCFixTests(unittest.TestCase):
         self.assertTrue(env.step("run_pending")["ok"])
         self.assertEqual(env.world.s["facts"]["last_speech"]["text"], "three")
 
+    def test_the_command_budget_belongs_to_the_episode(self):
+        """It was kept on the env alone: reset() went on with the last episode's, a loaded run began a fresh one."""
+        def ran(env):
+            return sum(e["ok"] for e in env.world.s.get("order_log", ()))
+
+        def episode(env):
+            env.step("watch", condition={"path": "time_s", "op": "gte", "value": 30},
+                     commands=[{"action": "announce", "text": str(i)} for i in range(5)], mode="auto")
+            env.step("wait", seconds=120)
+            return ran(env)
+
+        with mock.patch.object(timeline, "AUTO_BUDGET", 3):
+            env = env_of()
+            self.assertEqual(episode(env), 3)
+            env.reset()
+            self.assertEqual(episode(env), 3)
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "state.json"
+                env.save(path)
+                loaded = HouseEnv.load(path)
+            loaded.finish()             # goes on in the same step
+            env.finish()
+            self.assertEqual(loaded.world.s["order_log"], env.world.s["order_log"])
+
     def test_the_command_budget_is_per_hour_of_a_long_wait(self):
         old = timeline.AUTO_BUDGET
         timeline.AUTO_BUDGET = 3

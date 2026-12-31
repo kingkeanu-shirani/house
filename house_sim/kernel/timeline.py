@@ -1238,8 +1238,8 @@ def _budget(env):
     """[key, commands run, budget logged] of the current window: one step, and within an idle advance one simulated
     hour of it (a multi-day wait runs at most 500 auto commands an hour, not 500 in all)."""
     state = env.world.s
-    key = (state.get("steps", 0), int(float(state.get("time_s", 0.0)) // 3600.0))
-    used = getattr(env, "_auto_budget", None)
+    key = [state.get("steps", 0), int(float(state.get("time_s", 0.0)) // 3600.0)]       # a list, as a saved one is
+    used = env._auto_budget
     if not used or used[0] != key:
         used = env._auto_budget = [key, 0, False]
     return used
