@@ -13,11 +13,13 @@ Representation (see docs/domains/food.md):
 """
 import copy
 import datetime
+import functools
 import math
 
 from ...kernel import clock, dialogue, geometry
 from ...kernel.physics import rests_outside, room_temperature
 from ...kernel.predicates import root_room
+from ...kernel.registry import default_registry
 from . import data as D
 
 HANDS = "hands"
@@ -737,6 +739,32 @@ def called(rec, word, head=False):
             words = dialogue.words_of(part)
             names |= {"_".join(words[i:]) for i in range(len(words))} if head else dialogue.ngrams(words)
     return word in names or word in (f.get("cat"), "food", "item", "piece", "unit", "thing")
+
+
+def _name(text):
+    return "_".join(dialogue.words_of(text))
+
+
+@functools.lru_cache(maxsize=1)
+def _sorts():
+    """(name, category, allergens) of every food in the type tables, which a run never changes."""
+    registry = default_registry()
+    recs = [registry.resolve(name) for name in registry.names()]
+    return {(_name(food(r).get("kind")), food(r).get("cat"), frozenset(r.get("allergens") or ())) for r in recs if food(r)}
+
+
+def tells(rec, word):
+    """Does a part of its name say what a food is ("chicken" for chicken breast)? Not when only food of another category
+    goes by that word (cream cheese is no cream) -- but the last word of a name will do ("soda" for baking soda), unless
+    that other food has an allergen this one has not (peanut butter is no butter)."""
+    f, word = food(rec) or {}, _name(word)
+    names = [n for n in (_name(f.get("kind")), _name(rec.get("label"))) if word in dialogue.ngrams(n.split("_"))]
+    if not word or not names:
+        return False
+    others = [s for s in _sorts() if word in s[:2]] or [s for s in _sorts() if s[0].endswith("_" + word)]
+    last = ("_" + names[0]).endswith("_" + word)
+    return not others or any(cat == f.get("cat") or last and allergens <= set(rec.get("allergens") or ())
+                             for _, cat, allergens in others)
 
 
 def whole_items(state, vessel, ids=None, of=None):
@@ -1841,10 +1869,10 @@ def label_check(state, container, index=None):
         [f for f in sorted(state["entities"]) if state["entities"][f].get("location") == container]
     # a label written on a package of food itself ("milk; opened 2026-09-30") is about that food
     foods = ([container] if food(rec) else []) + [f for f in kids if food(state["entities"][f])]
-    kinds = {food(state["entities"][f]).get("kind") for f in foods}
-    dishes = {state["entities"][f].get("label", "").lower().replace(" ", "_") for f in foods}
-    contents = (lab.get("contents") or "")
-    contents_ok = bool(contents) and any(contents == k or contents in k or k in contents for k in kinds | dishes if k)
+    contents = _name(lab.get("contents"))
+    said = dialogue.ngrams(contents.split("_")) - {""}
+    contents_ok = any(tells(rec, contents) or said & {_name(food(rec).get("kind")), _name(rec.get("label"))}
+                      for rec in (state["entities"][f] for f in foods))
     made = sorted({food(state["entities"][f]).get("made_on") or state["entities"][f].get("made_on") for f in foods} - {None})
     date_ok = (not made) or bool(set(made) & set(lab.get("dates", [])))
     return {"contents_ok": contents_ok, "date_ok": date_ok, "unambiguous": not lab.get("ambiguous_date"),

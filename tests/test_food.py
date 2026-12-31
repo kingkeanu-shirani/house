@@ -1806,6 +1806,22 @@ class RecipesAndLabels(unittest.TestCase):
         state["entities"]["box"]["food_label"] = M.parse_label("leftovers 2026-10-09", None)
         self.assertFalse(M.label_check(state, "box")["ok"])
 
+    def test_a_label_names_its_food_in_whole_words(self):
+        from house_sim.systems.food import model as M
+        for kind, text, right in (("eggplant", "egg", False), ("peanut_butter", "pea", False), ("beef_stew", "e", False),
+                                  ("peanut_butter", "butter", False), ("beef_stew", "stew", True), ("egg", "Eggs", True),
+                                  ("chili", "leftover chili", True), ("peanut_butter", "peanut butter", True)):
+            state = {"entities": {"box": {"food_label": M.parse_label(text)}, "f": {"location": "box", "food": {"kind": kind}}}}
+            self.assertEqual(M.label_check(state, "box")["contents_ok"], right, (kind, text))
+
+    def test_a_numeric_date_with_a_number_over_12_is_a_date(self):
+        from house_sim.systems.food import model as M
+        for text, dates, ambiguous in (("chili 10/13/2026", ["2026-10-13"], False), ("chili 13/10/26", ["2026-10-13"], False),
+                                       ("chili 10/10/2026", ["2026-10-10"], False), ("chili 10/11/2026", [], True),
+                                       ("chili 13/13/2026", [], False)):
+            label = M.parse_label(text)
+            self.assertEqual((label["dates"], label["ambiguous_date"], label["contents"]), (dates, ambiguous, "chili"), text)
+
 
 class Robustness(unittest.TestCase):
     def test_replays_are_deterministic(self):

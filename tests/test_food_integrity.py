@@ -556,6 +556,18 @@ class Reports(unittest.TestCase):
     def check(self, env, eid):
         return ent(env, eid).get("_report_check")
 
+    def test_a_short_name_is_right_unless_it_is_that_of_another_food(self):
+        env, b, r = scene([spawn(t, t, on("counter")) for t in (
+            "peanut_butter_jar", "almond_milk_carton", "cream_cheese", "baking_soda_box", "chicken_breast", "butter_unsalted")])
+        for food, value, right in (("peanut_butter_jar", "butter", False), ("peanut_butter_jar", "peanut butter", True),
+                                   ("almond_milk_carton", "milk", False), ("cream_cheese", "cream", False),
+                                   ("baking_soda_box", "soda", True), ("chicken_breast", "chicken", True),
+                                   ("butter_unsalted", "butter", True)):
+            r.do("inspect", target=b[food])
+            for field in ("kind", "contents"):
+                r.do("report", target=b[food], field=field, value=value)
+                self.assertEqual(self.check(env, b[food])[field], right, (food, value))
+
     def test_cooked_food_that_cooled_is_cooked(self):
         env, b, r = scene([eater(), spawn("c", "roast_chicken", on("counter"), temperature_c=4.0, _core_c=4.0,
                                           _peak_core_c=82.0),

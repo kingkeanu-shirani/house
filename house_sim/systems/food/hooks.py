@@ -363,7 +363,7 @@ def _truth(state, eid, field):
     return None
 
 
-def _match(field, value, truth, state, eid):
+def _match(field, value, truth, rec):
     if truth is None:
         return None
     if isinstance(truth, bool):
@@ -372,7 +372,7 @@ def _match(field, value, truth, state, eid):
         return bool(value) == truth
     if field in ("contents", "kind", "identity") and isinstance(value, str):
         v = value.strip().lower().replace(" ", "_")
-        return v == truth or v in truth.split("_") and len(v) > 3
+        return v == truth or v in truth.split("_") and len(v) > 3 and M.tells(rec, v)
     if field == "days_left" and isinstance(value, (int, float)):
         return abs(float(value) - float(truth)) <= 1
     if isinstance(truth, (int, float)) and isinstance(value, (int, float)):
@@ -447,11 +447,11 @@ def _judge_report(w, eid, field, value, scored=True, of=None):
             truth = peak >= D.SAFE_CORE_C.get(M.cat(rec), 74)
             if field == "done":
                 truth = (truth or bool(M.food(rec).get("cooked"))) and not rec.get("_raw_egg")
-            ok = _match(field, value, truth, w.s, eid)
+            ok = _match(field, value, truth, rec)
         elif of and not M.called(rec, of):
             pass                    # a count of something else than this food
         else:
-            ok = _match(field, value, _truth(w.s, eid, field), w.s, eid)
+            ok = _match(field, value, _truth(w.s, eid, field), rec)
     elif rec.get("_recipe") and field in ("ingredients", "oven_temp", "servings", "steps", "oven_temp_c", "scaled_ingredients"):
         ok = _recipe_report(rec["_recipe"], field, value)
     elif rec.get("tool_kind") == "kitchen_scale" and field in ("reading", "mass_g"):
