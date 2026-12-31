@@ -13,6 +13,7 @@ import io
 import itertools
 import json
 import os
+import pickle
 import shutil
 import socket
 import sys
@@ -260,6 +261,22 @@ class TestVectorEnv(unittest.TestCase):
             obs, infos = vec.reset(seed=1)
             self.assertEqual([o["last_result"] for o in obs], [None, None])
             self.assertEqual([i["catalog_id"] for i in infos], [cid, cid])
+
+    def test_a_call_that_reaches_only_some_envs_leaves_them_in_step(self):
+        cid, waits = sample_ids()[0], [{"action": "wait", "seconds": s} for s in (3, 5, 6)]
+
+        def message(vec, action, *others):
+            return vec.step([action, *others])[0][0]["last_result"]["message"]
+        with ProcessVectorEnv([cid, cid]) as vec:
+            vec.reset(seed=0)
+            with self.assertRaises((TypeError, AttributeError, pickle.PicklingError)):
+                vec.step([waits[0], {"action": "look", "x": lambda: None}])     # no process can be sent that
+            self.assertEqual(message(vec, waits[1], waits[1]), "Waited 5 s")
+            vec._procs[1].terminate()
+            vec._procs[1].join()
+            with self.assertRaisesRegex(RuntimeError, "process has ended"):
+                vec.step([waits[0], waits[0]])
+            self.assertEqual(message(vec, waits[2], None), "Waited 6 s")
 
 
 class TestNoLeaks(unittest.TestCase):
