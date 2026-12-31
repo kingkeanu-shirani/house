@@ -115,7 +115,7 @@ def dryer_start(w, eid):
     kind = spec.get("kind", "sensor")
     items = M.load_of(w, eid)
     textiles = [i for i in items if M.is_textile(w.ent(i))]
-    sheets = [i for i in items if w.ent(i).get("dryer_sheet")]
+    sheets = [i for i in items if w.ent(i).get("dryer_sheet") and not w.ent(i).get("spent")]
     balls = [i for i in items if w.ent(i).get("dryer_ball")]
     screen = ((rec.get("slots") or {}).get("lint_screen") or {}).get("item")
     m = w.mut(eid)

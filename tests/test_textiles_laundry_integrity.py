@@ -535,6 +535,19 @@ class DryingIntegrityTests(unittest.TestCase):
             if "isopropyl_alcohol" in (held.get("cl_chem") or {}):
                 self.assertLess(ent(env, rag)["cl_chem"]["isopropyl_alcohol"], 8.0)
 
+    def test_a_spent_dryer_sheet_softens_nothing_and_a_fresh_one_does(self):
+        for spent in (True, False):
+            config, p, s = build()
+            tee = p.inside(s["dryer"], "t_shirt", wetness=0.2)
+            sheet = p.inside(s["dryer"], "dryer_sheet", spent=spent)
+            env = env_of(config)
+            ok(env, "approach", s["dryer"])
+            ok(env, "switch_on", s["dryer"])
+            ok(env, "start", s["dryer"])
+            wait_done(env, s["dryer"])
+            self.assertEqual(bool(ent(env, tee).get("softened") or ent(env, tee).get("scented")), not spent)
+            self.assertTrue(ent(env, sheet)["spent"])
+
 
 
 class FoldingAndStoringIntegrityTests(unittest.TestCase):

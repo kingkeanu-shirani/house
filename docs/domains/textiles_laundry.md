@@ -291,7 +291,7 @@ skipped). `python tools/layout_audit.py 30 --domain textiles_laundry` reports no
   when the screen is out); airflow = 1 - 0.6 x lint load - film (lint brushed into the slot counts the same); below 0.45 for 15 min it overheats and ignites
   (`fire`); rags with oil, or 10 ml or more of a solvent, an oily polish or motor oil in them (cleaning's
   `textile_heated` hook: solvent goes off with the air, half of it in 15 min) self-heat and ignite after ~20 min of
-  heat; cooldown; dryer sheets scent and coat
+  heat; cooldown; fresh dryer sheets scent and coat
   (residue on microfibre, film on the screen); loads left in a finished drum wrinkle unless wrinkle guard.
 * **Iron/steamer devices**: heat toward the dial; auto-off after 8 min idle upright or 30 s face down; a hot iron face down
   without auto-off scorches what is under it and can start a fire; an iron left on when the robot leaves the room
