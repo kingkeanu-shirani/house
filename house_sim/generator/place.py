@@ -597,7 +597,8 @@ class Placer:
         does not overlap furniture or other floor-standing things (for low and floor-standing mounts), stays out of
         doorway clearance, is reachable (adjacent to a doorway-reachable cell; one more cell away for mounts above
         counter height) and, for floor-standing mounts, does not cut access to anything. If nothing qualifies it
-        relaxes reachability; strict=True returns None instead of a last-resort cell. along_wall=True (opt-in, not yet
+        relaxes reachability; strict=True returns None instead of a last-resort cell, strict="reach" also instead of a
+        cell nobody can reach. along_wall=True (opt-in, not yet
         used by the generator: it changes layouts) lays an oblong footprint along a wall of its cell (wall_layouts)
         instead of keeping the type's orientation, which can run perpendicular into the room."""
         record = self.reg.make(type_name, rid, **props)
@@ -608,8 +609,9 @@ class Placer:
         if cell is not None:
             record["pos"] = list(cell)
         else:
-            pos = self._mount_cell(rid, record, near=near, clearance=clearance, orient=along_wall) or \
-                self._mount_cell(rid, record, relaxed=True, near=near, clearance=clearance, orient=along_wall)
+            pos = self._mount_cell(rid, record, near=near, clearance=clearance, orient=along_wall)
+            if pos is None and strict != "reach":
+                pos = self._mount_cell(rid, record, relaxed=True, near=near, clearance=clearance, orient=along_wall)
             if pos is None:
                 if strict:
                     return None

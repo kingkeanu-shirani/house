@@ -219,6 +219,19 @@ class DownspoutsLeaveTheWayFree(unittest.TestCase):
                         env.world.robot_m().update(room="front_yard_1", pos=list(other["cells"]["front_yard_1"]), docked=False)
                         result = env.step("move", "driveway_1")
                         self.assertTrue(result["ok"], (other["rooms"], result["message"]))
+
+
+class MountsHangWhereTheyCanBeUsed(unittest.TestCase):
+    def test_a_night_light_hangs_in_reach_or_not_at_all(self):
+        """In a full bedroom it hung behind the bed and the closet, where nobody could switch it."""
+        child = [{"id": "resident_1", "role": "adult"}, {"id": "child_1", "role": "child", "age": 5}]
+        for seed, residents, lights in ((9064, "random", 0), (9113, "random", 0), (1, child, 1), (2, child, 1), (3, child, 1)):
+            report = []
+            house = _generate(seed, residents=residents, report=report)
+            self.assertEqual([line for line in report if "night_light" in line], [], seed)
+            self.assertEqual([r["type"] for r in house["entities"].values()].count("night_light"), lights, seed)
+
+
 class GasHeatingHasGas(unittest.TestCase):
     """A flat drawn without gas but with a gas furnace or boiler never heated: it froze from the first second."""
 
