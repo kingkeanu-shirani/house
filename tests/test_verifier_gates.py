@@ -42,7 +42,7 @@ class StubBattery(object):
     def __init__(self, audit=None, **result):
         self.got, self.result, self.audited = None, dict({"ran": True, "runs": self.ROWS}, **result), audit
 
-    def run(self, spec, builds, traces, seeds, mode, level):
+    def run(self, spec, builds, traces, seeds, mode, level, explain=None, families=None):
         self.got = builds
         return copy.deepcopy(self.result)
 
@@ -64,6 +64,23 @@ class BatteryHandoverTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         load_domains()
+
+    def test_explain_and_the_named_families_reach_the_battery(self):
+        folder = tempfile.mkdtemp(prefix="gates_explain_")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        spec = book_spec()
+        record = verify.verify_spec(spec, "standard", seeds=[0], modes=[verify.OWN], check_log=False, battery="B2,B3",
+                                    mustpass="none", explain=folder)
+        self.assertEqual(sorted({row["family"] for row in record["battery"]["runs"]}), ["B2", "B3"])
+        ran = {row["id"] for row in record["battery"]["runs"] if row["outcome"] in ("passes", "fails")}
+        self.assertTrue(ran)
+        written = [json.loads(path.read_text(encoding="utf-8"))["name"]
+                   for path in (Path(folder) / spec["catalog_id"]).glob("*.json")]
+        self.assertLessEqual(ran, set(written))
+        path = Path(folder) / "specs.json"
+        path.write_text(json.dumps({"specs": [spec]}), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "no battery family with this name: b2"):
+            cli.check_file(path, battery="b2,B3")
 
     def test_an_audit_error_fails_g5(self):
         row = {"id": "L-AUDIT", "severity": "error", "message": "9.7 audit: tell: answer 'x' is at rank 0"}

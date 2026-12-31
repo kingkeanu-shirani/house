@@ -2918,7 +2918,9 @@ def verify_hardened(spec, level=DEFAULT_LEVEL, seeds=None, modes=None, heldout=N
             record["mustpass"]["why"] = record["battery"]["why"]
         elif battery != "none":
             t0 = time.process_time()
-            runs = battery_mod.run(spec, builds, geo.get("references"), V, EVAL_GEOM, level)
+            runs = battery_mod.run(spec, builds, geo.get("references"), V, EVAL_GEOM, level,
+                                   explain=os.path.join(explain, cid) if explain else None,
+                                   families=None if battery == "all" else battery.split(","))
             record["battery"] = runs if isinstance(runs, dict) else {"ran": True, "runs": list(runs or ())}
             record["battery"].setdefault("ran", True)
             # c_random's factor (19.1): the battery's B5a discordant-failure share, None when B5a did not run
