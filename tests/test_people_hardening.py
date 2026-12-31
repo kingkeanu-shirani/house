@@ -29,7 +29,7 @@ PEOPLE_SYSTEMS = {"people.calendar": "physical", "people.behavior": "volition", 
 
 
 def build(ops, seed=2, residents="minimal", start="2026-10-09T10:00:00", perception="oracle", camera=None, schema=None,
-          mutate=None, **house):
+          mutate=None, task=None, **house):
     opts = {"residents": residents, "pets": "none", "start": start}
     opts.update(house)
     config = generate_house(seed, **opts)
@@ -39,7 +39,7 @@ def build(ops, seed=2, residents="minimal", start="2026-10-09T10:00:00", percept
     bindings = apply_setup(config, ops, default_registry(), seed, spec)
     if mutate is not None:
         mutate(config, bindings)
-    kw = {"perception": perception}
+    kw = {"perception": perception, "task": task}
     if camera:
         kw["camera"] = camera
     env = HouseEnv(config, seed=seed, **kw)

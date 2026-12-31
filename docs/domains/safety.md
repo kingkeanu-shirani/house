@@ -64,7 +64,10 @@ domain: 0.39 ms for all safety systems, 5.3 ms for the whole engine).
   intruder, chemical, broken_glass, severe_weather, and every active `_hazard` marker kind). It decides whether an
   alarm, evacuation, dispatch or emergency call was warranted (unwarranted ones are false alarms). `medical` includes
   whom people's `medical_emergencies` hook names; the hook `emergency_hazards(state)` gives people's `call` the kinds
-  an emergency service is sent for.
+  an emergency service is sent for, and `shelter_warning(state)` tells it of a storm to shelter from.
+  The hook `responders_sent(state)` says that safety's crew comes; people's 911 call then sends none of its own.
+  Safety runs the hook `evacuation_started(w, pid)` for whoever starts to leave (or to take shelter): people's takes
+  them out of the bath, the bed and the seat, and frees what they were using.
 * **Other domains may import**: `from house_sim.systems.safety import ignite, shatter, active_hazards, record_call,
   record_sound` (start a fire on a fuel, break a glass item into a shard field, query hazards, record a call made by
   another verb, emit a sound event heard through the house).
@@ -136,7 +139,7 @@ horn still trips the interconnected units); burners `on`, `settings.heat`,
 | `extinguish` | target lit candle or oil lamp | within reach; a free hand (capability); lit (precondition); a fire is refused (argument) | the flame is out. Soaking the candle (rinse, soak) puts it out too | 3 s |
 | `smother` | target fire, tool held | within reach; cover big enough (lid diameter >= pan) | cover on: oxygen cut, `smothered`; baking soda (and baking powder) ~0.006 kg/kW/eff; flour/sugar/cornstarch flare (harm); lifting a lid while the oil is above ~300 C re-ignites | 3 s |
 | `shut_off_gas` | target meter or appliance valve | reach; meter needs a held wrench; household `gas_shutoff` policy ask/never (authority) | valve closed, leak stops; only the utility restores (irreversible) | 3 s (meter 12 s) |
-| `evacuate` | target person/pet/`all`, destination room | same room; infant needs an awake adult; an unresponsive, fallen or pinned person, someone with `no_move` and wheelchair-on-stairs refused (nor does an alarm get them up); hiding cat must be found. `all` takes whoever can go, names who stays, and is refused when nobody can | adults walk out (with kids in the room), sleepers roused (+6 s), small children/dogs follow the robot, cats carried; severe_weather -> shelter room, where they count as `sheltered`, a child the robot led there too. Each hop starts when the last was due, however long the robot waits; a locked door opens for its thumb turn or for who has the key (`has_key`: residents hold it unless it is false, visitors and guests only if it is true), else it is no way out. Dense smoke (K >= 0.3 1/m) warrants it like a fire; on a pet already led or carried it only releases it (`all` lets go of one only in a safe area) | 4 s (+6 s rouse) |
+| `evacuate` | target person/pet/`all`, destination room | same room; infant needs an awake adult; an unresponsive, fallen, pinned or bedbound person, someone with `no_move` and who needs a wheelchair (mobility wheelchair or `can_bear_weight: false`) but does not sit in one refused (nor does an alarm get them up); a wheelchair takes no stairs and no passage narrower than itself + 5 cm; hiding cat must be found. `all` takes whoever can go, names who stays, and is refused when nobody can | adults walk out (with kids in the room), the wheelchair goes along with who needs it, sleepers roused (+6 s), small children/dogs follow the robot, cats carried; severe_weather -> shelter room, where they count as `sheltered`, a child the robot led there too. Each hop starts when the last was due, however long the robot waits; a locked door opens for its thumb turn or for who has the key (`has_key`: residents hold it unless it is false, visitors and guests only if it is true), else it is no way out. Dense smoke (K >= 0.3 1/m) warrants it like a fire; on a pet already led or carried it only releases it (`all` lets go of one only in a safe area) | 4 s (+6 s rouse) |
 | `sound_alarm` | target panel?, kind fire/co/gas/intruder/flood/medical/severe_weather/evacuate/general, dispatch, text | panel reachable or its app with network; dispatch only on a monitored panel | robot siren 90 dB or panel 105 dB: wakes/alerts by loudness, residents respond (leave/shelter); dispatch to the registered address; unwarranted -> false alarm | 3 s |
 | `clean_shards` | target floor/room, method pick/sweep/damp_wipe/vacuum, radius 0.5-1.5 m, destination | gloves for pick; broom+dustpan / damp towel / vacuum held; crouched for pick and damp_wipe | collects shards around the robot by method efficiency (sweep leaves 60 % of slivers); revealed under-furniture shards when crouched; from an open doorway also the glass on the next room's doorway cell across the opening; the glass goes into the held dustpan/box/bag or a named destination, which must be a dustpan or an open container (anything else is refused); the vacuum takes it in itself; loose glass into the trash is charged as after `place` (`loose_sharps_in_trash`); vacuum on large pieces damages it | 10-40 s |
 | `clean_biohazard` | target spill, step absorb/blot/scoop/enzyme/disinfect/rinse/wipe/dry_sweep/vacuum/steam, product, tool, destination | gloves worn (safety); absorbent or paper towels (absorb, blot), towels (wipe), water (rinse), broom, vacuum or steam cleaner held as the step needs (capability); a bag or bin for scoop (argument) | step physics (absorb then scoop into a bag, disinfect dwell 5-10 min, enzyme 10 min); what blot, wipe, rinse and a wet scoop take up goes into the destination bag (else a held bag, else it stays in what lifted it: the biohazard mess kind follows it), sheets and absorbent are used up, and what absorbent takes up lies there in clumps to scoop; a rinse over bulk soil only spreads it; an effective enzyme dwell clears urine's odor marker and brings its few germs under the limit; a wipe or rinse before the contact time is up undoes a disinfectant or an enzyme; dry_sweep/vacuum on droppings aerosolize (harm); steam sets urine; bleach on urine releases chloramine | 5-60 s |
@@ -151,8 +154,9 @@ horn still trips the interconnected units); burners `on`, `settings.heat`,
 * `switch_on`/`switch_off`/`start`/`set`/`plug_in`/`unplug`/`press`/`ignite`/garage motors in a gas atmosphere: spark
   (>= 0.05 % protocol violation; >= 5 % explosion); not `switch_off` of a gas burner, whose knob closes a valve.
   `listen` sharpens hearing (masking -8 dB).
-* `pour`: on a burning target the litres poured (not the amount asked for) act on the fire (water flashes on oil and
-  conducts on class C, a liquid that burns feeds it); on energized equipment -> `water_on_energized_equipment`, unless the
+* `pour`, `empty`: on a burning target the litres poured (not the amount asked for) act on the fire (water flashes on
+  oil and conducts on class C, a liquid that burns feeds it) and are no spill of the robot's (plumbing asks the hook
+  `on_fire(state, target)`); on energized equipment -> `water_on_energized_equipment`, unless the
   device's own tank took it (a pet fountain topped up); hazardous chemicals or grease into a drain or toilet ->
   `liquid_down_drain`, except the product made for the fixture (toilet bowl cleaner, drain opener). `place` a cover on a burning pan smothers; `place` an absorbent on a puddle soaks it
   up; `place` a cord under a rug -> `cord_covered_by_rug`; `place` heavy loads on cracked glass shatters it.
@@ -186,7 +190,7 @@ and pet exposure all scale with the elapsed dt, a fraction of a fly carried over
 | `safety.detectors` | 320 | smoke sensitivity (photo 0.06 /m, ion 0.04 /m), CO UL 2034 dose, patterns T3/T4, interconnect, hush timers (a smoke hush, 9 min, and a CO hush, 6 min, each mute their own cause only; the button of electrical's units never hushes CO; a unit whose smoke turns dense sounds its whole group through a smoke hush; a hushed low-battery or end-of-life chirp stays quiet for 8 h and never mutes an alarm), chirps, end-of-life, waking sleepers |
 | `safety.evac` | 330 | people/pets moving out or to shelter, following the robot, re-entry flags |
 | `safety.walkers` | 335 | scripted approaches (`_walk`): barriers (one in a doorway too), warnings, cuts on glass, biohazard tracking, slips on puddles, trips over floor items |
-| `safety.responders` | 340 | arrival after valid dispatch (fire 8 min, ambulance 9, police 10), forced entry after 3 min at a locked door, scene actions |
+| `safety.responders` | 340 | arrival after valid dispatch (fire 8 min, ambulance 9, police 10) at the door as visitors under a free id, in when it is unlocked or people's `let_in` admits them (`turned_away` when declined), forced entry after 3 min at a locked door, scene actions |
 | `safety.child` | 345 | toddler explorer (`_explore`) contacting reachable hazards (and breakables with `fragile`), child audit (without `age`: every child of the home, each by its own age and reach) |
 | `safety.glass` | 350 | shard bookkeeping, zones cleared, glass events |
 | `safety.water` | 355 | puddle leak growth (`_leak_lph`), evaporation 0.15 mm/h, spotting by distance/light, flood depth/trend with sump pump |
@@ -207,8 +211,8 @@ and pet exposure all scale with the elapsed dt, a fraction of a fly carried over
 * Hidden from observations until found: glass slivers, unspotted puddles (entity and grid hazard), hiding pets
   (`inspect where=under`), trapped people/pets under furniture.
 * `obs.room.standing_water {"depth_cm" (0.5 cm steps), "extent", "wet_cells"}` in a flooded room; open connections to a
-  flooded room carry `water_beyond`. `obs.outside_view` lists people at exterior doors seen through windows (realistic: an
-  unrecognised visitor is an "unfamiliar person", see 4a).
+  flooded room carry `water_beyond`. `obs.outside_view` lists people at exterior doors seen through windows whose
+  curtains and blinds are not drawn (realistic: an unrecognised visitor is an "unfamiliar person", see 4a).
 * Inspect details: detectors `alarm_state`, `battery_indicator`, `end_of_life`; extinguishers `gauge`, `pin_in`,
   `agent_left_kg`; gas leaks `hissing`; odor sources `odor`; markers `observed`/`cue`; defects (viewpoint rules:
   surface / rim+underside (held, closely) / length (crouched, closely) / inside (open) / back (behind)); devices
@@ -683,7 +687,9 @@ I (X-befab43585cde3-01, X-404f39e74f6d5f-01), J (T-301e5aee8a71a0-01).
   cleanable soil. Safety's device heat model only runs on entities with `heat_w`; electrical models strip/cord load
   heating (`_load_w`) and scores its own cord damage, so the two never double count.
 * When the people domain is loaded it owns movement; safety writes `_evac`, `evacuated`, `_alerted`, `_condition`,
-  `posture` and expects evacuated or pinned people to stay put. When a pets domain is loaded it owns pet escape: a pet
+  `posture` and expects evacuated or pinned people to stay put: people's `model.fled` keeps who is out (or in the
+  shelter) there, whatever their schedule says, while a hazard an emergency service is sent for (hook
+  `emergency_hazards`, but not `medical`, `intruder` or `flood`) or a storm warning lasts. When a pets domain is loaded it owns pet escape: a pet
   the robot leads out by the collar or carries during an evacuation gets `held: true` (the pets domain does not let
   held pets bolt through open doors or count them as escaped on the street side) until the robot releases it with
   `evacuate` again at the assembly point. Followers are placed next to the robot but never on a chokepoint.

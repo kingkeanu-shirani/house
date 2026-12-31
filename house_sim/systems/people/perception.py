@@ -20,7 +20,7 @@ Realistic perception (env.realism is not None; oracle output is unchanged):
 """
 import copy
 
-from ...kernel import body, camera
+from ...kernel import body, camera, geometry
 from ...kernel.plugins import hook, inspector, observer
 from . import common as C
 from . import senses as S
@@ -228,6 +228,16 @@ def sounds(env, w, obs):
         obs.setdefault("sounds", []).extend(out)
 
 
+CLOSE_LOOK_CELLS = 2        # as near as safety's inspector asks for to check responsiveness and breathing
+
+
+def _up_close(state, pid):
+    room, cells = geometry.anchor(state, pid)
+    here = state["robot"].get("pos") or [0, 0]
+    return room == state["robot"].get("room") and \
+        min((geometry.chebyshev(here, c) for c in cells or ()), default=99) <= CLOSE_LOOK_CELLS
+
+
 @inspector("people.person", order=90)
 def inspect_person(w, target, record, details, ctx):
     state = w.s
@@ -268,11 +278,14 @@ def inspect_person(w, target, record, details, ctx):
         if p.get(key) is not None and key not in details:
             details[key] = copy.deepcopy(p[key])
     if ctx is not None and ctx.realistic:
-        # up close: signs of affect and condition (not their labels); an unrecognized visitor's name and kind stay unknown
+        # signs of affect and condition (not their labels); an unrecognized visitor's name and kind stay unknown
         details.pop("affect", None)
-        signs = signs_of(p, now=C.now_s(state))
+        close = _up_close(state, target)
+        signs = signs_of(p, close=close, now=C.now_s(state))
         if signs:
             details["signs"] = signs
+        if close and p.get("condition") in C.NOT_RESPONDING:
+            details["responsive"] = False           # (safety's inspector knows only its own records)
         env = getattr(ctx, "env", None)
         mask_identity(state, target, p, details, env)
         if "recognized_as" in details and not face_recognized(state, target, p, env):

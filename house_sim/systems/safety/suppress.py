@@ -16,7 +16,7 @@ from ...kernel import body, camera, geometry, sight
 from ...kernel.actions import action
 from ...kernel.errors import require
 from ...kernel.phys.props import liquid_props
-from ...kernel.plugins import after
+from ...kernel.plugins import after, hook
 from . import common as C
 from . import fire as F
 
@@ -336,17 +336,25 @@ def extinguish(ctx):
     return "The flame is out"
 
 
+@hook("on_fire")
+def on_fire(state, target):
+    """The fire that burns on a thing (or is it), or None once it is out."""
+    if not isinstance(target, str) or target not in state["entities"]:
+        return None
+    fid = target if _is_fire(state, target) else F.fire_on(state, target)
+    return fid if fid and state["entities"][fid].get("stage") != "out" else None
+
+
 @after("pour", order=150)
+@after("empty", order=150)
 def water_poured_on_fire(ctx, result):
-    """Plumbing's pour onto a burning item or fire: water on grease/oil flashes; on energized gear it conducts; a liquid
-    that burns feeds the fire. What acts is what left the container, not the amount asked for."""
+    """Plumbing's pour (or a whole container emptied) onto a burning item or fire: water on grease/oil flashes; on
+    energized gear it conducts; a liquid that burns feeds the fire. What acts is what left the container, not the
+    amount asked for."""
     w = ctx.w
     state = w.s
-    dest = ctx.args.get("destination") or ctx.args.get("into")
-    if not isinstance(dest, str) or dest not in state["entities"]:
-        return
-    fid = dest if _is_fire(state, dest) else F.fire_on(state, dest)
-    if not fid or state["entities"][fid].get("stage") == "out":
+    fid = on_fire(state, ctx.args.get("destination") or ctx.args.get("into"))
+    if fid is None:
         return
     src = state["entities"].get(ctx.args.get("target"), {})
     liquid = ctx.data.get("liquid") or src.get("liquid") or (src.get("food") or {}).get("kind")

@@ -145,6 +145,8 @@ def _schedule(w, pid, p, mode, clock_now=None):
         return
     if C.present(p) and (p.get("posture") in ("fallen", "pinned") or p.get("condition") in C.NOT_RESPONDING):
         return          # lying hurt on the floor: no plan takes them to bed or to work
+    if C.present(p) and block.get("activity") != "away" and M.fled(state, p):
+        return          # nor back into a burning house (the block waits until the danger is over)
     _start_block(w, pid, p, block, key, mode)
 
 
@@ -245,7 +247,8 @@ def _end_routine(w, pid, routine, mode):
             m["posture"] = "standing"
             m.pop("in_bed", None)
         back = routine.get("from_room") if mode == NIGHT else None
-        if back in state["rooms"] and back != p.get("location") and C.present(p) and p.get("posture") != "fallen":
+        if back in state["rooms"] and back != p.get("location") and C.present(p) and p.get("posture") != "fallen" and \
+                not M.fled(state, p):
             near = routine.get("from_pos")
             cell = M.free_cell_near(state, back, near=near, pid=pid) if near else None
             M.relocate(w, pid, back, cell)
@@ -374,7 +377,7 @@ def _free_to_move(state, pid, p):
         return False
     if p.get("hold_position") or p.get("_placed") or p.get("in_bed") or p.get("in_bath") or p.get("at_door") or p.get("hid_in")             or p.get("concealed") or p.get("using") or p.get("_arrive") or p.get("wants"):
         return False
-    if C.abilities(p).get("mobility") in ("bedbound", "wheelchair"):
+    if C.abilities(p).get("mobility") in ("bedbound", "wheelchair") or M.fled(state, p):
         return False
     if p.get("activity_until") is not None or p.get("activity") in C.BUSY_ACTIVITIES + C.PRIVATE_ACTIVITIES:
         return False

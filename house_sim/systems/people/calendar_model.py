@@ -37,7 +37,7 @@ import json
 
 from ...kernel import clock, geometry
 from ...kernel.actions import action
-from ...kernel.errors import ActionError, SpecError, require
+from ...kernel.errors import SpecError, require
 from ...kernel.plugins import hook, scenario_helper, system
 from ...kernel.predicates import root_room
 from . import common as C
@@ -352,9 +352,13 @@ def _start_date(state, text):
     if low == "yesterday":
         return clock.today(state) - datetime.timedelta(days=1)
     try:
-        return datetime.date.fromisoformat(low[:10])
+        day = datetime.date.fromisoformat(low[:10])
     except ValueError:
-        raise ActionError("start must be today, tomorrow or a date like 2026-10-12", "argument")
+        day = None
+    # the days around the first and the last year there is cannot be counted
+    require(day is not None and datetime.MINYEAR < day.year < datetime.MAXYEAR,
+            "start must be today, tomorrow or a date like 2026-10-12", "argument")
+    return day
 
 
 def _person_of(state, who):

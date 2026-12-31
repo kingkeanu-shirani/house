@@ -421,7 +421,7 @@ def degrade_camera(w, amount=None, clarity=None, cause="", scratch=0.0):
     new = current - float(amount) if amount is not None else current
     if clarity is not None:
         new = min(new, float(clarity))
-    new = round(max(0.0, min(new, 1.0 - float(body.get(state, "lens_scratch") or 0.0))), 4)
+    new = round(max(0.0, min(new, 1.0 - float(body.get(state, "lens_scratch") or 0.0))), 8)      # soot adds up slowly
     if new != current:
         w.robot_m()["camera_clean"] = new
     if new < body.DIRTY_CLARITY and body.fault(state, "camera_dirty") is None:

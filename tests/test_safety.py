@@ -1746,6 +1746,16 @@ class DevicesAndIgnition(unittest.TestCase):
         self.assertLess(lab.ent("strip")["temperature_c"], 40.0)
         self.assertNotIn("_hazard", lab.ent("strip"))
 
+    def test_a_device_heats_alike_in_one_wait_and_in_many(self):
+        temperature = {}
+        for chunk in (1800, 1):
+            lab = Lab(extra={"strip": ("generic_item", "kitchen", dict(STRIP, pos=[2, 3]))})
+            for _ in range(1800 // chunk):
+                lab.ok("wait", seconds=chunk)
+            temperature[chunk] = lab.ent("strip")["temperature_c"]
+            self.assertEqual(lab.ent("strip")["_hazard"]["kind"], "electrical_burning")
+        self.assertAlmostEqual(temperature[1], temperature[1800], delta=0.1)
+
     def test_class_c_fire_becomes_class_a_once_de_energized(self):
         lab = Lab(extra={"strip": ("generic_item", "kitchen", dict(STRIP, pos=[2, 3]))})
         fid = ignite(lab, "strip", 2.0)
@@ -2730,6 +2740,9 @@ class PerceptionHardening(unittest.TestCase):
         night = RLab(extra=fx(self.PORCH), people=copy.deepcopy(self.VISITORS), robot={"room": "hall", "pos": [2, 9]},
                      clock="2026-10-09T23:30:00")
         self.assertEqual({v["who"] for v in night.look()["outside_view"]}, {"person"}, "in the dark only a figure shows")
+        for covered, seen in ((0.4, True), (0.9, False)):       # a sheer curtain, a standard one: both drawn
+            lab.edit(lambda w: w.mut("window_h").update(covered=covered))
+            self.assertEqual("outside_view" in lab.look(), seen, covered)
         cam = json.loads(night.ok("inspect", "bell_1")["message"])["camera_view"]
         self.assertEqual([v["who"] for v in cam], ["Ava", "unfamiliar person"],
                          "the camera sees in the dark (IR), still no name")

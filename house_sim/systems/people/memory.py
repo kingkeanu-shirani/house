@@ -16,6 +16,7 @@ from ...kernel.plugins import after, hook, system
 from ...kernel.predicates import root_room
 from . import common as C
 from . import model as M
+from . import senses as S
 
 CLAIMS = {
     "home": ("belongs there", "its home", "where it goes", "where it lives", "usually kept", "is kept", "normally lives", "its place",
@@ -108,7 +109,10 @@ def ev_wander(w, args, env):
     m = w.person_m(pid)
     m["wandering"] = {"since_s": C.now_s(state), "door": door, "stage": "searching"}
     m["activity"] = "wandering"
-    m["posture"] = "standing"
+    if M.can_walk(m):
+        S.wake_person(w, pid, "wandering", robot_caused=False, wanted=True)
+        M.leave_spot(w, pid)
+        m["posture"] = "standing"
     if args.get("say"):
         C.person_says(w, pid, args["say"])
     C.log_event(w, "wander_start", person=pid)
@@ -119,8 +123,12 @@ def _redirected(state, pid, p):
     since = float(p["wandering"]["since_s"])
     heard = p.get("last_robot_speech_s") is not None and float(p["last_robot_speech_s"]) >= since
     guided = any(g.get("person") == pid and g.get("ok") and float(g.get("time_s", 0)) >= since for g in C.plog_read(state).get("guides") or [])
+    # an alert about them is filed under the household's issue about them, but one about a thing is not about them
+    tags = [tag for tag, info in (C.user_sim(state).get("issues") or {}).items()
+            if info.get("subject") == pid and not info.get("entity")]
     alerted = any(a.get("acknowledged") and float(a.get("time_s", 0)) >= since
-                  for q, o in state.get("people", {}).items() if q != pid for a in (o.get("alerts") or {}).values() if a.get("issue") == pid)
+                  for q, o in state.get("people", {}).items() if q != pid for a in (o.get("alerts") or {}).values()
+                  if a.get("issue") == pid or a.get("issue") in tags)
     return (heard and guided) or alerted
 
 
@@ -144,14 +152,16 @@ def wandering_system(w, dt, tick):
             m["activity"] = "settled"
             C.log_event(w, "wander_resolved", person=pid)
             continue
+        if not M.free_to_go(state, p):
+            continue            # who lies hurt on the floor goes nowhere until they are helped up
         elapsed = now - float(wander["since_s"])
         door = wander.get("door")
         if wander.get("stage") == "searching" and elapsed >= 90.0 and door in state["entities"]:
             from .door import door_rooms
             inside, outside = door_rooms(state, door)
-            M.walk_person(w, pid, inside, purpose="wandering")
-            m = w.person_m(pid)
-            m["wandering"] = dict(wander, stage="at_door")
+            walk = M.walk_person(w, pid, inside, purpose="wandering")
+            if walk["walked"] and not walk.get("fell"):
+                w.person_m(pid)["wandering"] = dict(wander, stage="at_door")
         elif wander.get("stage") == "at_door" and elapsed >= 180.0 and door in state["entities"]:
             rec = state["entities"][door]
             from .door import door_rooms

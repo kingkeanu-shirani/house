@@ -151,7 +151,7 @@ def _sensing(state, eid, rec, dt, rid=None):
             sensing = "smoke"
         if "heat" in kinds and float(a.get("dT", 0.0)) >= 36.0:
             sensing = "smoke"
-    return sensing, round(min(acc, 3.0), 4)
+    return sensing, round(min(acc, 3.0), 9)         # short substeps add up too
 
 
 def _update(w, eid, **fields):

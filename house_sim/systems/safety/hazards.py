@@ -27,15 +27,18 @@ GAS_HAZARD_PCT = 0.05
 SMOKE_HAZARD_K = 0.05
 
 
+@hook("medical_emergencies")
+def _by_condition(state):
+    """The people in a medical emergency by the condition this domain keeps of them."""
+    conditions = [(pid, p.get("_condition") or {}) for pid, p in sorted(state.get("people", {}).items())]
+    return [pid for pid, cond in conditions if cond.get("emergency") or cond.get("responsive") is False
+            or cond.get("breathing") in ("abnormal", "none")]
+
+
 def medical_cases(state):
-    """The people in a medical emergency: by the condition this domain keeps of them, or by people's own rules (the hook
-    medical_emergencies: a fall, someone unconscious or choking)."""
-    cases = {pid for pids in run_hooks("medical_emergencies", state) for pid in pids}
-    for pid, p in state.get("people", {}).items():
-        cond = p.get("_condition") or {}
-        if cond.get("emergency") or cond.get("responsive") is False or cond.get("breathing") in ("abnormal", "none"):
-            cases.add(pid)
-    return cases
+    """The people in a medical emergency: by the condition this domain keeps of them, or by people's own rules (a fall,
+    someone unconscious or choking)."""
+    return {pid for pids in run_hooks("medical_emergencies", state) for pid in pids}
 
 
 def active_hazards(state):
@@ -120,6 +123,12 @@ def emergency_hazards(state):
     by them, so a real fire is no false call to one domain and an emergency to the other."""
     return sorted(kind for kind in active_hazards(state)
                   if service_for(kind) or kind in ("electrical_burning", "sparking", "flood_electrical"))
+
+
+@hook("shelter_warning")
+def shelter_warning(state):
+    """Whether a storm to shelter from is coming: nobody is sent for, but people's rules let the house be told."""
+    return warranted(state, "severe_weather")
 
 
 # what makes a room a hazard zone (hazard_zones); lower readings are hazards to report or ventilate (active_hazards),

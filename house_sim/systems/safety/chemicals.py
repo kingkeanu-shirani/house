@@ -428,7 +428,7 @@ def leaks(w, dt, ids):
         if "amount_ml" in m:
             m["amount_ml"] = round(amount - lost, 2)
         else:
-            m["liquid_l"] = round((amount - lost) / 1000.0, 4)
+            m["liquid_l"] = round((amount - lost) / 1000.0, 7)      # short substeps add up too
         m["leaked_ml"] = round(float(m.get("leaked_ml", 0.0)) + lost, 2)
         holder = rec.get("location")
         target = holder if holder in state["entities"] else None

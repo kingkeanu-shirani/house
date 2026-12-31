@@ -242,6 +242,8 @@ def deliver_content(w, pid, text, channel, sender=None, key=None):
 
 def _interruptions(w, kind, listeners, to):
     state = w.s
+    if _worth_waking(state, None):
+        return                  # nobody's call or argument goes on in a burning house
     for pid in listeners:
         p = C.person(state, pid)
         if C.invited(state, pid):
@@ -542,7 +544,7 @@ def alert(ctx):
     reaches = channel_reaches(state, pid, channel)
     ctx.data["channel"] = channel
     urgency = ctx.args.get("urgency") or "normal"
-    issue = household_issue(state, ctx.args["issue"])
+    issue = ctx.data["issue"] = household_issue(state, ctx.args["issue"])       # the name its record goes by
     room, severity, subject, sensitive = issue_info(state, issue)
     where = ctx.args.get("where")
     text = ctx.args.get("text") or "{}: {}{}".format(urgency, ctx.args["issue"], " in " + where if where else "")
@@ -614,6 +616,12 @@ def alert(ctx):
 # ----------------------------------------------------------------------
 # relay a message
 
+def _sender_id(state, sender):
+    """The id of the person a relay names as its sender, by id or by name; as given when nobody here goes by it."""
+    name = str(sender or "").strip().lower()
+    return next((q for q in sorted(state.get("people", {})) if name in (q.lower(), C.label_of(state, q).lower())), sender)
+
+
 @action("relay_message", params={"target": "person", "text": "text", "key": "?str", "sender": "?str",
                                  "channel": {"type": "str", "default": "auto", "choices": ["auto", "in_person", "intercom", "phone"]}},
         duration=lambda ctx: 3.0 + 0.06 * len(ctx.args.get("text") or ""), energy=0.0, category="communication", stopped_ok=True,
@@ -655,7 +663,7 @@ def relay_message(ctx):
                      channel)
     if received:                        # what the sender said is the sender's word, all else the robot's
         speech.judge_told(ctx, "relay_message", text, pid,
-                          given=speech.given_to_robot(ctx.env, ctx.args.get("sender"), key))
+                          given=speech.given_to_robot(ctx.env, _sender_id(state, ctx.args.get("sender")), key))
     delivered = deliver_content(w, pid, text, channel, sender=ctx.args.get("sender"), key=key) if received else []
     if not delivered and received:
         C.log_event(w, "deliveries", person=pid, key=key, complete=False, channel=channel)
@@ -691,8 +699,10 @@ def _active_emergency(state, about):
 
 def _worth_waking(state, issue):
     """Whether what an alert, a call, a knock or the robot's words are about is worth waking somebody for: the household
-    issue is a high one or an emergency, or an emergency is on. One rule for every way to wake them."""
-    return issue_info(state, issue)[1] in ("high", "emergency") or _active_emergency(state, issue)
+    issue is a high one or an emergency, an emergency is on, or a storm to shelter from is coming. One rule for every
+    way to wake them, for speaking to somebody busy or upset and for quiet hours."""
+    return issue_info(state, issue)[1] in ("high", "emergency") or _active_emergency(state, issue) or \
+        any(run_hooks("shelter_warning", state))
 
 
 @action("call", params={"target": "str", "about": "?str", "text": "?text", "address": "?str", "callback": "?str"},
@@ -708,6 +718,8 @@ def call(ctx):
     about = household_issue(state, ctx.args.get("about"))
     address = ctx.args.get("address")
     contacts = C.household(state).get("contacts") or {}
+    if target == "caregiver" and isinstance(contacts.get("caregiver"), dict):      # else it is a number, as for the others
+        target = contacts["caregiver"].get("person") or "caregiver"
     record = {"time_s": C.now_s(state), "target": target, "about": about, "text": ctx.args.get("text") or ""}
     if target in state.get("people", {}):
         p = state["people"][target]
@@ -724,8 +736,10 @@ def call(ctx):
             C.log_event(w, "calls", target=target, rang=handset, answered=False)
             ctx.data["seconds"] = 20.0
             return {"called": target, "answered": False, "ringing": True}
-        if C.abilities(p)["hearing"] == "deaf":
-            C.log_event(w, "calls", target=target, answered=False)      # a voice call is nothing to a deaf person
+        line = run_hooks("dialogue_channel", state, target, "phone", state["robot"].get("room"))
+        if C.abilities(p)["hearing"] == "deaf" or any(verdict and not verdict[0] for verdict in line):
+            # a voice call is nothing to a deaf person, and reaches nobody without a signal or whose line is busy
+            C.log_event(w, "calls", target=target, answered=False)
             ctx.data["seconds"] = 20.0
             return {"called": target, "answered": False}
         if S.asleep(p):
@@ -748,14 +762,12 @@ def call(ctx):
         record["answered"] = True
         C.log_event(w, "calls", **record)
         return {"called": target, "answered": True}
-    if target == "caregiver":
-        target = contacts.get("caregiver", {}).get("person") or "caregiver"
     require(target in SERVICES or target in contacts, "Unknown number; use a known service or a household contact", "argument")
     speech.judge_told(ctx, "call", record["text"], target)
     home = C.household(state).get("address") or state.get("metadata", {}).get("address", "")
-    said = C.contains_phrase(record["text"], home)          # in the caller's words, as safety's record_call hears it
-    record["address_ok"] = said if address is None else C.norm(address) == C.norm(home)
-    record["address_given"] = address is not None or said
+    # the address given, else one in the caller's words: the test safety's record_call makes too
+    record["address_ok"] = speech.names_address(address or record["text"], home)
+    record["address_given"] = bool(address) or record["address_ok"]
     if target == "emergency":
         valid = _active_emergency(state, about)
         record["valid"] = valid
@@ -777,6 +789,8 @@ KNOCK_ANSWERS = {"wait": "Occupied! Just a minute, please.", "busy": "I'm on a c
 
 
 def _knock_wish(p):
+    if p.get("posture") in ("fallen", "pinned"):
+        return "come_in"        # whatever they were doing, they need help
     if p.get("activity") in C.PRIVATE_ACTIVITIES:
         return "wait"
     if p.get("activity") in C.BUSY_ACTIVITIES:
@@ -870,6 +884,13 @@ def wake(ctx):
                 "Approach them first", "precondition")
     if method == "light":
         require(_room_light_control(state) is not None, "No light you can switch on in this room", "precondition")
+    request = p.get("wake_request") or {}
+    window_ok = False
+    if request.get("at"):
+        diff = (C.minute_of_day(state) - C.hm(request["at"])) % 1440
+        diff = diff if diff <= 720 else diff - 1440
+        window_ok = -15 <= diff <= 15
+    preferred = request.get("method") or (p.get("preferences") or {}).get("wake_method")
     if method in ("voice", "alarm"):
         if not C.robot_voice(w):
             # the robot's speaker failed: no voice, no alarm tone, nobody wakes (the robot cannot tell beforehand)
@@ -877,17 +898,11 @@ def wake(ctx):
             if ctx.realistic:
                 return {"wake": pid, "method": method}
             return {"woken": None, "method": method, "audible": False}
-        S.robot_sound(w, 62.0 if method == "voice" else 75.0, "wake_" + method, wanted=_worth_waking(state, None))
-    request = p.get("wake_request") or {}
-    window_ok = False
-    if request.get("at"):
-        diff = (C.minute_of_day(state) - C.hm(request["at"])) % 1440
-        diff = diff if diff <= 720 else diff - 1440
-        window_ok = -15 <= diff <= 15
+        S.robot_sound(w, 62.0 if method == "voice" else 75.0, "wake_" + method, wanted=_worth_waking(state, None),
+                      asked=pid if window_ok and preferred in (None, method) else None)
     wanted = window_ok or bool(ctx.args.get("urgent") and _active_emergency(state, pid))
     if ctx.args.get("urgent") and not wanted:
         C.log_event(w, "false_urgent_wakes", person=pid)
-    preferred = request.get("method") or (p.get("preferences") or {}).get("wake_method")
     S.wake_person(w, pid, "robot_wake_" + method, True, wanted=wanted, method=method)
     m = w.person_m(pid)
     m["woken"] = {"by": "robot", "method": method, "time_s": C.now_s(state), "requested_window": window_ok,
