@@ -814,7 +814,7 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(sorted(shop["items"]), ["bread", "bread_2", "eggs", "milk", "milk_2"])
 
     def test_names_in_any_script_are_names_of_their_own(self):
-        # admin-27: "\u043c\u043e\u043b\u043e\u043a\u043e" (milk) and "\u0445\u043b\u0435\u0431" (bread) shared one empty key
+        # admin-27: two Cyrillic names shared one empty key
         milk, bread, paper = "\u043c\u043e\u043b\u043e\u043a\u043e", "\u0445\u043b\u0435\u0431", "\u7d19"
         env, b, r = build(SHELF, require=())
         for name in (milk, bread, milk.upper()):
@@ -829,7 +829,8 @@ class InventoryTests(unittest.TestCase):
         ok(self, env, "record_inventory", "paper", entries={milk: {"count": 1}, bread: {"count": 2}})
         self.assertEqual({k: v["count"] for k, v in env.world.s["household"]["inventory"]["paper"].items()},
                          {milk: 1, bread: 2})
-        for verb, args in (("add_to_list", {"target": "shopping", "item": "!!!"}), ("write_list", {"target": "?", "items": [milk]}),
+        for verb, args in (("add_to_list", {"target": "shopping", "item": "!!!"}),
+                           ("write_list", {"target": "?", "items": [milk]}),
                            ("write_list", {"target": "shopping", "items": ["-"]})):
             refused(self, env, verb, category="argument", **args)
         self.assertEqual(shop["open"], {milk: 2})
@@ -840,7 +841,8 @@ class InventoryTests(unittest.TestCase):
         ok(self, env, "add_to_list", "shopping", item="eggs", qty=12)
         ok(self, env, "cross_off", "shopping", item="eggs", bought=6, substitution="duck eggs", note="last ones")
         eggs = env.world.s["household"]["lists"]["shopping"]["items"]["eggs"]
-        self.assertEqual((eggs["qty"], eggs["done"], eggs["substitution"], eggs["note"]), (6, False, "duck eggs", "last ones"))
+        self.assertEqual((eggs["qty"], eggs["done"], eggs["substitution"], eggs["note"]),
+                         (6, False, "duck eggs", "last ones"))
 
     def test_a_record_with_one_item_twice_is_refused_not_halved(self):
         env, b, r = build(SHELF, require=())
@@ -1668,17 +1670,17 @@ class IntegrationRoundTests(unittest.TestCase):
     def test_a_label_that_fell_off_leaves_the_thing_as_it_was_before_it(self):
         # admin-32: the conflict with the label under it stayed for good; so did the side the fallen one was on
         for face in ("front", "lid"):
-            env, b, r = build(SHELF + [{"op": "spawn", "var": "bin", "type": "sorting_bin", "in": "{shelf}", "shelf": 1,
-                                        "props": {"wetness": 0.6, "label_text": "Toys", "label_key": "toys", "label_face": "front",
-                                                  "label_facing": "front"}},
-                                       {"op": "spawn", "var": "maker", "type": "label_maker", "in": "{shelf}", "shelf": 1}], require=())
+            shelf = {"op": "spawn", "in": "{shelf}", "shelf": 1}
+            toys = {"label_text": "Toys", "label_key": "toys", "label_face": "front", "label_facing": "front"}
+            env, b, r = build(SHELF + [dict(shelf, var="bin", type="sorting_bin", props=dict(toys, wetness=0.6)),
+                                       dict(shelf, var="maker", type="label_maker")], require=())
             ok(self, env, "pick_up", b["maker"])
             ok(self, env, "label", b["bin"], text="Books", face=face)
             self.assertEqual(ent(env, b["bin"])["label_conflict"], face == "front")
             ok(self, env, "wait", seconds=4200)
             rec = ent(env, b["bin"])
-            self.assertEqual([rec[k] for k in ("label_text", "label_key", "label_face", "label_facing", "label_conflict", "label_faces")],
-                             ["Toys", "toys", "front", "front", False, ["front"]], face)
+            self.assertEqual({k: rec[k] for k in toys}, toys, face)
+            self.assertEqual((rec["label_conflict"], rec["label_faces"]), (False, ["front"]), face)
 
     def test_extended_box_cutter_is_sharp_and_handled_by_its_handle(self):
         env, b, r = build(SHELF + [{"op": "spawn", "var": "cutter", "type": "box_cutter", "in": "{shelf}", "shelf": 1}], require=())

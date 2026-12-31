@@ -538,7 +538,8 @@ def write_list(ctx):
 def _normalize_item(raw):
     if isinstance(raw, str):
         raw = {"name": raw}
-    require(isinstance(raw, dict) and isinstance(raw.get("name"), str) and slug(raw["name"]), "List items need a name", "argument")
+    require(isinstance(raw, dict) and isinstance(raw.get("name"), str) and slug(raw["name"]), "List items need a name",
+            "argument")
     qty = raw.get("qty", 1)
     require(isinstance(qty, (int, float)) and not isinstance(qty, bool) and qty > 0, "qty must be positive", "argument")
     entry = {"name": raw["name"].strip(), "qty": qty, "done": False, "removed": False, "added_by": "robot"}

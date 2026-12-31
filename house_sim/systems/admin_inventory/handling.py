@@ -287,8 +287,8 @@ def _refresh_load(w, container):
 
 @hook("event:admin_relocate")
 def _event_relocate(w, args, env):
-    """A resident moves an item offscreen: args {item, to, relation?, shelf?, by?}. Nothing happens to what the robot has
-    in its hands, nor when the item holds the place it should go to."""
+    """A resident moves an item offscreen: args {item, to, relation?, shelf?, by?}. Nothing happens to what the robot
+    has in its hands, nor when the item holds the place it should go to."""
     item, to = args["item"], args["to"]
     if item == to:
         raise ValueError("admin_relocate: {} cannot be put into itself".format(item))

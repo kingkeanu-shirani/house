@@ -742,7 +742,8 @@ class PorchAndHands(unittest.TestCase):
     def _event(self, effect, args, take=None):
         tray = {"label": "tray", "accepts_items": True, "size_m": [0.2, 0.2, 0.02]}
         env, b, r = build(DESK_DOC + [spawn("ream", "paper_ream", on="{desk}"),
-                                      spawn("tray", "generic_item", on="{desk}", props=tray), spawn("pen", "pen", on="{tray}"),
+                                      spawn("tray", "generic_item", on="{desk}", props=tray),
+                                      spawn("pen", "pen", on="{tray}"),
                                       {"op": "event", "at_s": 60, "effect": effect, "args": args}])
         if take:
             ok(self, env, "pick_up", b[take])
@@ -768,7 +769,8 @@ class PorchAndHands(unittest.TestCase):
     def test_an_event_that_cannot_be_moves_and_makes_nothing(self):
         """admin-53: a thing put into itself or onto what lies on it, a use of less than nothing."""
         env, b = self._event("admin_relocate", {"item": "{desk}", "to": "{pen}"})
-        self.assertEqual((ent(env, b["desk"])["location"], ent(env, b["pen"])["location"]), (b["office_room"], b["tray"]))
+        self.assertEqual(ent(env, b["desk"])["location"], b["office_room"])
+        self.assertEqual(ent(env, b["pen"])["location"], b["tray"])
         for effect, args in (("admin_relocate", {"item": "{pen}", "to": "{pen}"}),
                              ("admin_consume", {"item": "{ream}", "units": -5}),
                              ("admin_consume", {"item": "{ream}", "units": 0})):
@@ -1179,8 +1181,8 @@ class CurbDays(unittest.TestCase):
                     o["start"][:10] for o in clock.occurrences(event, start, days[-1].isoformat()))
             for stream in cfg["streams"]:
                 with self.subTest(start=start, stream=stream):
-                    self.assertEqual(sorted(listed[stream]), [d.isoformat() for d in days if
-                                                              collection_day(state, d) == d and stream_due(state, stream, d)])
+                    truck = [d for d in days if collection_day(state, d) == d and stream_due(state, stream, d)]
+                    self.assertEqual(sorted(listed[stream]), [d.isoformat() for d in truck])
 
 
 class SmallThings(unittest.TestCase):
