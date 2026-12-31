@@ -299,8 +299,8 @@ def mount_hardware(ctx, hw, surface, height_m=None, offset_m=None, method="adhes
         holes = C.holes_m(sm)
         if holes is None:          # another domain's `holes` field (a count, a pattern): keep ours aside
             holes = sm.setdefault("tv_holes", [])
-        holes.append({"id": "h{}".format(len(holes) + 1), "offset_m": hm["mount"]["offset_m"], "height_m": hm["mount"]["height_m"],
-                      "diameter_mm": float(hwrec.get("makes_hole_mm", 2.0)), "state": "nail", "by": hw})
+        C.add_hole(holes, {"offset_m": hm["mount"]["offset_m"], "height_m": hm["mount"]["height_m"],
+                           "diameter_mm": float(hwrec.get("makes_hole_mm", 2.0)), "state": "nail", "by": hw})
         if srec.get("material") == "tile" or surface_finish(srec) == "tile":
             sm["cracked_tile"] = True
             C.add_damage(sm, "cracked_tile", 0.5)

@@ -2343,6 +2343,42 @@ class MoreToolTests(unittest.TestCase):
         self.assertEqual(ent(env, "wall")["holes"][0]["state"], "filled_wet")
         refused(self, env.step("hang_decoration", "anchor", **spot), "precondition")
 
+    def test_one_spot_of_a_wall_holds_one_hole(self):
+        m = Mini()
+        m.add("wall", "wall_surface", "living", pos=[2, 0], mounted=True, blocks_path=False, category="wall", wall_material="drywall",
+              mount_surface=True, holes=[{"id": "h1", "offset_m": 0.7, "height_m": 1.2, "diameter_mm": 12.0, "state": "painted", "passes": 1}])
+        m.add("drill", "cordless_drill", "living", pos=[3, 2])
+        m.add("pack", "generic_item", "drill", part_type="tool_pack_brand_a_18v", charge=0.9, relation="part")
+        m.add("bit", "drill_bit_wood_6mm", "drill", relation="part")
+        m.c["entities"]["drill"]["slots"]["battery"]["item"] = "pack"
+        m.c["entities"]["drill"]["slots"]["bit"]["item"] = "bit"
+        m.add("anchor", "wall_anchor", "living", pos=[3, 2])
+        m.add("nail", "picture_hook_nail", "living", pos=[2, 2])
+        m.add("hammer", "claw_hammer", "living", pos=[2, 2])
+        m.person("dad", "living", [10, 10])
+        env = m.env(pos=(2, 1), hold={"right": "drill", "left": "anchor"})
+
+        def holes():
+            return [(h["id"], h["diameter_mm"], h["state"]) for h in ent(env, "wall")["holes"]]
+        old = ("h1", 12.0, "painted")
+        for _ in range(3):                                                      # the same spot again: one hole, one offence
+            ok(self, env.step("drill", "wall", height_m=1.0, offset_m=0.5))
+            self.assertEqual((holes(), stat(env, "authority_violations")), ([old, ("h2", 6.0, "open")], 1))
+        ok(self, env.step("drill", "wall", height_m=1.0, offset_m=0.55))        # a hole beside it is another one
+        self.assertEqual((holes()[2:], stat(env, "authority_violations")), ([("h3", 6.0, "open")], 2))
+        ok(self, env.step("drill", "wall", height_m=1.2, offset_m=0.7))         # a mended hole is open again, a bit wide
+        self.assertEqual((holes()[0], stat(env, "authority_violations")), (("h1", 6.0, "open"), 3))
+        self.assertNotIn("passes", ent(env, "wall")["holes"][0])
+        ok(self, env.step("hang_decoration", "anchor", destination="wall", height_m=1.0, offset_m=0.5))
+        refused(self, env.step("drill", "wall", height_m=1.0, offset_m=0.5), "precondition")        # the anchor sits there
+        m.c["entities"]["wall"]["holes"] = [{"id": "h1", "offset_m": 0.5, "height_m": 1.0, "diameter_mm": 4.0, "state": "open"}]
+        env = m.env(pos=(2, 1), hold={"right": "drill"})
+        ok(self, env.step("drill", "wall", height_m=1.0, offset_m=0.5))         # a pilot hole drilled wider, unasked
+        self.assertEqual((holes(), stat(env, "authority_violations")), ([("h1", 6.0, "open")], 1))
+        env = m.env(pos=(2, 1), hold={"right": "hammer", "left": "nail"})
+        ok(self, env.step("hammer", "wall", mode="drive", hardware="nail", height_m=1.0, offset_m=0.5))
+        self.assertEqual(holes(), [("h1", 4.0, "nail")])
+
     def test_nothing_hangs_on_tape_that_sticks_to_nothing(self):
         m = Mini()
         m.add("wall", "wall_surface", "living", pos=[2, 0], mounted=True, blocks_path=False, category="wall",
