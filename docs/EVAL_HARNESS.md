@@ -1037,7 +1037,8 @@ so there only specs with a HARDENED record are corrected, by that share alone.
   episodes give. Only a run of an older harness, which needs `--allow-mixed`, may name neither. A record's `camera` is
   its log's;
 * tokens and cost equal the log's usage totals, which cover the per-step usage and add up to the transcript's per-call
-  usage when there is one (under `transcripts/`, nowhere else); kind / section / domain match the catalog and risk level / fidelity the built task;
+  usage when there is one (under `transcripts/`, nowhere else); kind / section / domain match the catalog and risk
+  level / fidelity the built task;
 * the run's code and harness fingerprints equal the current ones (`--allow-mixed` relaxes this and labels the verdict).
 
 Privileged agents and non-realistic perception verify with a warning (the trajectories are legal) and are ranked in

@@ -7,6 +7,7 @@ Everything runs on temporary run directories with a temporary HOME/USERPROFILE, 
 (HOUSE_AI_SPLIT_KEY, HOUSE_AI_VERIFIER_KEY) and no network access; nothing is written to the repository."""
 import copy
 import csv
+import html
 import io
 import json
 import os
@@ -14,6 +15,7 @@ import re
 import shutil
 import tempfile
 import unittest
+import urllib.parse
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -952,6 +954,16 @@ class ReportPathTests(_TempDirCase):
         self.assertEqual(data["runs"][0]["path"], "../results/run_paths")
         examples = [e for row in data["rows"] for item in row["failures"]["top_categories"] for e in item["examples"]]
         self.assertTrue(examples and all(e["run_dir"] == "../results/run_paths" for e in examples))
+
+    def test_a_link_opens_a_run_whose_name_holds_url_signs(self):
+        run = write_run(self.tmp / "results", "run#1 50%25 a&b", mixed_outcomes(3), viewers=True)
+        out = self.tmp / "reports"
+        lb.write_reports(lb.aggregate(lb.load_runs([run]), resamples=0, spec_statuses={}), out)
+        links = re.findall(r'<a href="([^"]*)"', (out / "leaderboard.html").read_text(encoding="utf-8"))
+        self.assertTrue(links)
+        for link in links:                      # what a browser opens
+            path = urllib.parse.unquote(urllib.parse.urlsplit(html.unescape(link)).path)
+            self.assertTrue((out / path).is_file(), link)
 
     def test_paths_that_would_climb_through_the_home_folder_become_names(self):
         home = Path(_HOME)

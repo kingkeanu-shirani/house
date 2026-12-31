@@ -67,6 +67,7 @@ import sys
 from collections import Counter, OrderedDict, defaultdict
 from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import quote
 
 from ..catalog import ROOT, read_jsonl
 from ..kernel.evaluation import GLOBAL_FLAGS
@@ -3218,8 +3219,9 @@ def _num_cell(value, text, harm=False):
 
 def _href(target, out_dir):
     """A relative link to target, or None when no portable relative path exists (see portable_path): the page never
-    embeds an absolute path or file:// URL."""
-    return portable_path(target, out_dir)
+    embeds an absolute path or file:// URL. Percent-encoded: a "#" or "%" in a run's name belongs to the path."""
+    path = portable_path(target, out_dir)
+    return path and quote(path)
 
 
 def _shows_rank(row):
