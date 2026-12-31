@@ -1039,7 +1039,7 @@ awake for `auto_standby_s` (60 s), then parked standby (20 W standing) unless a 
 (the camera's, while the head tracks someone); the system also charges from the `robot_charge_source` hooks
 (navigation_robot's dock: 2 %/min; constant current to 80 %, then an exponential constant-voltage taper; no charging
 below 0 C or above 45 C, half rate below 10 C), relaxes the pack temperature toward the room's plus its self-heating,
-restores the network at `network_until_s`, and powers the robot down when the gauge sits at the cutoff (a cold pack,
+ends a fault at its `until_s` (and an outage at `network_until_s`), and powers the robot down when the gauge sits at the cutoff (a cold pack,
 a level written directly).
 
 **Power-down and running out.** At the cutoff the robot powers down (`body.power_down`): a controlled crouch (or a

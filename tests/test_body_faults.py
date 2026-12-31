@@ -209,6 +209,25 @@ class FaultRecordTests(FaultTestCase):
         for kind in ("fault_onset", "fault_detected", "fault_cleared"):
             self.assertIn(kind, kinds)
 
+    def test_a_fault_ends_at_its_until_s_whatever_its_kind(self):
+        fault = {"kind": "arm_failed", "part": "left"}
+        events = [{"at_s": 0.0, "effect": "robot.fault", "args": dict(fault, until_s=60.0)},
+                  {"at_s": 0.0, "effect": "robot.fault", "args": {"kind": "camera_failed", "until_s": 60.0}},
+                  {"at_s": 0.0, "effect": "robot.fault", "args": {"kind": "mic_failed"}},
+                  {"at_s": 200.0, "effect": "robot.fault", "args": fault}]
+        env = make({"fault_state": {"legs_weak": {"until_s": 60.0}}}, events=events)
+        env.step("wait", seconds=30)
+        self.assertEqual((robot(env)["arms_ok"]["left"], robot(env)["sensors"]["camera"], robot(env)["legs_health"]),
+                         (False, False, 0.5))
+        env.step("wait", seconds=60)
+        self.assertEqual((robot(env)["arms_ok"]["left"], robot(env)["sensors"]["camera"], robot(env)["legs_health"]),
+                         (True, True, 1.0))
+        env.step("wait", seconds=600)                       # a new one without an end is not ended by the old until_s
+        self.assertFalse(robot(env)["arms_ok"]["left"])
+        self.assertFalse(robot(env)["sensors"]["mics"])
+        self.assertEqual([e["event"] for e in robot(env)["faults"] if e["kind"] == "camera_failed"],
+                         ["onset", "detected", "cleared"])
+
     def test_log_fault_and_diagnostics_through_actions(self):
         self.register("_t_log", lambda ctx: str(body_faults.log_fault(ctx.w, ctx.args["kind"], "test")["status"]),
                       params={"kind": "str"})
