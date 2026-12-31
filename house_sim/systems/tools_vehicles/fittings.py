@@ -657,15 +657,11 @@ def water_filter_system(w, dt, tick):
         if dest == "drain":
             continue
         if dest:
-            dm = w.mut(dest, cause=causes)
-            cap = float(dm.get("capacity_l", 1.0))
-            have = float(dm.get("liquid_l", 0.0))
-            room_left = max(0.0, cap - have)
-            dm["liquid_l"] = C.rnd(min(cap, have + flow), 3)
-            dm["liquid"] = "water"
-            if not dm.get("liquid_container"):
-                dm["liquid_container"] = True
-            overflow = max(0.0, flow - room_left)
+            drec = w.ent(dest)
+            fits = min(flow, max(0.0, float(drec.get("capacity_l", 1.0)) - float(drec.get("liquid_l", 0.0))))
+            with w.writing("physical", cause=causes):
+                liquids.pour_in(w, dest, fits, "water", source=outlet)      # it joins what the vessel holds
+            overflow = flow - fits
         else:
             overflow = flow
         if overflow > 1e-6:

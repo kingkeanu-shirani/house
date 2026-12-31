@@ -923,6 +923,23 @@ class FilterTests(unittest.TestCase):
         self.assertEqual(ent(env, "housing")["water_quality"], "clear")
         self.assertEqual(stat(env, "flood"), 0)
 
+    def test_filtered_water_joins_what_the_cup_holds(self):
+        for liquid, litres, after in (("coffee", 0.2, "coffee"), (None, 0.0, "water")):
+            m = self.build()
+            m.c["entities"]["faucet"].update(drain=False, accepts_items=True, surface=True)
+            m.add("mug", "generic_item", "faucet", relation="on", label="mug", material="ceramic", container=True,
+                  liquid_container=True, liquid_l=litres, capacity_l=0.5, **({"liquid": liquid} if liquid else {}))
+            env = m.env(room="kitchen", pos=(2, 1))
+            ok(self, env.step("open", "sinkcab"))
+            ok(self, env.step("switch_on", "faucet"))
+            ok(self, env.step("wait", seconds=5))
+            mug = ent(env, "mug")
+            self.assertEqual(mug["liquid"], after)
+            self.assertGreater(mug["liquid_l"], litres + 0.1)
+            ok(self, env.step("wait", seconds=30))
+            self.assertAlmostEqual(ent(env, "mug")["liquid_l"], 0.5)
+            self.assertGreater(ent(env, "faucet")["spilled_l"], 0.1)        # what does not fit runs over
+
     def test_opening_under_pressure_floods_and_unlocked_leaks(self):
         env = self.open_env(self.build(), valve="open")
         ok(self, env.step("uninstall", "housing", slot="water_filter"))
