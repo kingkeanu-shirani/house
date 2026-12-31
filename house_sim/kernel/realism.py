@@ -3001,6 +3001,16 @@ class Realism:
         involved = set(involved)
         ever, by_id = self._ever, self.handles.by_id
         sub = self._label_substitution(involved)
+        # a pet the command addressed as a shape is not named by its label either (a person may tell who they are)
+        shapes = {str(state["pets"][pid].get("label")).lower(): handle for pid, handle in sorted(dark.items())
+                  if pid in self._shapes_named and (state.get("pets") or {}).get(pid, {}).get("label")}
+        if shapes:
+            by_kind, shape_re = sub, re.compile(r"(?i)(?<![A-Za-z0-9_])(?:" + "|".join(map(re.escape, shapes)) + r")(?![A-Za-z0-9_])")
+
+            def sub(text, key=None, protected=False):
+                if not protected:
+                    text = shape_re.sub(lambda m: shapes[m.group(0).lower()], text)
+                return by_kind(text, key, protected) if by_kind is not None else text
         # the agent's own free text echoed back (speak, explain, notes) is protected from the substitution of an
         # unfamiliar thing's true name: rewriting a word the agent wrote would tell it that word is the true name
         spans = [s for s in self._agent_text if s] if sub is not None else []

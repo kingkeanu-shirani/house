@@ -295,7 +295,8 @@ unresolved look-alikes the command named -- the names of their whole group: ever
 every in-house member's label -- and the label/type of unfamiliar things are replaced by their perceived label in one
 pass (an inserted descriptor is never re-scanned; the perceived descriptor, kind and candidate strings are kept
 verbatim), so every member of a group gets byte-identical messages for the same action. An unfamiliar thing's name is
-not rewritten inside the agent's own echoed words (that would confirm a guess). JSON messages are parsed, translated
+not rewritten inside the agent's own echoed words (that would confirm a guess). A pet the command addressed by its
+shape handle is named by that handle in the reply, never by its label. JSON messages are parsed, translated
 value by value (keys get id translation only; `label`/`descriptor`/`kind`/`candidates` values the kernel rendered are
 left alone) and re-serialised with sorted keys: id-keyed dicts come out in handle order, and lists of ids (or of records
 with an `id`/`object`/`item`/`entity`/`target` key) that were in true-id order are re-sorted by handle -- except

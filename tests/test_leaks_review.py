@@ -707,6 +707,24 @@ class ShapeHandleTests(unittest.TestCase):
             self.assertIn(shape, told)
             self.assertNotIn("alice", told)
 
+    def test_a_pet_that_is_only_a_shape_is_not_named_by_what_is_done_to_it(self):
+        def reply(verb, light, text=None):
+            cfg = config(pets={"cat_1": {"label": "Miso", "species": "cat", "location": "lab", "pos": [2, 1],
+                                         "posture": "sitting"}})
+            cfg["entities"]["light_1"]["on"] = light
+            env = HouseEnv(cfg, seed=0, perception="realistic")
+            pet = next(iter(env.step("wait", seconds=1)["observation"]["pets"]))
+            return pet, env.step(verb, "" if text else pet, **({"text": text} if text else {}))["message"]
+        for verb in [v for v in ("calm_pet", "uncrate", "remove_leash", "check_pet") if v in ACTIONS]:
+            with self.subTest(verb=verb):
+                shape, dark = reply(verb, False)
+                self.assertNotIn("Miso", dark)
+                self.assertIn(shape, dark)
+        if "calm_pet" in ACTIONS:
+            self.assertIn("near Miso", reply("calm_pet", True)[1])
+        # the robot's own words come back as it wrote them: a name rewritten there would tell that it guessed right
+        self.assertEqual(reply("speak", False, text="Miso, come here")[1], "Miso, come here")
+
     def test_answers_and_speech_keep_the_name_they_were_heard_under(self):
         env, shape = self.dark_env()
         self.assertTrue(env.step("ask", shape, about="hall", aspect="ok")["ok"])
