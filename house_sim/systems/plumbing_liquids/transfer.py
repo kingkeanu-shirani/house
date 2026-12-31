@@ -808,8 +808,9 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
 
 def at_destination(ctx, dest):
     """What is poured, emptied or wrung out goes where the robot stands: the floor of its room, or a thing in sight and
-    within its reach (or in its other hand)."""
+    within its reach (or in its other hand), never the thing it comes out of."""
     w = ctx.w
+    require(dest != ctx.args["target"], "Choose a different destination", "argument")
     if dest in w.s["rooms"]:
         require(dest == w.robot["room"], "Pour onto the floor of the room you are in", "precondition")
         return
@@ -849,7 +850,6 @@ def pour(ctx):
     dest = disposal_sink(w, dest) or dest       # into the disposal: in through its sink's drain opening
     srec = ctx.obj(src, touch=True)
     require(ctx.holding(src), "Pick up the container to pour from it", "precondition")
-    require(dest != src, "Choose a different destination", "argument")
     V.refuse_novel(ctx, dest)           # liquid is not poured into or onto an unfamiliar thing
     at_destination(ctx, dest)
     require(not closed_for_pouring(srec), "Open it first", "precondition")

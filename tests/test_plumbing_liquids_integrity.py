@@ -331,6 +331,18 @@ class Mixes(unittest.TestCase):
         self.assertLessEqual(ice, 300.0)
         self.assertGreater(ice, 290.0)
 
+    def test_nothing_is_poured_emptied_or_wrung_into_itself(self):
+        m = Mini()
+        vessel(m, "jug", "kitchen", liters=1.5)
+        m.add("rag", "generic_item", "kitchen", **CLOTH)
+        e = m.env(room="kitchen", pos=(4, 3), hold={"right": "rag", "left": "jug"})
+        wet = ent(e, "rag")["wetness"]
+        for verb, thing in (("pour", "jug"), ("empty", "jug"), ("wring", "rag")):
+            self.assertIn("different destination", refused(self, e.step(verb, thing, destination=thing), "argument")["message"])
+        self.assertEqual((ent(e, "jug")["liquid_l"], ent(e, "rag")["wetness"]), (1.5, wet))
+        ok(self, e.step("wring", "rag", destination="jug"))
+        ok(self, e.step("empty", "jug", destination="kitchen"))
+
     def test_wringing_takes_the_cleaner_out_of_the_cloth(self):
         m = Mini()
         m.add("b", "utility_bucket", "kitchen", pos=[4, 4])
