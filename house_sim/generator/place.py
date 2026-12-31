@@ -132,13 +132,13 @@ class Placer:
         "given" keeps the list order) with random gaps drawn from gap_m = [lo, hi] metres (a random lead gap from
         [0, hi] before the first thing on each surface), each at the surface's middle depth, else at its near or far
         edge, past anything else on it; a thing that no longer fits wraps to the next surface of the list. A pass that
-        runs out of room retries with half the gaps, then with none. Returns [(eid, surface)] in placement order
-        (left to right, surface by surface), or None when the things do not fit (nothing is changed then). Raises
-        ValueError for bad arguments. A shuffled order is a seeded permutation of the sorted ids: it never depends on
-        the list order or the roles, and since every pass fills the surfaces in that order, wrapping changes which
-        surface a thing lands on, not its chance of a rank."""
+        runs out of room retries with half the gaps, then with none. A surface named twice counts once. Returns
+        [(eid, surface)] in placement order (left to right, surface by surface), or None when the things do not fit
+        (nothing is changed then). Raises ValueError for bad arguments. A shuffled order is a seeded permutation of the
+        sorted ids: it never depends on the list order or the roles, and since every pass fills the surfaces in that
+        order, wrapping changes which surface a thing lands on, not its chance of a rank."""
         entities = self.c["entities"]
-        items, surfaces = list(items), list(surfaces)
+        items, surfaces = list(items), list(dict.fromkeys(surfaces))      # a surface named twice is still one
         if order not in ARRANGE_ORDERS:
             raise ValueError("arrange: order must be one of " + ", ".join(ARRANGE_ORDERS))
         if not items:
@@ -597,7 +597,8 @@ class Placer:
         does not overlap furniture or other floor-standing things (for low and floor-standing mounts), stays out of
         doorway clearance, is reachable (adjacent to a doorway-reachable cell; one more cell away for mounts above
         counter height) and, for floor-standing mounts, does not cut access to anything. If nothing qualifies it
-        relaxes reachability; strict=True returns None instead of a last-resort cell. along_wall=True (opt-in, not yet
+        relaxes reachability; strict=True returns None instead of a last-resort cell, strict="reach" also instead of a
+        cell nobody can reach. along_wall=True (opt-in, not yet
         used by the generator: it changes layouts) lays an oblong footprint along a wall of its cell (wall_layouts)
         instead of keeping the type's orientation, which can run perpendicular into the room."""
         record = self.reg.make(type_name, rid, **props)
@@ -608,8 +609,9 @@ class Placer:
         if cell is not None:
             record["pos"] = list(cell)
         else:
-            pos = self._mount_cell(rid, record, near=near, clearance=clearance, orient=along_wall) or \
-                self._mount_cell(rid, record, relaxed=True, near=near, clearance=clearance, orient=along_wall)
+            pos = self._mount_cell(rid, record, near=near, clearance=clearance, orient=along_wall)
+            if pos is None and strict != "reach":
+                pos = self._mount_cell(rid, record, relaxed=True, near=near, clearance=clearance, orient=along_wall)
             if pos is None:
                 if strict:
                     return None

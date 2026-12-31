@@ -1454,6 +1454,20 @@ class Leaks(unittest.TestCase):
         wait(self, e2, 3600)
         self.assertFalse(ent(e2, "table").get("water_ring"))
 
+    def test_a_thing_as_cold_as_its_room_leaves_no_ring(self):
+        """A soap dispenser of 14 C in a room of 14 C ringed the wood it stood on, dry as it was."""
+        for room_c, drink_c, ring in ((14.0, 14.0, False), (16.0, 14.0, False), (16.0, 4.0, True), (21.0, 4.0, True)):
+            m = Mini()
+            m.c["weather"]["temperature_c"] = room_c
+            for room in m.c["rooms"].values():
+                room["temperature_c"] = room_c
+            m.add("table", "table", "living", pos=[2, 2], material="wood")
+            glass(m, "g", "table", spos=[0.0, 0.0], liquid="water", liquid_l=0.3, _mix={"water": 0.3},
+                  temperature_c=drink_c, ice_g=60.0 if drink_c < 5 else 0.0)
+            e = m.env(room="living", pos=[1, 2])
+            wait(self, e, 3600)
+            self.assertEqual(bool(ent(e, "table").get("water_ring")), ring, (room_c, drink_c))
+
     def test_wet_items_closed_in_a_drawer_mildew(self):
         m = Mini()
         m.add("drawer", "drawer", "living", pos=[2, 2], mounted=True, mount_height_m=0.75)

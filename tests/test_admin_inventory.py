@@ -2860,7 +2860,8 @@ class Tier1AdoptionTests(unittest.TestCase):
             schedule = {"weekday": "Friday", "time": "09:00", "streams": {"trash": "weekly", "recycling": weeks}}
             env, b, r = build([{"op": "helper", "name": "admin_inventory.carts", "args": {"room": "garage"}},
                                {"op": "household", "collection": schedule},
-                               {"op": "person", "id": "resident_1", "room": "garage_1"}],
+                               {"op": "person", "id": "resident_1", "room": "garage_1"},
+                               {"op": "robot", "room": "garage_1"}],
                               require=("garage",), start="2026-10-09T08:00:00", gen=2)
             if default_registry().known("recycling_cart"):      # the cleaning domain writes the waste rules
                 self.assertEqual(env.world.s["household"]["waste_rules"]["collection_day"], "friday")

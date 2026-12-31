@@ -88,14 +88,19 @@ class TypeRegistry:
         files = sorted(Path(folder).glob("*.json")) if Path(folder).is_dir() else []
         from .plugins import enabled_domains
         only = enabled_domains()
-        if only is not None:
-            files = [f for f in files if f.stem in only]
-        for path in list(files) + [Path(p) for p in extra_files]:
+        for path in [f for f in files if only is None or f.stem in only] + [Path(p) for p in extra_files]:
             self.load_file(path)
+        if only is not None:        # a domain alone still needs the types of another that its own are built on
+            missing = {spec.get("is_a") for spec in self.types.values()} - set(self.types)
+            for path in [f for f in files if f.stem not in only]:
+                self.load_file(path, only=missing)
         self.check()
 
-    def load_file(self, path):
+    def load_file(self, path, only=None):
+        """only: nothing but these types of the file."""
         data = json.loads(Path(path).read_text(encoding="utf-8"))
+        if only is not None:
+            data = {"types": {name: spec for name, spec in data.get("types", {}).items() if name in only}}
         types = data.get("types", {})
         if not isinstance(types, dict):
             raise ValueError("types must be an object in " + str(path))

@@ -1,3 +1,4 @@
+import copy
 import io
 import json
 import os
@@ -11,7 +12,7 @@ from house_sim import cli
 from house_sim.generator import generate_house
 from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.plugins import AFTER, DOMAINS
+from house_sim.kernel.plugins import AFTER, DOMAINS, domain_modules
 from house_sim.kernel.predicates import check, digest, pred
 from house_sim.kernel.registry import TypeRegistry, default_registry
 from house_sim.world import make_house, object_record
@@ -689,6 +690,44 @@ class KernelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DomainAloneTests(unittest.TestCase):
+    def test_the_types_of_every_domain_load_without_the_other_domains(self):
+        """admin_inventory alone (HOUSE_SIM_DOMAINS, the documented run) died of the cleaning domain's trash_liner."""
+        full = default_registry()
+        for domain in domain_modules():
+            with mock.patch("house_sim.kernel.plugins.enabled_domains", return_value={"core", domain}):
+                alone = TypeRegistry()
+            for name in alone.types:
+                self.assertEqual(alone.sources[name], full.sources[name], domain)
+                self.assertEqual(alone.resolve(name), full.resolve(name), domain)
+            borrowed = [n for n in alone.types if alone.sources[n] not in ("core.json", domain + ".json")]
+            self.assertEqual(borrowed, ["trash_liner"] if domain == "admin_inventory" else [], domain)
+
+
+class BrokenHouseFileTests(unittest.TestCase):
+    def test_a_room_named_by_a_list_or_an_object_is_refused_like_any_wrong_name(self):
+        """It ended in TypeError: unhashable type."""
+        import house_env
+        good = make_house(3)
+        other = good["rooms"]["room_1"]["exits"][0]
+        good["entities"]["door_1"] = {"label": "door", "location": "room_1", "connects": ["room_1", other]}
+        house_env.validate(good)
+        HouseEnv(good)
+        for wrong in ([1], {}, None, 3, "attic"):
+            broken = copy.deepcopy(good)
+            broken["entities"]["door_1"]["connects"] = [wrong, other]
+            for check in (house_env.validate, HouseEnv):
+                with self.assertRaisesRegex(ValueError, "Door must join two adjacent rooms: door_1"):
+                    check(broken)
+            with self.assertRaisesRegex(ValueError, "start_room"):
+                HouseEnv(dict(good, start_room=wrong))
+            with self.assertRaisesRegex(ValueError, "Connection c1 must join two rooms"):
+                HouseEnv(dict(good, connections={"c1": {"rooms": [wrong, other]}}))
+        for wrong in ([1], {"c1": 1}, 3):
+            with self.assertRaisesRegex(ValueError, "connections must be"):
+                HouseEnv(dict(good, connections=wrong))
 
 
 class BaselineTests(unittest.TestCase):

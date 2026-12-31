@@ -175,8 +175,8 @@ def main(argv=None):
     parser.add_argument("--dwelling", choices=["house", "apartment", "townhouse"])
     parser.add_argument("--features", nargs="*", default=[], help="Required house features, e.g. garage pool basement")
     parser.add_argument("--rooms", type=int, help="Legacy v2-style abstract layout with this many rooms (cup/sink goal)")
-    parser.add_argument("--floors", type=int, default=1)
-    parser.add_argument("--outdoors", action="store_true")
+    parser.add_argument("--floors", type=int, help="Floors of the house (default: drawn; 1 with --rooms)")
+    parser.add_argument("--outdoors", action="store_true", help="With --rooms: add the outdoor rooms.")
     parser.add_argument("--house", help="Load a JSON household layout.")
     parser.add_argument("--export", help="Export the initial layout without overwriting.")
     parser.add_argument("--task", help="Catalog ID, title or exact catalog text to open interactively.")
@@ -309,15 +309,19 @@ def main(argv=None):
             env = HouseEnv(bundle["world"], bundle["task"], args.seed, camera=args.camera)
         elif args.house:
             env = HouseEnv(json.loads(Path(args.house).read_text(encoding="utf-8")), seed=args.seed, camera=args.camera)
-        elif args.rooms or args.agent:
+        elif args.rooms is not None or args.agent:
             from .world import make_house
-            env = HouseEnv(make_house(args.rooms or 5, args.floors, args.seed, args.outdoors), seed=args.seed,
-                           camera=args.camera)
+            rooms, floors = 5 if args.rooms is None else args.rooms, 1 if args.floors is None else args.floors
+            env = HouseEnv(make_house(rooms, floors, args.seed, args.outdoors), seed=args.seed, camera=args.camera)
         else:
             from .generator import generate_house
+            if args.outdoors:
+                raise ValueError("--outdoors goes with --rooms; a generated house has its yards anyway")
             opts = {"require": args.features} if args.features else {}
             if args.dwelling:
                 opts["dwelling"] = args.dwelling
+            if args.floors is not None:
+                opts["floors"] = args.floors
             if args.gen:
                 opts["gen"] = args.gen
             env = HouseEnv(generate_house(args.seed, **opts), seed=args.seed, camera=args.camera)

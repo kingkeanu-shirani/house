@@ -111,6 +111,32 @@ class HeadlessTests(unittest.TestCase):
         self.assertIn("Caf\u00e9 is ready", json.loads(run.stdout.decode("utf-8"))["message"])
 
 
+class LayoutOptionTests(unittest.TestCase):
+    def export(self, *options):
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            path = Path(folder) / "house.json"
+            self.assertEqual(cli.main(list(options) + ["--export", str(path)]), 0)
+            return json.loads(path.read_text(encoding="utf-8"))
+
+    def test_the_floors_asked_for_are_built(self):
+        """A generated house ignored --floors."""
+        for floors in (1, 3):
+            house = self.export("--dwelling", "house", "--floors", str(floors), "--seed", "3")
+            self.assertEqual(house["metadata"]["floors"], floors)
+        rooms = self.export("--rooms", "4")["rooms"]
+        self.assertEqual({room["floor"] for room in rooms.values()}, {0})
+        rooms = self.export("--rooms", "4", "--floors", "2")["rooms"]
+        self.assertEqual({room["floor"] for room in rooms.values()}, {0, 1})
+
+    def test_a_layout_option_that_cannot_be_met_is_refused(self):
+        for options, why in ((["--rooms", "0"], "rooms >= 1"), (["--floors", "0"], "floors must be"),
+                             (["--rooms", "4", "--floors", "0"], "floors <= rooms"), (["--outdoors"], "--rooms")):
+            with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stop:
+                self.export(*options)
+            self.assertEqual(stop.exception.code, 2, options)
+            self.assertIn(why, err.getvalue())
+
+
 class QuickStartTests(unittest.TestCase):
     def test_the_cost_it_shows_is_what_the_dry_run_says(self):
         """It was a quarter too low. Within 10 %, so that a small change of the prompt needs no new example."""

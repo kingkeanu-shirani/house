@@ -516,7 +516,9 @@ def _ring_or_mildew_one(w, eid, dt):
     parent = w.s["entities"].get(loc) if isinstance(loc, str) else None
     if parent is None:
         return
-    cold_drink = L.liters(rec) > 0.02 and C.num(rec.get("temperature_c"), 21.0) < 15.0
+    # it sweats: cold, and well below its room's air (15 C in one of 21), not merely as cold as an unheated room
+    cold_drink = L.liters(rec) > 0.02 and \
+        C.num(rec.get("temperature_c"), 21.0) < min(15.0, physics.room_temperature(w.s, C.room_of(w, eid)) - 6.0)
     wet_item = C.num(rec.get("wetness")) > 0.5 or rec.get("category") == "spill" or _dripping(rec)
     if (cold_drink or wet_item) and rec.get("relation") == "on" and parent.get("material") in RING_SURFACES \
             and not parent.get("sealed") and not parent.get("coaster") and parent.get("surface", True) \

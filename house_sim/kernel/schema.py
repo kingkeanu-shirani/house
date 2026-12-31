@@ -30,6 +30,10 @@ def _fail(message):
     raise ValueError(message)
 
 
+def _two_rooms(pair, rooms):
+    return isinstance(pair, list) and len(pair) == 2 and all(isinstance(r, str) and r in rooms for r in pair)
+
+
 def validate(config):
     if not isinstance(config, dict):
         _fail("House must be a JSON object.")
@@ -53,9 +57,11 @@ def validate(config):
             _fail("IDs must use lowercase letters, numbers and underscores: " + repr(key))
         if key in RESERVED_IDS:
             _fail(key + " is a reserved ID.")
-    if config.get("start_room") not in rooms:
+    if not isinstance(config.get("start_room"), str) or config["start_room"] not in rooms:
         _fail("start_room must refer to a room.")
     connections = config.get("connections")
+    if not isinstance(connections, (dict, type(None))):
+        _fail("connections must be an object.")
     for records in (rooms, entities, people, pets, connections or {}):
         for key, record in records.items():
             if not isinstance(record, dict):
@@ -78,7 +84,7 @@ def validate(config):
     if connections is not None:
         for cid, conn in connections.items():
             pair = conn.get("rooms")
-            if not isinstance(pair, list) or len(pair) != 2 or any(r not in rooms for r in pair) or pair[0] == pair[1]:
+            if not _two_rooms(pair, rooms) or pair[0] == pair[1]:
                 _fail("Connection {} must join two rooms".format(cid))
     # reachability over exits (or connections)
     adjacency = {r: set(rooms[r].get("exits", [])) for r in rooms}
@@ -122,7 +128,7 @@ def validate(config):
                 _fail("{}.{} must be a list of strings".format(eid, key))
         if "connects" in entity:
             pair = entity["connects"]
-            if not isinstance(pair, list) or len(pair) != 2 or any(x not in rooms for x in pair) or not (pair[1] in adjacency[pair[0]]):
+            if not _two_rooms(pair, rooms) or pair[1] not in adjacency[pair[0]]:
                 _fail("Door must join two adjacent rooms: " + eid)
     for eid in entities:
         seen, loc = {eid}, entities[eid]["location"]

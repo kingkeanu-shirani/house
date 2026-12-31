@@ -144,7 +144,7 @@ def furniture_keeping_reach(p, rid, type_name, wall=True, eid=None, required=Fal
     (hidden_cells: a shower stall before a window blind or an upper cabinet). The first try is the generator's own
     choice (same randomness); only when it fails are the other spots of the room tried (wall spots first unless
     wall=False). Returns None when no spot works (with required=True: the generator's plain choice then, so every
-    bathroom still gets its toilet)."""
+    bathroom still gets its toilet, and wall storage it seals moves to a wall in reach)."""
     if rid not in p.c["rooms"]:
         return None
     before, _ = room_reach(p, rid)
@@ -197,7 +197,11 @@ def furniture_keeping_reach(p, rid, type_name, wall=True, eid=None, required=Fal
             return new
         del p.c["entities"][new]
     if required:
-        return p.furniture(rid, type_name, eid=eid, wall=wall, **props)
+        new = p.furniture(rid, type_name, eid=eid, wall=wall, **props)
+        for sealed in sorted(before - room_reach(p, rid)[0]):       # the medicine cabinet and the towel hook make way
+            if p.c["entities"][sealed].get("mounted") and p.c["entities"][sealed].get("accepts_items"):
+                relocate_reachable(p, sealed)
+        return new
     return None
 
 

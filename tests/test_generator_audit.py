@@ -9,6 +9,7 @@ import types
 import unittest
 
 from house_sim.generator import REGIONS, _generate, generate_house, layout, profile
+from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.registry import default_registry
@@ -117,11 +118,36 @@ class OptionsAreChecked(unittest.TestCase):
             with self.assertRaises(ValueError, msg=opts):
                 generate_house(3, **dict({"furnish": False}, **opts))
 
+    def test_a_value_of_the_wrong_kind_is_refused_and_not_guessed_at(self):
+        """Some built another house without a word, some ended in a KeyError, TypeError or OverflowError."""
+        ann, rex = {"id": "ann", "role": "adult", "age": 40}, {"id": "rex", "species": "dog"}
+        for opts in ({"floors": True}, {"bedrooms": True}, {"furnish": "no"}, {"features": None},
+                     {"require": [["garage"]]}, {"start": None}, {"start": 2026}, {"start": "soon"},
+                     {"start": "0001-01-01T00:00:00"},
+                     {"start": "2026-10-09T10:00:00+02:00"}, {"residents": ["ann"]}, {"residents": [{"role": "adult"}]},
+                     {"residents": [ann, dict(ann, label="Bob")]}, {"residents": [dict(ann, age=-4)]},
+                     {"residents": [dict(ann, age="old")]}, {"residents": [dict(ann, location="attic_9")]},
+                     {"residents": [dict(ann, location=None)]}, {"residents": [dict(ann, preferences=None)]},
+                     {"residents": [dict(ann, profile=None)]}, {"residents": [dict(ann, role=["adult"])]},
+                     {"residents": [dict(ann, relation=["self"])]}, {"pets": [dict(rex, species=["dog"])]},
+                     {"pets": [{"species": "dog"}]}, {"pets": [rex, rex]},
+                     {"pets": [dict(rex, location="nowhere")]}, {"residents": {"composition": ["couple"]}},
+                     {"residents": {"composition": "couple", "children": 2}}):
+            for gen in (1, 2):
+                with self.assertRaises(ValueError, msg=(gen, opts)):
+                    _generate(3, gen=gen, **dict({"furnish": False}, **opts))
+        for gen in (True, 2.0, "2", None):
+            with self.assertRaises(ValueError, msg=gen):
+                _generate(3, gen=gen, furnish=False)
+
     def test_every_documented_value_is_accepted(self):
         listed = [{"id": "resident_1", "role": "adult", "age": 40}]
         for gen in (1, 2):
             for opts in ({}, {"residents": "random", "pets": "random"}, {"residents": "minimal"}, {"residents": listed},
                          {"pets": [{"id": "cat_1", "species": "cat", "label": "Tom"}]}, {"region": "jp"},
+                         {"residents": [dict(listed[0], location="kitchen_1", preferences={"diet": "vegan"})],
+                          "pets": [{"id": "cat_1", "species": "cat", "location": "kitchen_1"}],
+                          "start": "2027-01-15T06:30"},
                          {"dwelling": "townhouse", "floors": 2, "bedrooms": 2, "bathrooms": 1, "features": ["office"]}):
                 self.assertTrue(generate_house(3, gen=gen, furnish=False, **opts)["rooms"], opts)
 
@@ -219,6 +245,50 @@ class DownspoutsLeaveTheWayFree(unittest.TestCase):
                         env.world.robot_m().update(room="front_yard_1", pos=list(other["cells"]["front_yard_1"]), docked=False)
                         result = env.step("move", "driveway_1")
                         self.assertTrue(result["ok"], (other["rooms"], result["message"]))
+
+
+class MountsHangWhereTheyCanBeUsed(unittest.TestCase):
+    def test_wall_cabinets_that_move_with_a_counter_hang_on_a_free_stretch_of_wall(self):
+        """An appliance took a counter's end, and the cabinet there moved over another, a window or off the wall."""
+        flat = {"floors": 2, "bathrooms": 1, "residents": "none", "region": "eu"}
+        for seed, opts in ((690628, flat), (9, {}), (41, {})):
+            house = _generate(seed, gen=2, **opts)
+            hung = {e: r for e, r in house["entities"].items() if r["location"] == "kitchen_1" and r.get("mounted")
+                    and r.get("pos") and r["type"] in ("upper_cabinet", "window", "range_hood")}
+            cabinets = [e for e in hung if hung[e]["type"] == "upper_cabinet"]
+            self.assertEqual(len(cabinets), 2, seed)
+            cols, rows = geometry.grid_size(house["rooms"]["kitchen_1"])
+            for cabinet in cabinets:
+                cells = set(geometry.footprint(hung[cabinet]))
+                self.assertTrue(any(x in (0, cols - 1) or y in (0, rows - 1) for x, y in cells), (seed, cabinet, cells))
+                over = [e for e in hung if e != cabinet and cells & set(geometry.footprint(hung[e]))]
+                self.assertEqual(over, [], seed)
+            self.assertIn("refrigerator", [t for r in house["entities"].values() for t in [r["type"]] + r["is_a"]])
+
+    def test_the_only_place_for_the_shower_does_not_seal_the_medicine_cabinet(self):
+        report = []
+        house = _generate(275152, gen=2, dwelling="house", floors=1, bathrooms=3, residents="none", pets="none",
+                          report=report)
+        self.assertEqual([line for line in report if line.startswith(("unreachable", "mount overlap", "hidden"))], [])
+        there = {r["type"]: e for e, r in house["entities"].items() if r["location"] == "bathroom_1"}
+        self.assertLessEqual({"shower_stall", "toilet", "towel_hook", "upper_cabinet"}, set(there))
+        env = HouseEnv(house, trace=False)
+        door = next(c for c in house["connections"].values() if "bathroom_1" in c["rooms"])
+        env.world.robot_m().update(room="bathroom_1", pos=list(door["cells"]["bathroom_1"]), docked=False)
+        for action, thing in (("approach", "towel_hook"), ("approach", "upper_cabinet"), ("open", "upper_cabinet")):
+            result = env.step(action, there[thing])
+            self.assertTrue(result["ok"], (action, thing, result["message"]))
+
+    def test_a_night_light_hangs_in_reach_or_not_at_all(self):
+        """In a full bedroom it hung behind the bed and the closet, where nobody could switch it."""
+        child = [{"id": "resident_1", "role": "adult"}, {"id": "child_1", "role": "child", "age": 5}]
+        for seed, residents, lights in ((9064, "random", 0), (9113, "random", 0), (1, child, 1), (2, child, 1)):
+            report = []
+            house = _generate(seed, residents=residents, report=report)
+            self.assertEqual([line for line in report if "night_light" in line], [], seed)
+            self.assertEqual([r["type"] for r in house["entities"].values()].count("night_light"), lights, seed)
+
+
 class GasHeatingHasGas(unittest.TestCase):
     """A flat drawn without gas but with a gas furnace or boiler never heated: it froze from the first second."""
 
