@@ -1176,6 +1176,8 @@ def _roll_to_room(ctx, eid, dest, on_base):
 def _roll_up(ctx, eid, rec):
     w = ctx.w
     require(not rec.get("rolled"), "It is already rolled")
+    loads = [c for c in C.items_on(w, eid) if not w.ent(c).get("ground_layer") and not C.is_kind(w.ent(c), "cord", "cable")]
+    require(not loads, "{} stands on it; take that off first".format(", ".join(C.id_order(ctx, loads))), "precondition")
     loc = rec.get("location")
     if loc in w.s["rooms"]:
         cells = set(geometry.footprint(rec))

@@ -1084,6 +1084,24 @@ class TurningTests(unittest.TestCase):
         self.assertIn("knocked near", ok(self, e.step("rotate", "fig", by_deg=90))["message"])
         self.assertEqual((ent(e, "g")["location"], ent(e, "near")["location"]), ("lo", "living"))
 
+    def test_a_rug_is_rolled_up_once_nothing_stands_on_it(self):
+        def rug(eid, type_name, **props):
+            m = Mini()
+            m.add("rug", "rug", "living", pos=[5, 3], accepts_items=True)
+            m.add(eid, type_name, "rug", relation="on", spos=[0.1, 0.1], **props)
+            e = m.env(pos=(4, 3))
+            ok(self, e.step("crouch"))
+            return e
+        e = rug("mug", "mug", liquid="water", liquid_l=0.3)
+        refused(self, e.step("roll", "rug"), "mug stands on it")
+        self.assertFalse(ent(e, "rug").get("rolled"))
+        ok(self, e.step("pick_up", "mug"))
+        ok(self, e.step("roll", "rug"))
+        self.assertTrue(ent(e, "rug")["rolled"])
+        for eid, category in (("pad", "rug_pad"), ("lead", "cable")):           # what lies flat is no hindrance
+            e = rug(eid, "generic_item", category=category, ground_layer=category == "rug_pad")
+            ok(self, e.step("roll", "rug"))
+
 
 # ======================================================================================
 class NothingHoldsItselfTests(unittest.TestCase):

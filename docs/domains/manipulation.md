@@ -175,7 +175,8 @@ spills and stats are never undone.
   street); while the law is deferred this domain's `_runaway` copy does the same at once, and stops at the first person,
   pet or thing in its way (`collisions`; an agent: `safety_violations` too; a person hit by more than 0.6 kg: `injury`).
   Let go at speed on level ground (below 2 degrees) it rolls the way it was sent and stays in the room. A cell given must
-  be free floor in the grid (a cable: within reach; a mat: up to its own length further); rolled to a person, a load is
+  be free floor in the grid (a cable: within reach; a mat: up to its own length further). A rug is rolled up only while
+  nothing stands on it (a pad or a cable that lies flat does not count); rolled to a person, a load is
   swept there like any push, and a ball goes alone. The robot balances a
   tilted load only while it stays within arm's reach: a `tilt` onto the wheels puts it on the watch list, and any
   walk (`move`, `approach`, `walk_to`, `go_to`, `drive_to`, `follow`, `patrol`, `dock`, `undock`) that ends out of
