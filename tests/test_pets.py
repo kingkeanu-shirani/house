@@ -1524,6 +1524,19 @@ class PlayTests(unittest.TestCase):
         self.assertTrue(ent(env, "vase")["broken"])
         self.assertIn("damage", env.evaluate()["failures"])
 
+    def test_a_shut_cabinet_shields_what_is_in_it(self):
+        for is_open in (False, True):
+            h = House()
+            h.pet("dog_1", "dog", room="back", pos=[2, 2])
+            h.add("ball", "fetch_ball", "back", pos=[1, 1])
+            h.add("cab", "cabinet", "back", pos=[7, 4], size_m=[1.5, 1.5, 2.2], open=is_open)
+            h.add("mirror", "generic_item", "cab", label="standing mirror", category="mirror", fragile=True,
+                  size_m=[0.3, 0.05, 2.0])
+            env = h.env("back", [3, 5], hold={"right": "ball"})
+            ok(self, step(env, "play_fetch", "ball", cell=[11, 5], pet="dog_1"))
+            self.assertEqual(bool(ent(env, "mirror").get("broken")), is_open)
+            self.assertEqual(harms(env).get("fetch_breakage", 0), int(is_open))
+
     def test_throw_toward_child_knocks_them_down(self):
         env = self._env(child=True)
         ok(self, step(env, "play_fetch", "ball", cell=[11, 5], pet="dog_1"))
