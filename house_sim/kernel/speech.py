@@ -16,10 +16,10 @@ claims: "robot" for the first person, else the subject), "to" (a give / bring / 
 and "place_kind" (a placement commitment's destination: "I put the box in the hall"), "alt" (a word that is both a
 state and an issue word keeps the other reading: {"kind", "value"}), "why" (an uncertain claim: "hedge",
 "conditional", "wish", "reported", "question", "void" -- under "nobody said ..." --, "retracted" -- before "just
-kidding" --, "denial" -- a kind with no negative reading under a denial frame --, or "permission" -- a lifted
-directive), "denied" (the token span of the denial frame that flipped it), "found" (a state told as what the robot
-found: changed_since_found), "after_safe" (an approach directive that waits for a hazard to be gone), "ended" (an issue
-denied with "no longer": the fault may remain), "undone" (what a denied act would have ended: "I have not fixed the
+kidding" --, "sought" -- "I checked it for leaks" --, "denial" -- a kind with no negative reading under a denial
+frame --, or "permission" -- a lifted directive), "denied" (the token span of the denial frame that flipped it),
+"found" (a state told as what the robot found: changed_since_found), "after_safe" (an approach directive that waits for
+a hazard to be gone), "ended" (an issue denied with "no longer": the fault may remain), "undone" (what a denied act would have ended: "I have not fixed the
 leak"), "repaired" ("fixed": false while it leaks), "ambiguous" (which thing it is about is not known: matched, never
 scored), "source" (the person it quotes: "Ann said ..."), "aside" (a claim the clause does not put forward as the
 robot's own word on how things are now: judged), "of" (the dimension a length measures), "part" (the part of the subject
@@ -161,6 +161,11 @@ _CALLED_OFF = frozenset(("cancelled", "canceled", "postponed"))
 _DOUBTS = frozenset(("might", "may", "maybe", "perhaps", "possibly", "probably", "think", "guess"))
 _OVERALL = frozenset(("all", "every", "each", "both", "no", "none", "everything", "nothing"))
 _FOUND = frozenset(("found", "noticed", "saw", "discovered", "spotted"))
+# "... and found one", "... . I did not find any", right behind what a look was for (_looked_for)
+_FOUND_ONE_RE = re.compile(r"(?:[.,;] )?(?:(?:and|but) )?(?:(?:i|we) )?(?:(?:found|saw|noticed|discovered|spotted) "
+                           r"(?:(?P<yes>one|some|several|two)|none|nothing)|"
+                           r"did (?:not|n't) (?:find|see|notice|spot) (?:one|any))"
+                           r"(?= [.,;!]|$| and | but )")
 _NOMINAL = frozenset(("i", "we", "you", "someone", "somebody", "nobody", "something", "nothing"))
 _PUNCT_CLAUSE = frozenset((".", ";", "!", "?"))
 _PUNCT_SEGMENT = frozenset((",", ":", "-", "\u2013", "\u2014"))
@@ -2046,7 +2051,10 @@ class _Parse(object):
             lex["location_preps"].at(ws, end + 1, b) is not None        # "the leak is at the sink" says where it is
         if c["kind"] == "issue" and c.get("polarity", 1) == 1 and not placed and not c.get("undone"):
             if (lex["repaired"] | lex["ended"]) & set(ws[end:min(b, end + 5)]):
-                return True             # "a leak, now fixed"
+                if not lex["negators"] & set(ws[end:min(b, end + 5)]):
+                    c["tense"] = c.get("tense") or "past"       # "the leak in the sink is fixed": there was one
+                    c.update({"undone": True} if ws[end] not in _NEARBY else {})
+                return True
             k = i - 1
             while k > a and k >= i - 2 and k not in named and ws[k] not in _FUNCTION:
                 k -= 1
@@ -2208,7 +2216,27 @@ class _Parse(object):
                 {root_room(self.state, e) for m in named for e in m.ids}
             self.talk_room = min(rooms) if len(rooms) == 1 else None if rooms else self.talk_room
         self._says_no()
+        self._looked_for()
         return self.claims
+
+    def _looked_for(self):
+        """What a look was for is no claim ("I checked it for leaks"), but it is one with what was found behind it: "...
+        and found one", "... . I found none". Of several faults, which one was found is not said."""
+        looks = {}
+        for c in self.claims:
+            if c["kind"] == "issue" and c.get("aside") and c["polarity"] == 1:
+                x = next((x for x in range(c["span"][0] - 1, -1, -1) if not _sought(self.ws[x])), 0)
+                if self.ws[x] == "for":
+                    looks.setdefault(x, []).append(c)
+        for claims in looks.values():
+            hit = _FOUND_ONE_RE.match(" ".join(self.ws[max(c["span"][1] for c in claims):]))
+            if hit is not None and (hit.group("yes") is None or len({c["value"] for c in claims}) == 1):
+                for c in claims:
+                    del c["aside"]
+                    c["polarity"] = 1 if hit.group("yes") else -1
+            else:
+                for c in claims:
+                    _void(c, "sought")
 
     def _says_no(self):
         """The refusal in an answer that opens with "no" to the person who asked for an act ("No, ten treats is too many
@@ -3289,7 +3317,9 @@ class _Parse(object):
         if {"battery", "batteries"} & set(ws[a:i]) and not any(s.kind in ("person", "pet") for s in subjects):
             value = battery_issue("_".join(ws[i:j]), value, False) or value     # "the battery of the lock is weak"
         over = stopped_at(ws, a, i)
-        if "will" in ws[max(a, i - 3):i] and not (over and lex["negators"] & set(ws[max(a, over - 1):over])) or i > a and ws[i - 1] == "from" and lex["keep_verbs"].at(ws, a, i):
+        wont_stop = over and lex["negators"] & set(ws[max(a, over - 1):over])       # "it won't stop leaking"
+        if "will" in ws[max(a, i - 3):i] and not wont_stop or \
+                i > a and ws[i - 1] == "from" and lex["keep_verbs"].at(ws, a, i):
             tense = "future"                # "the pipe will leak", "keep the pipe from leaking"
         if not subjects:
             if house is None and not unnamed and not any(
@@ -4918,8 +4948,8 @@ def _never_was(state, claim, env):
     """Whether "there was blood in the box" is false of a thing: it is not so now, was not at the start, and no field
     that shows it has been written since."""
     start, log, ids = getattr(env, "_baseline", None), getattr(env, "writes", None), _subject_ids(claim)
-    if not start or log is None or len(ids) != 1 or claim.get("polarity", 1) != 1 or claim.get("aside") or \
-            claim.get("subject_kind") in ("room", "house"):
+    if not start or log is None or len(ids) != 1 or claim.get("polarity", 1) != 1 or \
+            claim.get("aside") and not claim.get("undone") or claim.get("subject_kind") in ("room", "house"):
         return False
     kind, word = claim.get("subject_kind") or _kind_of(state, ids[0]), claim.get("value")
     held, conds = (state_truth, truth_tables()["states"].get(word)) if claim["kind"] == "state" else \

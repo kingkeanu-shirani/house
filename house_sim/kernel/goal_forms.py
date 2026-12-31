@@ -272,7 +272,9 @@ def _said(tokens, sign):
     leaking" and "free of leaks" deny the leak; "has not stopped leaking", "the leak is not fixed" and "I did not fix
     the leak" do not."""
     no, repaired = set(reports.NO_CLAIM_WORDS), speech.lexicon()["repaired"]
-    unrepaired = any(t in repaired and no & set(tokens[max(0, k - 3):k]) for k, t in enumerate(tokens))
+    unrepaired = any(t in repaired and no & set(tokens[max(0, k - 3):k]) or (       # "the leak has not (been) stopped"
+        t in speech._STOPS and no & set(tokens[max(0, k - 2):k]) and tokens[k - 1] in no | {"been", "yet"})
+        for k, t in enumerate(tokens))
     past = _long_ago(tokens)
     for i, j, word in _runs(tokens):
         fault = _canonical(word)[0]

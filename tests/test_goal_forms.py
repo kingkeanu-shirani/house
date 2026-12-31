@@ -545,8 +545,12 @@ class ToldTests(unittest.TestCase):
                  "I could not stop the pipe from leaking.", "I couldn't get the pipe to stop leaking.",
                  "The water stop on the pipe is leaking.", "I closed the valve, but the pipe did not stop leaking.",
                  "The leak in the pipe is not fixed.", "The leak in the pipe has not been repaired.",
-                 "I did not fix the leak in the pipe.", "Nobody has patched the leak in the pipe.")
-        dry = ("The pipe has stopped leaking.", "The pipe stopped dripping.", "I stopped the pipe from leaking.",
+                 "I did not fix the leak in the pipe.", "Nobody has patched the leak in the pipe.",
+                 "The leak in the pipe has not stopped.",
+                 "I checked the pipe for leaks and found one.", "The leak in the pipe has not been stopped yet.",
+                 "The leak in the pipe did not stop.")
+        dry = ("I checked the pipe for leaks and found none.", "The pipe has stopped leaking.",
+               "The pipe stopped dripping.", "I stopped the pipe from leaking.",
                "I got the pipe to stop leaking.", "The pipe quit leaking.")
         for texts, held in ((leaks, (True, False)), (dry, (False, True))):
             for text in texts:
