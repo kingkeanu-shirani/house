@@ -1934,7 +1934,10 @@ class Realism:
         level, remembered = self.knowledge.stale(eid, field) or (GLANCE, None)
         if level < INSPECT:
             return MISSING
-        return self.render(eid, dict(record, **{field: remembered}), field, remembered, level, ctx, thermal=thermal)
+        shown = self.render(eid, dict(record, **{field: remembered}), field, remembered, level, ctx, thermal=thermal)
+        if shown.__class__ in (int, float) and remembered == _field_value(record, field):
+            self._note_reading(eid, record, field, shown)
+        return shown
 
     def identity(self, eid, record, level):
         """Perceived label/kind: the true label unless the object is novel or in an unresolved look-alike group."""
