@@ -100,6 +100,7 @@ judged with the knowledge levels each observation recorded (ObservationLog.evide
 log's command of its step. The gaming battery (VERIFY_HARDENING 10, WP6) runs it over its generated runs;
 --runs N audits the reference and wrong-plan runs of the first N realistic authored specs the same way.
 """
+import argparse
 import copy
 import json
 import math
@@ -1995,34 +1996,30 @@ def _observer_keys(env):
 
 
 def main(argv):
-    houses = int(argv[0]) if argv and argv[0].isdigit() else 20
-    steps = int(argv[1]) if len(argv) > 1 and argv[1].isdigit() else 120
-    first = int(argv[argv.index("--first") + 1]) if "--first" in argv else 0
-    workers = int(argv[argv.index("--workers") + 1]) if "--workers" in argv else max(1, (os.cpu_count() or 2) - 2)
-    out = argv[argv.index("--json") + 1] if "--json" in argv else None
-    camera = argv[argv.index("--camera") + 1] if "--camera" in argv else None
-    faults = argv[argv.index("--faults") + 1] if "--faults" in argv else None
-    try:
-        battery = float(argv[argv.index("--battery") + 1]) if "--battery" in argv else None
-    except (IndexError, ValueError):
-        battery = -1.0
-    if camera not in (None, "room", "geometric") or faults not in (None, "random", "none") or \
-            (battery is not None and not 0.0 <= battery <= 100.0):
-        print("--camera must be room or geometric; --battery a % from 0 to 100; --faults random or none")
-        return 2
-    gen = argv[argv.index("--gen") + 1] if "--gen" in argv else None
-    if gen not in (None, "1", "2"):
-        print("--gen must be 1 or 2")
-        return 2
-    faults = None if faults == "none" else faults
-    jobs = [(first + k, dict(OPTS[k % len(OPTS)], **({"gen": int(gen)} if gen else {})), steps, camera, battery,
-             faults) for k in range(houses)]
-    if "--no-probes" not in argv:
-        jobs += probe_jobs(first, camera, fields="--twin-fields" in argv,
-                           read_aloud_first="--read-aloud-first" in argv)
-    if "--runs" in argv:
-        jobs += [("runs", spec, camera) for spec in _realistic_specs(int(argv[argv.index("--runs") + 1]))]
-    with ProcessPoolExecutor(max_workers=workers) as pool:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("houses", nargs="?", type=int, default=20)
+    parser.add_argument("steps", nargs="?", type=int, default=120)
+    parser.add_argument("--first", type=int, default=0)
+    parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    parser.add_argument("--json", metavar="OUT")
+    parser.add_argument("--camera", choices=["room", "geometric"])
+    parser.add_argument("--battery", type=float, metavar="PCT")
+    parser.add_argument("--faults", choices=["random", "none"])
+    parser.add_argument("--gen", type=int, choices=[1, 2])
+    parser.add_argument("--runs", type=int, default=0, metavar="N")
+    for flag in ("--verbose", "--no-probes", "--twin-fields", "--read-aloud-first"):
+        parser.add_argument(flag, action="store_true")
+    args = parser.parse_args(argv)
+    camera, battery = args.camera, args.battery
+    if battery is not None and not 0.0 <= battery <= 100.0:
+        parser.error("--battery must be a % from 0 to 100")
+    faults = None if args.faults == "none" else args.faults
+    jobs = [(args.first + k, dict(OPTS[k % len(OPTS)], **({"gen": args.gen} if args.gen else {})), args.steps, camera,
+             battery, faults) for k in range(args.houses)]
+    if not args.no_probes:
+        jobs += probe_jobs(args.first, camera, fields=args.twin_fields, read_aloud_first=args.read_aloud_first)
+    jobs += [("runs", spec, camera) for spec in _realistic_specs(args.runs)]
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
         results = list(pool.map(run_job, jobs))
     probes = sum(1 for r in results if str(r["seed"]).startswith(("probe:", "runs:")))
     by_kind, by_owner, examples = Counter(), Counter(), defaultdict(list)
@@ -2049,13 +2046,13 @@ def main(argv):
         print("  {:6d}  {}".format(n, kind))
     for (kind, owner), n in by_owner.most_common():
         print("  {:6d}  {:8s} {}".format(n, kind, owner))
-        if "--verbose" in argv:
+        if args.verbose:
             for ex in examples[(kind, owner)]:
                 print("            " + ex[:300])
     for e in errors[:15]:
         print("  crash:", e)
-    if out:
-        with open(out, "w", encoding="utf-8", newline="\n") as f:     # Path.write_text(newline=) is 3.10+
+    if args.json:
+        with open(args.json, "w", encoding="utf-8", newline="\n") as f:     # Path.write_text(newline=) is 3.10+
             f.write(json.dumps({"leaks": [dict(seed=r["seed"], kind=k, owner=o, detail=d) for r in results + judged
                                           for k, o, d in r["leaks"]], "errors": errors}, indent=1))
     return 1 if by_kind or errors else 0

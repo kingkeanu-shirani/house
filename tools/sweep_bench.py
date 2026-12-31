@@ -14,6 +14,7 @@ Measured on a generated house (default seed 0, best of --repeats rounds), each a
 Exit status 1 when a measurement is above 3x its budget (the tier-1 gate's G9 "sweep" extra; micro-benchmarks fail at
 3x so they are not flaky), else 0.
 """
+import argparse
 import json
 import sys
 import time
@@ -173,8 +174,12 @@ def bench_people_io(seed, repeats):
 
 
 def main(argv):
-    seed = int(argv[argv.index("--seed") + 1]) if "--seed" in argv else 0
-    repeats = int(argv[argv.index("--repeats") + 1]) if "--repeats" in argv else 5
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    seed, repeats = args.seed, args.repeats
     load_domains()
     results = {"notices": bench_notices(seed, repeats), "until": bench_until(seed, repeats),
                "monitor_idle": bench_monitor_idle(seed, repeats), "monitor_quant": bench_monitor_quant(seed, repeats),
@@ -191,7 +196,7 @@ def main(argv):
         if status == "FAIL":
             over.append(name)
         rows.append({"name": name, "ms": round(value, 5), "budget_ms": budget, "status": status})
-    if "--json" in argv:
+    if args.json:
         print(json.dumps({"seed": seed, "repeats": repeats, "results": rows, "failed": over}, indent=1))
     else:
         for row in rows:

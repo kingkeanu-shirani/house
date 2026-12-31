@@ -847,6 +847,17 @@ class ProcessToolTests(unittest.TestCase):
                                str(tmp / "out.json")], capture_output=True, text=True, timeout=300)
         self.assertEqual(proc.returncode, 0, proc.stdout)
 
+    def test_a_misspelt_option_is_refused_not_ignored(self):
+        """Another check than the one asked for ran, and exited 0."""
+        for line in ("fuzz.py 1 5 --camra geometric", "fuzz.py 1 5 --explore 3", "fuzz.py --coverage --camera geometric",
+                     "perception_audit.py 1 3 --batery 5 --no-probes", "layout_audit.py 1 --gne 2", "vocab.py --chek",
+                     "sweep_bench.py --repeat_s 1", "verify.py --privileged-waits --jsn"):
+            tool, *args = line.split()
+            proc = subprocess.run([sys.executable, str(ROOT / "tools" / tool)] + args, cwd=str(ROOT),
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+            self.assertEqual((proc.returncode, proc.stdout), (2, ""), line)
+            self.assertIn("unrecognized arguments: ", proc.stderr, line)
+
     def test_the_py39_lint_bites(self):
         """The project targets Python 3.9 (setup.py) and is developed on 3.14: tools/py39_lint.py (K-GATE3; it replaced
         the checks this test made itself) finds 3.10+ grammar, run-time unions and newer standard-library calls; CI
