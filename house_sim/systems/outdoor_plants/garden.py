@@ -997,7 +997,7 @@ def require_collector(ctx, collect, volume_l=0.0):
     room for it. Returns "in" or "on"."""
     crec = ctx.w.ent(collect)
     require(crec.get("accepts_items") and (crec.get("container") or crec.get("surface")),
-            "Collect debris into a bag, bucket, tarp or bin", "argument")
+            "Collect it into a bag, basket, bucket, tarp or bin", "argument")
     require((not crec.get("openable") or crec.get("open")) and not C.enclosed(ctx.w, collect), "Open it first")
     require(C.reachable(ctx, collect, 2) or ctx.holding(collect), "Bring the collection container within reach",
             "precondition")
@@ -1249,9 +1249,7 @@ def harvest_produce(ctx, produce_id, method, tool, destination, stem_cm):
         C.set_status(w, produce_id, unripe_picked=True)
     m["harvested_s"] = w.s.get("time_s", 0.0)
     if destination:
-        drec = w.ent(destination)
-        require(drec.get("accepts_items") and drec.get("container"), "Put produce into a basket or container", "argument")
-        require(ctx.holding(destination) or C.reachable(ctx, destination, 1), "Bring the basket within reach", "precondition")
+        require(require_collector(ctx, destination) == "in", "Put produce into a basket or container", "argument")
         fits, reason = contain.fits(w.s, produce_id, destination)
         require(fits, reason, "precondition")
         m["location"], m["relation"] = destination, "in"
@@ -1302,8 +1300,8 @@ def _after_place_garden(ctx, result):
         if C.is_type(record, "plant_label") and any(C.is_type(drec, t) for t in
                                                     ("seed_tray", "garden_bed", "plant_pot")):
             sowing_status(w, dest)
-        if (record.get("produce") or record.get("food")) and drec.get("container"):
-            bruise_check(w, dest, target)
+        if (record.get("produce") or record.get("food")) and drec.get("container") and drec.get("portable"):
+            bruise_check(w, dest, target)       # in a basket or bag things lie on each other, in a fridge they stand
 
 
 @after("pick_up", order=155)

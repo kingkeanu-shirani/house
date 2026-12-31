@@ -12,7 +12,6 @@ import math
 
 from ...kernel import geometry, physics, realism
 from ...kernel.actions import action
-from ...kernel.phys import contain
 from ...kernel.plugins import after, hook
 from ...kernel.errors import ActionError, require
 from . import common as C
@@ -1117,11 +1116,9 @@ def harvest(ctx):
         props["label"] = "fresh herbs"
         props["secret_fields"] = ["herb_species", "produce", "food"]
     if dest:
-        drec = w.ent(dest)
-        require(drec.get("accepts_items") and (ctx.holding(dest) or C.reachable(ctx, dest, 1)), "Put it in a held or nearby container", "precondition")
-        require(not drec.get("container") or props["volume_l"] <= Gd.room_l(w, dest), contain.VOLUME_REASON, "precondition")
-        eid = C.spawn(w, "generic_item", dest, eid=w.new_id("herb_bunch"), relation="in" if drec.get("container") else "on", **props)
-        if not drec.get("container"):
+        relation = Gd.require_collector(ctx, dest, props["volume_l"])
+        eid = C.spawn(w, "generic_item", dest, eid=w.new_id("herb_bunch"), relation=relation, **props)
+        if relation == "on":
             w.mut(eid)["spos"] = geometry.surface_spot(w.s, dest, eid) or [0.0, 0.0]
     else:
         hand = ctx.free_hand()

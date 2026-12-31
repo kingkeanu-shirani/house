@@ -374,6 +374,25 @@ class ReachTests(Case):
         do(self, env, "skim", "pool", select="all", destination="tub")
         self.assertEqual({ent(env, t)["location"] for t in ("toy1", "toy2")}, {"tub"})
 
+    def test_produce_and_herbs_go_only_into_an_open_box_within_reach(self):
+        y = Yard()
+        y.hold("snips", "herb_snips")
+        y.add("vine", "garden_plant", y.bed, relation="on", spos=[0.2, 0.5], species="tomato", role="crop")
+        y.add("fruit", "generic_item", "vine", relation="attached", label="tomato", category="produce",
+              produce={"crop": "tomato"}, ripeness=1.0, volume_l=0.3, size_m=[0.07, 0.07, 0.07], mass_kg=0.15)
+        y.add("basil", "herb_plant", y.bed, relation="on", spos=[0.6, 0.5], species="basil", foliage_g=80.0)
+        y.add("shut", "deck_box", "den", pos=[2, 2], open=True)
+        y.add("tub", "deck_box", "yard", pos=[4, 6], open=False)
+        env = y.env()
+        picks = (("fruit", {"method": "twist"}), ("basil", {"amount_g": 10.0}))
+        for target, args in picks:
+            for box in ("shut", "tub"):
+                self.refused(env, "harvest", target, destination=box, **args)
+        do(self, env, "open", "tub")
+        for target, args in picks:
+            do(self, env, "harvest", target, destination="tub", **args)
+        self.assertEqual(len(env.world.children("tub")), 2)
+
     def test_compost_is_shovelled_into_a_barrow_beside_the_bin(self):
         y = Yard()
         y.hold("fork", "garden_fork")
@@ -567,6 +586,19 @@ class CollectorRoomTests(Case):
             else:
                 self.assertIn("Not enough room", self.refused(env, "harvest", "fruit", method="twist",
                                                               destination="pail"))
+
+    def test_heavy_food_bruises_soft_produce_in_a_basket_not_in_a_fridge(self):
+        for box, kind, bruised in (("basket", "basket", True), ("fridge", "refrigerator", False)):
+            y = Yard()
+            y.add(box, kind, "yard", pos=[6, 5], open=True)
+            y.add("tomato", "generic_item", box, relation="in", label="tomato", category="produce", soft=True,
+                  produce={"crop": "tomato"}, volume_l=0.3, size_m=[0.07, 0.07, 0.07], mass_kg=0.15)
+            y.hold("squash", "generic_item", label="squash", category="produce", produce={"crop": "zucchini"},
+                   volume_l=1.0, size_m=[0.1, 0.1, 0.1], mass_kg=0.8)
+            env = y.env()
+            do(self, env, "place", "squash", destination=box, relation="in")
+            self.assertEqual((bool(ent(env, "tomato").get("bruised")), stat(env, "produce_bruised")),
+                             (bruised, int(bruised)), box)
 
     def test_a_bag_with_things_in_it_takes_fewer_leaves(self):
         def bagged(holding):
