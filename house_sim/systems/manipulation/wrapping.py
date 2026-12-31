@@ -654,7 +654,8 @@ def apply_label(ctx):
     if not is_label(rec):
         def writes(eid):
             return is_label(w.ent(eid)) or "write_label" in (w.ent(eid).get("capabilities") or [])
-        tool = tool or next((h for h in w.held_items() if h != eid and writes(h)), None)
+        tool = tool or min((h for h in w.held_items() if h != eid and writes(h)),
+                           key=lambda h: w.ent(h).get("uses") == 0, default=None)      # a used-up one last
         require(tool and tool != eid, "Hold a blank label, a tag or a marker to label it with", "precondition")
         require(ctx.holding(tool), "Hold the label", "precondition")
         trec = w.ent(tool)

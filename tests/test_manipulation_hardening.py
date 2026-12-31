@@ -683,6 +683,9 @@ class LabelClaimTests(unittest.TestCase):
             e = m.env(hold={"right": tool})
             ok(self, e.step("apply_label", "jar", text="Rice"))
             self.assertEqual(e.step("apply_label", "jar", text="Tea")["ok"], left, tool)
+        e = m.env(hold={"right": "tape", "left": "note"})           # with the used-up note in hand the tape serves
+        ok(self, e.step("apply_label", "jar", text="Rice", tool="note"))
+        ok(self, e.step("apply_label", "jar", text="Tea"))
 
     def test_a_tag_written_first_and_tied_on_counts_and_hangs_on_the_gift(self):
         from house_sim.systems.manipulation.verify import label_texts
