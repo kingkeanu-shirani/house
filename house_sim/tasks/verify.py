@@ -3221,22 +3221,18 @@ def default_roles(full):
     return roles
 
 
-def _merge_envelope(drafts):
-    out = {}
-    for draft in drafts:
-        for key, value in (draft or {}).items():
-            if isinstance(value, dict):
-                table = out.setdefault(key, {})
-                for k, v in value.items():
-                    table.setdefault(k, v)
-            elif isinstance(value, list):
-                table = out.setdefault(key, [])
-                for item in value:
-                    if item not in table:
-                        table.append(item)
-            else:
-                out.setdefault(key, value)
-    return out
+def _merge_envelope(out, draft):
+    """Add to `out` what the draft of another seed allows: the entries of both, in each of them the fields of both."""
+    for key, value in draft.items():
+        if isinstance(value, dict):
+            _merge_envelope(out.setdefault(key, {}), value)
+        elif isinstance(value, list):
+            table = out.setdefault(key, [])
+            for item in value:
+                if item not in table:
+                    table.append(item)
+        else:
+            out.setdefault(key, value)
 
 
 def draft_hardening(spec, seeds=None, gen=None, mode=EVAL_GEOM):
@@ -3263,16 +3259,18 @@ def draft_hardening(spec, seeds=None, gen=None, mode=EVAL_GEOM):
         triggered = True
         if not isinstance(full.get("lookahead_s"), (int, float)) or isinstance(full.get("lookahead_s"), bool):
             lookahead = float(budget_table()["lookahead"]["default_s"])
-    drafts, deltas, consumed = [], [], set()
+    envelope, deltas, consumed = {}, [], set()
     observed, values = {}, {}
+    # a name that only some of the houses bind (their third window) would leave the spec without a build in the others
+    bound = set.intersection(*(set(ref["bindings"]) for ref in out["references"].values())) if out["references"] else ()
     for trial in out["trials"]:
         seed = trial["seed"]
         env = (envs.get(seed) or {}).get("reference")
         ref = (out.get("references") or {}).get(seed) or {}
         if env is not None:
             fp = ledger.footprint(env._task, env.world.s, env._baseline, env.world, env.idle,
-                                  bindings=ref.get("bindings"))
-            drafts.append(fp.get("envelope") or {})
+                                  bindings={n: v for n, v in ref["bindings"].items() if n in bound})
+            _merge_envelope(envelope, fp.get("envelope") or {})
             deltas.extend(dict(d, seed=seed) for d in fp.get("deltas") or ())
         for c in (trial.get("reference") or {}).get("consumed") or ():
             consumed.add(str(c.get("label")))
@@ -3297,7 +3295,7 @@ def draft_hardening(spec, seeds=None, gen=None, mode=EVAL_GEOM):
             protect_map = draft_fn(cid)
     except Exception:                       # noqa: BLE001  (WP8's tool: optional here)
         protect_map = None
-    return {"catalog_id": cid, "seeds": seeds, "envelope": _merge_envelope(drafts), "deltas": deltas[:200],
+    return {"catalog_id": cid, "seeds": seeds, "envelope": envelope, "deltas": deltas[:200],
             "protect_map": protect_map if protect_map is not None else
             "tools/protect_map.py (WP8) not available: map every analysis protect item by hand",
             "protect_items": list(analysis.get("protect") or []),

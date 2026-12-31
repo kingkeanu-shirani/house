@@ -1151,6 +1151,21 @@ class CacheAndCliTests(unittest.TestCase):
         self.assertEqual(draft["instruction_roles"], {})
         self.assertIn("note", draft)
 
+    def test_a_drafted_envelope_holds_in_every_house_it_was_drafted_from(self):
+        spec = legacy_spec()            # one of the two houses has a second name for the book, the first by the alphabet
+        spec["variants"] = [{"title": "a"}, {"+setup": [{"op": "bind", "var": "a_volume", "value": "{book}"}]}]
+        with schema4_keys():
+            envelope = verify.draft_hardening(spec, seeds=[0, 1])["envelope"]
+            self.assertEqual(list(envelope["move"]), ["{book}"])
+            for seed in (0, 1):
+                build(dict(spec, schema=4, envelope=envelope), seed)
+        merged = {}
+        for draft in ({"change": {"{a}": ["open"]}, "soil": ["{a}"], "agents": {"{p}": {"confine": "(reason)"}}},
+                      {"change": {"{a}": ["on", "open"], "{b}": ["on"]}, "soil": ["{a}", "{b}"]}):
+            verify._merge_envelope(merged, draft)
+        self.assertEqual(merged, {"change": {"{a}": ["open", "on"], "{b}": ["on"]}, "soil": ["{a}", "{b}"],
+                                  "agents": {"{p}": {"confine": "(reason)"}}})
+
 
 FRIDGE_SETUP = [{"op": "room", "var": "k", "type": "kitchen", "pick": "first"},
                 {"op": "find", "var": "fridge", "type": "refrigerator", "room": "{k}", "pick": "first"},
