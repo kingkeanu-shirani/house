@@ -13,6 +13,7 @@ import copy
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -1535,6 +1536,18 @@ class LeaderboardTests(unittest.TestCase):
             out = lb.spec_status(["T-b-01"], verify=True, specs={"T-b-01": weak})
         self.assertEqual(out["T-b-01"]["status"], "failed_on_the_fly")
         self.assertIn("PENDING_GATE", out["T-b-01"]["reason"])
+
+
+class UsageTextTests(unittest.TestCase):
+    def test_battery_review_takes_every_option_its_usage_lists(self):
+        calls = review.__doc__.split("common options, before")[0].split("python tools/battery_review.py ")[1:]
+        self.assertEqual(len(calls), 7)
+        for call in calls:
+            command = re.sub(r"\[.*?\]", "", call).split()[0]
+            with contextlib.redirect_stdout(io.StringIO()) as shown, self.assertRaises(SystemExit):
+                review.main([command, "--help"])
+            for option in re.findall(r"--[a-z-]+", call):
+                self.assertIn(option, shown.getvalue(), command)
 
 
 class DataFileTests(unittest.TestCase):
