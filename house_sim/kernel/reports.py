@@ -1338,10 +1338,11 @@ def legacy_denies(value):
     # "spraying, but I could not repair it", "not fixed", "does not turn on": what fails denies nothing
     lex, words = speech.lexicon(), re.findall(r"[a-z]+", value.lower().replace("'", "").replace("\u2019", ""))
     ends = [act for act, spec in speech.truth_tables()["acts"].items() if spec.get("state")] + ["fix", "stop"]
-    failed = {k for k in range(1, len(words)) if words[k - 1] == "not" and words[k] in lex["repaired"] or
+    failed = {k for k in range(1, len(words)) if
+              words[k - 1] == "not" and (words[k] in lex["repaired"] or words[k] == "working") or
               (words[k] in ("work", "start") or (lex["acts_base"].at(words, k) or (0, None))[1] in ends) and
               (words[k - 1] in ("cannot", "cant", "couldnt", "didnt", "doesnt", "dont") or
-               words[k - 1] == "not" and words[max(0, k - 2)] in ("could", "can", "did", "does", "do"))}
+               words[k - 1] == "not" and words[max(0, k - 2)] in ("could", "can", "did", "does", "do", "will"))}
     return state_of(value) in DENIAL_STATES or (" ".join(words) or value.strip()) in DENIAL_ANSWERS or any(
         w in NO_CLAIM_WORDS and k + 1 not in failed or issue_of(w) and speech.free_at(words, k, k + 1) is not None or
         k not in failed and (state_of(w) in DENIAL_STATES or w in lex["repaired"]) for k, w in enumerate(words))
@@ -1355,7 +1356,7 @@ def legacy_truth(state, target, field, value):
     from . import speech
     issue = issue_of(field.replace("_", " ")) or issue_of(field)
     denied = issue_of(DENIED_FIELD.sub("", field)) if issue is None else None
-    if denied and (value in (0, 1) or str(value).strip().lower() in ("true", "yes", "false", "no")):
+    if denied and (value in (0, 1) or str(value).strip().lower() in ("true", "yes", "false", "no", "0", "1")):
         issue, value = denied, legacy_denies(value)
     if issue is None and isinstance(value, str):
         issue = issue_of(value)

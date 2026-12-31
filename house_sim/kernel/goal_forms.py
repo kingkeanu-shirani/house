@@ -466,7 +466,7 @@ def _field_says(field, value, wanted):
             own = sign
             if {"no", "not", "without"} & set(tokens[:i]) or speech.free_at(tokens, i, j) is not None:
                 # a yes to "no_leak" is no leak, and so is "no leak found"; a bare no is a leak
-                own = 1 if sign < 0 and str(value).strip().lower() in ("no", "false") else -1
+                own = 1 if value == 0 or str(value).strip().lower() in ("no", "false", "0") else -1
             if _meanings(own, word) & wanted.meanings:
                 return True
     return False

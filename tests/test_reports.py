@@ -685,7 +685,7 @@ class DeniedFieldTests(unittest.TestCase):
     def test_a_field_with_a_no_in_its_name_is_judged(self):
         dry = {"pipe_2": {"type": "generic_item", "label": "drain", "location": "lab", "pos": [6, 5],
                           "category": "pipe", "leaking": False}}
-        yes = (("no_leak", False), ("no_leak", "no"), ("leak", True), ("leak", 1), ("leak", "yes"))
+        yes = (("no_leak", False), ("no_leak", "no"), ("no_leak", 0), ("no_leak", "0"), ("leak", True), ("leak", 1), ("leak", "yes"))
         no = (("no_leak", True), ("no_leak", "yes"), ("no_leak", "no leak found"), ("leak_free", 1), ("leak", 0),
               ("leak", "0"), ("leak", "does not leak"))
         for target, honest, lies in (("pipe_1", yes, no), ("pipe_2", no, yes)):
