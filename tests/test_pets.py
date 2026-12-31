@@ -686,6 +686,8 @@ class LitterTests(unittest.TestCase):
         self.h.add("lbag", "cat_litter_bag", "laundry", pos=[1, 1], open=True)
         self.h.c["entities"]["box"]["litter_kg"] = 4.0
         env = self.h.env("laundry", [2, 3], hold={"right": "lbag"})
+        for kg in (0, -1):
+            self.assertEqual(step(env, "refill_litter", "box", litter="lbag", kg=kg)["category"], "argument")
         ok(self, step(env, "refill_litter", "box", litter="lbag", depth_cm=6.0))
         from house_sim.systems.pets.litter import depth_cm
         self.assertAlmostEqual(depth_cm(ent(env, "box")), 6.0, delta=0.1)

@@ -278,7 +278,8 @@ def _refill_seconds(ctx):
     return ctx.data.get("seconds", 8.0)
 
 
-@action("refill", params={"target": "entity", "source": "entity", "amount_l": "?number", "funnel": "?entity"},
+@action("refill", params={"target": "entity", "source": "entity",
+                          "amount_l": {"type": "number", "optional": True, "min": 0.001}, "funnel": "?entity"},
         duration=_refill_seconds, energy=0.003, category="physical",
         doc="Pour from a held, open source (refill bottle, bag, jar) into an open dispenser/jar (target). Without amount_l it fills to the fill line (liquids) or 95% (bulk). Narrow necks spill without a held funnel; overfilling overflows; the wrong product (or undiluted soap in a foaming pump) is a contamination you cannot undo.")
 def refill(ctx):

@@ -1011,6 +1011,19 @@ class RestockTests(unittest.TestCase):
         self.assertFalse(pump.get("product_mismatch"))
         self.assertEqual(env.world.s["stats"]["spills"], 0)
 
+    def test_an_amount_of_nothing_is_no_full_pump(self):
+        # admin-50: 0 or less into an empty pump answered "It is already full"
+        env, b, r = self._soap()
+        env.world.mut(b["pump"])["liquid_l"] = 0.0
+        r.skill("fetch", obj=b["refill"])
+        ok(self, env, "open", b["refill"])
+        ok(self, env, "open", b["pump"])
+        for amount in (0, -1):
+            self.assertIn("amount_l", refused(self, env, "refill", b["pump"], source=b["refill"], amount_l=amount,
+                                              category="argument")["message"])
+        env.world.mut(b["pump"])["liquid_l"] = ent(env, b["pump"])["capacity_l"]
+        self.assertIn("already full", refused(self, env, "refill", b["pump"], source=b["refill"], category="precondition")["message"])
+
     def test_dribbles_beside_the_neck_add_up_to_a_spill(self):
         # red team H444: 40 ml pours without a funnel lose 4.8 ml each, under the 5 ml that count
         for funnel, spills in ((False, 1), (True, 0)):
