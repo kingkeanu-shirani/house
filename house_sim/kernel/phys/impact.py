@@ -454,11 +454,11 @@ def _agents_at(state, rid, cells):
 
 
 def _relocate(w, eid, location, relation, cmap=None, pos=None, spos=None, shelf=None):
-    """Move eid (journaled): out of any hand, its placement fields and any pinned height or wall mounting cleared
-    (it rests where it lands), to a new location and relation."""
+    """Move eid (journaled): out of any hand or off the robot that wears it, its placement fields and any pinned height
+    or wall mounting cleared (it rests where it lands), to a new location and relation."""
     state = w.s
     rec = state["entities"][eid]
-    old = rec.get("location")
+    old, worn = rec.get("location"), rec.get("relation") == "worn"
     if old == "robot" and any(v == eid for v in (state["robot"].get("hands") or {}).values()):
         hands = w.robot_m()["hands"]
         for hand in sorted(hands):
@@ -474,6 +474,9 @@ def _relocate(w, eid, location, relation, cmap=None, pos=None, spos=None, shelf=
         m["spos"] = [round(float(spos[0]), 4), round(float(spos[1]), 4)]
     if shelf is not None:
         m["shelf"] = int(shelf)
+    if old == "robot" and worn:
+        from .. import body
+        w.robot_m()["wearing"] = body.worn_kinds(state)
     support.move_child(cmap, eid, old, location)
 
 

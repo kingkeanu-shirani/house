@@ -820,6 +820,12 @@ def hold_capacity_kg(state, hand):
     return _capacity(state, hand, None, False, True)
 
 
+def worn_kinds(state):
+    """robot.wearing as the worn entities have it: their gear kinds, sorted."""
+    return sorted({r.get("gear_kind", r.get("type")) for r in state["entities"].values()
+                   if r.get("location") == "robot" and r.get("relation") == "worn"})
+
+
 def hand_drop_m(state):
     """Height (m) a held item falls from when the hands let go: the profile's carry hand height scaled with the
     posture's eye height (crouching, kneeling and sitting hold things lower; lying, after a fall, lowest), plus the

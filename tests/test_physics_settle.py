@@ -507,6 +507,19 @@ class SettleEngineTests(unittest.TestCase):
         self.assertGreater([e for e in phys_events(env, "phys.fall") if e["target"] == "pen"][0]["height_m"], 0)
         w.commit()
 
+    def test_gloves_dropped_off_the_hands_are_worn_no_more(self):
+        gear = {k: item("table", label=k, wearable=True, wear_slot=k, gear_kind=k, mass_kg=0.05, size_m=[0.1, 0.1, 0.02],
+                        spos=[0.2 + 0.2 * i, 0.2]) for i, k in enumerate(("rubber_gloves", "goggles"))}
+        env = env_of(table_scene(**gear), events=[
+            {"at_s": 60, "effect": "physics.drop", "args": {"target": "rubber_gloves"}}])
+        for k in gear:
+            ok(self, env, "pick_up", k)
+            ok(self, env, "wear", k)
+        self.assertEqual(env.world.s["robot"]["wearing"], ["goggles", "rubber_gloves"])
+        ok(self, env, "wait", seconds=60)
+        self.assertEqual(env.world.s["entities"]["rubber_gloves"]["location"], "kitchen")
+        self.assertEqual(env.world.s["robot"]["wearing"], ["goggles"])
+
     def test_contents_of_a_torn_bag_fall_from_the_robots_own_hand(self):
         for body, height in (("humanoid_v1", 1.0), ("humanoid_compact", 0.8)):
             bag = item("robot", label="bag", material="paper", mass_kg=0.05, size_m=[0.3, 0.2, 0.4], container=True,

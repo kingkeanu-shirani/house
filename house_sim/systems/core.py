@@ -1889,8 +1889,7 @@ def take_off(ctx):
     w.mut(target).update(relation="held", held_hand=hand)
     r = w.robot_m()
     r["hands"][hand] = target
-    kinds = [w.ent(e).get("gear_kind", w.ent(e).get("type")) for e, rec in w.s["entities"].items() if rec.get("location") == "robot" and rec.get("relation") == "worn" and e != target]
-    r["wearing"] = sorted(set(kinds))
+    r["wearing"] = body.worn_kinds(w.s)
     return "Took off " + target
 
 
