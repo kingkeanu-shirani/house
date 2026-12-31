@@ -22,6 +22,7 @@ import math
 from ...kernel import physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
+from ...kernel.phys import contain
 from ..core import clear_contents_from, release_from_hands
 from . import model as M
 from . import physical as P
@@ -531,9 +532,13 @@ def soak(ctx):
     require(M.is_textile(rec), "Only textiles are soaked", "argument")
     drec = ctx.obj(dest, touch=True, action="soak")
     require(drec.get("liquid_container") or drec.get("water_source") or drec.get("basin"), "Soak it in a basin, bucket, tub or sink")
+    require(not drec.get("openable") or drec.get("open"), "Open it first")
     seconds = 20.0
     liquid_l = float(drec.get("liquid_l", 0.0) or 0.0)
     capacity = float(drec.get("capacity_l", drec.get("basin_capacity_l", 20.0)) or 20.0)
+    # pushed under water a fabric takes any shape: its volume and the vessel's mouth decide, not its folded size
+    bulk = contain.nested_volume_l(w.s, dest) + contain.effective_volume([(target, rec)])
+    require(bulk <= capacity and contain.opening_ok(rec, drec), "There is too little room in there for it")
     temp = WATER_TEMPS[ctx.args["water"]]
     filled_now = None
     if liquid_l < 0.5:

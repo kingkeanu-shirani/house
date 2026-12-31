@@ -536,6 +536,7 @@ class DryingIntegrityTests(unittest.TestCase):
                 self.assertLess(ent(env, rag)["cl_chem"]["isopropyl_alcohol"], 8.0)
 
 
+
 class FoldingAndStoringIntegrityTests(unittest.TestCase):
     def test_folding_again_and_again_does_not_iron(self):
         config, p, s = build()
@@ -733,6 +734,27 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
         for _ in range(12):
             ok(env, "treat_stain", tee, method="blot", water="cold")
         self.assertEqual({k: round(v, 3) for k, v in ent(env, tee)["soil"].items()}, {k: 0.48 for k in soil})
+
+    def test_a_soak_needs_an_open_vessel_that_takes_the_thing(self):
+        bottle = {"label": "bottle", "liquid": "water", "liquid_l": 0.7, "capacity_l": 0.75, "openable": True,
+                  "size_m": [0.08, 0.08, 0.25], "mass_kg": 0.1, "liquid_container": True}
+        for kind, vessel, why in (("bath_towel", dict(bottle, open=False), "Open"),
+                                  ("bath_towel", dict(bottle, open=True), "too little room"),
+                                  ("cotton_rag", dict(bottle, open=True), None),
+                                  ("bath_towel", None, None), ("cashmere_sweater", None, None)):
+            config, p, s = build()
+            item = p.on(s["table"], kind)
+            basin = p.on(s["table"], "generic_item", **vessel) if vessel else \
+                p.floor_item("laundry", "mop_bucket", liquid="water", liquid_l=6.0)
+            env = env_of(config)
+            hold(env, item)
+            ok(env, "approach", basin)
+            if why:
+                self.assertIn(why, no(env, "soak", item, basin)["message"])
+                self.assertEqual(ent(env, item)["location"], "robot")
+            else:
+                ok(env, "soak", item, basin)
+                self.assertEqual(ent(env, item)["location"], basin)
 
     def test_a_wash_stopped_early_does_not_make_blotting_lift_again(self):
         config, p, s = build()
