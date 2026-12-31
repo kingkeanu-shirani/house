@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..catalog import ROOT, require_known
-from .cli import hide_arguments
+from .cli import check_output, hide_arguments
 
 DEV_SEEDS = (0, 1, 2, 41, 97)            # the public verification seeds (house_sim.tasks.verify.SEEDS)
 DEV_EXTRA = (3, 8, 13, 24, 55)           # small published extra dev set (fixed; mixes parities and residues mod 3)
@@ -1471,8 +1471,8 @@ def _load_spec_files(paths):
     specs = []
     for path in paths:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
-        specs.extend(data.get("specs", []) if isinstance(data, dict) else data)
-    return specs
+        specs.extend(_spec_list(data if isinstance(data, (dict, list)) else [data]))
+    return _spec_list(specs)
 
 
 def _parser():
@@ -1603,7 +1603,7 @@ def main(argv=None):
         if args.verify_commitment:
             return _cli_verify_commitment(args, emit)
         return _cli_build(args, emit)
-    except (SplitKeyMissing, ManifestMissing, FileExistsError, ValueError) as exc:
+    except (SplitKeyMissing, ValueError, OSError) as exc:
         emit("error: {}".format(exc))
         return 2
 
@@ -1653,6 +1653,8 @@ def _cli_build(args, emit):
     if args.k < 1:
         emit("error: --k must be at least 1")
         return 2
+    check_output(args.manifest or manifest_path())
+    check_output(args.commitment or commitment_file())
     specs = _select_specs(args, emit)
     if not specs:
         emit("No specs selected. Verification evidence may be stale: add --verify (verify on the dev seeds now) or "

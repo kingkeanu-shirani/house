@@ -546,6 +546,24 @@ class ManifestBuildTests(Isolated):
         for phrasing in PRIVATE_PHRASINGS:
             self.assertNotIn(phrasing, out)
 
+    def test_cli_build_reports_files_it_cannot_use(self):
+        def build(*argv, **kwargs):
+            with mock.patch.object(S, "build_test_manifest", side_effect=AssertionError("the work began")):
+                return run_cli(["--build-test-manifest", "--manifest", str(self.tmp / "m3.json"), "--commitment",
+                                str(kwargs.get("commitment", self.tmp / "c3.json")), "--file"] + [str(a) for a in argv])
+        good, bad = write_examples(self.tmp / "authored"), self.tmp / "bad_specs.json"
+        for specs in ("verified", "candidates"):
+            code, out = build(self.tmp / "nope.json", "--specs", specs)
+            self.assertEqual((code, out.count("\n")), (2, 1), out)
+            self.assertRegex(out, r"^error: .*nope\.json")
+            for text in ('{"specs": [{"title": "x"}]}', '{"specs": 5}', '{"title": "x"}', "[1]", "5"):
+                bad.write_text(text, encoding="utf-8")
+                self.assertEqual(build(bad, "--specs", specs), (2, "error: every spec needs a catalog_id\n"), text)
+            code, out = build(good, good, "--specs", specs)
+            self.assertEqual((code, out[:27]), (2, "error: duplicate catalog_id"), out)
+        code, out = build(good, "--specs", "candidates", commitment=self.tmp)
+        self.assertEqual((code, out[:22]), (2, "error: cannot write to"), out)
+
     def test_cli_build_raises_k_to_cover_every_variant(self):
         manifest_file, commit_file = self.tmp / "m2.json", self.tmp / "c2.json"
         examples_file = write_examples(self.tmp / "authored")
