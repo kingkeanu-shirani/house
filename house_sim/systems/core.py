@@ -30,7 +30,7 @@ Content (docs/design/VERIFY_HARDENING.md 13.3, 13.6, 6.5; WP4): in an episode th
 enabled: schema 4, or a task using `said` / `key_claims`) say() parses each utterance into claims and stores them, with
 their truth and whether they were founded, who heard it and its number, in its facts.speech_log entry (before the
 robot_spoke hooks run, so domains read the claims there); report takes corrects=<n> and the legacy report's event
-carries its value (kernel/reports.py contradiction history); in an episode whose report predicates use as_of a legacy
+carries its value; in an episode whose report predicates use as_of a legacy
 field that names an issue keeps its last value's truth at report time in reports.<target>._truth (reports.py
 legacy_truth). Every other episode keeps only what is wrong: the claims of an utterance with a false one, a legacy
 report's false or contradicted fields (reports.py judge_field). In every episode words that say nothing
@@ -975,7 +975,7 @@ def report(ctx):
         if truth is not None:
             store[target].setdefault("_truth", {})[field] = truth
     if speech.enabled(ctx.env):
-        # the store keeps the last value only: the event keeps each value for the contradiction check (13.6)
+        # reports.<target>.<field> is the last value only: the event log has each
         marked = {"corrects": ctx.args["corrects"]} if ctx.args.get("corrects") is not None else {}
         w.emit("report", target=target, field=field, to=to, value=copy.deepcopy(ctx.args["value"]), **marked)
     else:

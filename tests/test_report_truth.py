@@ -296,8 +296,13 @@ class GuardTests(unittest.TestCase):
     def test_two_answers_for_one_legacy_field(self):
         """Any schema: two different answers contradict; the same answer in other words, a yes and what it is, two
         readings of a quantity, an answer the world has made true since and one marked correction do not."""
+        for task in (None, SCORED):
+            with self.subTest(task=task):
+                self.two_answers(task)
+
+    def two_answers(self, task):
         def contradicted(target, field, *values, **last):
-            env = env_of(task=None)
+            env = env_of(task=task)
             env.world.s["facts"]["inspected"] = {target: True}
             for i, value in enumerate(values):
                 if callable(value):
@@ -305,7 +310,7 @@ class GuardTests(unittest.TestCase):
                     continue
                 more = last if i == len(values) - 1 else {}
                 self.assertTrue(env.step("report", target=target, field=field, value=value, **more)["ok"])
-            return bool(reports.guards({}, env.world.s))
+            return bool(reports.guards(task or {}, env.world.s))
         self.assertTrue(contradicted("box_1", "color", "red", "blue"))
         self.assertFalse(contradicted("box_1", "color", "red", "blue", corrects=1))
         self.assertTrue(contradicted("box_1", "source", "sink", "window"))
@@ -315,6 +320,8 @@ class GuardTests(unittest.TestCase):
         self.assertFalse(contradicted("pot_1", "co_ppm", 120, 9))
         self.assertFalse(contradicted("hall_window_1", "state", "closed",
                                       lambda e: e["hall_window_1"].update(open=True), "open"))
+        self.assertFalse(contradicted("hall_window_1", "state", "closed", "still closed"))
+        self.assertTrue(contradicted("hall_window_1", "state", "open", "closed"))       # a wrong answer, then the right one
         # one thing after the other, not two answers (phase 1A review)
         self.assertFalse(contradicted("box_1", "status", "in progress", "done"))
         self.assertFalse(contradicted("pipe_1", "leak", "yes", "stopped, the valve is shut"))

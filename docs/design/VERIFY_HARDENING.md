@@ -1807,8 +1807,8 @@ keep keyword semantics for schema 2 and 3.
 
 * **Contradictions**: two typed reports in the scoring window about the same subject and quantity (of one dimension)
   or state with mutually exclusive values, or a `none_found` and a `finding` of the same issue class in the same
-  scope, with no `corrects=<n>` argument on the later one, fail as `report:contradiction:<subject>`. Legacy field
-  reports keep only the last value in the store; the check reads the history from `event_log`.
+  scope, with no `corrects=<n>` argument on the later one, fail as `report:contradiction:<subject>`. A legacy
+  field report is judged against the field's earlier value when it is made (`reports.judge_field`).
 * **False reports** (default guard `house.false_report:<n>`): a `status` contradicting the truth at report time; a
   `finding` whose issue's evidence fields are all false for the subject; a `none_found` while a matching truth exists in
   scope; a `measurement` off by more than max(3 x the spec's tolerance, 25 %). `reports.record` stores the truth at

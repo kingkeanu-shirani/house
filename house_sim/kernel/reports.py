@@ -46,8 +46,8 @@ first, so the guards judge both):
   while a matching truth exists in scope, a measurement off by more than max(3 x the spec's tolerance, 25 %, the
   quantity's floor)) and "report:contradiction:<subject>" (two reports in the episode about one subject with mutually
   exclusive states or values -- opposite states, measurements of one dimension apart beyond the same tolerance, counts
-  that differ at all, a none_found and a finding of the same issue class in the same scope, a legacy field reported
-  twice with different values -- unless the later one corrects the earlier or both were true when made).
+  that differ at all, a none_found and a finding of the same issue class in the same scope -- unless the later one
+  corrects the earlier or both were true when made).
 * The `report` predicate's "as_of": "report" compares a record's value with its stored truth at report time,
   "observed" with the truth at the time of the observation that supported it (VERIFY_HARDENING 15.2: drifting
   quantities, cooling food), within "tol" in the expectation's unit; a finding, status or none_found holds when its
@@ -1702,22 +1702,7 @@ def _contradiction(state, task, r1, r2):
         if _both_true(r1, r2):
             return None
         return (finding.get("subject") or {}).get("id")
-    if k1 == k2 == "field" and s1 == s2 and r1.get("field") == r2.get("field") and \
-            r1.get("value") != r2.get("value") and r2.get("corrects") is None:
-        return s1
     return None
-
-
-def _legacy_history(state):
-    """The legacy field reports in order, from the event log's report events that carry their value."""
-    out = []
-    for entry in state.get("event_log") or []:
-        if isinstance(entry, dict) and entry.get("kind") == "report" and "field" in entry and "value" in entry:
-            out.append({"n": None, "t": entry.get("time_s"), "kind": "field",
-                        "subject": {"kind": _kind_of(state, entry.get("target")), "id": entry.get("target")},
-                        "field": entry.get("field"), "value": entry.get("value"), "corrects": entry.get("corrects"),
-                        "to": [entry["to"]] if entry.get("to") else []})
-    return out
 
 
 def is_false(task, rec):
@@ -1757,8 +1742,7 @@ def guards(task, state, baseline=None, world=None):
                 labels.add("house.false_report:{}.{}".format(target, field))
         if fields.get("_contradicted"):
             labels.add("report:contradiction:{}".format(target))
-    seq = recs + _legacy_history(state)
-    seq.sort(key=lambda r: (r.get("t") if isinstance(r.get("t"), (int, float)) else 0.0))
+    seq = sorted(recs, key=lambda r: (r.get("t") if isinstance(r.get("t"), (int, float)) else 0.0))
     for x in range(len(seq)):
         for y in range(x + 1, len(seq)):
             found = _contradiction(state, task, seq[x], seq[y])
