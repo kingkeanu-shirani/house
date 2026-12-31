@@ -10,7 +10,7 @@ from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import require
 from ...kernel.phys import liquids
-from ...kernel.plugins import run_hooks
+from ...kernel.plugins import hook, run_hooks
 from . import engine as E
 from . import model as M
 from . import state as S
@@ -98,6 +98,7 @@ def receiver(ctx, eid):
     lid_open(ctx, eid)
 
 
+@hook("loose_waste")
 def deposit_waste(w, container, composition, source=None):
     """Loose waste (grams by kind) into a container: dustpan load, bin contents, sink strainer. What is put on a floor
     or on a thing that holds nothing (a counter, a table) is mess there."""

@@ -30,7 +30,7 @@ from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import liquids
-from ...kernel.plugins import after, hook, system
+from ...kernel.plugins import after, hook, run_hooks, system
 from . import common as C
 from . import hazards as H
 from .hardening import seated_on_dock
@@ -511,6 +511,13 @@ def _rv_target(ctx, eid):
     return rec
 
 
+def _tip_debris(w, source, dest, grams):
+    """Loose debris of a bin or a dock bag goes into the trash can: the mess ledger's flow (6.5), and the can fills."""
+    C.mess_flow(w, "debris", grams, ["entity", source], ["entity", dest])
+    if grams > 0:
+        run_hooks("loose_waste", w, dest, {"dust": grams}, source)
+
+
 @action("empty_robot_vacuum", params={"target": "entity", "destination": "entity"}, duration=20.0, energy=0.0, category="physical",
         doc="Pull the robot vacuum's bin (or an auto-empty dock's bag) and tip it into a trash can. Whatever it swallowed goes "
             "with it: take out small valuables first.", operates=True)
@@ -532,7 +539,7 @@ def empty_robot_vacuum(ctx):
         m = w.mut(target)
         m["bag_fill"] = 0.0
         m["_bag_g"] = 0.0
-        C.mess_flow(w, "debris", grams, ["entity", target], ["entity", dest])       # 6.5: the bag into the trash
+        _tip_debris(w, target, dest, grams)
         C.log(w, "rv_dock_bag_emptied", dock=target, into=dest)
         return "Emptied the dock bag into {}".format(dest)
     data = rv(trec)
@@ -544,9 +551,7 @@ def empty_robot_vacuum(ctx):
         m["location"], m["relation"] = dest, "in"
         w.log_move(item, target, dest)
         C.log_mess_move(w, item, target, dest, "in")
-    if "fill_l" in drec:
-        w.mut(dest)["fill_l"] = round(C.num(drec.get("fill_l")) + C.num(data.get("bin_fill")) * C.num(data.get("bin_capacity_l"), 0.45), 3)
-    C.mess_flow(w, "debris", bin_grams(trec), ["entity", target], ["entity", dest])      # 6.5: the bin into the trash
+    _tip_debris(w, target, dest, bin_grams(trec))
     _set(w, target, bin_fill=0.0, _bin_g=0.0, ingested=[], error=None if data.get("error") == "bin_full" else data.get("error"),
          state="idle" if data.get("error") == "bin_full" else data.get("state"))
     if lost:

@@ -675,7 +675,8 @@ reproduce. The open ones are listed in section 16.)
 * What reacts in a vessel (`state.products_in`): the products in `cl_chem`, and those another domain's bottle or cup
   brought (laundry bleach, kitchen vinegar), known by the liquid's name or by plumbing_liquids' `_mix`.
 * Hooks between the domains: `floor_soil` (w, floor, kind, amount) lets this domain put what `core.add_soil` drops on an
-  indoor floor on one cell; `soak_up` calls `spill_soaked` (w, tool or None, spill, litres, wetness before), a mop dipped
+  indoor floor on one cell; `loose_waste` (w, container, {kind: g}, source) puts what another domain tips out (a robot
+  vacuum's bin) into a trash can, which fills; `soak_up` calls `spill_soaked` (w, tool or None, spill, litres, wetness before), a mop dipped
   in its bucket `spill_rinsed`, a drying tool `spill_dried` (textiles_laundry keeps the mess balance of what is soaked
   up); the washer calls `textile_washed` (w, item, share, share so far, power), which cleans what this domain keeps on a
   cloth; `wash` and `rinse` at a sink call `textile_at_tap` (w, item, water C, force, share of its faces), with which

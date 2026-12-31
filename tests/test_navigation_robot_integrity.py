@@ -575,6 +575,19 @@ class RobotVacuumTests(unittest.TestCase):
         ok(self, step(env, "wait", seconds=60))
         self.assertEqual((cleaned(), env.world.s["entities"]["rv1"]["rv"]["state"]), (before, "idle"))
 
+    def test_the_trash_can_fills_with_what_a_bin_and_a_dock_bag_held(self):
+        self.vacuum(bin_fill=0.9)
+        self.m.add("bagged", "auto_empty_dock", "living", pos=[4, 5], bag_fill=0.8)
+        self.m.add("can", "generic_item", "living", pos=[5, 6], label="trash can", category="trash_can",
+                   waste_stream="trash", waste_bin=True, accepts_items=True, container=True, capacity_l=5.0)
+        env = self.m.env(pos=(5, 5))
+        levels = [0.0]
+        for source in ("rv1", "bagged"):
+            ok(self, step(env, "empty_robot_vacuum", source, "can"))
+            levels.append(env.world.s["entities"]["can"]["fill_level"])
+        self.assertLess(levels[0], levels[1])
+        self.assertGreater(levels[2] - levels[1], 2 * levels[1])        # 400 g against 81 g
+
     def test_a_scheduled_run_can_be_paused(self):
         self.vacuum(pos=(11, 9), state="docked", docked=True, schedule=[{"at": "12:01"}])
         env = self.m.env(pos=(10, 8))
