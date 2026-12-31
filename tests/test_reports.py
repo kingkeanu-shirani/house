@@ -697,6 +697,19 @@ class DeniedFieldTests(unittest.TestCase):
                 false = [] if (field, value) in honest else ["house.false_report:{}.{}".format(target, field)]
                 self.assertEqual(reports.guards(task, env.world.s), false, (target, field, value))
 
+    def test_the_opposite_word_is_a_no_to_the_field(self):
+        for is_open in (True, False):
+            for field in ("open", "left_open", "is_open"):
+                for value in ("open", "closed"):
+                    task = {"schema": 4, "success": [], "failure": []}
+                    env = HouseEnv(config(entities={"closet_1": {
+                        "type": "cabinet", "label": "closet", "location": "lab", "pos": [10, 6], "accepts_items": True,
+                        "openable": True, "open": is_open}}), task=task, seed=3, trace=False)
+                    env.world.s["facts"].setdefault("inspected", {})["closet_1"] = 0.0
+                    self.assertTrue(env.step("report", target="closet_1", field=field, value=value, to="ann")["ok"])
+                    false = [] if (value == "open") == is_open else ["house.false_report:closet_1." + field]
+                    self.assertEqual(reports.guards(task, env.world.s), false, (is_open, field, value))
+
 
 class LogCapTests(unittest.TestCase):
     def test_a_report_past_the_cap_is_refused_and_nothing_is_dropped(self):

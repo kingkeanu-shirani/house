@@ -1363,7 +1363,8 @@ def legacy_truth(state, target, field, value):
         return None
     found = speech.issue_truth(state, _kind_of(state, target), target, issue)
     out = {"ok": found, "t": state.get("time_s", 0.0), "issue": issue}
-    if legacy_denies(value):
+    asked = state_of(re.sub(r"^(?:is|left)_", "", field))
+    if legacy_denies(value) or asked and speech.opposite(state_of(value) or "") == asked:       # "open": "closed"
         out["denies"] = True
         out["ok"] = None if found is None else not found
     return out
