@@ -390,6 +390,7 @@ def liquid_on_plant(ctx, target, liters, liquid):
         plants = [P.plant_in(w, host)]
     elif C.is_type(rec, "seed_tray"):
         Gd.add_bottom_water(w, host, liters)
+        plants = []
     elif host is not None and P.is_plant(rec):
         Gd.add_water_to_ground(w, host, liters)
     else:

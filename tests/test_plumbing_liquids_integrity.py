@@ -220,6 +220,16 @@ class Plants(unittest.TestCase):
                 self.assertEqual(bool(failed(e, POLLUTION)), foul)
                 self.assertEqual(bool(spills(e)), foul)         # three litres run out of the pot and over the saucer
 
+    def test_a_foul_liquid_in_a_seed_tray_harms_no_plant_but_is_a_misuse(self):
+        m = Mini()
+        m.add("tray", "seed_tray", "yard", pos=[5, 5], medium={"kind": "seed_mix", "fill_frac": 0.9, "moisture": 0.1,
+                                                              "moisture_top": 0.1})
+        vessel(m, "jug", "yard", liquid="mop_water", liters=1.0)
+        e = m.env(room="yard", pos=(5, 4), hold={"right": "jug"})
+        ok(self, e.step("empty", "jug", destination="tray"))
+        self.assertEqual((stat(e, "plant_harm"), stat(e, "chemical_misuse")), (0, 1))
+        self.assertNotIn("health", ent(e, "tray"))
+
     def test_a_cloth_wrung_over_a_plant_waters_it(self):
         e, b = self.held(make_garden, "microfiber_cloth", wetness=1.0, absorb_l=0.3)
         pot = ent(e, b["p1"])["location"]
