@@ -1119,6 +1119,24 @@ class WaterAndSoilTests(Case):
         do(self, env, "repot", "fern", destination="new", mix="bag")
         return ent(env, "new")["medium"], bag_l - ent(env, "bag")["product"]["qty"]
 
+    def test_a_pot_without_mix_or_hole_holds_what_it_holds(self):
+        for where, spilled in (("den", 5.0), ("yard", 0.0)):                # outdoors it runs into the ground
+            y = Yard()
+            y.add("lamp", "generic_item", "den", pos=[6, 6], category="light", on=True, battery_powered=True)
+            y.add("cachepot", "plant_pot", where, pos=[2, 3] if where == "den" else [6, 7], medium=dict(self.BARE),
+                  drainage_hole=False, capacity_l=1.0, base_mass_kg=0.3, mass_kg=0.3)
+            y.hold("can", "generic_item", **CAN)
+            y.drop("bag")
+            env = y.env(room=where, pos=(2, 2) if where == "den" else (6, 6))
+            do(self, env, "water_plant", "cachepot", amount_l=0.4)
+            self.assertAlmostEqual(ent(env, "cachepot")["mass_kg"], 0.7)
+            self.assertEqual(stat(env, "spills"), 0)
+            out = json.loads(do(self, env, "water_plant", "cachepot", amount_l=5.6)["message"])
+            self.assertAlmostEqual(out["overflow"], 5.0)
+            self.assertAlmostEqual(ent(env, "cachepot")["medium"]["standing_l"], 1.0)
+            self.assertAlmostEqual(ent(env, "cachepot")["mass_kg"], 1.3)
+            self.assertAlmostEqual(stat(env, "spilled_l"), spilled, delta=0.02)
+
     def test_repotting_neither_waters_nor_dries_the_root_ball(self):
         wet, used = self.repot(0.5)
         dry, _ = self.repot(0.02)
