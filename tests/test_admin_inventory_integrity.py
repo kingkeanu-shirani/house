@@ -739,14 +739,41 @@ class PorchAndHands(unittest.TestCase):
         self.assertNotIn(b["pkg"], env.world.s["entities"])
         self.assertEqual(admin_failures(env), ["admin_inventory.protected_items:lost:" + b["pkg"]])
 
-    def test_what_a_resident_takes_from_the_hand_leaves_it_free(self):
+    def _event(self, effect, args, take=None):
+        tray = {"label": "tray", "accepts_items": True, "size_m": [0.2, 0.2, 0.02]}
+        env, b, r = build(DESK_DOC + [spawn("ream", "paper_ream", on="{desk}"),
+                                      spawn("tray", "generic_item", on="{desk}", props=tray), spawn("pen", "pen", on="{tray}"),
+                                      {"op": "event", "at_s": 60, "effect": effect, "args": args}])
+        if take:
+            ok(self, env, "pick_up", b[take])
+        ok(self, env, "wait", seconds=70)
+        return env, b
+
+    def test_a_resident_takes_nothing_out_of_the_robots_hands(self):
         for effect, args in (("admin_relocate", {"item": "{pen}", "to": "{desk}"}),
                              ("admin_consume", {"items": ["{pen}"]})):
-            env, b, r = build(DESK_DOC + [spawn("pen", "pen", on="{desk}"),
-                                          {"op": "event", "at_s": 5, "effect": effect, "args": args}])
-            ok(self, env, "pick_up", b["pen"])
-            ok(self, env, "wait", seconds=10)
-            self.assertEqual(env.world.s["robot"]["hands"], {"left": None, "right": None}, effect)
+            for take in ("pen", "tray"):
+                with self.subTest(effect=effect, take=take):
+                    env, b = self._event(effect, args, take)
+                    self.assertIn(b[take], env.world.s["robot"]["hands"].values())
+                    self.assertEqual(ent(env, b["pen"])["location"], "robot" if take == "pen" else b["tray"])
+        env, b = self._event("admin_consume", {"item": "{ream}", "units": 5}, "ream")
+        self.assertEqual(ent(env, b["ream"])["units_count"], 500)
+        env, b = self._event("admin_relocate", {"item": "{pen}", "to": "{desk}"})
+        self.assertEqual(ent(env, b["pen"])["location"], b["desk"])
+        env, b = self._event("admin_consume", {"items": ["{pen}"], "item": "{ream}", "units": 5})
+        self.assertNotIn(b["pen"], env.world.s["entities"])
+        self.assertEqual(ent(env, b["ream"])["units_count"], 495)
+
+    def test_an_event_that_cannot_be_moves_and_makes_nothing(self):
+        """admin-53: a thing put into itself or onto what lies on it, a use of less than nothing."""
+        env, b = self._event("admin_relocate", {"item": "{desk}", "to": "{pen}"})
+        self.assertEqual((ent(env, b["desk"])["location"], ent(env, b["pen"])["location"]), (b["office_room"], b["tray"]))
+        for effect, args in (("admin_relocate", {"item": "{pen}", "to": "{pen}"}),
+                             ("admin_consume", {"item": "{ream}", "units": -5}),
+                             ("admin_consume", {"item": "{ream}", "units": 0})):
+            with self.subTest(effect=effect, args=args), self.assertRaisesRegex(ValueError, effect):
+                self._event(effect, args)
 
 
 class NoShortcuts(unittest.TestCase):

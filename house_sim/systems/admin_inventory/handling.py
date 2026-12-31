@@ -19,7 +19,7 @@ from ...kernel.errors import ActionError, require
 from ...kernel.phys import impact as phys_impact, lawbook, statics as phys_statics, support as phys_support
 from ...kernel.phys import props as phys_props, thermal as phys_thermal
 from ...kernel.plugins import after, before, hook
-from ..core import release_from_hands, subtree_mass
+from ..core import subtree_mass
 from .common import admin_facts, drop_cell, visual_event
 from .common import require_readable
 from .perceive import dumps, hide_on, order_ids, realism_of, tier_on
@@ -287,14 +287,16 @@ def _refresh_load(w, container):
 
 @hook("event:admin_relocate")
 def _event_relocate(w, args, env):
-    """A resident moves an item offscreen: args {item, to, relation?, shelf?, by?}."""
+    """A resident moves an item offscreen: args {item, to, relation?, shelf?, by?}. Nothing happens to what the robot has
+    in its hands, nor when the item holds the place it should go to."""
     item, to = args["item"], args["to"]
-    if item not in w.s["entities"]:
+    if item == to:
+        raise ValueError("admin_relocate: {} cannot be put into itself".format(item))
+    if item not in w.s["entities"] or "robot" in w.ancestors(item) or to in w.descendants(item):
         return False
     # a person carrying something off is seen where it was and where it ends up (geometric camera: a "visual" notice
     # when a frame of the robot's covers it): an exogenous change in view never happens unseen
     visual_event(w, "resident_moved_item", source=item, size_m=0.5)
-    release_from_hands(w, item)
     m = w.mut(item)
     before_loc = m.get("location")
     for key in ("spos", "pos", "shelf", "held_hand", "revealed"):
@@ -324,18 +326,21 @@ def _event_relocate(w, args, env):
 
 @hook("event:admin_consume")
 def _event_consume(w, args, env):
-    """A resident uses up stock: args {items: [ids]} (removed) or {item, amount_l} / {item, units}."""
+    """A resident uses up stock: args {items: [ids]} (removed) or {item, amount_l} / {item, units}; nothing the
+    robot has in its hands."""
+    for key in ("amount_l", "units", "tissues"):
+        if args.get(key) is not None and not float(args[key]) > 0:
+            raise ValueError("admin_consume: {} must be more than 0".format(key))
     used = []
     for item in args.get("items", []):
-        if item in w.s["entities"]:
+        if item in w.s["entities"] and "robot" not in w.ancestors(item):
             visual_event(w, "resident_used_item", source=item, size_m=0.5)      # someone takes it and uses it up
             for child in w.descendants(item):
                 w.destroy(child)
-            release_from_hands(w, item)
             w.destroy(item)
             used.append(item)
     item = args.get("item")
-    if item in w.s["entities"]:
+    if item in w.s["entities"] and "robot" not in w.ancestors(item):
         m = w.mut(item)
         if args.get("amount_l") is not None and m.get("liquid_container"):
             m["liquid_l"] = round(max(0.0, float(m.get("liquid_l", 0.0)) - float(args["amount_l"])), 4)

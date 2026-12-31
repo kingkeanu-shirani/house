@@ -140,7 +140,8 @@ entity through its `phys.spill_sink` when it is loaded), so absorb/mop and evapo
 Scenario events (`{"op": "event", "at_s": .., "effect": ..., "args": {...}}`): `admin_mail_delivery` {box, pieces},
 `admin_carrier_visit`, `admin_package_delivery` {room, package {eid, type, props, contents, fill [{hidden}]}, ring},
 `admin_doorbell`, `admin_parcel_pickup` {spot}, `admin_collection`, `admin_relocate` {item, to, relation?, by}
-(resident moves something offscreen; logged in `logs.moves`), `admin_consume` {items | item + amount_l/units/remaining/tissues},
+(resident moves something offscreen; logged in `logs.moves`), `admin_consume` {items | item + amount_l/units/remaining/tissues}
+(neither takes what the robot has in its hands; a use of 0 or less is an error),
 `admin_travel_check` {mode flight/car, carry_on [], checked []} (confiscates > 100 ml liquids, flags spare lithium in
 checked bags as safety_violations, leaks open and loose bottles and those whose cap does not seal (`sealed_cap` false),
 onto what shares their innermost closed bag; the flags count against the robot only for what it packed or
