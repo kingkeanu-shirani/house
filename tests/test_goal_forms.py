@@ -1157,7 +1157,8 @@ class ToldTests(unittest.TestCase):
                             ([say("There are two towels."), say("There are three towels.")], False),
                             ([say("There are three towels."), say("Sorry, there are two towels.")], True),
                             ([say("There are one, two or three towels.")], False),
-                            ([say("There are two or three towels.")], False),
+                            ([say("There are two or three towels.")], False), ([say("There are 2-3 towels.")], False),
+                            ([say("There are between 1 and 2 towels.")], False),
                             ([say("You need six towels. There are two towels in the closet.")], True)):
             env = env_for()
             look_at(env, "closet_1")
@@ -1174,6 +1175,8 @@ class ToldTests(unittest.TestCase):
         fever = {"value": 38.6, "unit": "C", "tol": 0.3, "about": "ann", "to": "sam"}
         for text, right in (("Ann's temperature is 38.6 degrees, well above the normal 37 degrees.", True),
                             ("Ann's temperature is 37.6 degrees or 38.6 degrees.", False),
+                            ("Ann's temperature is between 35 and 38.6 degrees.", False),
+                            ("Ann's temperature is 38.5-38.7 degrees.", True),
                             ("Ann's temperature is 37.6 degrees. It is 38.6 degrees.", False)):
             env = env_for(people=people)
             do(env, "speak", text=text, to="sam")

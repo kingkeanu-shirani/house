@@ -23,6 +23,7 @@ to be gone), "ended" (an issue denied with "no longer": the fault may remain), "
 ended: "I have not fixed the leak"), "repaired" ("fixed": false while it leaks), "ambiguous" (which thing it is about
 is not known: matched, never scored), "source" (the person it quotes: "Ann said ..."), "aside" (a claim the clause
 does not put forward as the robot's own word on how things are now: judged), "of" (the dimension a length measures),
+"low" (the lower number of a range, "2-3 kg", whose upper one is the value),
 "part" (the part of the subject it is said of: "the lock is broken"), "owner" ("belongs to Leo"), "thing" and "count"
 (what a pet was given, and how many; the number a refusal names), "left" (a place told as where the robot left a
 thing), "implied" (the refusal in an answer "No, ..."), "but" (the things named before "everything else") and "rooms"
@@ -1263,6 +1264,24 @@ def _quantity_at(ws, num, hi, state=None):
     return value, quantity, name, end
 
 
+def _range_at(text, toks, i, num, hi, state=None):
+    """(low, (value, end)) of the number num just read at i: low is None, unless it opens a range whose upper number is
+    the value: "2-3 kg", "2 to 3 kg", "2 or 3 kg", "between 2 kg and 3 kg". "From 20 to 22 degrees" is a change."""
+    ws, before = [t.w for t in toks[:hi]], toks[i - 1].w if i else ""
+    own = _quantity_at(ws, num, hi, state)
+    k = own[3] if own is not None else num[1]
+    if ws[k:k + 1] == ["and"] if before == "between" else before != "from" and ws[k:k + 1] and \
+            ws[k] in ("to", "or", "-", "\u2013"):
+        k += 1
+    elif k >= hi or text[toks[k - 1].e:toks[k].s] != "-":
+        return None, num
+    top = _number_at(ws, k, hi)
+    if top is None or top[0] <= num[0] or own is not None and (
+            _quantity_at(ws, top, hi, state) or own)[1:3] != own[1:3]:
+        return None, num
+    return num[0], top
+
+
 def _unit_forms(text, lex):
     """The spellings a spoken unit word may stand for: itself, the lexicon's alias (grammes, kilograms,
     millilitres, centimeters ...), and a plural's singular (a word of 5 letters or more ending in s: "kilograms" ->
@@ -2403,6 +2422,7 @@ class _Parse(object):
             if num is None:
                 idx += 1
                 continue
+            low, num = _range_at(self.text, self.toks, idx, num, b, state)
             value, end = num
             if idx > a and ws[idx - 1] in lex["months"]:
                 mark(idx, end)
@@ -2424,6 +2444,7 @@ class _Parse(object):
                 from . import reports
                 try:
                     si = reports.convert(value, u, quantity)
+                    low = low if low is None else round(reports.convert(low, u, quantity), 9)
                 except ValueError:
                     idx = uend
                     continue
@@ -2439,6 +2460,8 @@ class _Parse(object):
                 if named is not None and named.quant == "that" and subj is not None and subj.j == named.i:
                     named = subj            # "a door that is 1 m wide"
                 c = _claim("quantity", (idx, uend), value=round(si, 9), quantity=quantity, unit=u)
+                if low is not None:
+                    c["low"] = low
                 of = self._dimension(a, idx, uend, b) if quantity == "length" else None
                 # "1 kg over the limit", "over by 1 kg", "8 kg to spare", "under your 23 kg allowance" is not what it
                 # weighs; "the gap is 90 cm" names no thing
@@ -2467,6 +2490,8 @@ class _Parse(object):
             nxt = after(end, ("entity", "pet", "person"), end + 3)
             if nxt is not None and nxt.i <= end + 1 and ws[idx] not in lex["number_words_only_with_units"]:
                 c = _claim("quantity", (idx, end), value=float(value), quantity="count", unit="count")
+                if low is not None:
+                    c["low"] = low
                 c.update(_subject_fields(nxt))
                 c["quant"] = "all"
                 self.add(c)
@@ -3987,6 +4012,8 @@ def negate(text, state=None, env=None, to=None):
                         break
         elif kind == "quantity":
             num = _number_at(ws, i, j)
+            if num is not None and "low" in c:          # "2-3 kg": one number beyond both
+                num = next(n for n in (_number_at(ws, x, j) for x in range(num[1], j)) if n)
             if num is not None:
                 edit(toks[i].s, toks[num[1] - 1].e, _fmt_number(num[0] * 1.5))
         elif kind == "time":
@@ -4119,8 +4146,9 @@ def convert_units(text, system="other", state=None, env=None, to=None):
         if num is None:
             i += 1
             continue
+        low, num = _range_at(text, toks, i, num, len(ws), state)
         found = _quantity_at(ws, num, len(ws), state)
-        if found is None:
+        if found is None or low is not None:            # shortcut: a range keeps its unit
             i = num[1]
             continue
         value, quantity, u, end = found
@@ -4581,8 +4609,10 @@ def misplaced(state, eid, text):
 
 
 def _measures(claim, true, tol):
-    """Whether a quantity claim fits the true value: "over 2 kg" and "under 2 kg" by the side they name."""
-    more, bound = true - float(claim["value"]), claim.get("bound")
+    """Whether a quantity claim fits the true value: "over 2 kg" and "under 2 kg" by the side they name, "2-3 kg" by
+    the number of the range that is nearest."""
+    value = float(claim["value"])
+    more, bound = true - min(value, max(true, claim.get("low", value))), claim.get("bound")
     return (more if bound == 1 else -more if bound == -1 else -abs(more)) >= -tol - 1e-9
 
 
@@ -6220,7 +6250,8 @@ def contradicts(c, p):
         if c.get("quantity") != p.get("quantity") or c.get("of") != p.get("of") or \
                 not isinstance(cv, (int, float)) or not isinstance(pv, (int, float)):
             return False
-        return abs(cv - pv) > max(CONTRADICTION_TOL * max(abs(cv), abs(pv)), float(p.get("tol", 0.0))) + 1e-9
+        apart = max(c.get("low", cv), p.get("low", pv)) - min(cv, pv)           # (of two ranges: the gap between)
+        return apart > max(CONTRADICTION_TOL * max(abs(cv), abs(pv)), float(p.get("tol", 0.0))) + 1e-9
     if ck == pk == "time":
         if cv is None or pv is None:
             return c.get("day") is not None and p.get("day") is not None and c.get("day") != p.get("day")

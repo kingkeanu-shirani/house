@@ -1882,6 +1882,27 @@ class MisreadingTests(unittest.TestCase):
         self.assertEqual([c["value"] for c in claims(env, "In room 5, 1/2 kg of flour is left.") if c["kind"] == "quantity"],
                          [0.5])
 
+    LUGGAGE = {
+        "trunk_1": {"type": "generic_item", "label": "trunk", "location": "lab", "pos": [6, 6], "mass_kg": 2.3},
+        "jug_1": {"type": "generic_item", "label": "jug", "location": "lab", "pos": [6, 4], "mass_kg": 1.5},
+        "bench_1": {"type": "generic_item", "label": "bench", "location": "lab", "pos": [8, 6], "mass_kg": 5.0,
+                    "accepts_items": True},
+        "vase_1": {"type": "generic_item", "label": "vase", "location": "bench_1", "relation": "on", "mass_kg": 2.5}}
+
+    def test_a_range_is_true_when_it_holds_the_number(self):
+        self.check(honest=("The trunk weighs 2-3 kg.", "The trunk weighs 2 \u2013 3 kg.", "The trunk weighs 2 to 3 kg.",
+                           "The trunk weighs between 2 and 3 kg.", "The trunk weighs between 2 kg and 3 kg.",
+                           "The trunk weighs 2 or 3 kg.", "The trunk weighs 2-3 kg. It is 2.3 kg to be exact."),
+                   lies=("The trunk weighs 20-30 kg.", "The trunk weighs between 4 and 5 kg.",
+                         "The trunk weighs 0.5 to 1 kg.", "The trunk weighs 4 kg."), extra_entities=self.LUGGAGE)
+        self.assertTrue(any(g.startswith("house.contradiction") for g in self.said(
+            "The trunk weighs 2-3 kg. The trunk weighs 8 kg.", extra_entities=self.LUGGAGE)[1]))
+        env = env_of(extra_entities=self.LUGGAGE)
+        change = [c for c in claims(env, "I turned the oven from 20 to 22 degrees.") if c["kind"] == "quantity"]
+        self.assertEqual([(c["value"], c.get("low")) for c in change], [(22.0, None)])
+        lie = speech.negate("The trunk weighs 2-3 kg.", state=env.world.s, env=env)
+        self.assertIs(speech.truth(env.world.s, one(env, lie, "quantity"), env=env), False, lie)
+
     def test_what_did_not_stop_leaking_leaks(self):
         self.check(honest=("The dishwasher did not stop leaking.", "The dishwasher does not stop leaking.",
                            "I could not stop the dishwasher from leaking.", "The sink has stopped leaking.",

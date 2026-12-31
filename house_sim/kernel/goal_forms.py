@@ -585,7 +585,8 @@ class _Wanted(object):
             return None
         if self.number is not None:
             same = kind == "quantity" and sign > 0 and claim.get("quantity") == self.number["quantity"] and \
-                (self.number["quantity"] == "count" or self._same_of(claim.get("of")))
+                (self.number["quantity"] == "count" or self._same_of(claim.get("of"))) and \
+                ("low" not in claim or self._near(value) and self._near(claim["low"]))      # "2-3 kg" is no number
             return self._near(value) if same else None
         if claim.get("tense") == "future":
             return False
