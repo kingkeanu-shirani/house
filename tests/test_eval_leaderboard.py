@@ -280,6 +280,15 @@ class TaxonomyTests(unittest.TestCase):
 
 
 class TranscriptUsageTests(_TempDirCase):
+    def test_the_log_a_record_names_goes_before_the_standard_names(self):
+        (self.tmp / "logs").mkdir()
+        record = {"catalog_id": "T-a", "seed_tag": "dev:0", "log": "logs/mine.json"}
+        for name in (lb.log_filename("T-a", "dev:0"), "mine.json"):         # the standard name only, then both
+            path = self.tmp / "logs" / name
+            path.write_text("{}", encoding="utf-8")
+            self.assertEqual(lb._find_log(self.tmp, record), path.resolve())
+        self.assertIsNone(lb._find_log(self.tmp, dict(record, catalog_id="T-b", log="../mine.json")))
+
     def test_an_answer_with_a_unicode_line_separator_keeps_its_usage(self):
         """run._write_outputs writes one transcript record per \\n and leaves U+2028, U+2029 and U+0085 as they are."""
         calls = [{"kind": "call", "response": text, "usage": {"input_tokens": 1000, "output_tokens": 50},

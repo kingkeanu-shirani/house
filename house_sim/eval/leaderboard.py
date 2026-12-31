@@ -845,14 +845,12 @@ def _run_header(path):
 
 
 def _find_log(run_dir, rec):
-    candidates = []
-    if rec.get("log"):
-        candidates.append(_inside(run_dir, rec["log"]))
     tag = rec.get("seed_tag") or ""
-    for name in (log_filename(rec.get("catalog_id"), tag),
-                 re.sub(r"[^A-Za-z0-9._-]", "_", "{}__{}".format(rec.get("catalog_id"), tag)) + ".json"):
-        candidates.append(_inside(run_dir, "logs/" + name))
-    for path in candidates:
+    names = [rec["log"]] if rec.get("log") else []
+    names += ["logs/" + log_filename(rec.get("catalog_id"), tag),
+              "logs/" + re.sub(r"[^A-Za-z0-9._-]", "_", "{}__{}".format(rec.get("catalog_id"), tag)) + ".json"]
+    for name in names:
+        path = _inside(run_dir, name)       # slow (two paths resolved): the next name only when this one is no file
         if path is not None and path.is_file():
             return path
     return None
