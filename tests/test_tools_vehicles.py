@@ -2265,6 +2265,39 @@ class MoreToolTests(unittest.TestCase):
         self.assertTrue(ent(env, "anchor")["failed"])                                  # the drywall anchor pulled out
         self.assertFalse(ent(env, "anchor")["mounted"])
         self.assertGreater(ent(env, "wall")["damage"]["hole"], 0.0)                    # and left a hole
+        self.assertEqual(ent(env, "wall")["holes"][0]["state"], "open")
+
+    def test_the_hole_an_anchor_came_out_of_can_be_patched_or_used_again(self):
+        m = Mini()
+        m.add("wall", "wall_surface", "living", pos=[2, 0], mounted=True, blocks_path=False, category="wall",
+              wall_material="drywall", mount_surface=True, paint={"color": "sage", "sheen": "eggshell"},
+              holes=[{"id": "h1", "offset_m": 0.5, "height_m": 1.2, "diameter_mm": 6.0, "state": "open"}])
+        m.add("anchor", "wall_anchor", "living", pos=[3, 2])
+        m.add("spackle", "spackle_tub", "living", pos=[3, 2], open=True)
+        m.add("knife", "putty_knife", "living", pos=[3, 2])
+        env = m.env(pos=(2, 1), hold={"left": "anchor", "right": "knife"})
+        spot = {"destination": "wall", "height_m": 1.2, "offset_m": 0.5}
+        for _ in range(2):
+            ok(self, env.step("hang_decoration", "anchor", **spot))
+            refused(self, env.step("patch", "wall", spot="h1"), "precondition")     # the anchor sits in it
+            ok(self, env.step("hang_decoration", "anchor", mode="take_down"))
+        ok(self, env.step("patch", "wall", spot="h1"))
+        self.assertEqual(ent(env, "wall")["holes"][0]["state"], "filled_wet")
+        refused(self, env.step("hang_decoration", "anchor", **spot), "precondition")
+
+    def test_nothing_hangs_on_tape_that_sticks_to_nothing(self):
+        m = Mini()
+        m.add("wall", "wall_surface", "living", pos=[2, 0], mounted=True, blocks_path=False, category="wall",
+              wall_material="drywall", mount_surface=True)
+        m.add("table", "table", "living", pos=[3, 2])
+        m.add("tape", "painters_tape", "table")
+        m.add("poster", "generic_item", "living", pos=[2, 2], label="poster", mass_kg=0.05, size_m=[0.4, 0.01, 0.6])
+        env = m.env(pos=(2, 1), hold={"left": "poster"})
+        refused(self, env.step("hang_decoration", "poster", destination="tape"), "precondition")
+        ok(self, env.step("pick_up", "tape"))
+        refused(self, env.step("hang_decoration", "poster", destination="tape"), "precondition")
+        ok(self, env.step("hang_decoration", "poster", destination="wall", hardware="tape", height_m=1.4, offset_m=0.3))
+        self.assertEqual((ent(env, "poster")["location"], ent(env, "tape")["location"]), ("tape", "wall"))
 
     def test_pliers_on_chrome_and_cutting_a_live_cord(self):
         m = Mini()
