@@ -133,7 +133,7 @@ def main(argv):
     if argv[:1] == ["--one"]:
         print("@@" + json.dumps(one(argv[1:4])))
         return 0
-    parser = argparse.ArgumentParser(usage="determinism_hashes.py OUT.json [options] | --compare A.json B.json (--help)")
+    parser = argparse.ArgumentParser(usage="determinism_hashes.py OUT.json [options] | --compare A.json B.json")
     parser.add_argument("out", nargs="?")
     parser.add_argument("--compare", nargs=2)
     parser.add_argument("--workers", type=int, default=4)

@@ -1008,7 +1008,8 @@ def main(argv):
     for n in nondet:
         print("- NONDETERMINISTIC replay: seed {} opts {} digest {} vs {}".format(n["seed"], json.dumps(n["opts"]), n["first"][:12], n["replay"][:60]))
     if args.json:
-        Path(args.json).write_text(json.dumps({"defects": list(seen.values()), "nondeterministic": nondet, "actions": actions,
+        Path(args.json).write_text(json.dumps({"defects": list(seen.values()), "nondeterministic": nondet,
+                                               "actions": actions,
                                          "coverage": summary, "refusals": digest}, indent=1, default=str),
                              encoding="utf-8")
     return 1 if seen or nondet else 0

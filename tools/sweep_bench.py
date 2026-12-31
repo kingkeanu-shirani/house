@@ -32,7 +32,8 @@ from house_sim.kernel.plugins import LASTING, load_domains  # noqa: E402
 from house_sim.kernel.predicates import check  # noqa: E402
 
 BUDGETS_MS = {"notices": 0.03, "until": 0.02, "monitor_idle": 0.05, "monitor_lasting": 0.2,
-              "monitor_quant": 0.5, "calendar": 20.0, "ask": 2.0, "report": 1.0, "report_house": 1.0, "mind_update": 1.0}
+              "monitor_quant": 0.5, "calendar": 20.0, "ask": 2.0, "report": 1.0, "report_house": 1.0,
+              "mind_update": 1.0}
 FAIL_FACTOR = 3.0
 
 
@@ -190,7 +191,8 @@ def main(argv):
     load_domains()
     results = {"notices": bench_notices(seed, repeats), "until": bench_until(seed, repeats),
                "monitor_idle": bench_monitor_idle(seed, repeats, allow=LASTING),
-               "monitor_lasting": bench_monitor_idle(seed, repeats), "monitor_quant": bench_monitor_quant(seed, repeats),
+               "monitor_lasting": bench_monitor_idle(seed, repeats),
+               "monitor_quant": bench_monitor_quant(seed, repeats),
                "calendar": bench_calendar(repeats)}
     results.update(bench_people_io(seed, repeats))
     over = []

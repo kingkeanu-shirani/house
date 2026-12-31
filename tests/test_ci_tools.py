@@ -849,7 +849,8 @@ class ProcessToolTests(unittest.TestCase):
 
     def test_a_misspelt_option_is_refused_not_ignored(self):
         """Another check than the one asked for ran, and exited 0."""
-        for line in ("fuzz.py 1 5 --camra geometric", "fuzz.py 1 5 --explore 3", "fuzz.py --coverage --camera geometric",
+        for line in ("fuzz.py 1 5 --camra geometric", "fuzz.py 1 5 --explore 3",
+                     "fuzz.py --coverage --camera geometric",
                      "perception_audit.py 1 3 --batery 5 --no-probes", "layout_audit.py 1 --gne 2", "vocab.py --chek",
                      "sweep_bench.py --repeat_s 1", "verify.py --privileged-waits --jsn"):
             tool, *args = line.split()
