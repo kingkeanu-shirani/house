@@ -11,9 +11,9 @@ from house_sim import cli
 from house_sim.generator import generate_house
 from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.plugins import AFTER
+from house_sim.kernel.plugins import AFTER, DOMAINS
 from house_sim.kernel.predicates import check, digest, pred
-from house_sim.kernel.registry import default_registry
+from house_sim.kernel.registry import TypeRegistry, default_registry
 from house_sim.world import make_house, object_record
 
 
@@ -32,6 +32,11 @@ def near(env, eid):
 
 
 class KernelTests(unittest.TestCase):
+    def test_each_domain_loads_with_core_alone(self):
+        for name in DOMAINS:
+            with self.subTest(domain=name), mock.patch.dict(os.environ, HOUSE_SIM_DOMAINS=name):
+                TypeRegistry()      # raises on a type whose parent lives in another domain
+
     def test_hidden_and_remote_objects_cannot_be_manipulated(self):
         e = HouseEnv(fixture())
         self.assertNotIn("toy", e.observe()["visible_entities"])
