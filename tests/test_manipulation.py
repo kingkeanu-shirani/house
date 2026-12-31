@@ -745,6 +745,27 @@ class SlideRollTests(unittest.TestCase):
         ok(self, e.step("slide", "pan", direction="east", distance_m=0.4))
         self.assertEqual(stat(e, "damage"), 0)
 
+    def test_a_slide_to_the_edge_stops_at_what_stands_in_the_way(self):
+        m = Mini()
+        m.add("table", "table", "living", pos=[1, 1], size_m=[1.0, 0.6, 0.75], surface_size_m=[1.0, 0.6], material="glass")
+        m.add("card", "generic_item", "table", label="card", size_m=[0.1, 0.1, 0.01], spos=[0.4, 0.2], lies_flush=True)
+        m.add("vase", "generic_item", "table", label="vase", size_m=[0.2, 0.2, 0.3], spos=[0.0, 0.15], mass_kg=3.0,
+              material="glass", fragile=True)
+        e = m.env(pos=(1, 3))
+        r = ok(self, e.step("slide", "card", direction="edge"))
+        self.assertIn("bumped vase", r["message"])
+        self.assertGreaterEqual(ent(e, "card")["spos"][0], 0.2)
+        self.assertFalse(e.step("pick_up", "card")["ok"])
+        m.c["entities"]["vase"]["spos"] = [0.0, 0.4]                                # beside the way
+        e = m.env(pos=(1, 3))
+        self.assertIn("west edge", ok(self, e.step("slide", "card", direction="edge"))["message"])
+        self.assertEqual(ent(e, "card")["spos"], [-0.03, 0.2])
+        ok(self, e.step("slide", "card", to_spos=[0.4, 0.2]))                       # and back: it lies flush again
+        self.assertFalse(e.step("pick_up", "card")["ok"])
+        ok(self, e.step("slide", "card", direction="edge"))
+        ok(self, e.step("pick_up", "card"))
+        self.assertEqual(stat(e, "damage"), 0)
+
     def test_wedged_book_hooked_out_tears_spine_but_slides_out_clean(self):
         m = Mini()
         m.add("case", "bookshelf", "living", pos=[2, 1])
