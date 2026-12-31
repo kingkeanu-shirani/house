@@ -441,6 +441,20 @@ class StorageTests(unittest.TestCase):
         self.assertLess(ent(env, "feeder")["hopper_g"], 40.0)
         self.assertIn("Dispensed", ent(env, "feeder")["display"])
 
+    def test_a_feeder_takes_no_more_than_its_hopper_holds(self):
+        h = House()
+        h.add("feeder", "automatic_pet_feeder", "kitchen", pos=[1, 8], hopper_g=800.0)
+        h.add("bag", "dog_kibble_bag", "kitchen", pos=[3, 6], open=True)
+        env = h.env("kitchen", [2, 7], hold={"right": "bag"})
+        near(env, "feeder")
+        ok(self, step(env, "feed", "feeder", food="bag", amount=300, unit="g"))
+        r = ok(self, step(env, "feed", "feeder", food="bag", unit="whole"))
+        self.assertIn("as much as fits", r["message"])
+        self.assertEqual(ent(env, "feeder")["hopper_g"], 1800.0)
+        self.assertAlmostEqual(ent(env, "bag")["remaining_g"], 6800.0 - 1000.0, delta=0.2)
+        r = step(env, "feed", "feeder", food="bag", amount=300, unit="g")
+        self.assertIn("hopper is full", r["message"])
+
     def test_empty_feeder_hopper_shows_empty(self):
         h = House(start="2026-10-09T06:55:00")
         h.add("feeder", "automatic_pet_feeder", "kitchen", pos=[1, 8], hopper_g=0.0)
