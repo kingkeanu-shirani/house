@@ -1924,7 +1924,8 @@ def build_viewer_data(source, view="both", private=False, verify_spec=False):
                 "split": "test" if test else meta.get("split"), "seed_tag": seed_tag,
                 "agent": meta.get("agent"), "privileged": meta.get("privileged"), "private": bool(test),
                 # as the harness and the evaluation count: a phase end and the declared end cost no step
-                "steps": sum(1 for r in records if not (r.get("finish") or r.get("phase_done"))), "step_budget": task.get("step_budget"), "time_budget_s": task.get("time_budget_s"),
+                "steps": sum(1 for r in records if not (r.get("finish") or r.get("phase_done"))),
+                "step_budget": task.get("step_budget"), "time_budget_s": task.get("time_budget_s"),
                 "risk_level": task.get("risk_level"), "fidelity": task.get("fidelity"), "variant": task.get("variant"),
                 "milestones": _milestone_names(task), "warnings": warnings,
                 "phases": [p.get("id") for p in task.get("phases") or [] if isinstance(p, dict)] or None,
