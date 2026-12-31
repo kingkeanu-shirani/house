@@ -1183,8 +1183,10 @@ def export(out_dir, formats=FORMATS, split="train", seeds_per_entry=2, max_pairs
     sp, splits_source = splits_module()     # SplitsUnavailable: no stand-in, nothing is exported
     explicit = None
     if seeds is not None:
-        explicit = [s for s in (_as_list(seeds) if isinstance(seeds, str) else list(seeds))]
-        explicit = [int(s) if isinstance(s, str) else s for s in explicit]
+        given = _as_list(seeds) if isinstance(seeds, str) else seeds
+        explicit = [int(s) if isinstance(s, str) else s for s in given or ()]
+        if not explicit:
+            raise ValueError("seeds: no seed given")
         for seed in explicit:
             refuse_test_seed(None, seed, sp)     # private range / test manifest: refused before anything runs
             if split == "train" and not (sp.TRAIN_BASE <= seed < sp.PRIVATE_BASE):
@@ -1531,6 +1533,7 @@ def validate(path_or_dir, deep=True, root=None, allow_static=False):
     accepts the static checks for it with a warning. deep=False runs the static checks only. In a directory every
     file must be manifest.json or listed by it: an unlisted JSONL file is an error (and is validated anyway)."""
     from ..audit import fingerprint, harness_fingerprint
+    from .leaderboard import _submitted_json
     root = Path(root or ROOT)
     path = Path(path_or_dir)
     report = {"path": str(path), "ok": False, "deep": bool(deep), "allow_static": bool(allow_static), "splits_source": None,
@@ -1569,7 +1572,7 @@ def validate(path_or_dir, deep=True, root=None, allow_static=False):
         mpath = path / MANIFEST
         if mpath.exists():
             try:
-                manifest = json.loads(mpath.read_text(encoding="utf-8"))
+                manifest = _submitted_json(mpath.read_text(encoding="utf-8"))
             except ValueError as exc:
                 error("manifest", MANIFEST, "unreadable: {}".format(exc))
             if manifest is not None and not isinstance(manifest, dict):
@@ -1665,23 +1668,20 @@ def validate(path_or_dir, deep=True, root=None, allow_static=False):
         except UnicodeDecodeError as exc:
             error("json", name, "not UTF-8: {}".format(exc))
             lines = []
-        for number, line in enumerate(lines, 1):
-            if not line.strip():
-                continue
-            where = "{}:{}".format(name, number)
-            stats["records"] += 1
+
+        def check_record(line, where):
             try:
-                rec = json.loads(line)
+                rec = _submitted_json(line)
             except ValueError as exc:
                 error("json", where, str(exc))
-                continue
+                return
             if not isinstance(rec, dict):
                 error("schema", where, "record is not an object")
-                continue
+                return
             rfmt = rec.get("format")
             if rfmt not in FORMATS or (fmt is not None and rfmt != fmt):
                 error("schema", where, "format {!r} does not match the file".format(rfmt))
-                continue
+                return
             for problem in _schema_problems(rec, rfmt):
                 error("schema", where, problem)
             rid = rec.get("id")
@@ -1793,12 +1793,23 @@ def validate(path_or_dir, deep=True, root=None, allow_static=False):
                             warn(kind, where, "{} (perception tiers changed since export: never-tier field {})".format(kpath, field))
                         else:
                             error(kind, where, "{} is a {} field".format(kpath, kind))
+
+        for number, line in enumerate(lines, 1):
+            if not line.strip():
+                continue
+            stats["records"] += 1
+            where = "{}:{}".format(name, number)
+            try:
+                check_record(line, where)
+            except Exception as exc:  # noqa: BLE001  (a value of a type no check expects: its other checks did not run)
+                error("schema", where, "malformed record: {}: {}".format(type(exc).__name__, exc))
         if info and info.get("records") is not None and info["records"] != stats["records"]:
             error("manifest", name, "manifest lists {} records, file has {}".format(info["records"], stats["records"]))
         report["files"][name] = {"format": fmt, "records": stats["records"], "listed": listed,
                                  "errors": sum(errors.values()) - stats["errors_before"]}
         report["records"] += stats["records"]
-    if with_manifest:
+
+    def check_entries():
         entries = manifest.get("entries")
         verified_ids = set(((manifest.get("verification") or {}).get("verified") or [])) \
             if isinstance(manifest.get("verification"), dict) else set()
@@ -1846,6 +1857,12 @@ def validate(path_or_dir, deep=True, root=None, allow_static=False):
             if missing:
                 error("manifest", MANIFEST, "verified entry {}: seed(s) {} neither exported nor skipped (records "
                                             "deleted?)".format(cid, ", ".join(missing[:5])))
+
+    if with_manifest:
+        try:
+            check_entries()
+        except Exception as exc:  # noqa: BLE001  (as for a record)
+            error("manifest", MANIFEST, "malformed: {}: {}".format(type(exc).__name__, exc))
     where = MANIFEST if with_manifest else str(path.name)
     report["dataset_fingerprint"] = expected.get("code_fingerprint")
     report["dataset_harness_fingerprint"] = expected.get("harness_fingerprint")
