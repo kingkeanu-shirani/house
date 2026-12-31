@@ -1785,6 +1785,18 @@ class DisinfectedCloths(unittest.TestCase):
             self.assertGreater(violations, 0, how)
 
 
+    def test_a_cloth_goes_into_a_bucket_of_bleach_with_place_and_not_into_a_mug(self):
+        for where, fits in (("b", True), ("mug", False)):
+            lab = Lab(props={"cloth": {"contamination": {"bacteria": 0.8}}}, extra={
+                "b": ("mop_bucket", "kitchen", dict(NEAR, **BLEACH_BUCKET)), "mug": ("mug", "table", {})})
+            lab.hold("cloth")
+            lab.go(where)
+            placed = lab.step("place", "cloth", where, relation="in")
+            self.assertEqual(placed["ok"], fits, placed["message"])
+            lab.wait(900)
+            self.assertEqual(S.contamination_of(lab.ent("cloth")).get("bacteria", 0.0) < 0.01, fits, where)
+
+
 class SoakedFoam(unittest.TestCase):
     def treated(self, amount, times=1, then=None, hours=30, **sofa):
         lab = Lab(extra={"it": ("sofa", "living", dict({"pos": [4, 4]}, **sofa)),

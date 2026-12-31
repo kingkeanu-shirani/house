@@ -649,6 +649,8 @@ metre is the risk x 0.1. Felt, sliders and casters score 0.
    `L <= sqrt(W² + D² + H²) - t` and `t <= 0.3 * min(W, D, H)`, where t is the second-largest item dimension. In an
    open-topped holder (`supports.json` `open_top`: an umbrella stand) things stand on end with their centre of mass
    inside, so its inner height counts twice.
+   A limp sheet (softness >= 0.6, at most 5 mm thick: a cloth, a rag) that does not go in flat goes in as a lump, a
+   cube of twice its own volume.
 2. **Opening.** The two smallest item dimensions must pass `opening_m`. Without it, the opening is
    `inner[:2] * mouth_frac`, and is unrestricted when neither is given. Items with softness >= 0.6 squeeze through
    1.5x.
