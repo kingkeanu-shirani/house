@@ -999,6 +999,28 @@ class ReportPathTests(_TempDirCase):
         examples = [e for row in data["rows"] for item in row["failures"]["top_categories"] for e in item["examples"]]
         self.assertTrue(examples and all(e["run_dir"] == "../results/run_paths" for e in examples))
 
+    def test_a_submitters_text_stays_text_in_the_markdown_and_the_csv(self):
+        def reports(folder, name):
+            run = write_run(self.tmp / folder, "run", mixed_outcomes(2, agent=name), agent=name, status=name,
+                            extra_meta={"run_id": name})
+            lb.write_reports(lb.aggregate(lb.load_runs([run]), resamples=0, spec_statuses={}), self.tmp / folder / "out")
+            texts = outputs_text(self.tmp / folder / "out")
+            cells = [re.sub(r"\\.", "", line).count("|") if line[:1] == "|" else line[:3]      # \\| is no border
+                     for line in texts["leaderboard.md"].split("\n")]
+            return texts["leaderboard.md"], cells, list(csv.reader(io.StringIO(texts["leaderboard.csv"], newline="")))
+        bad = "=1+1|a\\|b <img src=x onerror=alert(1)>\n\n| 1 | rows | ![x](http://x.invalid/a.png)</script>\u2028# end"
+        text, cells, rows = reports("bad", bad)
+        plain, plain_cells, plain_rows = reports("plain", "llm:a-b & c")
+        self.assertEqual(cells, plain_cells)                # no line and no cell of its own
+        self.assertNotRegex(text, r"<|\]\(")                # no tag, no link, no image
+        self.assertIn("llm:a-b & c [incomplete run]", plain)
+        self.assertEqual({len(row) for row in rows}, {len(lb.CSV_FIELDS)})
+        self.assertEqual({row[1] for row in rows[1:]}, {"'" + bad})
+        self.assertEqual({row[1] for row in plain_rows[1:]}, {"llm:a-b & c"})
+        self.assertEqual([[c for c in row if c.startswith(("=", "+", "-", "@"))] for row in rows], [[]] * len(rows))
+        self.assertEqual(lb._csv_row({"value": -0.5, "group": "-0.5", "none": None}),
+                         {"value": -0.5, "group": "'-0.5", "none": None})       # a number stays a number
+
     def test_a_link_opens_a_run_whose_name_holds_url_signs(self):
         run = write_run(self.tmp / "results", "run#1 50%25 a&b", mixed_outcomes(3), viewers=True)
         out = self.tmp / "reports"

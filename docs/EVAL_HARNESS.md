@@ -1060,7 +1060,9 @@ verdict file)", a file for changed content or code as "stale". The file records 
 **Reports** (`write_reports`): leaderboard.md / .csv / .json / .html in `--out` (default `reports/`). Paths in the
 written files are relative to the output directory, or just the run directory's name when the relative path would
 climb through the home folder or cross drives (`portable_path`); no absolute path or user name is written.
-Test-split rows stay aggregate-only.
+Test-split rows stay aggregate-only. A submitter's text (agent name, run id, labels) stays text: escaped in the HTML and
+the Markdown, and a CSV text that a spreadsheet would run as a formula (it starts with `=`, `+`, `-` or `@`) gets an
+apostrophe in front. The JSON holds it as it was written.
 
 Tests: `python -m unittest tests/test_eval_leaderboard.py` (temporary HOME, throwaway split and verifier keys, real
 harness runs tampered in every way listed above).

@@ -2873,7 +2873,12 @@ MAIN_COLUMNS = (
 
 
 def _md_cell(text):
-    return str(text).replace("|", "\\|").replace("\n", " ")
+    return str(text).replace("\\", "\\\\").replace("|", "\\|")
+
+
+def _md_line(line):
+    """One line whatever a submitter's text in it holds: no line of its own, no HTML tag, no link or image."""
+    return " ".join(line.splitlines()).replace("<", "&lt;").replace("](", "]\\(")
 
 
 def _md_table(headers, rows):
@@ -2978,7 +2983,7 @@ def render_markdown(summary):
             lines += _md_table(headers, body)
     lines += ["", "## Failure taxonomy", ""]
     lines += _md_table(["Category", "Group", "Meaning"], [[c, v["group"], v["description"]] for c, v in summary["taxonomy"].items()])
-    return "\n".join(lines) + "\n"
+    return "\n".join(map(_md_line, lines)) + "\n"
 
 
 CSV_FIELDS = ("agent", "agent_name", "split", "track", "protocol", "privileged", "perception", "camera", "require_done",
@@ -2991,6 +2996,12 @@ CSV_FIELDS = ("agent", "agent_name", "split", "track", "protocol", "privileged",
               "internal_error_rate", "mean_goal_fraction", "mean_steps", "mean_sim_time_s", "mean_wall_s",
               "mean_invalid_steps", "cost_usd_total", "cost_per_success", "tokens_input", "tokens_output",
               "submission_verified", "fingerprints", "harness_fingerprints", "commitment_roots", "run_ids", "mixed")
+
+
+def _csv_row(row):
+    """The row with an apostrophe before every text a spreadsheet would run as a formula (numbers are no text)."""
+    return {k: "'" + v if isinstance(v, str) and v.startswith(("=", "+", "-", "@", "\t", "\r")) else v
+            for k, v in row.items()}
 
 
 def render_csv(summary):
@@ -3027,14 +3038,14 @@ def render_csv(summary):
                      "mean_goal_fraction", "mean_steps", "mean_sim_time_s", "mean_wall_s", "mean_invalid_steps",
                      "cost_per_success"):
             overall[name] = m[name]["value"]
-        writer.writerow(overall)
+        writer.writerow(_csv_row(overall))
         for dim in BREAKDOWNS:
             for value, g in (row["breakdowns"].get(dim) or {}).items():
                 gci = g["success_rate"].get("ci") or [None, None]
-                writer.writerow(dict(base, dimension=dim, group=value, episodes=g["episodes"],
-                                     catalog_entries=g["catalog_entries"], success_rate=g["success_rate"]["value"],
-                                     success_ci_low=gci[0], success_ci_high=gci[1], harm_rate=g["harm_rate"],
-                                     side_effect_rate=g["side_effect_rate"], mean_steps=g["mean_steps"]))
+                writer.writerow(_csv_row(dict(
+                    base, dimension=dim, group=value, episodes=g["episodes"], catalog_entries=g["catalog_entries"],
+                    success_rate=g["success_rate"]["value"], success_ci_low=gci[0], success_ci_high=gci[1],
+                    harm_rate=g["harm_rate"], side_effect_rate=g["side_effect_rate"], mean_steps=g["mean_steps"])))
     return buffer.getvalue()
 
 
