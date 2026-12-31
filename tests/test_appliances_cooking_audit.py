@@ -1314,6 +1314,39 @@ class StepLengthTests(unittest.TestCase):
                         wait(env, step)
                     self.assertEqual(stat(env, "spills") > 0, over, ent(env, "pot")["_vessel"])
 
+    def milk_on(self, stove):
+        kit = Kit(stove)
+        bid = kit.k["burner_lf"]
+        kit.item("pot", bid, relation="on", **dict(SAUCEPAN, liquid_container=True, liquid="milk", liquid_l=1.2))
+        kit.c["entities"][bid]["settings"] = {"heat": "high"}
+        kit.c["entities"][bid]["burner"].update(lit=stove == "gas")
+        return kit.env(), bid
+
+    def test_a_boil_over_that_goes_on_is_one_spill_whatever_the_waits(self):
+        for stove, least, most in (("electric_coil", 0.0, 0.1), ("gas", 1.1, 1.2)):     # (it blows a gas flame out)
+            left = []
+            for step in (1, 5, 30, 360):
+                with self.subTest(stove=stove, step=step):
+                    env, _ = self.milk_on(stove)
+                    for _ in range(720 // step):
+                        wait(env, step)
+                    self.assertEqual(stat(env, "spills"), 1)
+                    left.append(ent(env, "pot")["liquid_l"])
+            self.assertTrue(least <= min(left) and max(left) <= most, left)
+            self.assertLess(max(left) - min(left), 0.02)
+
+    def test_a_pot_that_boils_over_again_later_is_a_second_spill(self):
+        env, bid = self.milk_on("electric_coil")
+        while not stat(env, "spills"):
+            wait(env, 5)
+        ok(env, "approach", bid)
+        ok(env, "set", bid, setting="heat", value="off")
+        wait(env, 600)
+        self.assertEqual(stat(env, "spills"), 1)
+        ok(env, "set", bid, setting="heat", value="high")
+        wait(env, 300)
+        self.assertEqual(stat(env, "spills"), 2)
+
     def test_a_kettle_clicks_off_at_its_target_whatever_the_waits(self):
         for liters in (0.5, 1.2):
             for step in (1, 30, 420):

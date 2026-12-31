@@ -35,9 +35,11 @@ SWELL = 0.04               # rolling boil lifts the surface ~4 % of the pot heig
 # steam: 1 kJ of boiling power makes ~0.44 g of steam (~0.74 l of vapour at 100 C); a protein or starch foam holds about
 # a third of it in bubbles whose walls are ~2 % liquid, so ~5 ml of liquid rides over the rim per kJ (a coil on high,
 # ~1.8 kW into the pan: ~0.27 l per 30 s; a 1.2 kW gas flame ~0.18 l). Liquid standing above the rim (an overfilled pot
-# at a rolling boil) slops over at the same rate. At least a splash (20 ml) goes over each time.
+# at a rolling boil) slops over at the same rate. At least a splash (20 ml) goes over each time, and no more than that
+# when the first splash blows the gas flame out. Splashes less than a minute apart are one spill.
 BOIL_OVER_L_PER_KJ = 0.005
 BOIL_OVER_MIN_L = 0.02
+BOIL_OVER_GAP_S = 60.0
 # a pot that boils dry (by evaporation or by boiling over) with milk, stock, sauce or food left in it: the film on the
 # bottom browns and then burns onto the pan once the dry metal passes ~150 C (milk solids and sugars char at 150-200 C)
 RESIDUE_SCORCH_C = 150.0
@@ -502,7 +504,7 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
     height = fill + (SWELL if regime == "rolling_boil" else 0.0) + foam
     foam_vis = "none" if foam < 0.08 else ("near_rim" if height > 0.85 else "rising")
     if has_liq and height > 1.0 and rec.get("ac_kind") != "kettle":
-        _boil_over(w, vid, bid, prof2, height, rid, dt, max(0.0, watts - hA * (T1 - room_c)))
+        _boil_over(w, vid, bid, hv, prof2, height, rid, dt, max(0.0, watts - hA * (T1 - room_c)))
         foam = C.num(w.ent(vid).get("_vessel", {}).get("foam", foam))
         hv["foam"] = C.rnd(foam * 0.3, 4)
         hv["boil_overs"] = int(C.num(hv.get("boil_overs"))) + 1
@@ -641,13 +643,20 @@ def _scorch_bottom(w, vid, hv, foods, rid):
     C.add_odor(w, rid, "burning_food", 0.3)
 
 
-def _boil_over(w, vid, bid, prof, height, rid, dt=30.0, boil_w=0.0):
+def _boil_over(w, vid, bid, hv, prof, height, rid, dt, boil_w):
     """Foam (or liquid standing above the rim) goes over: at most what the boiling carries over the rim in dt
     (BOIL_OVER_L_PER_KJ of the boiling power, at least a splash), and never more than stands above the rim."""
     state = w.s
     rec = state["entities"][vid]
     cap = C.num(rec.get("capacity_l"), 2.0)
-    carried = max(BOIL_OVER_MIN_L, BOIL_OVER_L_PER_KJ * max(0.0, float(boil_w)) / 1000.0 * float(dt))
+    brec = state["entities"][bid]
+    range_id = brec.get("location")
+    b = brec.get("burner") or {}
+    rng_rec = state["entities"].get(range_id) or {}
+    blown_out = b.get("kind") == "gas" and b.get("lit") and not (rng_rec.get("cooktop") or {}).get("auto_reignite")
+    carried = BOIL_OVER_MIN_L
+    if not blown_out:
+        carried = max(carried, BOIL_OVER_L_PER_KJ * max(0.0, float(boil_w)) / 1000.0 * float(dt))
     spill_l = min(max(prof["liq_l"], 0.0) + sum(C.num(state["entities"][f].get("volume_l"), 0.3) for f in prof["foods"]),
                   0.05 + (height - 1.0) * cap * 0.5, carried)
     left = spill_l
@@ -676,18 +685,16 @@ def _boil_over(w, vid, bid, prof, height, rid, dt=30.0, boil_w=0.0):
     sticky = prof["foam"] >= 1.5
     from ..core import add_soil
     add_soil(w, bid, "burnt" if sticky else "food", 0.6 if sticky else 0.3)
-    range_id = state["entities"][bid].get("location")
     if range_id in state["entities"]:
         add_soil(w, range_id, "sticky" if sticky else "food", 0.4)
-    w.stat("spills")
-    C.counter(w, "boil_overs")
+    if C.now(w) - dt - C.num(hv.get("over_t"), -1e9) > BOIL_OVER_GAP_S:
+        w.stat("spills")
+        C.counter(w, "boil_overs")
+    hv["over_t"] = C.now(w)
     C.log(w, "boil_over", vessel=vid, burner=bid, spilled_l=round(spill_l, 3), liquid=kind)
     w.emit("boil_over", target=vid, room=rid)
     C.visual_event(w, "boil_over", source=vid, room=rid, size_m=0.3)       # foam over the rim: the camera can see it
-    brec = state["entities"][bid]
-    b = brec.get("burner") or {}
-    rng_rec = state["entities"].get(range_id) or {}
-    if b.get("kind") == "gas" and b.get("lit") and not (rng_rec.get("cooktop") or {}).get("auto_reignite"):
+    if blown_out:
         m = w.mut(bid)
         m["burner"] = dict(b, lit=False, flame=None)
         C.log(w, "flame_blown_out", burner=bid)
