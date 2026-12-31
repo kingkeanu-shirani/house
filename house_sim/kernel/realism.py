@@ -2545,9 +2545,11 @@ class Realism:
     def _unmet(self, state, raw):
         """The visitors (VISITOR_ROLES) `raw` names by id, in lower case, whom the robot has not perceived (Mind), no
         message, notice or speech it heard has named and no channel shows now (someone beyond a doorway): their id is
-        answered like one nobody has, so that a stranger is about is not told by typing it."""
+        answered like one nobody has, so that a stranger is about is not told by typing it. Only ids that free text
+        neutralises anyway (_id_like): "plumber" is a word, and it is echoed whether or not somebody has it as id."""
         found = {a.lower() for a, person in (state.get("people") or {}).items()
-                 if person.get("role") in VISITOR_ROLES and a not in self.env.mind.seen} - self._shown_words
+                 if person.get("role") in VISITOR_ROLES and _id_like(a) and a not in self.env.mind.seen}
+        found -= self._shown_words
         found = found and found.intersection(w.lower() for w in TOKEN_RE.findall(str(raw)))
         if found:
             seen = self.env.perception.observe(self.env, records=False)
@@ -3024,7 +3026,8 @@ class Realism:
                   if pid in self._shapes_named and (state.get("pets") or {}).get(pid, {}).get("label")}
         if shapes:
             by_kind = sub
-            shape_re = re.compile(r"(?i)(?<![A-Za-z0-9_])(?:{})(?![A-Za-z0-9_])".format("|".join(map(re.escape, shapes))))
+            shape_re = re.compile(r"(?i)(?<![A-Za-z0-9_])(?:{})(?![A-Za-z0-9_])".format(
+                "|".join(map(re.escape, shapes))))
 
             def sub(text, key=None, protected=False):
                 if not protected:

@@ -409,6 +409,19 @@ class EchoExistenceTests(unittest.TestCase):
                 self.assertTrue(env.step("wait", seconds=1, until={"path": "people.stranger_1.location", "op": "eq",
                                                                    "value": "lab"})["ok"])
 
+    def test_a_plain_word_is_kept_whether_or_not_it_is_a_visitors_id(self):
+        """A visitor's hand-written id may be a word of the language: "the plumber" said by a robot that met nobody
+        stays what it said, and so does not tell that somebody goes by that id."""
+        for camera_mode in ("room", "geometric"):
+            env = env_of(people={"plumber": {"label": "Lee", "role": "plumber", "location": "hall", "pos": [1, 2]}},
+                         camera_mode=camera_mode)
+            for word in ("plumber", "electrician"):
+                with self.subTest(camera=camera_mode, word=word):
+                    said = "The {} comes at three".format(word)
+                    self.assertEqual(env.step("speak", text=said)["message"], said)
+                    self.assertTrue(env.step("remember", word, value="at three")["ok"])
+                    self.assertEqual(list(json.loads(env.step("recall", word)["message"])), [word])
+
     def test_a_visitor_the_robot_was_told_of_can_be_named(self):
         env = env_of(people={"stranger_1": {"label": "Zeb", "role": "stranger", "location": "hall", "pos": [1, 2]}})
         self.assertEqual(env.step("speak", text="stranger_1 came")["message"], "something came")
