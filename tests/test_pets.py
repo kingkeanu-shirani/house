@@ -1183,6 +1183,22 @@ class WalkTests(unittest.TestCase):
         r = ok(self, step(env, "walk_pet", "dog_2", command="start"))
         self.assertIn("Walking", r["message"])
 
+    def test_a_walk_does_not_go_on_from_the_living_room(self):
+        env = self._env()
+        ok(self, step(env, "walk_pet", "dog_1", command="start"))
+        for room in ("entry", "living"):
+            env.world.s["entities"]["front_door"]["open"] = True
+            ok(self, step(env, "go_to", room))
+        for command in ("continue", "cross", "finish", "wait"):
+            r = step(env, "walk_pet", "dog_1", command=command)
+            self.assertIn("from the front of the house", r["message"])
+        ok(self, step(env, "go_to", "front"))
+        ok(self, step(env, "walk_pet", "dog_1", command="continue"))
+        ok(self, step(env, "go_to", "living"))
+        ok(self, step(env, "walk_pet", "dog_1", command="turn_back"))
+        self.assertEqual(pet(env, "dog_1").get("walks_completed", 0), 0)
+        self.assertFalse(pet(env, "dog_1")["last_walk"]["completed"])
+
     def test_hot_pavement_burns_paws_unless_avoided(self):
         env = self._env(hot=True)
         walk = self._run(env, answer=False)

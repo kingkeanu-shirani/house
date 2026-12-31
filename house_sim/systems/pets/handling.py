@@ -696,6 +696,13 @@ def _pick_up_waste_on_walk(ctx, pid):
     return bag
 
 
+def _at_the_front(state):
+    """The robot is where walks start and go on: outside on the street side of the house."""
+    rid = state["robot"]["room"]
+    return C.is_outdoor(state, rid) and (
+        C.escape_zone(state, rid) or state["rooms"][rid].get("type") in ("front_yard", "porch", "driveway", "sidewalk"))
+
+
 @action("walk_pet", params={"target": "pet", "command": {"type": "str", "default": "continue",
                                                           "choices": ["start", "continue", "wait_at_curb", "cross", "leave_it", "avoid",
                                                                       "shorten_leash", "wait", "pick_up_waste", "turn_back", "finish"]},
@@ -721,8 +728,7 @@ def walk_pet(ctx):
         require(C.species(pet) == "dog", "Only dogs go for leash walks here", "precondition")
         require(pet.get("leashed") and pet.get("leash") and ctx.holding(pet["leash"]), "Leash the dog and hold the leash first", "precondition")
         rid = state["robot"]["room"]
-        require(C.is_outdoor(state, rid) and (C.escape_zone(state, rid) or state["rooms"][rid].get("type") in ("front_yard", "porch", "driveway", "sidewalk")),
-                "Start from the front of the house (porch, front yard, driveway or sidewalk)", "precondition")
+        require(_at_the_front(state), "Start from the front of the house (porch, front yard, driveway or sidewalk)", "precondition")
         name = ctx.args.get("route") or "block"
         route = route_of(state, name)
         require(route is not None, "Unknown route " + str(name), "argument")
@@ -739,6 +745,8 @@ def walk_pet(ctx):
         return _advance(ctx, pid, start=True)
     require(walk and not walk.get("done") and walk.get("pet") == pid, "Start the walk first", "precondition")
     require(pet.get("leashed") and pet.get("leash") and ctx.holding(pet["leash"]), "You are not holding {}'s leash".format(pet.get("label", pid)), "precondition")
+    require(command == "turn_back" or _at_the_front(state),
+            "The walk goes on from the front of the house: go back out there, or turn back", "precondition")
     route = route_of(state, walk["route"])
     segs = route["segments"]
     seg = segs[walk["seg"]] if 0 <= walk["seg"] < len(segs) else {}
