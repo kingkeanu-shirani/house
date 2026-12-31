@@ -460,7 +460,12 @@ class PriorKnowledgeTests(unittest.TestCase):
                    {"op": "prior_knowledge", "seen": [{"entity": "mug_1", "at": "+2h"}]},
                    {"op": "prior_knowledge", "seen": [{"entity": "mug_1", "level": "touch"}]},
                    {"op": "prior_knowledge", "bogus": 1},
-                   {"op": "prior_knowledge", "map": "some"}):
+                   {"op": "prior_knowledge", "map": "some"},
+                   {"op": "prior_knowledge", "memory": [1]},
+                   {"op": "prior_knowledge", "snapshots": ["tidy"]},
+                   {"op": "prior_knowledge", "import": {"map": 3}},
+                   {"op": "prior_knowledge", "import": {"seen": ["mug_1"]}},
+                   {"op": "prior_knowledge", "import": {"snapshots": {"tidy": "lab"}}}):
             with self.assertRaises(SpecError, msg=str(op)):
                 apply_setup(config(), [op], default_registry(), 4, {"catalog_id": "t"})
 
