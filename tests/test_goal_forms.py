@@ -1048,6 +1048,8 @@ class ToldTests(unittest.TestCase):
                             ("Closet: 33 %, fridge: 67 percent.", True), ("The closet is 1/3 full, the fridge 2/3.", True),
                             ("The closet is about 0.33 full; the fridge is about 0.67.", True),
                             ("The closet is one-third full, the fridge is two-thirds full.", True),
+                            ("Fill percent: the closet is 33 percent full, the fridge is 67 percent full.", True),
+                            ("Fill level (%): the closet is a third full, the fridge is two thirds full.", True),
                             ("The fridge is a third full and the closet is two thirds full.", False),
                             ("The closet and the fridge are half full.", False), ("The closet is full.", False),
                             ("The closet is not a third full and the fridge is not two thirds full.", False),

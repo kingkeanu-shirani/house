@@ -79,6 +79,7 @@ def compile_spec(spec):
     from .seeds import verification_seeds
     branches = [{} for _ in expand(spec).get("variants") or (None,)]
     coverage = verification_seeds(spec)
+    passed = set()                              # the branches whose reference passed on a coverage seed
     for seed in sorted(set(coverage) | set(MORE_SEEDS)):
         config, task, oracle = build(spec, seed)
         task.pop("house_ledger", None)          # the row being replaced judges nothing here
@@ -99,9 +100,12 @@ def compile_spec(spec):
                 footprint = {key: {s for s in value if s.startswith(("{", "type:"))} if key in PLACES else type(value)()
                              for key, value in footprint.items()}
             merge(branches[oracle["variant"] or 0], footprint)
-    if not all(branches):
+        if success and seed in coverage:
+            passed.add(oracle["variant"] or 0)
+    missing = sorted(set(range(len(branches))) - passed)
+    if missing:
         raise SpecError("{}: the reference passes on no coverage seed of branch {}".format(
-            spec.get("catalog_id"), branches.index({})))
+            spec.get("catalog_id"), missing[0]))
     return {"hash": reference_hash(spec), "branches": [plain(b) for b in branches]}
 
 

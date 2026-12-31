@@ -324,6 +324,14 @@ class LintStaticTests(unittest.TestCase):
         self.assertTrue(any("variant 1: 'no breakage': fail:broke: no failure label" in m
                             for m in messages(lint.run(unscoped, record), "L-PROTECT")))
 
+    def test_a_drawn_spawn_count_is_no_malformed_setup(self):
+        spec = book_spec()
+        before = messages(lint.run(spec), "L-ROLES") + messages(lint.run(spec), "L-NAMEDROOM")
+        spec["setup"] = copy.deepcopy(spec["setup"]) + [
+            {"op": "randint", "var": "n", "min": 2, "max": 3},
+            {"op": "spawn", "type": "book", "on": "{shelf}", "var": "extra", "count": "{n}"}]
+        self.assertEqual(messages(lint.run(spec), "L-ROLES") + messages(lint.run(spec), "L-NAMEDROOM"), before)
+
     def test_l_roles_and_l_envelope(self):
         spec = book_spec(instruction="Put the book on the {shelf} and tell {resident}.",
                          phrasings=["Put the book on the {shelf} and tell {resident}."] * 3,
@@ -333,6 +341,19 @@ class LintStaticTests(unittest.TestCase):
         text = " | ".join(messages(lint.run(spec), "L-ROLES"))
         self.assertIn("{shelf} follows a destination preposition", text)
         self.assertIn("{resident} is a recipient", text)
+        for name in ("box", "bin"):             # a destination whose name holds the letters "in" is no more scored
+            token = "{" + name + "}"
+            shut = {"forall": {"where": {"ids": [token]}, "check": {"path": "open", "op": "is_false"}}}
+            held = {"exists": {"where": {"type": "book", "in": token}}}
+            text = "Put the {book} in the " + token + "."
+            for goal, said in ((shut, 1), (held, 0)):
+                spec = book_spec(instruction=text, phrasings=[text] * 3, success=[{"label": "goal", "pred": goal}],
+                                 envelope={"work_rooms": ["{living}"]})
+                spec["setup"] = copy.deepcopy(spec["setup"]) + [
+                    {"op": "spawn", "type": "storage_bin", "floor": "{living}", "var": name}]
+                with self.subTest(name=name, goal=goal):
+                    self.assertEqual(len([m for m in messages(lint.run(spec), "L-ROLES")
+                                          if "destination preposition" in m]), said)
         answer = book_spec(instruction_roles={"shelf": "answer"})
         self.assertIn("{shelf}: an instruction placeholder is never an answer (9.1)", messages(lint.run(answer),
                                                                                                "L-ROLES"))

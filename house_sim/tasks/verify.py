@@ -296,9 +296,25 @@ def _early_exit(env, task):
 MAX_WAIT_S = 604800         # the wait action's own limit (a week)
 
 
+def _phase_due(env, default):
+    """(the active phase's id, the time it ends at the latest when nobody declares it: its budget, or an earlier "ends"
+    at_s); between two phases (None, the start of the next one); None when no phase follows at once."""
+    phase = env._phases.active()
+    if phase is None:
+        gap = env._phases.gap_left(env)
+        return None if gap is None else (None, env.world.s["time_s"] + gap)
+    ends = phase.get("ends")
+    limits = [float((phase.get("budget") or {}).get("time_s", default))]
+    if isinstance(ends, dict) and "at_s" in ends:
+        limits.append(float(ends["at_s"]))
+    return phase["id"], float(env.world.s["phase"]["started_s"]) + min(limits)
+
+
 def _wait_out(env, task, seconds, max_steps=30):
     """Wait `seconds` in at most max_steps waits: hour-long ones as before, longer ones when the budget is over
-    max_steps hours (a multi-day budget is waited out to its end, not cut at 30 h)."""
+    max_steps hours (a multi-day budget is waited out to its end, not cut at 30 h). Stops when the active phase
+    changes."""
+    phase = env._phases.active()
     env.judge_steps = False                 # the callers ask for the verdict themselves
     remaining, steps = float(seconds), 0
     size = min(MAX_WAIT_S, max(3600, int(math.ceil(float(seconds) / max_steps))))
@@ -309,7 +325,7 @@ def _wait_out(env, task, seconds, max_steps=30):
         env.step("wait", seconds=chunk)
         remaining -= chunk
         steps += 1
-        if _early_exit(env, task):
+        if env._phases.active() is not phase or _early_exit(env, task):
             break
 
 
@@ -319,13 +335,13 @@ def idle(env, task):
     phases = task.get("phases") or []
     if phases:
         default = float(task.get("time_budget_s", 7200)) / max(1, len(phases))
-        for _ in range(len(phases) + 1):
-            active = env._phases.active()
-            if active is None or _early_exit(env, task):
+        for _ in range(2 * len(phases) + 1):            # each phase and the gap after it
+            due = _phase_due(env, default)
+            if due is None or _early_exit(env, task):
                 break
-            _wait_out(env, task, float((active.get("budget") or {}).get("time_s", default)))
+            _wait_out(env, task, max(1.0, due[1] - env.world.s["time_s"]))
             current = env._phases.active()
-            if current is not None and current["id"] == active["id"]:
+            if current is not None and current["id"] == due[0]:
                 env.phase_done()        # its budget did not end it: declare it done
         return env.evaluate()
     _wait_out(env, task, float(task.get("time_budget_s", 7200)))
@@ -1325,14 +1341,6 @@ def idle_rollout(env, task, horizon_s=None):
     if env._task:
         env._task["step_budget"] = 10 ** 9
     phases = task.get("phases") or []
-    phase_ends = []
-    if phases:
-        default = budget / max(1, len(phases))
-        t = start
-        for phase in phases:
-            t += float((phase.get("start") or {}).get("gap_s", 0.0) or 0.0) + float(
-                (phase.get("budget") or {}).get("time_s", default))
-            phase_ends.append(t)
     next_proj, next_sample = start + interval, start + sample_every
     samples, passes, unconfirmed = 0, [], []
 
@@ -1344,8 +1352,9 @@ def idle_rollout(env, task, horizon_s=None):
         now = float(env.world.s.get("time_s", 0.0) or 0.0)
         if now >= end - 1e-9:
             break
+        phase = _phase_due(env, budget / len(phases)) if phases else None
         due = [next_proj, end] + ([next_sample] if next_sample <= start + budget + 1e-9 else []) + \
-            [t for t in phase_ends if t > now + 1e-9]
+            ([phase[1]] if phase and phase[1] > now + 1e-9 else [])
         target = min(due)
         chunk = min(3600.0, target - now)
         before = now
@@ -1354,10 +1363,9 @@ def idle_rollout(env, task, horizon_s=None):
         now = float(env.world.s.get("time_s", 0.0) or 0.0)
         if now <= before + 1e-9:
             raise RuntimeError("an idle wait did not advance the clock at t={}".format(before))
-        for t in [t for t in phase_ends if t <= now + 1e-9]:
-            phase_ends.remove(t)
-            active = env._phases.active() if phases else None
-            if active is not None:
+        if phase and phase[1] <= now + 1e-9:
+            active = env._phases.active()
+            if active is not None and active["id"] == phase[0]:
                 env.phase_done()
         now = float(env.world.s.get("time_s", 0.0) or 0.0)      # the gap before the next phase has passed
         if now >= next_proj - 1e-9 and now < end - 1e-9:
@@ -2491,7 +2499,9 @@ def escape_facts(spec, analysis, mode_outs, expected, lookahead_triggered):
     from .runner import unwrap_labelled
     from ..kernel.evaluation import _entity_reads
     # the base's own success list, and all of them together (a branch spec keeps its predicates in the variants)
-    lists = [unwrap_labelled(_seq(scope.get("success")), "success")[0] for scope in variant_views(full)]
+    lists = [[rule for part in [scope] + _seq(scope.get("phases"))
+              for rule in unwrap_labelled(_seq(_obj(part).get("success")), "success")[0]]
+             for scope in variant_views(full)]
     no_state = "B2" in set(expected) and any(rules and not any(_state_kind(rule) for rule in rules)
                                              for rules in (lists[0], [rule for bare in lists for rule in bare]))
     classes = {"never_touch_changes": set(), "restore_changes": set(), "valuable_selectors": set()}

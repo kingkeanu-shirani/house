@@ -461,7 +461,7 @@ def _accepted_exemptions(spec):
     except Exception:                       # noqa: BLE001  (no review file: nothing exempted)
         return set()
     out = set()
-    for row in rows or ():
+    for row in rows.values():
         if isinstance(row, dict) and row.get("decision") == "accept" and str(row.get("policy", "")).startswith("M"):
             out.add(str(row["policy"]))
     return out
