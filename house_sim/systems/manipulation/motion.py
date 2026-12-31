@@ -1380,6 +1380,7 @@ def _sweep_knock(ctx, eid, radius, careful):
         duration=lambda ctx: ctx.data.get("manip_s", 3.0), energy=0.01, category="physical",
         doc="Rotate an object in place: to an absolute yaw_deg (parent frame), by by_deg, or so a feature (handle, front, label, good_side) "
             "faces face_toward (entity, person or the robot). Held items are presented that way (handle-first hand-overs). "
+            "On a surface it turns about its middle, so the corner that spos names moves. "
             "Pivoting heavy floor furniture without lift=true scrapes the floor; the swept circle knocks nearby tall items.")
 def rotate(ctx):
     w = ctx.w
