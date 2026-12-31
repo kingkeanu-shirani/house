@@ -19,6 +19,7 @@ import math
 from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
+from ...kernel.phys.impact import MOUNT_KEYS, PLACEMENT_KEYS
 from ...kernel.plugins import ACTIONS, after, before, hook, inspector, run_hooks, system
 from . import common as C
 
@@ -1045,8 +1046,13 @@ def cut_with(ctx):
         m["nozzle_cut"] = True
         return "Cut the nozzle at 45 degrees (about 6 mm bead)" + (": " + "; ".join(notes) if notes else "")
     if rec.get("part_type") in ("weatherstrip", "door_sweep") or "weatherstrip" in (rec.get("tags") or []):
-        length = float(ctx.args.get("length_m") or rec.get("length_m", 1.0))
-        require(length <= float(rec.get("length_m", 5.0)) + 1e-9, "The strip is shorter than that", "resource")
+        have = float(rec.get("length_m", 5.0))
+        length = float(ctx.args.get("length_m") or have)
+        require(length <= have + 1e-9, "The strip is shorter than that", "resource")
+        if rec.get("part_type") != "door_sweep" and have - length >= 0.0005:
+            notes.append("the rest of the roll is " + _rest_of_roll(w, rec, 1.0 - length / have))
+            for key in ("mass_kg", "volume_l"):
+                m[key] = C.rnd(float(rec.get(key) or 0.0) * length / have, 5)
         m["length_m"] = C.rnd(length, 3)
         m["cut_to_length"] = True
         if ctx.realistic and ctx.args.get("length_m") is None:
@@ -1066,6 +1072,20 @@ def cut_with(ctx):
         m["cut"] = True
         return "Cut {}".format(eid) + (": " + "; ".join(notes) if notes else "")
     raise ActionError("That is not something to cut with this tool", "precondition")
+
+
+def _rest_of_roll(w, rec, share):
+    """The roll that a strip was cut off, shorter: it lies where the strip lies, or by the robot if that is in a hand or a slot."""
+    rest = {k: copy.deepcopy(v) for k, v in rec.items()
+            if k not in PLACEMENT_KEYS + MOUNT_KEYS + ("type", "location", "relation", "slot", "cut_to_length")}
+    for key in ("length_m", "mass_kg", "volume_l"):
+        rest[key] = C.rnd(float(rec.get(key) or 0.0) * share, 5)
+    if rec.get("relation") in ("on", "in") and rec["location"] != "robot":
+        where = {k: copy.deepcopy(rec[k]) for k in ("location", "relation", "shelf", "pos") if rec.get(k) is not None}
+    else:
+        room = w.robot["room"]
+        where = {"location": room, "pos": list(geometry.free_floor_cell(w.s, room, near=C.robot_cell(w)) or C.robot_cell(w))}
+    return w.spawn(rec["type"], where.pop("location"), **where, **rest)
 
 
 def _shavings(w, sharpener, ml):

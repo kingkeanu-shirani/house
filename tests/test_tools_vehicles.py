@@ -2079,6 +2079,31 @@ class ToolTests(unittest.TestCase):
             self.assertEqual(stat(env, "damage"), 1, target)
             self.assertEqual(rec.get("liquid_l"), 0.0 if target == "vase" else ent(m.env(), target).get("liquid_l"), target)
 
+    def test_a_strip_cut_off_a_roll_leaves_the_rest_of_the_roll(self):
+        for held in (False, True):
+            m = Mini()
+            m.add("shelf", "table", "living", pos=[2, 2])
+            m.add("roll", "foam_tape_quarter_in", "shelf", length_m=5.0, mass_kg=0.2, home="shelf")
+            m.add("sc", "tool_scissors", "living", pos=[2, 3])
+            env = m.env(pos=(2, 3), hold=dict({"right": "sc"}, **({"left": "roll"} if held else {})))
+            pieces, target = ["roll"], "roll"
+            for length, left in ((2.0, 3.0), (2.0, 1.0)):                     # two strips of the one roll, from roll to roll
+                before = set(env.world.s["entities"])
+                r = ok(self, env.step("cut_with", target, length_m=length))
+                rest, = set(env.world.s["entities"]) - before
+                self.assertIn(rest, r["message"])
+                self.assertEqual((ent(env, target)["length_m"], ent(env, rest)["length_m"]), (length, left))
+                self.assertEqual((ent(env, rest)["type"], ent(env, rest)["home"]), ("foam_tape_quarter_in", "shelf"))
+                self.assertEqual(ent(env, rest)["location"], "living" if held else "shelf")
+                self.assertNotIn("held_hand", ent(env, rest))
+                pieces.append(rest)
+                target = rest
+            self.assertAlmostEqual(sum(ent(env, p)["mass_kg"] for p in pieces), 0.2, 4)
+            refused(self, env.step("cut_with", target, length_m=1.5), "resource")
+            before = set(env.world.s["entities"])
+            ok(self, env.step("cut_with", target))                             # the whole piece: nothing is left over
+            self.assertEqual(set(env.world.s["entities"]), before)
+
     def test_dead_flashlight_does_not_light(self):
         m = Mini()
         m.add("fl", "flashlight", "living", pos=[2, 2], battery_level=0.0)
