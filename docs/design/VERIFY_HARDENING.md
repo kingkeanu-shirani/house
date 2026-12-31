@@ -2350,7 +2350,7 @@ class.
 | L-CLAUSES | error | appendix entries map every clause |
 | L-BUDGET | error | 17 (dynamic) |
 | L-COVER | error | coverage within 12 verification seeds (9.4, dynamic) |
-| L-ESCAPE | error | every review escape names an accepted record in `exemptions.jsonl` matching the spec hash, signed by an eligible reviewer (10.7); quota, total and the two-exemption limit within 18 (checked again in G9) |
+| L-ESCAPE | error | every review escape names an accepted record in `exemptions.jsonl` matching the spec hash, signed by an eligible reviewer (10.7); quota, total and the two-exemption limit within 18 (checked again in G9); dormant exemptions are not counted, and what exemptions add is a warning until the batteries ran |
 
 ---------------------------------------------------------------------------------------------------------------------
 

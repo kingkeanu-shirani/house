@@ -508,8 +508,19 @@ class LintStaticTests(unittest.TestCase):
         self.assertEqual({p["severity"] for p in pending}, {"warning"})
         three = book_spec(battery_exempt=[{"policy": "B{}.x".format(i), "category": "safe_superset",
                                            "reason": "r" * 40} for i in (2, 3, 4)])
-        self.assertTrue(any("3 battery and must-pass exemptions proposed" in m
-                            for m in messages(lint.run(three), "L-ESCAPE")))
+        def over(record=None, spec=three):
+            return [p["severity"] for p in lint.run(spec, None, record=record) if p["id"] == "L-ESCAPE" and
+                    ("exemptions proposed" in p["message"] or "at most 15" in p["message"])]
+        # a dormant exemption costs nothing (10.7), and only the batteries show which are dormant
+        ran = {"battery": {"ran": True}, "dormant_exemptions": []}
+        self.assertEqual(over(), ["warning"])
+        self.assertEqual(over(dict(ran, battery={"ran": False})), ["warning"])
+        self.assertEqual(over(ran), ["error"])
+        self.assertEqual(over(dict(ran, dormant_exemptions=["B4.x"])), [])
+        points = dict(three, battery_exempt=three["battery_exempt"][:2],
+                      protections={"off": {"house.moved": "m" * 40, "house.changed": "c" * 40}})
+        self.assertEqual([over(None, points), over(ran, points), over(dict(ran, dormant_exemptions=["B2.x"]), points)],
+                         [["warning"], ["error"], []])
         one = book_spec(protections={"off": {"house.moved": "m" * 40}})
         shash = escapes.price(one)["escapes"] and lint._spec_hash(spec_mod.expand(one))
         row = {"catalog_id": "T-wp8-book-01", "policy": "escape:protections.off:house.moved", "spec_hash": shash,

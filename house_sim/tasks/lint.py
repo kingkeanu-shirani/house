@@ -1773,8 +1773,9 @@ def lint_cover(dynamic):
 
 
 def lint_escape(full, record=None, targets=()):
-    """18, 10.7 L-ESCAPE (through escapes.price): more than 15 escape points or more than 2 accepted battery and
-    must-pass exemptions are errors (the spec cannot be HARDENED), so is an acceptance signed by an ineligible
+    """18, 10.7 L-ESCAPE (through escapes.price): more than 15 escape points or more than 2 battery and must-pass
+    exemptions that are not dormant are errors (the spec cannot be HARDENED); what an exemption adds is a warning
+    until the batteries ran, which show whether it is dormant. An error too is an acceptance signed by an ineligible
     reviewer (with escapes.price's reason); a review escape still waiting for its accepted record, and an owner
     acceptance this machine cannot verify (no split key: the gate checks its signature), are warnings (the verdict
     is PENDING_REVIEW)."""
@@ -1789,13 +1790,16 @@ def lint_escape(full, record=None, targets=()):
         return [problem("L-ESCAPE", "escapes could not be priced: {}".format(exc))]
     out = []
     limits = escapes_mod.MAX_POINTS, escapes_mod.MAX_EXEMPTIONS
-    if priced.get("points", 0) > limits[0]:
+    dormant = record.get("dormant_exemptions") or ()
+    proposed = [e for e in priced["escapes"] if e["key"] in escapes_mod.LIMITED_KEYS and e["item"] not in dormant]
+    ran = (record.get("battery") or {}).get("ran")
+    certain = priced["points"] - (0 if ran else sum(e["points"] for e in proposed))
+    if priced["points"] > limits[0]:
         out.append(problem("L-ESCAPE", "{} escape points (at most {}): the spec cannot be HARDENED".format(
-            priced["points"], limits[0])))
-    proposed = sum(1 for e in priced.get("escapes") or () if e.get("key") in escapes_mod.LIMITED_KEYS)
-    if proposed > limits[1]:
-        out.append(problem("L-ESCAPE", "{} battery and must-pass exemptions proposed (at most {} can be "
-                           "accepted)".format(proposed, limits[1])))
+            priced["points"], limits[0]), "error" if certain > limits[0] else "warning"))
+    if len(proposed) > limits[1]:
+        out.append(problem("L-ESCAPE", "{} battery and must-pass exemptions proposed (at most {} can be accepted, "
+                           "dormant ones not counted)".format(len(proposed), limits[1]), "error" if ran else "warning"))
     try:
         rows = escapes_mod.accepted_records(full.get("catalog_id"), record.get("spec_hash") or _spec_hash(full))
     except (OSError, ValueError):

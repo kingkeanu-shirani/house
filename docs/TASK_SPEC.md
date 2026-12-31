@@ -502,7 +502,7 @@ reviewed; `answer` is never allowed.
 | L-NAMEDROOM | a failure predicate naming a room that is neither a work room nor in the instruction |
 | L-CLAUSES | appendix entries map every clause |
 | L-BUDGET, L-COVER | (dynamic) the formula budget (17) and coverage within 12 seeds (9.4) |
-| L-ESCAPE | at most 15 escape points and 2 exemptions; an acceptance from an ineligible reviewer is an error (with `escapes.price`'s reason: an agent session that is not logged in `catalog/review/review_sessions.jsonl` or that checked the spec, a category other than the proposal's, a bad owner signature); a review escape without its accepted record yet, and an owner acceptance an authoring machine cannot verify (no split key; the gate checks the signature), are warnings (the verdict is then PENDING_REVIEW) |
+| L-ESCAPE | at most 15 escape points and 2 exemptions, dormant ones not counted (what exemptions add is a warning until the batteries ran: only they show which are dormant); an acceptance from an ineligible reviewer is an error (with `escapes.price`'s reason: an agent session that is not logged in `catalog/review/review_sessions.jsonl` or that checked the spec, a category other than the proposal's, a bad owner signature); a review escape without its accepted record yet, and an owner acceptance an authoring machine cannot verify (no split key; the gate checks the signature), are warnings (the verdict is then PENDING_REVIEW) |
 
 `lint.report(spec, facts)` (`python -m house_sim.tasks.lint tasks/authored/<file>.json --seeds 0 41 --out REPORT.json`)
 reads a spec of any schema for its owner and decides nothing: L-WORDS (a success item that is not yet true and that no
