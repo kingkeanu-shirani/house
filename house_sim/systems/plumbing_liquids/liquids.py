@@ -227,6 +227,11 @@ def displacement_l(w, eid):
         crec = entities[child]
         if crec.get("relation") != "in" or crec.get("category") == "spill":
             continue
+        food = crec.get("food")
+        if isinstance(food, dict) and food.get("phase") in ("liquid", "paste") and crec.get("volume_l") and \
+                not crec.get("package"):
+            total += C.num(crec["volume_l"])        # soup or sauce fills the vessel, it does not lie under water
+            continue
         total += material_volume_l(crec) + C.num(crec.get("liquid_l")) * (0.0 if crec.get("open", True) else 1.0)
     return total
 

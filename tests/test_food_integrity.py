@@ -17,7 +17,7 @@ from house_sim.systems.food import mixing as X
 from house_sim.systems.food import model as M
 from house_sim.systems.food import perception as FP
 from house_sim.systems.food import systems as S
-from tests.test_food import BURNER, ent, food, knife_ready, msg_json, scene, step
+from tests.test_food import BURNER, ent, food, knife_ready, msg_json, scene, set_down, step
 
 BOWL = {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{counter}"}
 RAW_DICE = {"food": {"phase": "pieces", "cut": "diced", "pieces": 40, "piece_mm": [15, 15, 15], "qty_g": 300.0},
@@ -542,6 +542,22 @@ class Pouring(unittest.TestCase):
             r.do(verb, target=b["x"], destination=b["small"], **amount)
             self.assertAlmostEqual(M.vessel_food_ml(env.world.s, b["small"]), 180.0, delta=1.0, msg=verb)
             self.assertGreaterEqual(stat(env, "spills"), 1, verb)
+
+    def test_a_bowl_holds_the_same_soup_and_water_in_either_order(self):
+        for order in (("soup", "water"), ("water", "soup")):
+            env, b, r = scene([spawn("bowl", "small_mixing_bowl", on("counter")), spawn("pot", "stock_pot", on("counter2")),
+                               spawn("dish", "soup", inside("pot"), food={"qty_g": 1000.0}, mass_kg=1.0, volume_l=1.0),
+                               spawn("jug", "saucepan", on("counter2"), liquid="water", liquid_l=1.0)])
+            for what in order:
+                r.skill("fetch", obj=b["pot" if what == "soup" else "jug"])
+                r.skill("approach", target=b["bowl"])
+                if what == "soup":
+                    r.do("transfer", target=b["pot"], destination=b["bowl"])
+                else:
+                    r.do("pour", target=b["jug"], destination=b["bowl"])
+                set_down(r, b)
+            self.assertAlmostEqual(M.vessel_food_ml(env.world.s, b["bowl"]), 1500.0, delta=10.0, msg=order)
+            self.assertGreaterEqual(stat(env, "spills"), 1, order)
 
     def test_what_fits_is_portioned_without_a_spill_and_a_cup_takes_one_measure(self):
         env, b, r = scene([BOWL, spawn("chili", "chili", inside("bowl"), food={"qty_g": 300.0}),
