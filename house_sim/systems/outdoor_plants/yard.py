@@ -190,6 +190,7 @@ def fill_bag(ctx, bag_id, leaves_kg=0.0, clippings_kg=0.0, branches_kg=0.0, wet=
     from . import garden
     used = float(fill.get("volume_l", 0.0))
     take = min(1.0, max(0.0, garden.room_l(w, bag_id)) / vol) if vol > 1e-6 else 1.0
+    require(take >= 1.0 or take * add_kg > 0.01, "That bag is full", "precondition")
     fill["leaves_kg"] = round(float(fill.get("leaves_kg", 0.0)) + leaves_kg * take, 3)
     fill["clippings_kg"] = round(float(fill.get("clippings_kg", 0.0)) + clippings_kg * take, 3)
     fill["branches_kg"] = round(float(fill.get("branches_kg", 0.0)) + branches_kg * take, 3)

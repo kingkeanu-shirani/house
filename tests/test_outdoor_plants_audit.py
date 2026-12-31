@@ -1482,6 +1482,21 @@ class GardenWorkTests(Case):
                 self.assertEqual(ent(env, "spreader")["hopper"]["kg"], 0.0)
             self.assertEqual(*said)
 
+    def bagging(self, volume_l):
+        y = Yard()
+        y.c["entities"]["bag"]["fill"] = {"leaves_kg": 7.9, "volume_l": volume_l}
+        y.add("stone", "stone", "pile", relation="in", volume_l=0.001)
+        return y.env()
+
+    def test_a_full_bag_takes_neither_leaves_nor_stones(self):
+        env = self.bagging(113.0)
+        self.assertIn("full", self.refused(env, "bag_leaves", "pile", destination="bag"))
+        env = self.bagging(106.0)                       # room for half of the pile
+        do(self, env, "bag_leaves", "pile", destination="bag")
+        self.assertAlmostEqual(ent(env, "bag")["fill"]["leaves_kg"] + ent(env, "pile")["leaves_kg"], 8.9, places=2)
+        self.assertAlmostEqual(ent(env, "pile")["leaves_kg"], 0.51, places=2)
+        self.assertEqual(ent(env, "stone")["location"], "bag")
+
     def shaken(self, tarp_pos, fruit=1):
         y = Yard()
         for eid in ("pile", "table", "bag"):

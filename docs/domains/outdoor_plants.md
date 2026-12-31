@@ -325,7 +325,7 @@ Tests: `tests/test_outdoor_plants_audit.py`, each wrong case next to its honest 
 
 * **Supplies run out.** `spread_granular`, `fertilize`, `overseed` and de-icing apply at most what the bag or hopper holds
   (a lawn is covered patch by patch until it is gone, a paved surface thinner; under half of what a paved surface needs, or an
-  empty bag, is refused); plant food is mixed into the water the can still holds. A spreader spreads only
+  empty bag, is refused); a hopper takes what fits (`hopper_max_kg`), a full yard bag nothing; plant food is mixed into the water the can still holds. A spreader spreads only
   while it is held. `compost_cm` of a bed is the mean depth over the whole bed. A layer on a bed covers the 25 cm cells
   whose center lies in the area, without sown rows and the bare ring round a stem, and takes from the bag what those
   cells hold (`garden.layer_liters`); an area without such a cell is refused.
