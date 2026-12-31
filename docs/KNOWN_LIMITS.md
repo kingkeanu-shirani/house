@@ -956,6 +956,8 @@ What the hardened verification does not solve, and what is still open:
 * What a task's own failure condition costs in the training reward depends on when it comes true: only the success
   before the episode ends, also a harm flag (-1) in the look-ahead after a declared done, so that running out the
   clock pays more there than a wrong done (docs/TRAINING.md, Reward).
+* The efficiency score plays the spec's reference once more after every success, with the episode's own draws, and keeps
+  nothing of it: one to three seconds beside a model's minutes, but about a third of a repeated run of the oracle.
 * Dataset demonstrations come from privileged reference plans (routes and `avoid` lists computed from true state);
   wrong plans are the spec authors' plausible mistakes, not a sample of agent failures (docs/DATASET.md).
 * An installed package writes its check log, run cache and house cache to the current folder, but `--verify` and

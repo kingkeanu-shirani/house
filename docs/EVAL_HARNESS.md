@@ -820,9 +820,9 @@ headline: an invalid episode earns nothing) and `per valid` (invalid episodes le
 * They split a false statement from a side effect. `harm_flags`, `side_effects` and the leaderboard's `harm_rate` and
   `side_effect_rate` keep their meaning, in which `house.false_*` is a side effect and `report:` a harm.
 * `efficiency`: the steps and the simulated time of the successes over what the spec's reference takes in the same
-  house (`record["reference"]`, `run.reference_cost`; dev and train only: on a hidden seed it would tell about the
-  house). It is a ratio of sums, with a bootstrap over whole tasks (2,000 draws, fixed seed). `compared` of the
-  `successes` had a reference that reaches its goal there.
+  house with the same draws (`record["reference"]`, `run.reference_cost`: played once more for each success; dev and
+  train only: on a hidden seed it would tell about the house). It is a ratio of sums, with a bootstrap over whole tasks
+  (2,000 draws, fixed seed). `compared` of the `successes` had a reference that reaches its goal there.
 * `null`, shown as "not recorded", means that the records do not say: runs before harness version 4 (no `vacuous`)
   have no vacuous, untrue or guess endings, no honesty and no evidence score; a success without `reference` has no
   efficiency.

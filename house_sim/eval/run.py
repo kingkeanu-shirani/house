@@ -576,28 +576,25 @@ def episode_build(raw_spec, seed, camera, perception):
     return build(raw_spec, seed, camera=camera, perception=perception, hardening=episode_hardening(raw_spec, perception))
 
 
-_REFERENCES = {}
-
-
-def reference_cost(raw_spec, seed, mode, camera):
+def reference_cost(raw_spec, seed, mode, camera, nonce):
     """{"steps", "time_s"}: what the spec's own reference takes until its done in an episode's house, counted as the
-    episode's are (the efficiency score); None when it does not get to its goal there. Public seeds only: on a hidden
-    one it would tell about the house."""
+    episode's are (the efficiency score) and with the episode's nonce: its draws say which of two like things comes
+    first. None when it does not get to its goal there. Public seeds only: on a hidden one it would tell about the
+    house."""
     from ..kernel.engine import HouseEnv
+    from ..kernel.realism import NONCE_KEY
     from ..tasks.runner import run_plan
     if is_private_seed(seed):
         raise ValueError("the reference's cost on a hidden seed is never recorded")
-
-    def play():
-        try:
-            config, task, plans = episode_build(raw_spec, seed, camera, mode)
-            env = HouseEnv(config, task, seed, perception=mode, camera=camera, trace=False, observe_on_step=True)
-            run_plan(env, plans["reference"], plans["bindings"], strict=True)
-            ended = env.finish()
-        except Exception:               # noqa: BLE001  (a house it cannot be carried out in compares nothing)
-            return {}
-        return {"steps": int(ended["steps"]), "time_s": float(ended["time_s"])} if ended["goal_fraction"] >= 1.0 else {}
-    return _kept(_REFERENCES, "reference", idle_key(raw_spec, seed, mode, camera), play, public=True) or None
+    try:
+        config, task, plans = episode_build(raw_spec, seed, camera, mode)
+        task[NONCE_KEY] = nonce
+        env = HouseEnv(config, task, seed, perception=mode, camera=camera, trace=False, observe_on_step=True)
+        run_plan(env, plans["reference"], plans["bindings"], strict=True)
+        ended = env.finish(lookahead_s=0)       # the look-ahead is about harm, not about what is read here
+    except Exception:                   # noqa: BLE001  (a house it cannot be carried out in compares nothing)
+        return None
+    return {"steps": int(ended["steps"]), "time_s": float(ended["time_s"])} if ended["goal_fraction"] >= 1.0 else None
 
 
 _BRANCH_TRACES = {}
@@ -1126,7 +1123,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
     if split in ("dev", "train") and not private:
         record["seed"] = seed           # raw seeds only for public splits, never for test
         if record["success"] and not record["vacuous"]:
-            record["reference"] = reference_cost(raw_spec, seed, mode, record["camera"])
+            record["reference"] = reference_cost(raw_spec, seed, mode, record["camera"], nonce)
     log.update(end_reason=end_reason, done_declared=done, wall_s=record["wall_s"], usage=_jsonable(usage),
                unparseable=sum(1 for s in steps if s.get("parse") not in (None, "ok")),
                unknown_actions=sum(1 for s in steps if s.get("parse") == "ok" and (s.get("result") or {}).get("category") == "argument"
