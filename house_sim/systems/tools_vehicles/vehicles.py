@@ -1167,7 +1167,8 @@ def change_tire(ctx):
         off = (job.get("spares") or {}).pop(part, None) or w.spawn(             # the spare that was mounted here, or
             "spare_tire", room, label="car wheel", part_type="wheel", mass_kg=WHEEL_KG, size_m=[0.65, 0.65, 0.22])
         lies = dict(ignore=(off,), near=here, record=w.ent(off))                # beside the robot, not under its feet
-        spot = geometry.free_floor_cell(w.s, room, keep_access=True, **lies) or geometry.free_floor_cell(w.s, room, **lies)
+        spot = geometry.free_floor_cell(w.s, room, keep_access=True, **lies) or \
+            geometry.free_floor_cell(w.s, room, **lies)
         w.mut(off).update(location=room, relation="on", inflation=worn, pos=list(spot or here))
         tire["mounted"] = False
         return "Pulled the wheel off; it lies on the ground ({})".format(off)

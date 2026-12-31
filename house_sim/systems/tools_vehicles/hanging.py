@@ -475,7 +475,8 @@ def hang_decoration(ctx):
         drec = w.ent(hw)
     else:
         ctx.obj(dest, touch=True)
-    require(drec.get("mounted") and (int(drec.get("hang_slots", 0)) > 0 or drec.get("tape_kind")), "Hang it on a mounted hook or strip", "precondition")
+    require(drec.get("mounted") and (int(drec.get("hang_slots", 0)) > 0 or drec.get("tape_kind")),
+            "Hang it on a mounted hook or strip", "precondition")
     used = sum(1 for c in w.children(dest) if w.ent(c).get("relation") == "hung")
     require(used < max(1, int(drec.get("hang_slots", 1))), "That hook is already in use")
     from ..core import check_handling, release_from_hands

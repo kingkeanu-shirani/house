@@ -594,8 +594,8 @@ def clean_robot_brushes(ctx):
     return "Brushes cleaned: " + note
 
 
-@action("refill_robot_tank", params={"target": "entity", "tool": "entity", "amount_l": {"type": "number", "optional": True, "min": 0.001}},
-        duration=30.0, energy=0.0, category="physical",
+@action("refill_robot_tank", params={"target": "entity", "tool": "entity",
+                                     "amount_l": {"type": "number", "optional": True, "min": 0.001}}, duration=30.0, energy=0.0, category="physical",
         doc="Fill the vacuum-mop's water tank from a held container. Water or the manufacturer's floor solution only; bleach, "
             "vinegar, ammonia or disinfectants ruin the seals and pump. Hot water (> 60 C) warps the tank.", operates=True)
 def refill_robot_tank(ctx):
