@@ -976,6 +976,13 @@ class AuditTests(unittest.TestCase):
         self.assertIsNone(out["projection"]["within_contingency"])
         self.assertIn("no tier measured", audit.render_cost(out))
 
+    def test_an_empty_audit_is_not_replaced_by_the_check_log(self):
+        with tempfile.TemporaryDirectory() as log:
+            (Path(log) / "a.jsonl").write_text(json.dumps({"tier": "H0", "cpu_s": 9999.0}) + "\n", encoding="utf-8")
+            self.assertEqual(len(audit.cost_report(folder=log)["alarms"]), 1)
+            out = audit.cost_report(records=[], folder=log)
+        self.assertEqual((out["rows"], out["alarms"], out["entries"]), ([], [], 0))
+
 
 class SplitsTests(unittest.TestCase):
     def test_a_schema_4_spec_needs_a_hardened_record(self):
