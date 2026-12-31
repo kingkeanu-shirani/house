@@ -1075,7 +1075,7 @@ class HouseEnv:
             # action completes when its time is spent; a wait's own sample is its start)
             self._monitor.sample(self, "action", at=None if spec.idle else state["time_s"] + seconds)
             message = _with_notes(result, ctx.notes)
-            if spec.noise:
+            if spec.noise and not ctx.data.get("silent"):        # silent: it went to a failed speaker
                 w.stat("noise", float(spec.noise))
             self._note_facts(action, args, seconds)
             if spec.irreversible:

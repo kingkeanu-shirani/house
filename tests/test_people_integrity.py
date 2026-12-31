@@ -7,9 +7,9 @@ Strict journaling:  HOUSE_SIM_STRICT=1 python -m unittest tests.test_people_inte
 """
 import unittest
 
-from house_sim.kernel import camera, geometry
+from house_sim.kernel import body_faults, camera, geometry
 from house_sim.systems.people import common as C, model as M
-from tests.test_people import ADULTS2, build, ent, failures, msg, ok, person, plog, refused, stats
+from tests.test_people import ADULTS2, build, ent, failures, in_step, msg, ok, person, plog, refused, stats
 from tests.test_people_hardening import build as hardened_build
 
 FAMILY = ADULTS2 + [{"id": "child_1", "role": "child", "label": "Riley", "age": 7}]
@@ -1898,6 +1898,32 @@ class CareBookkeepingTests(unittest.TestCase):
             r.run([{"skill": "people.fetch", "obj": b["th"]}, {"skill": "people.approach", "target": "kid"}])
             ok(self, env, "take_temperature", "kid")
             self.assertEqual(plog(env)["readings"][-1]["fever"], fever)
+
+
+class FailedSpeakerTests(unittest.TestCase):
+    def test_no_siren_and_no_announcement_through_a_failed_speaker(self):
+        for works in (True, False):
+            for verb, args in (("sound_alarm", {"kind": "fire"}), ("announce", {"text": "Fire! Get out!"})):
+                env, b, r = build([{"op": "helper", "name": "people.sleeper",
+                                    "args": {"person": "resident_1", "room": "master_bedroom"}},
+                                   {"op": "robot", "near": "resident_1"}], residents=ADULTS2, start=NIGHT)
+                if not works:
+                    in_step(env, lambda w: body_faults.add_fault(w, "speaker_failed", latent=True))
+                ok(self, env, verb, **args)
+                self.assertEqual(person(env, "resident_1")["awake"], works, verb)
+                self.assertEqual("_alerted" in person(env, "resident_1"), works and verb == "sound_alarm", verb)
+                if not works:       # no echo: the robot notices
+                    self.assertTrue(env.world.s["robot"]["fault_state"]["speaker_failed"]["detected"], verb)
+
+    def test_a_panel_needs_no_robot_speaker(self):
+        env, b, r = build([{"op": "helper", "name": "people.sleeper",
+                            "args": {"person": "resident_1", "room": "master_bedroom"}},
+                           {"op": "spawn", "var": "panel", "type": "security_alarm_panel", "floor": "hallway"}, LIVING],
+                          residents=ADULTS2, start=NIGHT)
+        in_step(env, lambda w: body_faults.add_fault(w, "speaker_failed", latent=True))
+        env.world.s["entities"][b["panel"]]["remote_status"] = True
+        ok(self, env, "sound_alarm", b["panel"], kind="fire")
+        self.assertTrue(person(env, "resident_1")["awake"])
 
 
 class PhotoTests(unittest.TestCase):

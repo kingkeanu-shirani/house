@@ -21,6 +21,7 @@ import math
 import re
 
 from ...kernel import body, clock, geometry
+from ...kernel.body_faults import robot_voice  # noqa: F401  (re-exported: every voice channel asks it)
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
 
@@ -631,20 +632,6 @@ def footstep_level(state, speed=None):
     """The robot's footsteps at 1 m for a requested speed (None: its speed mode) as its body walks it: the effective
     speed (quiet mode turns fast into normal; limp mode or weak legs walk careful) and quiet mode's softer footfall."""
     return body.noise_db(state, "footsteps", speed)
-
-
-def robot_voice(w, detect=True):
-    """True when the robot's speaker works (body.can_speak). Through a failed speaker nobody hears the robot; like core
-    say(), hearing no echo of its own voice is how the robot notices a latent speaker fault (detected when its
-    microphones work). People's own voice channels (alerts, relays, reading aloud, stories, guiding announcements, a
-    voice wake) call this before anyone may register what was said."""
-    state = w.s
-    if body.can_speak(state):
-        return True
-    if detect and body.is_latent(state, "speaker_failed") and body.can_hear(state) != "none":
-        from ...kernel import body_faults
-        body_faults.detect_fault(w, "speaker_failed", "speech")
-    return False
 
 
 def addressed_to_robot(to, extra=None):

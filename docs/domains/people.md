@@ -806,7 +806,7 @@ generation-1 houses are unchanged except where a line says otherwise; `Tier1Adop
   `body.noise_db("speech")`, door and drawer closing at `body.handling_speed` (quiet mode: careful); the kernel's `robot_sound` hook queues
   every action that declares `noise_db`. A failed speaker makes no sound: robot speech marked `audible: false` reaches
   nobody, `alert` / `relay_message` in person or by intercom do not reach, voice and alarm wakes do not wake (logged
-  `wake_attempts`), `read_aloud` / `tell_story` have no listeners, `guide` announcements do not count.
+  `wake_attempts`), `sound_alarm` without a panel alerts nobody, `read_aloud` / `tell_story` have no listeners, `guide` announcements do not count.
 * Hearing: `common.robot_hears_speech` (speech carries in the same room, loud, by phone or intercom with network; then
   `body.can_hear` "full", or "addressed" only for speech addressed to the robot). The sounds observer is silent when
   hearing is "none" and drops ambient raised voices when it is "addressed".

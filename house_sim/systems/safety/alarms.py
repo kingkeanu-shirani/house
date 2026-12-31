@@ -20,6 +20,7 @@ UL 217: alarm 85 dB at 3 m (~95 dB at 1 m). UL 2034 CO: alarm within 60-240 min 
 """
 import math
 
+from ...kernel import body_faults
 from ...kernel.actions import action
 from ...kernel.errors import require
 from ...kernel.plugins import after, hook, observer, system
@@ -537,9 +538,9 @@ post_notice = C.post_notice
 ALARM_KINDS = ("fire", "co", "gas", "intruder", "flood", "medical", "severe_weather", "evacuate", "general")
 
 
-def _robot_source(state):
+def _robot_source(state, audible):
     robot = state["robot"]
-    return robot.get("room"), C.cell_center_m(robot.get("pos") or [0, 0]), ROBOT_SIREN_DB_1M
+    return robot.get("room"), C.cell_center_m(robot.get("pos") or [0, 0]), ROBOT_SIREN_DB_1M if audible else 0.0
 
 
 @action("sound_alarm", params={"target": "?entity", "kind": "str:" + "|".join(ALARM_KINDS),
@@ -573,7 +574,9 @@ def sound_alarm(ctx):
             post_notice(w, "alarm", room, db=src[2], source=target)
     else:
         require(not ctx.args.get("dispatch"), "Dispatch needs a monitored alarm panel (target it), or call emergency services", "argument")
-        src = _robot_source(state)
+        audible = body_faults.robot_voice(w)        # through a failed speaker no alarm tone
+        ctx.data["silent"] = not audible
+        src = _robot_source(state, audible)
     warranted = H.warranted(state, kind if kind not in ("evacuate", "general") else "evacuate")
     sec = C.ledger(w)
     heard = []

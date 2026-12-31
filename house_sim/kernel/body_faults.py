@@ -162,6 +162,17 @@ def detect_fault(w, fid, how):
     return True
 
 
+def robot_voice(w):
+    """True when the robot's speaker works (body.can_speak). Through a failed speaker nobody hears the robot; hearing no
+    echo of its own voice or siren is how it notices a latent speaker fault (when its microphones work). Every voice
+    channel asks this before anyone may register what was said."""
+    if body.can_speak(w.s):
+        return True
+    if body.is_latent(w.s, "speaker_failed") and body.can_hear(w.s) != "none":
+        detect_fault(w, "speaker_failed", "speech")
+    return False
+
+
 def clear_fault(w, fid, how):
     """End an active fault (how: "cleaned", "cooled", "restored", "battery_swap", "event", ...) and undo its effect,
     when its kind has a `clear`. Without one the effect stays until something else mends it: a wipe for camera_dirty's
