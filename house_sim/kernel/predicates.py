@@ -297,7 +297,7 @@ def select(state, where):
     """Return entity ids matching a selector, in sorted order for determinism."""
     entities = state.get("entities", {})
     ids = where.get("ids")
-    candidates = sorted(ids) if ids is not None else sorted(entities)
+    candidates = sorted(entities if ids is None else set(ids))
     result = []
     for eid in candidates:
         record = entities.get(eid)
@@ -371,7 +371,7 @@ def select_in(state, where_in, where):
         return select(state, where)
     ids = where.get("ids")
     out = []
-    for rid in (sorted(ids) if ids is not None else sorted(records)):
+    for rid in sorted(records if ids is None else set(ids)):
         record = records.get(rid)
         if not isinstance(record, dict):
             continue

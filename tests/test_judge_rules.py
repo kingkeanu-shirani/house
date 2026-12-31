@@ -523,13 +523,20 @@ class PredicateRules(unittest.TestCase):
     STATE = {"entities": {"cup": {"location": "shelf", "tags": ["mug", "blue"], "type": "cup", "label": "blue cup"},
                           "shelf": {"location": "kitchen", "tags": [], "type": "shelf"},
                           "lamp": {"location": "hall", "tags": ["light"], "type": "lamp"}},
-             "rooms": {"kitchen": {}, "hall": {}}, "people": {}, "pets": {}, "list": ["a", "b"], "word": "kitchen_sink"}
+             "rooms": {"kitchen": {}, "hall": {}}, "people": {"ann": {}}, "pets": {}, "list": ["a", "b"], "word": "kitchen_sink", "tenths": 0.4}
 
     def test_a_selector_takes_only_what_it_names(self):
         for where, found in (({"room": "kitchen"}, ["cup", "shelf"]), ({"room": "hall"}, ["lamp"]),
                              ({"tag": "mug"}, ["cup"]), ({"tags_any": ["light", "mug"]}, ["cup", "lamp"]),
                              ({"room": "kitchen", "not_ids": ["shelf"]}, ["cup"])):
             self.assertEqual(sorted(select(self.STATE, where)), found, where)
+
+    def test_a_thing_that_is_listed_twice_is_one_thing(self):
+        """ids ["{mug}", "{mugs}"]: the mug is one of the mugs."""
+        for body, n in (({"where": {"ids": ["cup", "lamp", "cup"]}}, 2),
+                        ({"in": "people", "where": {"ids": ["ann", "ann"]}}, 1)):
+            self.assertTrue(check(self.STATE, {"count": body, "op": "eq", "value": n}), body)
+            self.assertTrue(check(self.STATE, {"agg": dict(body, fn="count"), "op": "eq", "value": n}), body)
 
     def test_operators(self):
         for path, op, value, held in (
