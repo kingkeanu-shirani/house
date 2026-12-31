@@ -2170,9 +2170,9 @@ class TestUnpricedModels(Temp):
             price = L.price_for("mock", "mock-model", {"providers": {"mock": {"mock-model": bad}}})
             self.assertTrue(price.get("unpriced"), bad)
             self.assertEqual(L.cost_of({"input_tokens": 200000, "output_tokens": 9}, price), 0.0, bad)
-        path = self.tmp / "prices.json"
 
         def play(doc):
+            path = Path(tempfile.mkdtemp(dir=str(self.tmp))) / "prices.json"
             path.write_text(json.dumps(doc), encoding="utf-8")
             return R.run("mock", "dev", [record(WET)], self.tmp / "r", caps={"max_cost_usd": 3.0}, verify="none", seeds=[0],
                          emit=None, agent_options={"responses": [{"action": "done"}], "prices_path": str(path)})
