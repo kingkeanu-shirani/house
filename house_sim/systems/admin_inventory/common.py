@@ -8,7 +8,7 @@ from ...kernel import body, camera, geometry, timeline
 from ...kernel.errors import require
 from ...kernel.util import index_reads as reads  # noqa: F401  (re-exported)
 
-SLUG_RE = re.compile(r"[^a-z0-9]+")
+SLUG_RE = re.compile(r"[\W_]+")       # letters and digits of any script stay: two Cyrillic names are two keys
 
 # Reach heights (top of what a child can grab, including tiptoe and pulling on shelf edges).
 # Sources: anthropometric stature tables (CDC) * ~1.25 overhead reach factor, plus toddler climbing.

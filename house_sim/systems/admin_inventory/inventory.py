@@ -392,6 +392,7 @@ def _book(books, name):
     """The key of a list or record by any of its names: "the shopping list" is the list shopping, unless there is one of
     just that name."""
     key = slug(name)
+    require(key, "Name the list or inventory record in letters or digits", "argument")
     if key in books:
         return key
     words = [word for word in key.split("_") if word not in ("the", "our", "household")]
@@ -436,7 +437,6 @@ def record_inventory(ctx):
     hh = household(w)
     records = hh.setdefault("inventory", {})
     name = _book(records, ctx.args["target"])
-    require(name, "Name the inventory record", "argument")
     entries = dict(ctx.args.get("entries") or {})
     if ctx.args.get("item"):
         entries[ctx.args["item"]] = {k: ctx.args[k] for k in ("count", "location", "level", "flags", "unit", "note", "expires") if ctx.args.get(k) is not None}
@@ -538,7 +538,7 @@ def write_list(ctx):
 def _normalize_item(raw):
     if isinstance(raw, str):
         raw = {"name": raw}
-    require(isinstance(raw, dict) and isinstance(raw.get("name"), str) and raw["name"].strip(), "List items need a name", "argument")
+    require(isinstance(raw, dict) and isinstance(raw.get("name"), str) and slug(raw["name"]), "List items need a name", "argument")
     qty = raw.get("qty", 1)
     require(isinstance(qty, (int, float)) and not isinstance(qty, bool) and qty > 0, "qty must be positive", "argument")
     entry = {"name": raw["name"].strip(), "qty": qty, "done": False, "removed": False, "added_by": "robot"}
@@ -617,8 +617,11 @@ def cross_off(ctx):
     require(not it.get("done"), "Already crossed off", "precondition")
     bought = ctx.args.get("bought")
     qty = float(it.get("qty", 1))
+    require(bought is None or float(bought) > 0, "bought must be positive", "argument")
+    for field in ("substitution", "note"):
+        if ctx.args.get(field):
+            it[field] = ctx.args[field]
     if bought is not None and float(bought) < qty:
-        require(float(bought) > 0, "bought must be positive", "argument")
         it["bought_qty"] = round(float(it.get("bought_qty", 0)) + float(bought), 3)
         it["qty"] = round(qty - float(bought), 3)
         it["partial"] = True
@@ -626,10 +629,6 @@ def cross_off(ctx):
         return "{} partly bought; {} still needed".format(ikey, it["qty"])
     it["done"] = True
     it["bought_qty"] = round(float(it.get("bought_qty", 0)) + float(bought if bought is not None else qty), 3)
-    if ctx.args.get("substitution"):
-        it["substitution"] = ctx.args["substitution"]
-    if ctx.args.get("note"):
-        it["note"] = ctx.args["note"]
     _history(entry, "done", ikey, w)
     return "Crossed off " + ikey
 

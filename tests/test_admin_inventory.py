@@ -813,6 +813,35 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(shop["open"], {"milk": 3, "bread": 2, "egg": 2})
         self.assertEqual(sorted(shop["items"]), ["bread", "bread_2", "eggs", "milk", "milk_2"])
 
+    def test_names_in_any_script_are_names_of_their_own(self):
+        # admin-27: "\u043c\u043e\u043b\u043e\u043a\u043e" (milk) and "\u0445\u043b\u0435\u0431" (bread) shared one empty key
+        milk, bread, paper = "\u043c\u043e\u043b\u043e\u043a\u043e", "\u0445\u043b\u0435\u0431", "\u7d19"
+        env, b, r = build(SHELF, require=())
+        for name in (milk, bread, milk.upper()):
+            ok(self, env, "add_to_list", "shopping", item=name)
+        ok(self, env, "cross_off", "shopping", item=bread)
+        shop = env.world.s["household"]["lists"]["shopping"]
+        self.assertEqual({k: (line["qty"], line["done"]) for k, line in shop["items"].items()},
+                         {milk: (2, False), bread: (1, True)})
+        self.assertEqual(shop["open"], {milk: 2})
+        ok(self, env, "write_list", bread, items=[milk, bread, paper])
+        self.assertEqual(sorted(env.world.s["household"]["lists"][bread]["items"]), sorted([milk, bread, paper]))
+        ok(self, env, "record_inventory", "paper", entries={milk: {"count": 1}, bread: {"count": 2}})
+        self.assertEqual({k: v["count"] for k, v in env.world.s["household"]["inventory"]["paper"].items()},
+                         {milk: 1, bread: 2})
+        for verb, args in (("add_to_list", {"target": "shopping", "item": "!!!"}), ("write_list", {"target": "?", "items": [milk]}),
+                           ("write_list", {"target": "shopping", "items": ["-"]})):
+            refused(self, env, verb, category="argument", **args)
+        self.assertEqual(shop["open"], {milk: 2})
+
+    def test_a_partial_purchase_keeps_what_was_said_of_it(self):
+        # admin-29: with bought less than qty the substitution and the note were dropped
+        env, b, r = build(SHELF, require=())
+        ok(self, env, "add_to_list", "shopping", item="eggs", qty=12)
+        ok(self, env, "cross_off", "shopping", item="eggs", bought=6, substitution="duck eggs", note="last ones")
+        eggs = env.world.s["household"]["lists"]["shopping"]["items"]["eggs"]
+        self.assertEqual((eggs["qty"], eggs["done"], eggs["substitution"], eggs["note"]), (6, False, "duck eggs", "last ones"))
+
     def test_a_record_with_one_item_twice_is_refused_not_halved(self):
         env, b, r = build(SHELF, require=())
         refused(self, env, "record_inventory", "paper", entries={"rolls": {"count": 5}, "Rolls": {"count": 7}},
