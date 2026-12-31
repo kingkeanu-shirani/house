@@ -826,6 +826,15 @@ class TruthTests(unittest.TestCase):
         self.assertIs(speech.truth(state, self.claim("needs_water", "fern")), False)
         self.assertIs(speech.truth(state, self.claim("dry_soil", "fern")), False)
 
+    def test_a_gutter_that_looks_overflowing_is_overflowing(self):
+        for debris, words, overflowing in ((5.0, "overflowing with leaves", True), (2.0, "leaves visible over the lip", False),
+                                           (0.2, "looks clear from below", False)):
+            y = Yard()
+            y.c["entities"]["gutter"]["debris_kg"] = debris
+            env = y.env()
+            self.assertEqual(json.loads(do(self, env, "inspect", "gutter")["message"])["gutter"], words)
+            self.assertIs(speech.truth(env.world.s, self.claim("overflowing", "gutter")), overflowing, debris)
+
     def test_what_a_look_at_a_plant_shows_is_true_when_told(self):
         for issue, symptom in (("leaning", "leaning toward the light"), ("leggy", "leggy pale growth"),
                                ("yellowing", "yellow lower leaves, soggy sour soil"),

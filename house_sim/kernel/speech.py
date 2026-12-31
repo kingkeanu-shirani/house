@@ -4313,6 +4313,8 @@ def _field(state, kind, sid, rec, field):
             return MISSING
         amount = clog.get("amount") or 0.0 if clog.get("kind") not in (None, "", "none") else 0.0
         return amount >= 0.3 if amount < 0.05 or amount >= 0.3 else UNSCORED
+    if field == "$gutter":              # leaves heaped over its lip: inspect calls it overflowing
+        return (rec.get("debris_kg") or 0.0) > 4.0 if rec.get("category") == "gutter" else MISSING
     if field == "$cell":                # the charge of a battery itself, not of what runs on one
         return rec.get("charge") if rec.get("category") == "battery" else MISSING
     if field == "$lock":
@@ -5003,6 +5005,7 @@ def _fields_read(conds):
             {"mech", "_mech", "_leak"}.union(_FAULTS, _SOUND) if field == "$fault" else \
             {"charge"} if field == "$cell" else \
             {"_cord_damage"} if field == "$cord" else {"_clog"} if field == "$clog" else \
+            {"debris_kg"} if field == "$gutter" else \
             {"open", "opened"} if field == "$opened" else {"_tank", "_leak_lpm"} if field == "$tank" else \
             {"bio_kind", "type"} if field == "$droppings" else {"_food_status"} if field == "$expired" else \
             _fields_read(_issue_conds(field[len("$issue:"):])) if field.startswith("$issue:") else {field}
