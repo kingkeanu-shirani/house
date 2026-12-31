@@ -450,8 +450,9 @@ python -m house_sim --run-agent "llm:openai-compatible:llama3.1:8b@http://localh
   llm:anthropic:claude-opus-5-5 --split dev --dry-run --verify-on-the-fly`.
 * Real LLM runs require `--allow-network` and the provider's key in the environment. Exit codes: 0 run complete
   (or cut by the cost cap), 1 aborted, 2 configuration error.
-* `--limit` and `--max-steps` must be at least 1: leave them out for no limit. Explicit `--seeds` must belong to the
-  split (dev: the published dev seeds, train: the train range).
+* A limit that would limit nothing is refused: counts (`--limit`, `--seeds-per-entry`, `--max-steps`, `--workers`, ...)
+  must be at least 1, seconds and `--rpm` above 0, dollars and tokens at least 0. Leave an option out for no limit.
+  Explicit `--seeds` must belong to the split (dev: the published dev seeds, train: the train range).
 * `--perception` defaults to `realistic` (the evaluation mode; the test split is always realistic). `oracle` forces
   oracle perception for dev/train debugging; `episode` uses each episode's own field from `splits.episodes`.
 * `--camera room|geometric` forces the camera mode of every episode (kernel v3.0); without it each spec's own

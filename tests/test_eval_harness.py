@@ -578,6 +578,26 @@ class TestCaps(Temp):
         self.assertEqual(R.run_episode(record(WET), episode(WET), ScriptAgent([{"action": "look"}]),
                                        caps={"max_steps": 0})["steps"], 0)
 
+    def test_a_limit_that_means_nothing_is_refused(self):
+        """NaN, 0 seconds and a negative rate switched the limit off, and --seeds-per-entry -1 dropped the last seed."""
+        nan, inf = float("nan"), float("inf")
+        wrong = [{name: value} for name in ("max_sim_s", "max_wall_s") for value in (0, -1, nan, inf)]
+        wrong += [{name: value} for name in ("max_cost_usd", "max_cost_usd_episode", "max_tokens") for value in (-1, nan)]
+        wrong += [{"max_consecutive_invalid": 0}, {"max_consecutive_invalid": -1}]
+        given = [({}, caps) for caps in wrong] + [
+            ({"seeds_per_entry": 0}, None), ({"seeds_per_entry": -1}, None), ({"rpm": -5}, None), ({"rpm": nan}, None),
+            ({"agent_options": {"rpm": 0}}, None), ({"workers": -3}, None)]
+        for filters, caps in given:
+            for dry in (False, True):
+                with self.subTest(filters=filters, caps=caps, dry=dry), self.assertRaisesRegex(ValueError, "must be"):
+                    R.run("mock", "dev", [record(WET)], self.tmp / "run", caps=caps, verify="none", emit=None,
+                          dry_run=dry, **filters)
+        self.assertFalse((self.tmp / "run").exists())
+        spend_nothing = R.run("mock", "dev", [record(WET)], self.tmp / "zero", verify="none", seeds=[0], emit=None,
+                              caps={"max_cost_usd_episode": 0, "max_tokens": 0, "max_wall_s": 0.5, "max_sim_s": 0.5},
+                              rpm=0.5, seeds_per_entry=1, agent_options={"responses": [{"action": "done"}]})
+        self.assertEqual(spend_nothing["end_reasons"], {"token_cap": 1})
+
     def test_a_model_is_told_the_steps_the_harness_counts_and_that_its_request_ended(self):
         """A phase's done counted as a step, the last turn was "STEP: 3 of at most 2", and the done and its answer (a later
         request is still to come) were missing from RECENT STEPS: the model said done again and lost that request."""

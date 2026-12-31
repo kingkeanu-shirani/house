@@ -27,6 +27,7 @@ import functools
 import hashlib
 import hmac
 import json
+import math
 import multiprocessing
 import os
 import re
@@ -91,6 +92,22 @@ def _all_caps(caps):
     """The given caps over the defaults. A misspelt one would cap nothing, so it is a TypeError."""
     _refuse_unknown("caps", caps or {}, DEFAULT_CAPS)
     return dict(DEFAULT_CAPS, **(caps or {}))
+
+
+COUNTS = ("limit", "seeds_per_entry", "workers", "verify_workers", "max_steps", "max_consecutive_invalid")
+SPENDING = ("max_tokens", "max_cost_usd", "max_cost_usd_episode")       # 0 is a cap: no request is sent
+
+
+def _refuse_meaningless(limits):
+    """ValueError for a number that switches its limit off or cuts the wrong thing: NaN, infinite, negative or 0."""
+    for name, value in limits.items():
+        if value is None or name == "require_done":
+            continue
+        number = float(value)
+        fits, least = ((number >= 1, "at least 1") if name in COUNTS else
+                       (number >= 0, "at least 0") if name in SPENDING else (number > 0, "above 0"))
+        if not (fits and math.isfinite(number)):
+            raise ValueError("{} must be {}, not {} (leave it out for no limit)".format(name, least, value))
 
 
 def _jsonable(value):
@@ -1372,9 +1389,8 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
         if isinstance(value, str) and scrub(value) != value:
             raise ValueError("refusing {}: it holds the value of an API key variable or a proxy credential (the value is "
                              "not shown); a key goes only in {}".format(source, KEY_VARIABLES))
-    for name, value in (("limit", filters.get("limit")), ("max_steps", caps["max_steps"])):
-        if value is not None and int(value) < 1:
-            raise ValueError("{} must be at least 1, not {} (leave it out for no limit)".format(name, value))
+    _refuse_meaningless(dict(caps, workers=workers, rpm=given.get("rpm")))
+    _refuse_meaningless({name: filters.get(name) for name in ("limit", "seeds_per_entry", "verify_workers", "rpm")})
     kind, provider, model, base_url = parse_agent_spec(agent_spec)
     verify = filters.get("verify", "evidence")
     if verify not in ("evidence", "fly", "none"):
