@@ -56,12 +56,12 @@ class KernelTests(unittest.TestCase):
     def test_a_spot_that_is_no_pair_of_numbers_is_a_refused_command(self):
         table = object_record("table", "room_1", pos=[3, 2], size_m=[1.2, 0.7, 0.7], surface=True, accepts_items=True,
                               blocks_path=True)
-        for spos in (["a", 1], [0.1], [0.45, None], [], [[1], 2], [True, 0.1]):
+        for spos in (["a", 1], [0.1], [0.45, None], [], [[1], 2], [True, 0.1], [0.1, 0.1, 0.7]):
             e = self.holding((0.2, 0.2, 0.1), table=table)
             result = e.step("place", "thing", "table", spos=spos)
             self.assertEqual((result["ok"], result["message"]), (False, "spos must be [x, y] in meters"), spos)
             self.assertIn("thing", e.world.held_items())
-        for spos in ([0.1, 0.1], [0, 0], [0.1, 0.1, 0.7]):
+        for spos in ([0.1, 0.1], [0, 0]):
             e = self.holding((0.2, 0.2, 0.1), table=table)
             self.assertTrue(e.step("place", "thing", "table", spos=spos)["ok"])
             self.assertEqual(e.world.s["entities"]["thing"]["spos"], spos[:2])
