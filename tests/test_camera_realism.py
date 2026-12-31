@@ -26,7 +26,7 @@ from pathlib import Path
 from unittest import mock
 
 from house_sim.generator import generate_house
-from house_sim.kernel import camera, sight
+from house_sim.kernel import camera, geometry, sight
 from house_sim.kernel import realism as realism_module
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.predicates import digest
@@ -627,6 +627,47 @@ class ViewAndBlockTests(unittest.TestCase):
             if src in env.world.s["entities"]:
                 self.assertIn(src, perceived)
 
+    def test_the_blocked_cells_do_not_follow_a_thing_moved_unseen(self):
+        """grid.blocked showed the cell a suitcase was put on behind a wall, in the same step, also in the dark."""
+        ents = {"wall_{}".format(i): item("lab", (0.5, 0.5, 2.0), pos=[6, i], blocks_path=True) for i in range(8)}
+        ents["case"] = item("lab", (0.5, 0.5, 0.6), pos=[9, 2], blocks_path=True, portable=True, label="suitcase")
+
+        def cells(env):
+            return {tuple(c) for c in env.observe()["grid"]["blocked"]}
+
+        def put(env, pos, eid="case"):
+            w = env.world
+            w.begin()
+            w.mut(eid)["pos"] = list(pos)
+            w.commit()
+            env.step("wait", seconds=1)
+        for light in (True, False):
+            env = env_of(copy.deepcopy(ents), pos=(3, 2), light=light)
+            before = cells(env)
+            self.assertEqual(before, set(geometry.blocked_cells(env.world.s, "lab", include_agents=False)))
+            put(env, (10, 5))
+            self.assertEqual(cells(env), before, light)         # nobody saw it go
+        env = env_of(copy.deepcopy(ents), pos=(3, 2))
+        put(env, (4, 4))                                        # beside the robot, which looks east
+        move_robot(env, pos=(3, 1), facing=70.0)
+        env.step("look", target="[4, 4]")
+        self.assertIn((4, 4), cells(env))                       # seen there: on the map, and gone from its old place
+        self.assertNotIn((9, 2), cells(env))
+        put(env, (10, 5))
+        env.step("look", target="[4, 4]")
+        self.assertNotIn((4, 4), cells(env))                    # the robot sees that the cell is free
+        self.assertNotIn((10, 5), cells(env))
+        for light in (True, False):                             # what the robot pulls along behind it is on its map
+            env = env_of({"chair": item("lab", (0.45, 0.45, 0.9), pos=[5, 5], blocks_path=True, mass_kg=6.0)},
+                         pos=(4, 5), light=light)
+            for verb, direction in (("drag", "west"), ("pull", "west"), ("push", "east")):
+                self.assertTrue(env.step(verb, handle(env, "chair"), direction=direction, distance_m=0.6)["ok"])
+                self.assertEqual(cells(env), {tuple(env.world.s["entities"]["chair"]["pos"])}, (light, verb))
+            env.step("drag", handle(env, "chair"), direction="west", distance_m=0.6)
+            left = cells(env)
+            put(env, (9, 8), "chair")                           # somebody moves it on, behind the robot's back
+            self.assertEqual(cells(env), left, light)
+
 
 # ----- people and pets -------------------------------------------------------------------------------------------------
 
@@ -752,6 +793,21 @@ class LookAlikeTests(unittest.TestCase):
 # ----- determinism, persistence, cost -----------------------------------------------------------------------------------
 
 class DeterminismTests(unittest.TestCase):
+    def test_a_turn_or_a_sweep_cut_into_small_steps_is_not_free(self):
+        """Whole-second steps rounded every step under half a second to nothing: twelve turns of 15 degrees took 0 s."""
+        def spent(verb, parts, perception):
+            env = env_of(pos=(5, 5), perception=perception)
+            for i in range(parts):
+                args = {"face": {"deg": 180.0 * (i + 1) / parts}, "look": {"pan": -90.0 + 180.0 * (i + 1) / parts}}
+                self.assertTrue(env.step(verb, **args.get(verb, {}))["ok"])
+            return env.world.s["time_s"]
+        for verb in ("face", "look"):
+            for parts in (1, 6, 12, 36):
+                exact, whole = (spent(verb, parts, p) for p in ("oracle", "realistic"))
+                self.assertEqual(whole % 1.0, 0.0)
+                self.assertGreaterEqual(whole + 0.5, exact, (verb, parts))
+        self.assertEqual(spent("stop", 1, "realistic"), 0.5)    # a declared duration is no computed one: it stays
+
     def test_observations_are_identical_across_hash_seeds(self):
         code = ("import sys; sys.path.insert(0, {root!r}); import warnings; warnings.simplefilter('ignore'); "
                 "from house_sim.generator import generate_house; from house_sim.kernel.engine import HouseEnv; "

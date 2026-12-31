@@ -71,6 +71,16 @@ class KernelTests(unittest.TestCase):
             self.assertTrue(e.step("place", "thing", "table", spos=spos)["ok"])
             self.assertEqual(e.world.s["entities"]["thing"]["spos"], spos[:2])
 
+    def test_a_thing_goes_where_it_fits_exactly(self):
+        """Only multiples of 5 cm were tried: a 0.33 m box was refused the free half of a 0.66 m top."""
+        table = object_record("table", "room_1", pos=[3, 2], size_m=[0.66, 0.5, 0.7], surface=True, accepts_items=True)
+        for at, spot in (([0.0, 0.0], [0.33, 0.0]), ([0.33, 0.0], [0.0, 0.0]), ([0.1, 0.0], None),
+                         ([0.1, 0.23], [0.0, 0.0])):
+            box = object_record("box", "table", relation="on", spos=at, size_m=[0.33, 0.27, 0.1])
+            e = self.holding((0.33, 0.23, 0.1) if at[1] else (0.33, 0.27, 0.1), table=table, box_2=box)
+            result = e.step("place", "thing", "table")
+            self.assertEqual((result["ok"], e.world.s["entities"]["thing"].get("spos")), (spot is not None, spot), at)
+
     def test_a_wide_thing_is_not_set_down_half_outside_the_room(self):
         cols, rows = geometry.grid_size(fixture()["rooms"]["room_1"])
         for size, dx, ok in (((0.9, 0.7, 0.2), 1, False), ((0.9, 0.7, 0.2), 2, True), ((0.4, 0.4, 0.2), 1, True)):

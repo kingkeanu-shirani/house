@@ -907,10 +907,17 @@ class HouseEnv:
 
     def _command_seconds(self, ctx):
         """How long a command takes, a step's or an auto order's: its duration and the time its handler added; the
-        computed parts are _shown_seconds, a declared constant duration stays as it is."""
+        computed parts are _shown_seconds, a declared constant duration stays as it is. In realistic perception what
+        takes any computed time takes at least a second: a turn or a look around cut into small steps would be free."""
         spec = ctx.spec
-        base = self._shown_seconds(spec.duration(ctx)) if callable(spec.duration) else float(spec.duration)
+        base = spec.duration(ctx) if callable(spec.duration) else float(spec.duration)
+        computed = max(0.0, float(ctx.extra_time))
+        if callable(spec.duration):
+            computed += max(0.0, float(base))
+            base = self._shown_seconds(base)
         seconds = max(0.0, base + self._shown_seconds(ctx.extra_time))
+        if self.realism is not None and computed > 0.0:
+            seconds = max(1.0, seconds)
         # careful speed (TIER1_EMBODIMENT 4.9, M5): only the action's own seconds take longer (its nested leaves took
         # theirs), and not at all for a duration that comes from the walking speed (timing="speed")
         return body.careful_seconds(self.world.s, spec, seconds, self._shown_seconds(ctx.nested_s))
@@ -1379,7 +1386,7 @@ class HouseEnv:
                     return round(waited, 3)     # what their commands' time brought ends the wait
             while remaining > 1e-9:
                 dt = min(remaining, SUBSTEP_S) if self._coarse is None else self._coarse_dt(remaining)
-                dt = min(dt, self._till_event())
+                dt = min(dt, self._till_event(), camera_mod.till_mark(w.s))
                 if dt <= SUBSTEP_S:         # so that a periodic system finds the same house however the waits were cut
                     dt = min(dt, PERIOD_GRID_S - w.s["time_s"] % PERIOD_GRID_S)
                 self._substep(dt)

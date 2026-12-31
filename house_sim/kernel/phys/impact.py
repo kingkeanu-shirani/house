@@ -340,13 +340,20 @@ def _wall_normal(room, cells):
     return max(sorted(counts), key=lambda normal: counts[normal])
 
 
-def _ring_search(state, rid, base, ignore=(), direction=None):
-    """First free floor cell around the base cells, ring by ring: toward `direction` first, then in front of a
+def _inside(state, eid, rid, cell):
+    """True if eid with the corner of its footprint at cell stays on the grid of rid (what is wider than the room lies
+    from its first column or row on)."""
+    return all(0 <= at <= max(0, cells - own) for at, cells, own in zip(
+        cell, geometry.grid_size(state["rooms"][rid]), geometry.footprint_size(state["entities"][eid])))
+
+
+def _ring_search(state, eid, rid, base, direction=None):
+    """First free floor cell for eid around the base cells, ring by ring: toward `direction` first, then in front of a
     wall-backed base (beyond its front face), then nearest its middle, then by row and column. The fallback is the
     first base cell."""
     room = state["rooms"][rid]
     base = sorted({tuple(c) for c in base})
-    blocked = set(geometry.blocked_cells(state, rid, ignore=ignore, include_agents=False))
+    blocked = set(geometry.blocked_cells(state, rid, ignore=(eid,), include_agents=False))
     cx = sum(c[0] for c in base) / float(len(base))
     cy = sum(c[1] for c in base) / float(len(base))
     toward = _unit(direction)
@@ -364,7 +371,8 @@ def _ring_search(state, rid, base, ignore=(), direction=None):
     cols, rows = geometry.grid_size(room)
     for radius in range(1, max(cols, rows) + 1):
         ring = [c for c in geometry.near_cells(base, room, radius)
-                if c not in own and c not in blocked and min(geometry.chebyshev(c, b) for b in base) == radius]
+                if c not in own and c not in blocked and _inside(state, eid, rid, c) and
+                min(geometry.chebyshev(c, b) for b in base) == radius]
         if ring:
             return list(min(ring, key=key))
     return list(base[0])
@@ -372,8 +380,8 @@ def _ring_search(state, rid, base, ignore=(), direction=None):
 
 def _ray_cell(state, eid, rid, base, direction):
     """The first floor cell past the footprint `base` on the line from eid's own position along `direction` (when
-    furniture stands there, the free cell nearest it); None when eid has no position in rid or the line leaves the
-    room first."""
+    furniture stands there or eid is too wide for it, the free cell nearest it); None when eid has no position in rid
+    or the line leaves the room first."""
     point = statics.room_point(state, eid)
     if point is None or root_room(state, eid) != rid:
         return None
@@ -388,8 +396,9 @@ def _ray_cell(state, eid, rid, base, direction):
             return None
         if cell in own:
             continue
-        if cell in geometry.blocked_cells(state, rid, ignore=(eid,), include_agents=False):
-            return _ring_search(state, rid, [cell], ignore=(eid,), direction=direction)
+        if cell in geometry.blocked_cells(state, rid, ignore=(eid,), include_agents=False) or \
+                not _inside(state, eid, rid, cell):
+            return _ring_search(state, eid, rid, [cell], direction)
         return list(cell)
     return None
 
@@ -412,19 +421,19 @@ def landing_cell(state, eid, rid, prefer=None):
         cell = _ray_cell(state, eid, rid, base, prefer)
         if cell is not None:
             return cell
-    return _ring_search(state, rid, base, ignore=(eid,), direction=prefer)
+    return _ring_search(state, eid, rid, base, prefer)
 
 
 def _free_cell(state, eid, rid, cell, direction):
-    """The given cell when it is on the grid and free of furniture, else the nearest free cell around it; without a
-    cell, landing_cell."""
+    """The given cell when eid fits on the grid from there and it is free of furniture, else the nearest free cell
+    around it; without a cell, landing_cell."""
     if cell is None:
         return landing_cell(state, eid, rid, direction)
     cell = (int(cell[0]), int(cell[1]))
-    room = state["rooms"][rid]
-    if geometry.in_grid(room, cell) and cell not in geometry.blocked_cells(state, rid, ignore=(eid,), include_agents=False):
+    if _inside(state, eid, rid, cell) and \
+            cell not in geometry.blocked_cells(state, rid, ignore=(eid,), include_agents=False):
         return list(cell)
-    return _ring_search(state, rid, [cell], ignore=(eid,), direction=direction)
+    return _ring_search(state, eid, rid, [cell], direction)
 
 
 def _agents_at(state, rid, cells):
@@ -783,7 +792,7 @@ def _drop_beside(w, eid, base, drop, cause, who, cmap, direction=None):
         _relocate(w, eid, found[0], "in", cmap, shelf=found[1][1] if found[1][0] == "shelf" else None)
         return _land(w, eid, drop, land, cause, who, rid, None, found[0], before, cmap)
     elif found and found[1][0] == "floor" and found[1][1] is not None:
-        cell = _ring_search(state, rid, [found[1][1]], ignore=(eid,), direction=direction)
+        cell = _ring_search(state, eid, rid, [found[1][1]], direction)
         _relocate(w, eid, rid, "on", cmap, pos=cell)
         return _land(w, eid, drop, landing(state, rid, cell), cause, who, rid, cell, None, before, cmap)
     drop = geometry.height_m(state, eid)

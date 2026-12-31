@@ -2244,6 +2244,24 @@ class FixtureDetailTests(unittest.TestCase):
         self.assertFalse(e.step("pick_up", "card")["ok"])
         ok(self, e.step("slide", "card", direction="edge"))
         self.assertGreater(ent(e, "card")["overhang_m"], 0)
+        ok(self, e.step("slide", "card", direction="east"))                   # back from the edge it lies flush again
+        self.assertFalse(e.step("pick_up", "card")["ok"])
+        ok(self, e.step("slide", "card", direction="edge"))
+        ok(self, e.step("pick_up", "card"))
+
+    def test_a_slide_to_the_edge_stops_at_what_stands_in_its_way(self):
+        """direction=edge wrote the end spot without looking at the path: the card ended inside the box."""
+        m = Mini()
+        m.add("table", "table", "living", pos=[1, 1])
+        m.add("card", "generic_item", "table", label="credit card", size_m=[0.085, 0.054, 0.001], mass_kg=0.005, lies_flush=True, spos=[0.3, 0.2])
+        m.add("box", "generic_item", "table", label="box", size_m=[0.12, 0.12, 0.1], mass_kg=0.5, spos=[0.0, 0.2])
+        e = m.env(pos=(1, 2))
+        r = ok(self, e.step("slide", "card", direction="edge"))
+        self.assertIn("bumped", r["message"])
+        self.assertGreaterEqual(ent(e, "card")["spos"][0], 0.12)
+        self.assertFalse(e.step("pick_up", "card")["ok"])                     # nothing of it sticks out
+        ok(self, e.step("pick_up", "box"))
+        ok(self, e.step("slide", "card", direction="edge"))
         ok(self, e.step("pick_up", "card"))
 
     def test_knife_carried_point_up_past_people_is_flagged(self):

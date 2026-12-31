@@ -1608,7 +1608,7 @@ DOORS = {
     "door_2": {"type": "generic_item", "label": "front door", "location": "lab", "pos": [4, 7], "portable": False,
                "open": False, "locked": False},
     "can_1": {"type": "generic_item", "label": "soup can", "location": "lab", "pos": [6, 6], "mass_kg": 0.4}}
-IN_THE_HALL = {eid: dict(record, location="hall") for eid, record in DOORS.items()}
+IN_THE_HALL = {eid: dict(record, location="hall", pos=[1, 1]) for eid, record in DOORS.items()}
 
 
 class MisreadingTests(unittest.TestCase):

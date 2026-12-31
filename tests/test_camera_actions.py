@@ -571,6 +571,21 @@ class PeekTests(unittest.TestCase):
             self.assertTrue({"can_0", "can_1", "can_2"} <= set(seen(env)), kind)
             self.assertIn("cart_1", env.world.s["camera_log"]["looked_in"])
 
+    def test_what_is_in_a_bag_on_a_hook_is_seen_over_the_rim_only(self):
+        """The contents of a hung bag were placed over the bag, so an eye below the rim (1.6 m) saw them."""
+        scene = {"hooks_1": {"type": "coat_hooks", "location": "lab", "pos": [5, 0], "mounted": True, "accepts_items": True,
+                             "mount_height_m": 1.6, "hang_height_m": 0.0, "hang_slots": 5},
+                 "bag_1": {"type": "work_bag", "location": "hooks_1", "relation": "hung", "open": True,
+                           "accepts_items": True},
+                 "wallet_1": item("bag_1", relation="in", label="wallet")}
+        env = env_of(scene, pos=(5, 1), facing=270.0)
+        self.assertTrue(env.step("look", "bag_1")["ok"])
+        self.assertIn("bag_1", seen(env))
+        self.assertNotIn("wallet_1", seen(env))
+        self.assertTrue(env.step("peek", "bag_1", where="inside")["ok"])
+        self.assertIn("wallet_1", seen(env))
+        self.assertTrue(env.step("pick_up", "wallet_1")["ok"])
+
     def test_a_peek_reaches_past_what_hangs_over_the_bin(self):
         scene = {"bin_1": {"type": "box", "location": "lab", "pos": [4, 4], "size_m": [0.4, 0.3, 0.65], "open": True,
                            "accepts_items": True, "portable": False, "view": {"opening": "top"}},
@@ -1072,6 +1087,8 @@ class SetupOpTests(unittest.TestCase):
                  "every_s": 5}, "every_s"),
                ({"op": "view_watch", "name": "", "viewer": {"room": start, "cell": [0, 0]}, "targets": ["robot"]},
                 "name must")]
+        bad += [({"op": "view_watch", "name": "a", "targets": ["robot"],
+                  "viewer": {"room": start, "cell": [0, 0], "hfov": hfov}}, "hfov") for hfov in (0, -60, 180)]
         for op, words in bad:
             with self.assertRaises(SpecError) as caught:
                 self.build([op])

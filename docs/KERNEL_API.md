@@ -774,7 +774,8 @@ are unchanged (byte-identical houses).
 * **Durations: whole seconds for computed parts** (finding "C8 rounding defeated by offsetting with actions of known
   duration"): in realistic mode the engine rounds a callable action duration and the time a handler added
   (`ctx.extra_time`) to whole seconds (half up) before advancing the world, for a step and for an auto order's command
-  (whose time the wait's message tells); declared constant durations are kept.
+  (whose time the wait's message tells); declared constant durations are kept. A step or command that takes any computed
+  time takes at least 1 s, or a turn or a look around cut into small steps would be free.
   No hidden quantity behind a computed duration can be read below one second, offsets or not. Oracle mode keeps exact
   durations (realistic-mode worlds therefore keep slightly different clocks from oracle runs of the same commands).
 * **Wall mounts along their wall -- opt-in only** (G5 follow-up: other oblong wall mounts -- core wall cabinets,
@@ -1389,8 +1390,8 @@ and in height), `rid`'s occluders up to the wall (its viewshed, agents and the c
 indoor room of an exterior one); `aperture_viewer(state, id, outside_m=3.0, eye_z=1.6)` is someone standing outside
 looking in (kind `"aperture:<id>"`, human attention optics); `sees_entity` / `aperture_sees` /
 `aperture_transmission` see through the opening only, and by day not past the glass's reflection (daylight above 2 x
-the target's light hides what stands more than 1 m inside). No room lies beyond an exterior window, so the robot does
-not look out through windows (KNOWN_LIMITS).
+the target's light hides what stands more than 1 m inside; an open door has no glass). No room lies beyond an
+exterior window, so the robot does not look out through windows (KNOWN_LIMITS).
 
 **The robot's cameras through doorways** (`kernel/camera.py`). A head frame sees into the next room through an open
 doorway of its room: `StepView.beyond` = `{"people": {id: ViewInfo}, "pets": {...}}` (via `"head"`, `"through"`: the
@@ -1421,13 +1422,15 @@ light and pixels (`_frame_level`, `_through_level`) every substep. Domain view h
 `sight.acuity_light` once the hook-free light reaches `LIGHT_SATURATED` 0.36: k_light is exactly 1 and every light bar
 is met; light_at answers are boosts >= 0), `bright_sources` / `sun_beam` are not read by the in-view rule.
 `camera.ambient_light(state, rid, world)` is memoized on `sight.light_epoch(world, ids_fn)` (no window, light or thing
-they rest on written, created or destroyed), the clock's daylight value, the house power, the room's outdoor flag and
-the `light_level` hooks' answers. Occlusion signatures are memoized per **room epoch** (`sight.room_epoch(world, rid)`):
-a write to a dep of another room (a fridge or sink a domain touches every substep) waits until that room is asked
-about; a dep resting elsewhere, a creation, destruction, new source or door, a rollback or a lost log is a new global
-epoch (`sight._judge`); `sight._geom_epoch` keeps its contract. `camera.entity_view_now(env, eid)` (the timeline's
-per-substep view of a thing) is memoized on `_entity_signature` (domain hooks included through their answers) and
-returns `{"level", "px", "view"}` with the view cut to `VIEW_NOW_KEYS`; `agent_level_now` uses the watch's memo.
+they rest on written, created or destroyed), the clock's daylight value, the house power, the room's outdoor flag, the
+rooms the robot, the people and the pets are in (they carry lamps) and the `light_level` hooks' answers. Occlusion
+signatures are memoized per **room epoch** (`sight.room_epoch(world, rid)`): a write to a dep of another room (a fridge
+or sink a domain touches every substep) waits until that room is asked about; a dep resting elsewhere, a creation,
+destruction, new source or door, a rollback or a lost log is a new global epoch (`sight._judge`); `sight._geom_epoch`
+keeps its contract. `camera.entity_view_now(env, eid)` (the timeline's per-substep view of a thing) is memoized on
+`_entity_signature` (domain hooks included through their answers; a thing of another room, a switch seen through its
+doorway, is worked out each time) and returns `{"level", "px", "view"}` with the view cut to `VIEW_NOW_KEYS`;
+`agent_level_now` uses the watch's memo.
 The judge drops a write to a thing inside or part of an entity (relation other than `"on"`, location not a room: a
 freezer compartment, an oven cavity, a thing in a drawer, which the domains write every substep) on the first hop of
 the "on" chain, before the occluder-candidate test, with the same answer. `sight.room_geom(state, rid, world=None,

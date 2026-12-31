@@ -387,7 +387,7 @@ def anchor(state, eid):
 
 
 def height_m(state, eid, _depth=0):
-    """Height of an entity's base above its floor, in meters."""
+    """Height of an entity's base above its floor, in meters; of a hung thing the hook, where a hand takes it."""
     entities = state["entities"]
     entity = entities.get(eid)
     if entity is None or _depth > 30:
@@ -405,6 +405,9 @@ def height_m(state, eid, _depth=0):
     if parent is None:
         return 0.0
     base = height_m(state, location, _depth + 1)
+    if parent.get("relation") == "hung" and parent.get("location") in entities:
+        from .phys.support import resting_size          # it imports this module
+        base = max(0.0, base - resting_size(state, location)[2])        # a bag starts its own height below its hook
     relation = entity.get("relation", "on")
     if relation in ("under", "behind"):
         return base
@@ -454,6 +457,21 @@ def robot_reach_m(state, standing=False):
     return reach
 
 
+def at_threshold(state, eid):
+    """True when the robot is at the open doorway that the control eid (a light switch) of the next room is beside."""
+    robot = state["robot"]
+    conn = state.get("connections", {}).get(state["entities"].get(eid, {}).get("near_connection") or "")
+    if not conn or robot.get("room") not in conn.get("cells", {}):
+        return False
+    room = anchor(state, eid)[0]
+    if room == robot["room"] or room not in conn["rooms"]:
+        return False
+    if chebyshev(tuple(robot.get("pos") or (0, 0)), tuple(conn["cells"][robot["room"]])) > REACH_CELLS:
+        return False
+    door = state["entities"].get(conn.get("door") or "")
+    return door is None or bool(door.get("open"))
+
+
 def reach_problem(state, eid, grasp=False):
     """None if the robot can physically reach eid now; otherwise a reason string."""
     robot = state["robot"]
@@ -464,15 +482,9 @@ def reach_problem(state, eid, grasp=False):
         return "That is not reachable"
     if room != robot.get("room"):
         # A switch or control mounted beside a doorway can be reached from the threshold.
-        cid = state["entities"].get(eid, {}).get("near_connection")
-        conn = state.get("connections", {}).get(cid) if cid else None
-        if conn and robot.get("room") in conn.get("cells", {}) and room in conn["rooms"]:
-            if chebyshev(tuple(robot.get("pos") or (0, 0)), tuple(conn["cells"][robot["room"]])) <= REACH_CELLS:
-                door = state["entities"].get(conn.get("door") or "")
-                if door is None or door.get("open"):
-                    return None
-        return "Go to the room containing it first"
-    if cells:
+        if not at_threshold(state, eid):
+            return "Go to the room containing it first"
+    elif cells:
         rpos = tuple(robot.get("pos", (0, 0)))
         radius = REACH_CELLS
         if mounted_overhead(state, eid):
@@ -1183,7 +1195,9 @@ def surface_spot(state, surface_id, item_id, want=None, step=0.05):
     """A position [x, y] (meters from the surface's corner) where item fits without overlap.
 
     want: requested position; returned only if it fits. Without want, the first
-    free spot in row-major order is used. Returns None if nothing fits.
+    free spot in row-major order on a grid of step is used, else (in a running
+    world: the generator keeps to the grid, its houses are pinned) the first one
+    against the things that stand there. Returns None if nothing fits.
     """
     surface = state["entities"][surface_id]
     sw, sd = (surface.get("surface_size_m") or (surface.get("size_m") or [0.5, 0.5])[:2])[:2]
@@ -1213,7 +1227,12 @@ def surface_spot(state, surface_id, item_id, want=None, step=0.05):
                 return [round(x, 3), round(y, 3)]
             x += step
         y += step
-    return None
+    if "time_s" not in state:
+        return None
+    # anything that fits still fits pushed to the left and to the front, against an edge or another thing
+    xs, ys = (sorted(set([0.0] + [math.ceil(round((opos[k] + osize[k]) * 1000, 6)) / 1000 for opos, osize in others]))
+              for k in (0, 1))
+    return next(([x, y] for y in ys for x in xs if fits((x, y))), None)
 
 
 def fits_inside(item_size, inner_size):

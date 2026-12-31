@@ -65,6 +65,28 @@ def _door_to_door(state, avoid=()):
     return geometry.find_path(state, "kitchen", (0, 1), [(5, 2)], avoid_kinds=tuple(avoid))
 
 
+class GivenPositionTests(unittest.TestCase):
+    def test_a_position_that_is_no_cell_of_the_room_is_refused(self):
+        """The episode ran with a robot, a person or a chair outside the walls, or died later with an IndexError."""
+        def config(who, pos):
+            c = _narrow_kitchen(resident_1=("people", (1, 0)), dog_1=("pets", (3, 3)))
+            c["schema_version"] = 2
+            c["robot"]["pos"] = [1, 1]
+            where = {"robot": c["robot"], "resident_1": c["people"]["resident_1"], "dog_1": c["pets"]["dog_1"],
+                     "counter_1": c["entities"]["counter_1"]}
+            where[who]["pos"] = pos
+            return c
+        for who in ("robot", "resident_1", "dog_1", "counter_1"):
+            for pos in ([99, 99], [6, 0], [-1, 0], [1], [1, 1, 0], [1.5, 1], ["a", 1], 7):
+                if who == "robot" and pos == [6, 0]:
+                    pos = [4, 0]                                                # it stands in the hall: 4 columns
+                with self.assertRaises(ValueError) as caught:
+                    HouseEnv(config(who, pos), seed=0)
+                self.assertIn(who + ": pos", str(caught.exception))
+            HouseEnv(config(who, [2, 3]), seed=0)
+            HouseEnv(config(who, None), seed=0)                                 # none given: a free cell is found
+
+
 class AgentAccessTests(unittest.TestCase):
     """G1: placements count people and pets already in the room as obstacles in their access checks, so a placed
     agent or item never walls off a doorway together with them (the strict reference route stays open)."""

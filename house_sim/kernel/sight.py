@@ -520,15 +520,29 @@ def _axis_front(deg):
 
 
 # ----- placement: boxes, relations, containers ---------------------------------------------------------------------------
-def entity_box(state, eid, cmap=None):
+def entity_box(state, eid, cmap=None, rid=None):
     """Box(rid, x0, y0, x1, y1, z0, z1, yaw) of an entity, person or pet in its room frame (5.3), or None when it is
     not placed. Room-located: its footprint (xy_m or pos; rot 90/270 swaps the sides) from geometry.height_m up; on a
     surface: the parent's corner plus spos (axes swapped for a parent at rot 90/270, as people.aim_at does), centred
     when spos is absent; in a container: its inner_spos or the deterministic row packing (5.4e); under or behind a
     support: centred under it / in its back gap; hung: below the hook; part/attached: centred in the parent; held: in
-    front of the robot at carry height; carried by a person or pet: at their cell. cmap: children_map(state)."""
-    placed = _place(state, eid, cmap)
+    front of the robot at carry height; carried by a person or pet: at their cell. A door between rooms is on the
+    robot's side of its wall, or on the side of rid when given. cmap: children_map(state)."""
+    placed = _place_in(state, eid, rid, cmap)
     return placed[0] if placed else None
+
+
+def _place_in(state, eid, rid, cmap=None):
+    """_place for a viewer in room rid, whoever that is: a door between rooms, and what is on it, is on the robot's
+    side of its wall (_door_place), so for another viewer it is placed as if the robot stood in the viewer's room."""
+    placed = _place(state, eid, cmap)
+    if rid is not None and placed is not None and placed[0].rid != rid:
+        rec = state["entities"].get(eid)
+        while rec is not None and "connects" not in rec:
+            rec = state["entities"].get(rec.get("location"))
+        if rec is not None and rid in (rec["connects"] or ()):
+            return _place_new(dict(state, robot=dict(state["robot"], room=rid)), eid, None, 0)
+    return placed
 
 
 def _place(state, eid, cmap=None, _depth=0):
@@ -799,7 +813,7 @@ def _container_info(state, cid, cbox):
     front = _axis_front(front_deg(state, cid))
     w, d = cbox.x1 - cbox.x0, cbox.y1 - cbox.y0
     lat_w, dep_d = (w, d) if front in (90, 270) else (d, w)
-    base = geometry.height_m(state, cid)
+    base = cbox.z0 if rec.get("relation") == "hung" else geometry.height_m(state, cid)
     shelves = tuple(sorted(base + _num(z) for z in (rec.get("shelf_heights") or ())))
     opened = bool(rec.get("open")) or not rec.get("openable") or props["porosity"] >= 0.5
     opening = props["opening"]
@@ -1548,7 +1562,9 @@ def _sources(state, rid, world=None):
         return memo[1].get(rid, [])
     entities = state["entities"]
     if world is not None and hasattr(world, "static_index"):
-        ids = [eid for eid in world.static_index("sight.sources", _source_candidate) if eid in entities]
+        # the index has the records as the step began: a rug rolled up in this step is a source from now on
+        now = set(world.static_index("sight.sources", _source_candidate)).union(world.journaled_entities())
+        ids = sorted(eid for eid in now if eid in entities and _source_candidate(entities[eid]))
     else:
         ids = sorted(eid for eid, rec in entities.items() if _source_candidate(rec))
     by_room = {}
@@ -2338,8 +2354,8 @@ def visible_fraction(state, eid, eye, geom=None, vs=None, cmap=None):
     """(fraction, best_point): the mean transmission of an entity's sample points from an eye in any direction
     (heading-independent line of sight), rounded to a quarter, and its best-seen sample (None when nothing is seen).
     Held items are always fully visible to the robot's own cameras; things in other rooms are not visible."""
-    placed = _place(state, eid, cmap)
     rid, _, _, _, ignore = _eye_of(eye)
+    placed = _place_in(state, eid, rid, cmap)
     if placed is None or placed[0].rid != rid:
         return 0.0, None
     box, rel = placed
@@ -2431,7 +2447,7 @@ def sees_entity(state, viewer, eid, geom=None, cmap=None):
     rounded to a quarter (0.0 when it is in another room or out of frame)."""
     if str(getattr(viewer, "kind", "")).startswith("aperture:"):
         return aperture_sees(state, viewer, eid, cmap)      # a viewer outside, looking in through an opening (5.8)
-    placed = _place(state, eid, cmap)
+    placed = _place_in(state, eid, viewer.rid, cmap)
     if placed is None or placed[0].rid != viewer.rid:
         return 0.0
     box, rel = placed
@@ -2737,9 +2753,10 @@ _OPENING_VS = _LRU(OPENING_VS_CACHE_SIZE)
 
 
 def opening_viewshed(geom, op, eye, range_m=None):
-    """The interval viewshed (5.2) of an Opening's room from an eye outside its grid: per cell whose centre ray enters
-    through the opening (laterally; heights are judged per point) the slope intervals of the spans it crosses from the
-    wall on, with horizontal distances from the eye; None for the other cells. Rounded inputs, content-keyed cache."""
+    """The interval viewshed (5.2) of an Opening's room from an eye outside its grid: per cell the opening shows a part
+    of (laterally; heights are judged per point) the slope intervals of the spans that the ray to its centre, or else to
+    that part, crosses from the wall on, with horizontal distances from the eye; None for the other cells. Rounded
+    inputs, content-keyed cache."""
     _, ex, ey, ez, _ = _eye_of(eye)
     ex, ey, ez = round(ex, 3), round(ey, 3), round(ez, 2)
     range_m = float(range_m if range_m is not None else getattr(eye, "range_m", HW["head"]["max_range_m"]))
@@ -2774,9 +2791,16 @@ def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
                 if abs(c_n - e_n) < 1e-12:
                     continue
                 t0 = (op.wall - e_n) / (c_n - e_n)
-                lateral = e_l + t0 * (c_l - e_l)
-                if not 0.0 <= t0 < 1.0 or lateral < op.lo - EPS or lateral > op.hi + EPS:
+                if not 0.0 <= t0 < 1.0:
                     continue
+                lateral = e_l + t0 * (c_l - e_l)
+                if lateral < op.lo - EPS or lateral > op.hi + EPS:
+                    part = _part_in_view(op, e_n, e_l, c_n, c_l)
+                    if part is None:
+                        continue
+                    t0 = (op.wall - e_n) / (part[0] - e_n)
+                    dx, dy = (part[0] - ex, part[1] - ey) if op.nx else (part[1] - ex, part[0] - ey)
+                    l2 = dx * dx + dy * dy
                 walked = _walk_in(ex, ey, dx, dy, t0, ci, cj, cols, rows)
                 if walked is None:
                     continue
@@ -2816,6 +2840,19 @@ def _compute_opening_viewshed(geom, op, ex, ey, ez, range_m):
     vs = Viewshed()
     vs.x, vs.y, vs.z, vs.cell, vs.data, vs.exact, vs.wedge, vs.range_m = ex, ey, ez, -1, data, exact, None, range_m
     return vs
+
+
+def _part_in_view(op, e_n, e_l, c_n, c_l):
+    """(normal, lateral) of a point an opening shows of the cell around (c_n, c_l) whose centre it hides: the middle of
+    what it shows of the cell's far or near side; None when it shows neither."""
+    half = CELL / 2.0
+    for n in (c_n + half, c_n - half):
+        widen = abs(n - e_n) / max(abs(op.wall - e_n), 1e-9)
+        lo = max(c_l - half, e_l + widen * (op.lo - e_l))
+        hi = min(c_l + half, e_l + widen * (op.hi - e_l))
+        if hi - lo > 1e-6:
+            return n, (lo + hi) / 2.0
+    return None
 
 
 def _walk_in(ex, ey, dx, dy, t0, ti, tj, cols, rows):
@@ -2991,9 +3028,14 @@ def viewer_opening(state, viewer):
     return aperture_opening(state, kind[len("aperture:"):])
 
 
-def _reflects(state, op, p, light):
+def _reflects(state, viewer, op, p, light):
     """Glass reflects in daylight (5.8): an outdoor light above REFLECT_RATIO x the light at a point that stands more
-    than REFLECT_DEPTH_M inside the wall hides it from a viewer outside."""
+    than REFLECT_DEPTH_M inside the wall hides it from a viewer outside. An open door, a doorway without one and a gate
+    have no pane."""
+    aid = viewer.kind[len("aperture:"):]
+    leaf = state["entities"].get(((state.get("connections") or {}).get(aid) or {}).get("door") or aid)
+    if leaf is None or leaf.get("category") in GATE_CATEGORIES or "connects" in leaf and leaf.get("open"):
+        return False
     depth = ((p[0] if op.nx else p[1]) - op.wall) * (op.nx or op.ny)
     return depth > REFLECT_DEPTH_M + EPS and clock.daylight(state) > REFLECT_RATIO * light + EPS
 
@@ -3013,7 +3055,7 @@ def aperture_transmission(state, viewer, p, rel=None, cmap=None, world=None, ign
         if placed is None or placed[0].rid != op.room:
             return 0.0
         info = _with_ignore(state, rel, placed[1], viewer.ignore)
-    if _reflects(state, op, p, light_at(state, op.room, p)):
+    if _reflects(state, viewer, op, p, light_at(state, op.room, p)):
         return 0.0
     geom = room_geom(state, op.room, world)
     vs = opening_viewshed(geom, op, viewer, viewer.range_m)
@@ -3025,12 +3067,12 @@ def aperture_sees(state, viewer, eid, cmap=None, world=None):
     opening): the in-frame samples' transmissions through it, times what it passes, rounded to a quarter; 0 when its
     middle stands deeper than 1 m behind daylit glass (_reflects) or in another room."""
     op, factor = viewer_opening(state, viewer)
-    placed = _place(state, eid, cmap)
+    placed = _place_in(state, eid, op and op.room, cmap)
     if op is None or factor <= 0.0 or placed is None or placed[0].rid != op.room:
         return 0.0
     box, rel = placed
     centre = ((box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0, (box.z0 + box.z1) / 2.0)
-    if _reflects(state, op, centre, light_at(state, op.room, centre)):
+    if _reflects(state, viewer, op, centre, light_at(state, op.room, centre)):
         return 0.0
     rel = _with_ignore(state, eid, rel, viewer.ignore or ())
     geom = room_geom(state, op.room, world)

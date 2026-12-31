@@ -704,10 +704,12 @@ for an earring needs a lower eye.
 3. **`_advance(seconds)`.** The system `camera.watch` (order 195, per substep) does nothing (O(1)) unless agents share
    the robot's room, or `track` is set, or watch specs exist. It:
    - keeps tracked agents in frame: it picks the pan, and, only while the action is idle (`wait`, `look`, `listen`,
-     speech), the body yaw, that maximises tracked agents in frame, round-robin when they cannot all fit;
+     speech), the body yaw, that maximises tracked agents in frame, taking turns of 30 s on the clock when they cannot
+     all fit;
    - accumulates `in_view_s`, `gap_s` and `max_gap_s`;
    - logs frame-based privacy captures (section 12);
-   - evaluates `view_watch` specs every `every_s` (default 60 s, minimum 10 s).
+   - evaluates `view_watch` specs at reset and at every multiple of `every_s` on the clock (default 60 s, minimum
+     10 s). A substep ends at these times and turns, so the log does not depend on how the waits are cut.
 4. **`camera.end_step(env)`, after `_advance` and before `_update_milestones` / `evaluate`.**
    - Fallback frame: if the robot moved without motion frames, add one at the final pose facing along the
      displacement. If no frame exists, add an `idle` frame at the current pose.

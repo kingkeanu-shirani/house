@@ -424,6 +424,10 @@ class WriterLog(Mapping):
         entry = self._placement.get(eid)
         return clone(entry[1]) if entry is not None else None
 
+    def placed_s(self, eid):
+        """The simulated time of the robot's last placement change of eid, or None."""
+        return self._placement.get(eid, (None,))[0]
+
     def soil_by(self, rid):
         """{soil kind: {writer class: amount its writes added to rid on balance (negative: cleaned off)}}."""
         return clone(self._soil.get(rid) or {})
