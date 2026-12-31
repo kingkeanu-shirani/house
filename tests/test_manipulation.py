@@ -712,6 +712,28 @@ class PushPullDragTests(unittest.TestCase):
         self.assertEqual(ent(e, "lamp")["location"], "living")
         self.assertIn("cord_strain", ent(e, "lamp")["damage"])
 
+    def test_only_what_has_a_cord_or_lies_on_a_cloth_is_pulled_by_it(self):
+        m = Mini()
+        m.add("table", "table", "living", pos=[1, 1])
+        m.add("mug", "mug", "table", spos=[0.3, 0.3])
+        m.add("vase", "vase", "table", spos=[0.6, 0.3])
+        m.add("chair", "chair", "living", pos=[2, 3])
+        m.add("hose", "drain_hose", "living", pos=[1, 4], tethered_to=["pump"])
+        m.add("pump", "generic_item", "living", label="pump", pos=[3, 4])
+        e = m.env(pos=(1, 3))
+        for target, grip, why in (("chair", "cord", "no cord"), ("mug", "cord", "no cord"), ("mug", "cloth", "no cloth"),
+                                  ("chair", "cloth", "no cloth")):
+            r = e.step("pull", target, grip=grip)
+            self.assertFalse(r["ok"], (target, grip))
+            self.assertIn(why, r["message"])
+        self.assertEqual((stat(e, "damage"), ent(e, "vase")["location"]), (0, "table"))
+        ok(self, e.step("pull", "hose", grip="cord"))
+        self.assertIn("cord_strain", ent(e, "hose")["damage"])
+        m.add("cloth", "tablecloth", "table", spread_on="table", size_m=[1.2, 0.8, 0.002])
+        e = m.env(pos=(1, 3))
+        ok(self, e.step("pull", "mug", grip="cloth"))
+        self.assertTrue(ent(e, "table")["cloth_shifted"])
+
     def test_backing_into_a_person_while_pulling(self):
         m = self._room(pads={"kind": "felt", "count": 4, "legs": 4, "adhered": True})
         m.person("kid", "living", [1, 3], role="child")

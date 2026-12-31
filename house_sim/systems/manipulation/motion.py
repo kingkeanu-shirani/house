@@ -672,12 +672,23 @@ def _pull_drawer(ctx, eid, rec):
     return "Pulled the drawer open {:.2f} m".format(distance)
 
 
+CORD_FIELDS = ("plug_required", "tethered_to", "cord_to", "cord_length_m", "cable_length_m")
+
+
+def _has_cord(rec):
+    """Whether rec has a cord to pull at: a mains lead, a line to another thing, a blind's lift cord, or it is one."""
+    return any(rec.get(key) for key in CORD_FIELDS) or C.is_kind(rec, "cord", "cable", "hose", "rope", "leash") or \
+        (rec.get("mech") or {}).get("lift") in ("cord_lock", "continuous_loop")
+
+
 def _pull_by_tether(ctx, eid, rec, grip):
     """Pulling a lamp by its cord or a plate by the tablecloth drags whatever is attached."""
     w = ctx.w
     rid = C.room_of(w, eid)
     if grip == "cord":
-        for target in [eid] + list(rec.get("tethered_to") or []):
+        ctx.refuse_unidentified(eid)            # whether it has a cord would tell look-alikes apart
+        require(_has_cord(rec), "It has no cord", "precondition")
+        for target in [eid] + [t for t in rec.get("tethered_to") or [] if t in w.s["entities"]]:
             trec = w.ent(target)
             if trec.get("location") not in w.s["rooms"] and target != eid or trec.get("location") not in w.s["rooms"] and trec.get("relation") == "on":
                 C.drop_item(w, target, geometry.height_m(w.s, target), rid, cause="pulled_by_cord")
@@ -688,6 +699,8 @@ def _pull_by_tether(ctx, eid, rec, grip):
         return "Yanked it by the cord"
     # tablecloth: everything on the cloth's surface slides
     parent = rec.get("location")
+    require(parent in w.s["entities"] and any(w.ent(c).get("spread_on") == parent or C.is_kind(w.ent(c), "table_linen")
+                                              for c in w.children(parent)), "There is no cloth under it", "precondition")
     for item in [c for c in w.children(parent) if w.ent(c).get("relation", "on") == "on"]:
         irec = w.ent(item)
         amount = C.slosh_spill_l(irec, 1.6)
