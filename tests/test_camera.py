@@ -2112,6 +2112,22 @@ class ApertureViewerTests(unittest.TestCase):
         drawn.step("wait", seconds=60)
         self.assertEqual(drawn.world.s["camera_log"]["watch"]["street"]["visible"], [])
 
+    def test_an_open_door_has_no_pane_to_reflect_the_day(self):
+        for leaf, seen in (({"open": True}, True), ({"open": False, "view": {"porosity": 0.9}}, False), (None, True)):
+            cfg = config({"safe": item("lab", size=(0.6, 0.5, 0.8), pos=[5, 3])}, pos=(1, 1), light=False)
+            cfg["rooms"]["hall"].update(outdoor=True, type="front_yard", size_m=[6.0, 6.0])
+            cfg["connections"] = {"c": {"rooms": ["hall", "lab"], "cells": {"lab": [5, 9], "hall": [5, 0]},
+                                        "kind": "doorway"}}
+            if leaf is not None:
+                cfg["entities"]["door_1"] = dict(leaf, type="door", location="lab", connects=["hall", "lab"], pos=[5, 9])
+                cfg["connections"]["c"]["door"] = "door_1"
+            cfg["clock"] = {"start": "2026-06-15T12:00:00"}
+            state = HouseEnv(cfg, seed=0, camera="geometric").world.s
+            for opening in ("c", "door_1") if leaf else ("c",):
+                viewer = sight.aperture_viewer(state, opening)
+                self.assertEqual(sight.sees_entity(state, viewer, "safe") > 0.0, seen, (leaf, opening))
+                self.assertEqual(sight.aperture_transmission(state, viewer, (2.8, 1.8, 0.9), "safe") > 0.0, seen)
+
     def test_the_robot_is_seen_from_outside_only_through_the_window(self):
         env = self.scene(23)
         w = env.world

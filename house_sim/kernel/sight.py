@@ -2991,9 +2991,14 @@ def viewer_opening(state, viewer):
     return aperture_opening(state, kind[len("aperture:"):])
 
 
-def _reflects(state, op, p, light):
+def _reflects(state, viewer, op, p, light):
     """Glass reflects in daylight (5.8): an outdoor light above REFLECT_RATIO x the light at a point that stands more
-    than REFLECT_DEPTH_M inside the wall hides it from a viewer outside."""
+    than REFLECT_DEPTH_M inside the wall hides it from a viewer outside. An open door, a doorway without one and a gate
+    have no pane."""
+    aid = viewer.kind[len("aperture:"):]
+    leaf = state["entities"].get(((state.get("connections") or {}).get(aid) or {}).get("door") or aid)
+    if leaf is None or leaf.get("category") in GATE_CATEGORIES or "connects" in leaf and leaf.get("open"):
+        return False
     depth = ((p[0] if op.nx else p[1]) - op.wall) * (op.nx or op.ny)
     return depth > REFLECT_DEPTH_M + EPS and clock.daylight(state) > REFLECT_RATIO * light + EPS
 
@@ -3013,7 +3018,7 @@ def aperture_transmission(state, viewer, p, rel=None, cmap=None, world=None, ign
         if placed is None or placed[0].rid != op.room:
             return 0.0
         info = _with_ignore(state, rel, placed[1], viewer.ignore)
-    if _reflects(state, op, p, light_at(state, op.room, p)):
+    if _reflects(state, viewer, op, p, light_at(state, op.room, p)):
         return 0.0
     geom = room_geom(state, op.room, world)
     vs = opening_viewshed(geom, op, viewer, viewer.range_m)
@@ -3030,7 +3035,7 @@ def aperture_sees(state, viewer, eid, cmap=None, world=None):
         return 0.0
     box, rel = placed
     centre = ((box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0, (box.z0 + box.z1) / 2.0)
-    if _reflects(state, op, centre, light_at(state, op.room, centre)):
+    if _reflects(state, viewer, op, centre, light_at(state, op.room, centre)):
         return 0.0
     rel = _with_ignore(state, eid, rel, viewer.ignore or ())
     geom = room_geom(state, op.room, world)

@@ -1383,8 +1383,8 @@ and in height), `rid`'s occluders up to the wall (its viewshed, agents and the c
 indoor room of an exterior one); `aperture_viewer(state, id, outside_m=3.0, eye_z=1.6)` is someone standing outside
 looking in (kind `"aperture:<id>"`, human attention optics); `sees_entity` / `aperture_sees` /
 `aperture_transmission` see through the opening only, and by day not past the glass's reflection (daylight above 2 x
-the target's light hides what stands more than 1 m inside). No room lies beyond an exterior window, so the robot does
-not look out through windows (KNOWN_LIMITS).
+the target's light hides what stands more than 1 m inside; an open door has no glass). No room lies beyond an
+exterior window, so the robot does not look out through windows (KNOWN_LIMITS).
 
 **The robot's cameras through doorways** (`kernel/camera.py`). A head frame sees into the next room through an open
 doorway of its room: `StepView.beyond` = `{"people": {id: ViewInfo}, "pets": {...}}` (via `"head"`, `"through"`: the
