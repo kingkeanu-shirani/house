@@ -40,7 +40,11 @@ def validate(config):
         _fail("rooms must be a nonempty object.")
     if not isinstance(entities, dict):
         _fail("entities must be an object.")
-    people, pets = config.get("people", {}) or {}, config.get("pets", {}) or {}
+    for group in ("connections", "people", "pets", "robot", "clock", "utilities", "weather", "household"):
+        given = config.get(group, {})
+        if not isinstance(given, dict) and not (given is None and group in ("connections", "robot")):
+            _fail(group + " must be an object.")
+    people, pets = config.get("people", {}), config.get("pets", {})
     ids = list(rooms) + list(entities) + list(people) + list(pets)
     if len(ids) != len(set(ids)):
         _fail("Room, entity, person and pet IDs must be distinct.")
@@ -52,9 +56,11 @@ def validate(config):
     if config.get("start_room") not in rooms:
         _fail("start_room must refer to a room.")
     connections = config.get("connections")
+    for records in (rooms, entities, people, pets, connections or {}):
+        for key, record in records.items():
+            if not isinstance(record, dict):
+                _fail(key + " must be an object.")
     for rid, room in rooms.items():
-        if not isinstance(room, dict):
-            _fail(rid + " must be an object.")
         exits = room.get("exits", [])
         if not isinstance(exits, list) or not all(isinstance(x, str) for x in exits):
             _fail(rid + ".exits must be a list of room IDs.")
@@ -66,8 +72,8 @@ def validate(config):
             if rid not in rooms[other].get("exits", []):
                 _fail("Connections must be two-way: {}, {}".format(rid, other))
         size = room.get("size_m")
-        if size is not None and (not isinstance(size, list) or len(size) < 2 or not all(isinstance(v, (int, float)) and v > 0 for v in size[:2])):
-            _fail(rid + ".size_m must be positive [width, depth]")
+        if size is not None and (not isinstance(size, list) or len(size) < 2 or not all(isinstance(v, (int, float)) and 0 < v < math.inf for v in size[:2])):
+            _fail(rid + ".size_m must be positive and finite [width, depth]")
     if connections is not None:
         for cid, conn in connections.items():
             pair = conn.get("rooms")
@@ -90,8 +96,6 @@ def validate(config):
         _fail("All rooms must be reachable through the house graph")
     valid_locations = set(rooms) | set(entities) | set(people) | set(pets) | {"robot"}
     for eid, entity in entities.items():
-        if not isinstance(entity, dict):
-            _fail(eid + " must be an object.")
         loc = entity.get("location")
         if not isinstance(loc, str) or loc not in valid_locations:
             _fail("Invalid location for " + eid)
