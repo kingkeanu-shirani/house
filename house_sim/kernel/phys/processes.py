@@ -401,8 +401,10 @@ def roll_begin(w, eid, values):
     rec = state["entities"][eid]
     at = _place(rec)
     downhill = finite((state["entities"].get(rec.get("location")) or {}).get("tilt_dir_deg"))
-    if "d" in values and (values.get("at", at) != at or values.get("dir") != downhill):
+    if values.get("at", at) != at:
         values = {}
+    elif values.get("dir") != downhill:
+        values = {"by": values.get("by")}
     on_floor = rec.get("location") in state["rooms"]
     if on_floor:
         distance = _floor_run(state, eid)[0]

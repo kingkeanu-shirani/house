@@ -814,6 +814,18 @@ class RunawayRollTests(unittest.TestCase):
         self.assertEqual(after({"by": "robot"}, 10.0, full), ("table", 0, 1))
         self.assertEqual(after({}, 10.0, full), ("table", 0, 0))
 
+    def test_who_tilts_a_table_the_other_way_answers_for_what_rolls_on_it(self):
+        """The roll that starts afresh down the new tilt forgot who had tilted the table."""
+        ball = glass("table", relation="on", spos=[0.6, 0.4], shape="sphere", size_m=[0.08, 0.08, 0.08])
+        for first, second, broken in (("robot", "robot", 1), (None, "robot", 1), ("robot", "exogenous", 0)):
+            env = env_of(table_scene(x=dict(ball)), events=[
+                {"at_s": at, "effect": "physics.tilt",
+                 "args": dict({"target": "table", "deg": 1.0, "direction_deg": deg}, **({"by": by} if by else {}))}
+                for at, deg, by in ((1, 0, first), (2, 90, second))])
+            ok(self, env, "wait", seconds=60)
+            self.assertEqual(env.world.s["entities"]["x"]["location"], "kitchen")
+            self.assertEqual(env.world.s["stats"].get("breakages", 0), broken, (first, second))
+
     def test_a_roll_that_starts_again_elsewhere_starts_from_rest(self):
         env = self.env()
         w = env.world
