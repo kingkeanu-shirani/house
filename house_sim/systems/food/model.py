@@ -797,8 +797,8 @@ def destroy_food(w, eid):
 
 
 def clear_used_up(w, args):
-    """A loose food of which a verb left nothing is no thing any more, in the hand or in a vessel (args: what the verb was
-    given; an empty package stays)."""
+    """A loose food of which a verb left nothing is no thing any more, in the hand or in a vessel (args: what the verb
+    was given; an empty package stays)."""
     from ..core import release_from_hands
     entities = w.s["entities"]
     for eid in [v for _, v in sorted(args.items()) if isinstance(v, str) and v in entities]:

@@ -306,7 +306,7 @@ def _step_burner(w, bid, dt):
             lph = GAS_LPH_PER_KW * C.num(b.get("max_w"), 2600.0) / 1000.0 * max(0.3, min(1.0, f))
             liters = lph * dt / 3600.0
             hb["unlit_s"] = C.rnd(C.num(hb.get("unlit_s")) + dt, 2)
-            fresh = C.now(w) - dt - C.num(hb.get("last_unlit_t"), -1e9) <= GAS_CLEARS_S     # else the earlier gas is gone
+            fresh = C.now(w) - dt - C.num(hb.get("last_unlit_t"), -1e9) <= GAS_CLEARS_S   # or the earlier gas is gone
             hb["unlit_l"] = C.rnd((C.num(hb.get("unlit_l")) if fresh else 0.0) + liters, 4)
             hb["last_unlit_t"] = C.now(w)
             C.counter(w, "unlit_gas_l", round(liters, 4))
@@ -556,7 +556,7 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
 
 
 def regime_of(temp, boil, prof, hv):
-    """The boil_state of a vessel's contents by their temperature (short of a rolling boil); boil None = no watery liquid."""
+    """The boil_state of a vessel's contents by their temperature, short of a rolling boil (boil None: not watery)."""
     if boil is not None:
         return "simmering" if temp >= 85.0 else "steaming" if temp >= 70.0 else "warm" if temp >= 45.0 else "cold"
     if prof["oil"]:

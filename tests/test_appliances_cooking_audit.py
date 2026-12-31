@@ -1927,8 +1927,9 @@ class BrokenOvenTests(unittest.TestCase):
         kit = Kit("electric_coil")
         oven = kit.k["oven"]
         rack = next(e for e, r in kit.c["entities"].items() if r.get("ac_kind") == "oven_rack")
-        kit.item("dish", rack, relation="on", **dict(DISH, temperature_c=21.0, conducts_heat=True, liquid="water",
-                                                     inner_size_m=[0.2, 0.17, 0.06], liquid_container=True, liquid_l=0.5))
+        kit.item("dish", rack, relation="on", **dict(
+            DISH, temperature_c=21.0, conducts_heat=True, inner_size_m=[0.2, 0.17, 0.06], liquid_container=True,
+            liquid="water", liquid_l=0.5))
         env = kit.env()
         ok(env, "approach", oven)
         ok(env, "preheat", oven, temp=400)

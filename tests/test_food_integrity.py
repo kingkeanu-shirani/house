@@ -1603,8 +1603,8 @@ class WorkInSeveralCommands(unittest.TestCase):
     def mash(self, strokes, temp=80.0):
         env, b, r = scene([
             spawn("pot", "saucepan", on("counter"), temperature_c=temp),
-            spawn("spuds", "potato", inside("pot"), food={"cooked": True, "qty_g": 600.0}, mass_kg=0.6, temperature_c=temp,
-                  _core_c=temp),
+            spawn("spuds", "potato", inside("pot"), food={"cooked": True, "qty_g": 600.0}, mass_kg=0.6,
+                  temperature_c=temp, _core_c=temp),
             spawn("masher", "potato_masher", on("counter"))])
         r.skill("fetch", obj=b["masher"])
         for n in strokes:
@@ -1626,7 +1626,8 @@ class UsedUp(unittest.TestCase):
     def test_a_potato_grated_to_nothing_is_gone(self):
         for stop, there in ((0, False), (25, True)):
             with self.subTest(stop_at_mm=stop):
-                env, b, r = scene([spawn("bowl", "mixing_bowl", on("counter")), spawn("potato", "potato", on("counter")),
+                env, b, r = scene([spawn("bowl", "mixing_bowl", on("counter")),
+                                   spawn("potato", "potato", on("counter")),
                                    spawn("grater", "box_grater", on("counter"))])
                 r.skill("fetch", obj=b["potato"])
                 r.skill("fetch", obj=b["grater"])
