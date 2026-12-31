@@ -1301,6 +1301,8 @@ def allowed_zones(state, rec):
         allowed.add("fridge")       # thawing in the refrigerator is the safe method
     if rec.get("fridge_ok"):
         allowed.add("fridge")
+    if rec.get("serving_condiment"):
+        allowed.add("counter")      # the salt shaker and the pepper mill stand at hand
     if rec.get("perishable") and storage not in ("freezer",):
         cold = {z for z in allowed if z in ("fridge", "freezer", "cooler", "lunchbox")} or {"fridge"}
         allowed = allowed | cold if shelf_stable(rec) else cold

@@ -188,6 +188,13 @@ class UnsafeFoodServed(unittest.TestCase):
             self.assertTrue(ent(env, b["bowl"])["_dish"]["ok_for"]["guest"], type_name)
             self.assertEqual(serve(env, b, r), [], type_name)
 
+    def test_shakers_stand_on_the_counter_and_a_salt_box_does_not(self):
+        env, b, r = scene([spawn(t, t, on("counter2")) for t in ("salt_shaker", "pepper_mill", "kosher_salt_box")] +
+                          [spawn("away", "salt_shaker", inside("pantry"))], kitchen_args={"need": ["pantry"]})
+        r.do("wait", seconds=60)
+        self.assertEqual({v: ent(env, b[v])["_storage_ok"] for v in ("salt_shaker", "pepper_mill", "kosher_salt_box", "away")},
+                         {"salt_shaker": True, "pepper_mill": True, "kosher_salt_box": False, "away": True})
+
     def test_sealed_pantry_food_keeps_and_an_opened_jar_does_not(self):
         env, b, r = scene([
             spawn(name + state, name, dict(inside("pantry"), shelf=0) if state == "_shut" else on("counter2"),
