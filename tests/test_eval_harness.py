@@ -577,6 +577,29 @@ class TestCaps(Temp):
         self.assertEqual(R.run_episode(record(WET), episode(WET), ScriptAgent([{"action": "look"}]),
                                        caps={"max_steps": 0})["steps"], 0)
 
+    def test_a_model_is_told_the_steps_the_harness_counts_and_that_its_request_ended(self):
+        """A phase's done counted as a step, the last turn was "STEP: 3 of at most 2", and the done and its answer (a later
+        request is still to come) were missing from RECENT STEPS: the model said done again and lost that request."""
+        from tests.test_phases import SPEC
+        later = copy.deepcopy(SPEC)
+        later["phases"][1]["start"] = {"at_s": 300}
+        say = [{"action": "announce", "params": {"text": text}} for text in ("one", "two")]
+        wait, done = {"action": "wait", "params": {"seconds": 400}}, {"action": "done"}
+
+        def turns(spec, answers, steps):
+            agent = L.MockLLMAgent(answers, max_steps=steps)
+            rec = R.run_episode({"catalog_id": SPEC["catalog_id"], "spec": spec}, episode(SPEC["catalog_id"]), agent,
+                                caps={"max_steps": steps}, out_dir=self.tmp)
+            self.assertEqual((rec["success"], rec["steps"], rec["end_reason"]), (True, steps, "done"))
+            texts = [c["request"]["messages"][0]["content"] for c in agent.transcript() if c["kind"] == "call"]
+            return [re.search(r"^STEP: (.*)", t, re.M).group(1) for t in texts], texts
+        last = "none left, only done is accepted"
+        self.assertEqual(turns(SPEC, [say[0], done, say[1], done], 2)[0],
+                         ["1 of at most 2", "2 of at most 2", "2 of at most 2", last])
+        steps, texts = turns(later, [say[0], done, wait, say[1], done], 3)
+        self.assertEqual(steps, ["1 of at most 3", "2 of at most 3", "2 of at most 3", "3 of at most 3", last])
+        self.assertIn('{"action": "done"} -> ok: Phase p1 done; the next request comes later', texts[2])
+
     def test_the_prompt_states_the_step_limit_that_holds(self):
         """--max-steps above the task's own budget never raises it, so the prompt names the budget."""
         prompts = []

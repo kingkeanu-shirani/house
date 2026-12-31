@@ -140,7 +140,8 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   `view` dict, `face` / `look around` (`rows` 2) / `look up|down|left|right` / `peek`, `obs.camera` and `obs.lidar`.
 * **User turn**: instruction (the observation's `instruction` when it has one -- the current request of a
   multi-phase episode -- else the episode's), step number (`of at most N` when `--max-steps` is set: N is the limit that
-  holds, the lower of the cap and the task's own budget), the memory note, the last `history` (8) steps as
+  holds, the lower of the cap and the task's own budget; after the last one: only `done` is accepted; a `done` that ends
+  a phase is no step), the memory note, the last `history` (8) commands as
   `command -> ok|refused[category]: message`, and the compacted observation: empty fields and
   unremarkable defaults (clean, looks dry, room temperature) dropped, lists capped at `max_list` (25), at most
   `max_entities` (80) entities, every handle verbatim, at most `max_obs_chars` (16000) characters. What happens when

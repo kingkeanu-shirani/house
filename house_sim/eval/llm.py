@@ -1115,7 +1115,8 @@ class LLMAgent(Agent):
         if isinstance(current, str) and current.strip():
             self.instruction = current
         lines = ["INSTRUCTION: " + str(self.instruction or "(none)")]
-        lines.append("STEP: {}{}".format(self.step, " of at most {}".format(self.max_steps) if self.max_steps else ""))
+        lines.append("STEP: none left, only done is accepted" if self.max_steps and self.step > self.max_steps else
+                     "STEP: {}{}".format(self.step, " of at most {}".format(self.max_steps) if self.max_steps else ""))
         lines.append("MEMORY NOTE: " + (self.memory or "(empty)"))
         recent = self.history[-self.history_n:] if self.history_n > 0 else []
         if recent:
@@ -1138,13 +1139,14 @@ class LLMAgent(Agent):
 
     # ----- acting ----------------------------------------------------------------------------------------------
     def act(self, observation, last_result):
+        if ((self._pending or {}).get("command") or {}).get("action") != DONE:      # a done that ended a phase was no step
+            self.step += 1
         if self._pending is not None:
             entry = dict(self._pending)
             entry["result"] = {k: (last_result or {}).get(k) for k in ("ok", "message", "category")}
             self.history.append(entry)
             del self.history[:-max(self.history_n, 1) * 4]
             self._pending = None
-        self.step += 1
         body = self.provider.build(self.system_text, self.render_turn(observation))
         response = self._request(body)
         command, note, raw, problem = self.provider.parse(response)
@@ -1162,8 +1164,7 @@ class LLMAgent(Agent):
             self._usage["invalid"] += 1
             self._pending = {"step": self.step, "command": None, "problem": problem}
             return {"action": None, "_invalid": problem, "_raw": _short(raw, 500)}
-        if command.get("action") != DONE:
-            self._pending = {"step": self.step, "command": copy.deepcopy(command)}
+        self._pending = {"step": self.step, "command": copy.deepcopy(command)}
         return command
 
     def _request(self, body):
