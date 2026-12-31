@@ -64,7 +64,7 @@
    {
     "field": "dye_damage",
     "op": "gte",
-    "value": 0.1
+    "value": 0.06
    }
   ],
   "melted": [

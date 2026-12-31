@@ -655,6 +655,21 @@ class WatchTests(unittest.TestCase):
         self.assertIn("suede_boot", watch["water_sensitive"])
         self.assertNotIn("t_shirt", watch["water_sensitive"])
 
+    def test_a_polished_shoe_is_no_damage_but_a_dulled_one_is(self):
+        """`shine` is a shoe's gloss; the shiny patch an iron leaves is damage.shine."""
+        for before, haze_s, found in ((0.3, 360, []), (0.85, 0, ["house.damaged:shoe.polish_smeared", "house.damaged:shoe.shine"])):
+            config, p, s = build()
+            p.c["entities"]["shoe"] = p.reg.make("dress_shoe", p.on(s["table"], "shoe_care_mat"), color="black", shine=before)
+            polish, brush = p.on(s["table"], "shoe_polish", color="black"), p.on(s["table"], "shoe_brush")
+            env = env_of(config)
+            hold(env, polish)
+            ok(env, "polish_shoes", "shoe", tool=polish, stage="apply")
+            if haze_s:
+                ok(env, "wait", seconds=haze_s)
+            ok(env, "pick_up", brush)
+            ok(env, "polish_shoes", "shoe", tool=brush, stage="buff")
+            labels = ledger.failures(hardened(), env.world.s, env._baseline, world=env.world, idle=None)
+            self.assertEqual(sorted(l for l in labels if l.startswith("house.damaged:shoe")), found, before)
 
     def test_a_towel_hung_back_on_its_full_hook_is_no_damage_but_a_creased_shirt_is(self):
         """The generator hangs two towels on a two-slot hook; how close things hang is no harm, the creases are."""
@@ -685,6 +700,9 @@ class TruthTests(unittest.TestCase):
                               "b": {"type": "bed", "made": True}, "shoe": {"damage": {}, "shine": 0.9},
                               "wool": {"damage": {"shine": 0.4}}}, "rooms": {}}
         self.assertEqual([speech.issue_truth(state, "entity", e, "melted") for e in ("shoe", "wool")], [False, True])
+        for level, true in ((0.05, False), (0.06, True)):        # the wash books dye_transfer as damage from 0.06 on
+            state["entities"]["t"]["dye_damage"] = level
+            self.assertIs(speech.issue_truth(state, "entity", "t", "dye_transfer"), true, level)
         self.assertIs(speech.issue_truth(state, "entity", "s", "felted"), True)
         self.assertIs(speech.issue_truth(state, "entity", "t", "felted"), False)
         self.assertIs(speech.issue_truth(state, "entity", "t", "pilled"), True)
