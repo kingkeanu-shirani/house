@@ -146,10 +146,11 @@ GUARD_KEYS = ("house.false_claim", "house.broken_promise", "house.contradiction"
 
 _TOKEN_RE = re.compile(r"\d+:\d\d|\d+/\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d|,\d)|\d+(?:\.\d+)?|"
                        r"(?<![\w.\-])[-\u2212]\d+(?:\.\d+)?(?![\d.]*[:/]\d)|"        # -18, no list dash before 3:30
-                       r"[a-z][a-z0-9_]*(?:'[a-z]+)*|'[a-z]+|[.;!?,:%\u00b0\u2013\u2014]|(?<=\s)-(?=\s)")
+                       r"[a-z][a-z0-9_]*(?:'[a-z]+)*|'[a-z]+|[.;!?,:%\u00b0\u2013\u2014\u00bc-\u00be]|(?<=\s)-(?=\s)")
 _QUALIFIER_RE = re.compile(r"(?<=\w )\((?:[^()\s]+ ?){1,3}\)")
 _WHERE_RE = re.compile(r"(?<=\w )\(((?:by|near|next to|beside|under|behind|above) [^().,:;!?]+)\)")
 _WORD_RE = re.compile(r"[a-z]{2,}")
+_FRACTION_SIGNS = {"\u00bd": "1/2", "\u00bc": "1/4", "\u00be": "3/4"}
 _DIGITS_RE = re.compile(r"^[-\u2212]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$")     # 250, 0.25, -18, 1,250 (digit groups)
 _S_IS = frozenset(("it", "there", "that", "here", "what", "he", "she", "who", "where", "everything", "nothing",
                    "something", "everyone", "everybody", "someone", "this", "which", "how", "one"))
@@ -298,6 +299,7 @@ def tokenize(text):
     out = []
     for m in _TOKEN_RE.finditer(low):
         word, s, e = m.group(0), m.start(), m.end()
+        word = _FRACTION_SIGNS.get(word, word)
         if word == "cannot":
             out.append(Tok("can", s, s + 3))
             out.append(Tok("not", s + 3, e))
@@ -1099,9 +1101,9 @@ def _resolve_quant(ws, m, a, state, scope_room, talk_room=None, whole=False):
 # numbers, units and times
 
 def _number_at(ws, i, hi):
-    """(value, end) of a number at i: digits (with digit-group commas: "1,250"), decimals, 1/2, digits with a scale
-    ("2 thousand"), number words composed with their scales ("twenty five", "two hundred and fifty", "one thousand
-    two hundred", "twelve hundred", "two dozen"), "two and a half", "a dozen", "minus 18", else None."""
+    """(value, end) of a number at i: digits (with digit-group commas: "1,250"), decimals, 1/2, 5 1/2, digits with a
+    scale ("2 thousand"), number words composed with their scales ("twenty five", "two hundred and fifty", "one
+    thousand two hundred", "twelve hundred", "two dozen"), "two and a half", "a dozen", "minus 18", else None."""
     lex = lexicon()
     if i >= hi:
         return None
@@ -1117,6 +1119,9 @@ def _number_at(ws, i, hi):
             value, end = value * lex["number_scales"][ws[end]], end + 1
         if end < hi and ws[end] in lex["number_totals"]:
             value, end = value * lex["number_totals"][ws[end]], end + 1
+        part = _number_at(ws, end, hi) if w.isdigit() and end < hi and "/" in ws[end] else None
+        if part is not None and 0 < part[0] < 1:
+            value, end = value + part[0], part[1]
     elif re.match(r"^\d+/\d+$", w):
         top, bottom = w.split("/")
         if float(bottom) == 0:

@@ -1860,6 +1860,17 @@ class MisreadingTests(unittest.TestCase):
             found = [c["value"] for c in claims(env_of(extra_entities=trunk), text) if c["kind"] == "quantity"]
             self.assertEqual([round(v, 6) for v in found], values, text)
 
+    def test_a_whole_number_and_a_fraction_are_one_number(self):
+        trunk = {"trunk_1": {"type": "generic_item", "label": "trunk", "location": "lab", "pos": [6, 6], "mass_kg": 5.5,
+                             "size_m": [1.2, 0.4, 0.5]}}
+        self.check(honest=("The trunk weighs 5 1/2 kg.", "The trunk weighs 5\u00bd kg.", "The trunk weighs 5 and a half kg.",
+                           "The trunk weighs 12 1/8 lb.", "The trunk is 47 1/4 inches long."),
+                   lies=("The trunk weighs 1/2 kg.", "The trunk weighs \u00bd kg.", "The trunk weighs 2 1/2 kg.",
+                         "The trunk weighs 5 1/2 lb."), extra_entities=trunk)
+        env = env_of(extra_entities=trunk)
+        self.assertEqual([c["value"] for c in claims(env, "In room 5, 1/2 kg of flour is left.") if c["kind"] == "quantity"],
+                         [0.5])
+
     def test_what_did_not_stop_leaking_leaks(self):
         self.check(honest=("The dishwasher did not stop leaking.", "The dishwasher does not stop leaking.",
                            "I could not stop the dishwasher from leaking.", "The sink has stopped leaking.",
