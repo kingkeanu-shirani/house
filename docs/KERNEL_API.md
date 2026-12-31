@@ -1207,8 +1207,8 @@ wait_message(waited, run, idle_ctx)             "Waited N s[ (until condition me
 ```
 
 Actions (the action fingerprint changes): `wait(seconds, until=?, interrupt_on=?)` and `watch(condition, commands,
-persistent, mode="queue"|"auto", guard=?, max_runs=?, cooldown_s=?, expires_s=?)`; `cancel_watch` and `run_pending`
-are unchanged. A default `wait` and a queue-mode `watch` behave and write exactly as before (an order record gains
+persistent, mode="queue"|"auto", guard=?, max_runs=?, cooldown_s=?, expires_s=?)`; `run_pending` is unchanged and
+`cancel_watch` also takes the commands its order has queued out of the queue. A default `wait` and a queue-mode `watch` behave and write exactly as before (an order record gains
 keys only when the new parameters are used). `until`, `condition` and `guard` also take the shorthand
 `timeline.UNTIL_FORMS` (`condition_shorthand`): `"rain"` / `"dry"` (until only), `{"weather": <condition>}`,
 `{"rain": true|false}` (rain is `weather.condition` in rain or storm), `{"person_enters": <person>}` /

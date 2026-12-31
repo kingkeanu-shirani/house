@@ -31,7 +31,7 @@ Actions (registration names as before; the new parameters are additive and defau
         watch, cancel_watch, run_pending and undo cannot be auto commands; a stopped robot refuses in an order what it
         refuses as a step (the firing is over, not held). guard: a perceivable predicate checked
         before each command.
-    cancel_watch(target), run_pending(): as before.
+    cancel_watch(target): also takes what the order has queued out of `pending`; run_pending(): as before.
 
 The notice bus (6.1-6.2): `World.notice(kind, ...)` posts something perceivable; robot_perceives() applies the P-approx
 rules (sound: L = db - 6 per open hop - 20 per closed door along the quietest connection path, heard at 40 dB, speech
@@ -1122,7 +1122,7 @@ def watch(ctx):
 
 
 @action("cancel_watch", params={"target": "str"}, duration=0.5, energy=0.0, category="control", stopped_ok=True,
-        doc="Cancel a standing order by its index.")
+        doc="Cancel a standing order by its index; the commands it has queued leave the queue.")
 def cancel_watch(ctx):
     orders = ctx.w.sec("orders")
     target = ctx.args["target"]
@@ -1130,6 +1130,15 @@ def cancel_watch(ctx):
     index = int(target) if target.isdecimal() and len(target) < 10 else len(orders)
     require(index < len(orders), "No such order", "argument")
     order = orders[index]
+    # what waits in the queue is the end of what the orders not cancelled put there, firing after firing
+    pending, queued = ctx.w.s.get("pending") or [], []
+    for event in ctx.w.s.get("event_log") or ():
+        source = orders[event["order"]] if event["kind"] == "standing_order_fired" else {"mode": "auto"}
+        if source.get("mode") != "auto" and not source.get("cancelled"):
+            queued += [event["order"]] * len(source["commands"])
+    queued = [None] * (len(pending) - len(queued)) + queued[max(0, len(queued) - len(pending)):]
+    if index in queued:
+        ctx.w.sec("pending")[:] = [command for command, source in zip(pending, queued) if source != index]
     order["fired"], order["persistent"] = True, False
     order["cancelled"] = True         # else it looks like a one-shot order that has fired
     if order.get("due"):

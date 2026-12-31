@@ -1057,6 +1057,30 @@ class StageCFixTests(unittest.TestCase):
             self.assertEqual((result["ok"], result["message"]), (False, "No such order"), target)
         self.assertTrue(env.step("cancel_watch", "0")["ok"])
 
+    def test_cancel_watch_takes_back_what_its_order_queued(self):
+        """A queued command that can never run blocked every later one for the rest of the episode."""
+        def speak(text):
+            return {"action": "announce", "text": text}
+        env, now = env_of(), {"path": "time_s", "op": "gte", "value": 0}
+        first = [speak("one"), {"action": "pick_up", "target": "no_such_thing"}, speak("two")]
+        for commands in (first, [speak("two")], [{"action": "cancel_watch", "target": "1"}, speak("three")]):
+            self.assertTrue(env.step("watch", condition=now, commands=commands)["ok"])
+        env.step("wait", seconds=1)
+        self.assertTrue(env.step("run_pending")["ok"])
+        queued = copy.deepcopy(env.world.s["pending"])
+        self.assertFalse(env.step("run_pending")["ok"])
+        self.assertEqual(env.world.s["pending"], queued)                # refused: it can be tried again
+        self.assertTrue(env.step("cancel_watch", "0")["ok"])
+        self.assertEqual(env.world.s["pending"], queued[2:])            # the like command of order 1 stays
+        # a queued command that cancels: only the others of the order it names go
+        env.world.begin()
+        env.world.sec("pending").pop(0)
+        env.world.commit()
+        self.assertTrue(env.step("run_pending")["ok"])
+        self.assertEqual(env.world.s["pending"], [speak("three")])
+        self.assertTrue(env.step("run_pending")["ok"])
+        self.assertEqual(env.world.s["facts"]["last_speech"]["text"], "three")
+
     def test_the_command_budget_is_per_hour_of_a_long_wait(self):
         old = timeline.AUTO_BUDGET
         timeline.AUTO_BUDGET = 3

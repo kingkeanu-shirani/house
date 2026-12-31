@@ -974,6 +974,8 @@ class HouseEnv:
             kwargs = queued
         # the robot window (WP2): the action, its hooks and its own settle; the step's bookkeeping stays the robot's
         w._writer, w._wcause = ("robot", action if isinstance(action, str) else "?"), None
+        if scheduled:
+            w.sec("pending").pop(0)     # it leaves the queue as it runs; a refusal puts it back (rollback)
         w.set_scalar("steps", state["steps"] + 1)
         camera_mod.begin_step(w)        # this step's frames and seen events start empty (no-op in room mode)
         self._advance_mode = "covered"  # the action pays for its own seconds at settlement
@@ -981,7 +983,7 @@ class HouseEnv:
         spec = ACTIONS.get(action) if worded else None
         ok, category, message, seconds = False, "", "", 1.0
         undo_record = None
-        ctx, popped = None, False
+        ctx = None
         logged_target = target          # the action trail's target: the true id once realistic handles are resolved
         # a command refused for its form -- an unknown action or arguments the action does not take (ActionSpec.
         # validate) -- never reached the action: the verifier does not count such a wrong-plan step as evidence
@@ -1047,9 +1049,6 @@ class HouseEnv:
             result = body.motion_result(ctx, result)
             body.unrecorded_motion(ctx)     # a domain verb that moved the robot without ctx.motion still walked
             camera_mod.note_action(ctx)     # motion frames of any action that moved the robot (geometric mode)
-            if scheduled:
-                w.sec("pending").pop(0)
-                popped = True
             if self.realism is not None:
                 # realistic perception: the computed parts of a step's duration (a duration function, time a handler
                 # added) last whole seconds, so no hidden quantity behind them (mass, liters, identity) can be read off
@@ -1103,8 +1102,6 @@ class HouseEnv:
             if ctx is not None and w._power_down_step == state["steps"]:
                 # the robot powered down partway (a nested leaf ran the pack flat, then the next one was refused):
                 # a consequence, not a refusal -- what happened is committed (decision; TIER1_INTEGRATION 1.9)
-                if scheduled and not popped and state.get("pending"):
-                    w.sec("pending").pop(0)     # the queued command ran (partly): it is not run again
                 settle.settle(self, "action", ctx)
                 ok, category = True, ""
                 # the nested leaves' time (realistic perception: whole seconds, as computed durations are)
