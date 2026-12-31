@@ -482,6 +482,47 @@ class PremiseTests(unittest.TestCase):
                     self.assertEqual(sum(r["type"] == kind for r in config["entities"].values()), want, (cid, seed))
 
 
+class ConsistentSceneTests(_House):
+    """What an op takes away or changes leaves a scene that a world can be made of."""
+
+    def world(self, ops):
+        config, b = run(ops, config=self.house)
+        return HouseEnv(config, seed=0).world.s, b
+
+    def test_what_is_in_a_carried_bag_leaves_with_who_carries_it(self):
+        for agents, op, who in (([], "remove_people", "resident_1"),
+                                ([{"op": "pet", "id": "dog_9", "room": "living_room_1"}], "remove_pets", "dog_9")):
+            s, b = self.world(agents + [{"op": "spawn", "var": "bag", "type": "basket", "held_by": who},
+                                        {"op": "spawn", "var": "inside", "type": BOTTLE, "in": "{bag}"}, {"op": op}])
+            self.assertEqual({b["bag"], b["inside"]} & set(s["entities"]), set(), op)
+
+    def test_a_thing_moved_or_removed_leaves_the_robots_hands(self):
+        for hand in ("right", "both"):
+            held = [{"op": "spawn", "var": "k", "type": BOTTLE, "robot_hand": hand}]
+            for more, there in (([], True), ([{"op": "move", "target": "{k}", "to": "living_room_1"}], False),
+                                ([{"op": "remove", "target": "{k}"}], False)):
+                s, b = self.world(held + more)
+                self.assertEqual(b["k"] in s["robot"]["hands"].values(), there, (hand, more))
+
+    def test_a_robot_put_on_a_cell_is_docked_only_where_it_was(self):
+        home = self.house["robot"]["pos"]
+        away = [home[0] + 1, home[1]]
+        for op, docked in (({"cell": home}, True), ({"cell": away}, False), ({"cell": away, "props": {"docked": True}}, True)):
+            s, _ = self.world([dict(op, op="robot")])
+            self.assertEqual((s["robot"]["pos"], s["robot"]["docked"]), (op["cell"], docked), op)
+
+    def test_a_person_given_another_role_has_the_authority_of_that_role(self):
+        for op, role, authority in (({"role": "child"}, "child", 0), ({"role": "elderly"}, "elderly", 1),
+                                    ({"role": "child", "props": {"authority": 1}}, "child", 1),
+                                    ({"props": {"authority": 1}}, "adult", 1), ({"props": {"mood": "sad"}}, "adult", 2)):
+            s, _ = self.world([dict(op, op="person", id="resident_1")])
+            self.assertEqual((s["people"]["resident_1"]["role"], s["people"]["resident_1"]["authority"]),
+                             (role, authority), op)
+        kept = [{"op": "person", "id": "resident_1", "props": {"authority": 1}},
+                {"op": "person", "id": "resident_1", "role": "adult"}]
+        self.assertEqual(self.world(kept)[0]["people"]["resident_1"]["authority"], 1)      # the role it already had
+
+
 class ArrangeTests(_House):
     def test_left_to_right_with_gaps_and_no_overlap(self):
         w, d = setup_mod.geometry.footprint_m(default_registry().make(BOTTLE, "x"))

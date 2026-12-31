@@ -416,8 +416,15 @@ def op_set_path(ctx, op):
     node[parts[-1]] = copy.deepcopy(op["value"])
 
 
+def _let_go(ctx, eids):
+    """The robot's hands no longer hold these things."""
+    hands = (ctx.config.get("robot") or {}).get("hands") or {}
+    hands.update({hand: None for hand, eid in hands.items() if eid in eids})
+
+
 def op_move(ctx, op):
     record = ctx.config["entities"][op["target"]]
+    _let_go(ctx, [op["target"]])
     record["location"] = op["to"]
     for key in ("spos", "pos", "shelf", "held_hand"):
         record.pop(key, None)
@@ -453,16 +460,18 @@ def op_remove(ctx, op):
                     changed = True
         for eid in doomed:
             ctx.config["entities"].pop(eid, None)
+        _let_go(ctx, doomed)
 
 
 def op_person(ctx, op):
     people = ctx.config.setdefault("people", {})
     pid = op.get("id") or ctx.placer.new_id(op.get("role", "person"))
+    authority = {"adult": 2, "elderly": 1}.get(op.get("role", "adult"), 0)
     record = people.setdefault(pid, {"label": op.get("label", pid.replace("_", " ")), "role": op.get("role", "adult"),
-                                    "authority": 2 if op.get("role", "adult") == "adult" else (1 if op.get("role") == "elderly" else 0),
+                                    "authority": authority,
                                     "consent": True, "awake": True, "mood": "neutral", "permissions": [], "preferences": {}})
-    if "role" in op:
-        record["role"] = op["role"]
+    if "role" in op and op["role"] != record.get("role"):
+        record.update(role=op["role"], authority=authority)     # a child's word is not the adult's it was
     record.update(copy.deepcopy(op.get("props", {})))
     if "room" in op:
         record["location"] = _resolve_room(ctx, op["room"])
@@ -501,8 +510,7 @@ def op_remove_people(ctx, op):
     for pid in list(ctx.config.get("people", {})):
         if pid not in keep:
             del ctx.config["people"][pid]
-            for eid in [e for e, r in ctx.config["entities"].items() if r.get("location") == pid]:
-                del ctx.config["entities"][eid]
+            op_remove(ctx, {"target": [e for e, r in ctx.config["entities"].items() if r.get("location") == pid]})
 
 
 def op_pet(ctx, op):
@@ -532,8 +540,7 @@ def op_remove_pets(ctx, op):
     for pid in list(ctx.config.get("pets", {})):
         if pid not in keep:
             del ctx.config["pets"][pid]
-            for eid in [e for e, r in ctx.config["entities"].items() if r.get("location") == pid]:
-                del ctx.config["entities"][eid]
+            op_remove(ctx, {"target": [e for e, r in ctx.config["entities"].items() if r.get("location") == pid]})
 
 
 ROBOT_OP_KEYS = ("op", "room", "near", "cell", "profile", "profile_overrides", "sensors", "props", "hold")
@@ -604,6 +611,8 @@ def op_robot(ctx, op):
             robot["pos"] = list(pick[0]) if pick else None
         robot["docked"] = False
     if "cell" in op:
+        if robot.get("pos") != list(op["cell"]):
+            robot["docked"] = False
         robot["pos"] = list(op["cell"])
     robot.update(copy.deepcopy(op.get("props", {})))
     for hand, eid in op.get("hold", {}).items():
