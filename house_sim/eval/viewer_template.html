@@ -410,7 +410,8 @@ details summary { cursor: pointer; color: var(--muted); }
       pts.push(center(id));
     }
     flush();
-    if (R[cur]) { var fr = anyFrame(S.f), rp = fr.rp || [0, 0]; s.push('<circle class="map-robot" cx="' + (R[cur].x + Math.min(R[cur].w, (rp[0] + 0.5) * 0.5)) + '" cy="' + (R[cur].y + Math.min(R[cur].h, (rp[1] + 0.5) * 0.5)) + '" r=".3"/>'); }
+    var rp = (anyFrame(S.f) || {}).rp;      // none on a perceived page while the robot has lost its pose
+    if (R[cur] && rp) { s.push('<circle class="map-robot" cx="' + (R[cur].x + Math.min(R[cur].w, (rp[0] + 0.5) * 0.5)) + '" cy="' + (R[cur].y + Math.min(R[cur].h, (rp[1] + 0.5) * 0.5)) + '" r=".3"/>'); }
     s.push("</svg>");
     $("minimap").innerHTML = s.join("");
   }
@@ -430,10 +431,10 @@ details summary { cursor: pointer; color: var(--muted); }
     var rid = pf.r, rs = (pf.R || {})[rid] || {}, ents = rs.e || {}, items = [];
     Object.keys(ents).sort().forEach(function (key) { var e = ents[key]; if (e.pos && e._k) items.push({key: key, x: e.pos[0], y: e.pos[1], w: e._w || 1, d: e._d || 1, k: e._k, label: e.label, open: e.open, on: e.on === true || e.lit === true, broken: e.broken || e.shattered, kids: 0}); });
     items.forEach(function (it) { Object.keys(ents).forEach(function (k) { if (ents[k].location === it.key) it.kids++; }); });
-    var held = (pf.h || []).map(function (h) { return (ents[h] && ents[h].label ? ents[h].label + " " : "") + h; });
+    var held = (pf.h || []).map(function (h) { return (ents[h] && ents[h].label ? ents[h].label + " " : "") + h; }), rp = pf.rp || [];
     return {mode: "perceived", room: rid, ents: ents, items: items, conns: rs.c || [], people: rs.p || {}, pets: rs.a || {},
             hazards: rs.z || [], wet: [], blocked: rs.b || [], dark: !!pf.dark, light: rs.lt, channels: pf.ch || {},
-            robot: {x: pf.rp[0], y: pf.rp[1], posture: pf.po, held: held, battery: pf.bat, extra: pf}};
+            robot: {x: rp[0], y: rp[1], posture: pf.po, held: held, battery: pf.bat, extra: pf}};
   }
   function sideOfCell(x, y, C, R) { if (x <= 0) return "L"; if (x >= C - 1) return "R"; if (y <= 0) return "T"; return "B"; }
   function wallSide(it, C, R) {
@@ -515,7 +516,7 @@ details summary { cursor: pointer; color: var(--muted); }
       s.push(t + esc(label) + "</text>");
     });
     var trail = [];
-    for (var i = S.f; i >= 0; i--) { var fr = S.view === "oracle" ? O[i] : P[i]; if (!fr || fr.na || fr.r !== sc.room) break; trail.unshift(fr.rp); }
+    for (var i = S.f; i >= 0; i--) { var fr = S.view === "oracle" ? O[i] : P[i]; if (!fr || fr.na || fr.r !== sc.room) break; if (fr.rp) trail.unshift(fr.rp); }
     if (trail.length > 1) s.push('<polyline class="trail" points="' + trail.map(function (p) { return (p[0] + 0.5) + "," + (p[1] + 0.5); }).join(" ") + '"/>');
     Object.keys(sc.people).sort().forEach(function (pid) {
       var p = sc.people[pid], pos = p.pos || (p.x !== undefined ? [p.x, p.y] : null); if (!pos) return;
@@ -530,6 +531,7 @@ details summary { cursor: pointer; color: var(--muted); }
       s.push('<text class="agent-t" x="' + (pos[0] + 0.5) + '" y="' + (pos[1] + 0.61) + '" text-anchor="middle">' + esc(String(name).charAt(0).toUpperCase()) + "</text>");
     });
     var rb = sc.robot, small = /crouch|kneel|sit|lying/.test(String(rb.posture || "")), rr = small ? 0.28 : 0.36;
+    if (rb.x === undefined) cam = null;
     if (cam) {
       // geometric camera: this step's frame headings (dashed), the head's field of view now and the body's facing
       var cx = rb.x + 0.5, cy = rb.y + 0.5, half = (cam.hf || 69) / 2, reach = 6;
@@ -542,8 +544,8 @@ details summary { cursor: pointer; color: var(--muted); }
       (cam.fy || []).forEach(function (yaw) { if (Math.abs(((yaw - (cam.hy || 0)) % 360 + 540) % 360 - 180) > 0.5) s.push(wedge(yaw, "fov past")); });
       if (cam.hy !== undefined) s.push(wedge(cam.hy, "fov"));
     }
-    s.push('<circle class="robot' + (rb.extra && rb.extra.pw === "off" ? " off" : "") + '" data-robot="1" cx="' + (rb.x + 0.5) + '" cy="' + (rb.y + 0.5) + '" r="' + rr + '"/>');
-    s.push('<text class="robot-t" x="' + (rb.x + 0.5) + '" y="' + (rb.y + 0.63) + '" text-anchor="middle">R</text>');
+    if (rb.x !== undefined) s.push('<circle class="robot' + (rb.extra && rb.extra.pw === "off" ? " off" : "") + '" data-robot="1" cx="' + (rb.x + 0.5) + '" cy="' + (rb.y + 0.5) + '" r="' + rr + '"/>' +
+      '<text class="robot-t" x="' + (rb.x + 0.5) + '" y="' + (rb.y + 0.63) + '" text-anchor="middle">R</text>');
     if (cam && cam.fd !== undefined) {
       var fa = cam.fd * Math.PI / 180;
       s.push('<line class="facing" x1="' + (rb.x + 0.5 + rr * Math.cos(fa)).toFixed(3) + '" y1="' + (rb.y + 0.5 + rr * Math.sin(fa)).toFixed(3) +
@@ -723,7 +725,7 @@ details summary { cursor: pointer; color: var(--muted); }
     if (!a || !b) return out;
     if (a.na || b.na) { out.push(["perceived view", "", "unavailable"]); return out; }
     if (a.r !== b.r) out.push(["room", roomLabel(a.r), roomLabel(b.r)]);
-    if (String(a.rp) !== String(b.rp)) out.push(["robot cell", String(a.rp), String(b.rp)]);
+    if (String(a.rp) !== String(b.rp)) out.push(["robot cell", String(a.rp || "unknown"), String(b.rp || "unknown")]);
     if (a.po !== b.po) out.push(["posture", a.po, b.po]);
     if (String(a.h) !== String(b.h)) out.push(["holding", (a.h || []).join(", ") || "nothing", (b.h || []).join(", ") || "nothing"]);
     if (!!a.dark !== !!b.dark) out.push(["dark", String(!!a.dark), String(!!b.dark)]);
@@ -777,7 +779,7 @@ details summary { cursor: pointer; color: var(--muted); }
     } else {
       $("roomView").innerHTML = roomSvg(sc);
       $("roomDesc").textContent = describeScene(sc);
-      var rb = sc.robot, parts = ["Robot at cell (" + rb.x + ", " + rb.y + ")", rb.posture || "standing", "holding: " + (rb.held.join(", ") || "nothing")];
+      var rb = sc.robot, parts = [rb.x === undefined ? "Robot position unknown" : "Robot at cell (" + rb.x + ", " + rb.y + ")", rb.posture || "standing", "holding: " + (rb.held.join(", ") || "nothing")];
       if (rb.battery !== undefined) parts.push("battery " + rb.battery + "%");
       if (sc.light !== undefined) parts.push("light " + sc.light);
       var rcam = (rb.extra || {}).cam;

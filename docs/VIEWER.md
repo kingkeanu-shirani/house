@@ -233,7 +233,8 @@ soil, `we` wetness, `tc` temperature (0.5 C), `ma`, `co`, `xf` extra fields, `ch
 pets (`l`, `x`, `y`, `po`, `ac`, `mo`, ...),
 `z` hazards `[x, y, kind, source]`, `wc` wet cells, `c` connections `{id, to, k, x, y, dr?, op?, lk?}`, `lt` light.
 
-Perceived frame: `r`, `rp`, `po`, `bat`, `h` held handles, `dark`, `so`, `pw` / `bs` / `ft` (from realistic
+Perceived frame: `r`, `rp` (absent while the robot has lost its pose: the page then draws no robot and says "position
+unknown"), `po`, `bat`, `h` held handles, `dark`, `so`, `pw` / `bs` / `ft` (from realistic
 `obs.robot`: `power_state` when not "on", `battery_state` when not "ok", the fault kinds `faults` lists), `cam`
 (geometric camera only: `fd`, `hy`, `fc`, `cv` from `obs.camera`), `ch` channels (sounds, smells, messages,
 last_answer, pending, weather_now, illuminance_lux; truncated JSON), and `R` {room: {e: {handle: observation

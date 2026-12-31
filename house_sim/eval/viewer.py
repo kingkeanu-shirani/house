@@ -1369,10 +1369,12 @@ def perceived_frame(obs, rooms, prev=None, mask=None):
         value = obs.get(key)
         if value not in (None, "", [], {}):
             channels[key] = _short(_weather_words(value) if key == "weather_now" else value, CHANNEL_CHARS)
-    pos = robot.get("pos") or [0, 0]
-    frame = {"r": rid, "rp": [int(_float(pos[0])), int(_float(pos[1]))], "po": robot.get("posture", "standing"),
+    frame = {"r": rid, "po": robot.get("posture", "standing"),
              "bat": _num(_float(obs.get("battery", robot.get("battery", 100.0))), 1),
              "h": list(obs.get("holding") or []), "dark": bool(obs.get("dark")), "R": all_rooms, "ch": channels}
+    pos = robot.get("pos")
+    if pos:                             # None while the robot has lost its pose: no "rp", the page draws no robot
+        frame["rp"] = [int(_float(pos[0])), int(_float(pos[1]))]
     if robot.get("standing_on"):
         frame["so"] = robot["standing_on"]
     frame.update(perceived_body(obs))

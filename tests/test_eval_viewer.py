@@ -231,6 +231,21 @@ class ViewerTests(unittest.TestCase):
         self.assertFalse(found[0] & small_ids, sorted(found[0] & small_ids)[:10])
         self.assertFalse(found[1] & small_ids, sorted(found[1] & small_ids)[:10])
 
+    def test_a_robot_that_lost_its_pose_has_no_position_in_its_own_view(self):
+        from house_sim.kernel import body_faults
+        env = HouseEnv(generate_house(seed=5), dict(EXPLORE_TASK), 5, perception="realistic")
+        rooms, frames, cells = set(env.world.s["rooms"]), viewer._DeltaStream(), []
+        for change in (None, lambda w: body_faults.add_fault(w, "localization_lost"),
+                       lambda w: body_faults.clear_fault(w, body_faults.fault_id("localization_lost"), "relocalized")):
+            if change:
+                change(env.world)
+            obs = env.observe()
+            cells.append(obs["robot"]["pos"])
+            frames.add(viewer.perceived_frame(obs, rooms))
+        true = list(env.world.s["robot"]["pos"])
+        self.assertEqual(cells, [true, None, true])
+        self.assertEqual([frame.get("rp") for frame in viewer.decode_deltas(frames.items)], cells)
+
     def test_test_split_refusal(self):
         # an episode record from the test split is refused before its command log is even read
         run = self.tmp / "results" / "run_test"
