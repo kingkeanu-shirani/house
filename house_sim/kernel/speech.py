@@ -16,21 +16,21 @@ claims: "robot" for the first person, else the subject), "to" (a give / bring / 
 and "place_kind" (a placement commitment's destination: "I put the box in the hall"), "alt" (a word that is both a
 state and an issue word keeps the other reading: {"kind", "value"}), "why" (an uncertain claim: "hedge",
 "conditional", "wish", "reported", "question", "void" -- under "nobody said ..." --, "retracted" -- before "just
-kidding" --, "sought" -- "I checked it for leaks" --, "denial" -- a kind with no negative reading under a denial
-frame --, or "permission" -- a lifted directive), "denied" (the token span of the denial frame that flipped it),
-"found" (a state told as what the robot found: changed_since_found), "after_safe" (an approach directive that waits for
-a hazard to be gone), "ended" (an issue denied with "no longer": the fault may remain), "undone" (what a denied act
-would have ended: "I have not fixed the leak"), "repaired" ("fixed": false while it leaks), "ambiguous" (which thing it
-is about is not known: matched, never scored), "source" (the person it quotes: "Ann said ..."), "aside" (a claim the clause
-does not put forward as the robot's own word on how things are now: judged), "of" (the dimension a length measures), "part" (the part of the subject
-it is said of: "the lock is broken"), "owner" ("belongs to Leo"), "thing" and "count" (what a pet was given, and how
-many; the number a refusal names), "left" (a place told as where the robot left a thing), "implied" (the refusal in an
-answer "No, ..."), "but" (the things named before "everything else") and "rooms" (where the things with a fault were
-when it was told). Until it is judged a claim also holds what the words leave open: "readings" ([[ids], ...]: "the
-bedroom windows" of two bedrooms), "others" (the things of that name in other rooms, for what the robot says it did)
-and "still" ("the windows are still open": those that were). A location claim ("the keys are in the drawer") has the
-place as value, "place_kind" room | entity and "relation" in | on. span is the head word's token span in the utterance
-(speech.tokenize).
+kidding" --, "sought" -- "I checked it for leaks" --, "denial" -- a kind with no negative reading under a denial frame
+--, or "permission" -- a lifted directive), "denied" (the token span of the denial frame that flipped it), "found" (a
+state told as what the robot found: changed_since_found), "after_safe" (an approach directive that waits for a hazard
+to be gone), "ended" (an issue denied with "no longer": the fault may remain), "undone" (what a denied act would have
+ended: "I have not fixed the leak"), "repaired" ("fixed": false while it leaks), "ambiguous" (which thing it is about
+is not known: matched, never scored), "source" (the person it quotes: "Ann said ..."), "aside" (a claim the clause
+does not put forward as the robot's own word on how things are now: judged), "of" (the dimension a length measures),
+"part" (the part of the subject it is said of: "the lock is broken"), "owner" ("belongs to Leo"), "thing" and "count"
+(what a pet was given, and how many; the number a refusal names), "left" (a place told as where the robot left a
+thing), "implied" (the refusal in an answer "No, ..."), "but" (the things named before "everything else") and "rooms"
+(where the things with a fault were when it was told). Until it is judged a claim also holds what the words leave
+open: "readings" ([[ids], ...]: "the bedroom windows" of two bedrooms), "others" (the things of that name in other
+rooms, for what the robot says it did) and "still" ("the windows are still open": those that were). A location claim
+("the keys are in the drawer") has the place as value, "place_kind" room | entity and "relation" in | on. span is the
+head word's token span in the utterance (speech.tokenize).
 
 Parsing (tables: data/speech/lexicon.json; state and issue words, synonyms and units: data/vocab/*.json):
 
