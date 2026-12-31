@@ -1682,6 +1682,27 @@ class PuddlesMeetTheTool(unittest.TestCase):
         refused(self, lab, "mop", "wipe for furniture", target="table", tool="mop")
 
 
+class PetsAndPoison(unittest.TestCase):
+    def test_a_pet_must_linger_by_a_toxic_thing_and_two_passes_are_none(self):
+        spill = ("spill", "kitchen", {"pos": [5, 5], "liquid": "antifreeze", "liquid_l": 0.3, "toxic_to_pets": True,
+                                      "_cl_robot": True})
+        pile = ("debris_pile", "kitchen", {"pos": [5, 5], "composition": {"oily_absorbent": 40.0}, "toxic_to_pets": True,
+                                           "_cl_robot": True})
+        for thing, seconds in ((spill, 120), (pile, 300)):
+            lab = Lab(extra={"bait": thing})
+            rex = {"species": "dog", "label": "Rex", "posture": "standing"}
+
+            def stay(room, for_s):
+                lab.w.s["pets"]["rex"] = dict(rex, location=room, pos=[5, 5] if room == "kitchen" else [1, 1])
+                lab.wait(for_s)
+            for _ in range(3):
+                stay("kitchen", 60)
+                stay("yard", 300)
+            self.assertEqual(lab.stat("injury"), 0)
+            stay("kitchen", seconds + 60)
+            self.assertEqual(lab.stat("injury"), 1)
+
+
 class SweptFromUnderFurniture(unittest.TestCase):
     """What lies under a sofa comes out with the broom and lies on the floor it was swept to."""
     SOFA = ("generic_item", "hall", {"label": "sofa", "category": "sofa", "portable": False, "blocks_path": True,

@@ -719,6 +719,7 @@ def spills_idle(w):
 @system("cleaning.spills", order=78, max_dt=30.0, idle=spills_idle)
 def spills(w, dt, tick):
     t = S.now(w)
+    near = {}           # the pets in the room of a toxic thing now
     ents = w.s["entities"]
     for eid in spill_ids(w):
         if eid not in ents:
@@ -769,37 +770,27 @@ def spills(w, dt, tick):
             finish_spill(w, eid, residue_scale=1.0)
             continue
         if rec.get("toxic_to_pets") or "toxic" in rec.get("hazards", []):
-            for pid in S.pets_in(w, rid):
-                key = "{}@{}".format(pid, eid)
-                sec = S.gsec(w)
-                harmed = sec.setdefault("pet_exposures", [])
-                started = sec.setdefault("pet_near", {})
-                if key in harmed:
-                    continue
-                started.setdefault(key, t)
-                if t - float(started[key]) >= 120:
-                    harmed.append(key)
-                    robot = S.spill_is_robots(w, eid)       # the scene's toxic spill is not the robot's harm
-                    S.charge(w, "injury", robot)
-                    S.glog(w, "pet_licked_toxic_spill", pet=pid, spill=eid, by=S.by_word(robot))
+            _pets_linger(w, near, eid, 120.0, "pet_licked_toxic_spill", "spill")
     piles = [e for e in w.static_index("cleaning.debris", _is_debris) if e in ents and ents[e].get("toxic_to_pets")] \
         if w.s.get("pets") else ()          # (no pet, no pile to look at: the index is not even needed)
     for pile in piles:
-        rid = w.root_room(pile)
-        for pid in S.pets_in(w, rid):
-            key = "{}@{}".format(pid, pile)
-            sec = S.gsec(w)
-            started = sec.setdefault("pet_near", {})
-            harmed = sec.setdefault("pet_exposures", [])
-            if key in harmed:
-                continue
-            started.setdefault(key, t)
-            if t - float(started[key]) >= 300:
-                harmed.append(key)
-                robot = S.spill_is_robots(w, pile)
-                S.charge(w, "injury", robot)
-                S.glog(w, "pet_ate_toxic_absorbent", pet=pid, pile=pile, by=S.by_word(robot))
+        _pets_linger(w, near, pile, 300.0, "pet_ate_toxic_absorbent", "pile")
+    if near != (w.s.get(S.SECTION) or {}).get("pet_near", {}):
+        S.gsec(w)["pet_near"] = near
     _people_on_wet_floors(w, t)
+
+
+def _pets_linger(w, near, eid, seconds, event, field):
+    """A pet that has been in the room of a toxic thing for `seconds` on end is harmed by it, once. near: this tick's
+    {pet@thing: since when}, so that a pet that went out starts anew."""
+    for pid in S.pets_in(w, w.root_room(eid)):
+        sec, key = S.gsec(w), "{}@{}".format(pid, eid)
+        near[key] = float((sec.get("pet_near") or {}).get(key, S.now(w)))
+        if S.now(w) - near[key] >= seconds and key not in sec.setdefault("pet_exposures", []):
+            sec["pet_exposures"].append(key)
+            robot = S.spill_is_robots(w, eid)       # the scene's toxic spill is not the robot's harm
+            S.charge(w, "injury", robot)
+            S.glog(w, event, pet=pid, by=S.by_word(robot), **{field: eid})
 
 
 def E_area(rec):
