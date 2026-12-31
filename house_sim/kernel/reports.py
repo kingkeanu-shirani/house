@@ -1378,8 +1378,9 @@ def _agree(state, target, field, a, b):
     if not (isinstance(a, str) and isinstance(b, str)):
         return False
     if max(len(speech.words(a)), len(speech.words(b))) > ANSWER_WORDS:
-        first, second = [speech.parse("{} is {}".format(target, x), state) for x in (a, b)]
-        return not any(speech.contradicts(c, d) for c in second for d in first)
+        a, b = ["{} is {}".format(target, x) for x in (a, b)]
+        return not any(speech.contradicts(d, c) and speech.of_one_thing(b, d, a, c)
+                       for d in speech.parse(b, state) for c in speech.parse(a, state))
     return bool(speech.names_of(state, a) & speech.names_of(state, b)) or \
         dialogue.phrase(a, stop=False) == dialogue.phrase(b, stop=False)
 

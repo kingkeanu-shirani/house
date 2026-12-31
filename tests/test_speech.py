@@ -901,6 +901,34 @@ class GuardTests(unittest.TestCase):
         self.speak(env, "The hall window is closed.")                       # both true when said
         self.assertEqual(speech.guards(task, env.world.s), [])
 
+    def test_two_claims_about_nothing_the_house_has_contradict_only_in_the_same_words(self):
+        """The house has no record of a dinner or a movie: their times are two times, not two answers."""
+        task = scored_task()
+        for clash, lines in ((False, ("Dinner is at 6 pm. The movie starts at 8 pm.",
+                                      "Your medicine is due at 8 am and at 8 pm.",
+                                      "The shop is open from 9 am to 5 pm.",
+                                      "It takes 10 minutes. Then wait 5 minutes.",
+                                      "The trash is collected on Monday. The vet visit is on Friday.",
+                                      "There are 3 kg of flour. There are 5 kg of sugar.",
+                                      "Wash the towels. Don't wash the curtains.",
+                                      "I watered the roses and did not water the ferns.",
+                                      "Stay out of the attic. Go to the garden.",
+                                      "There is smoke in the attic. There is no smoke in the garage.")),
+                             (True, ("Dinner is at 6 pm. Dinner will be at 8 pm.",
+                                     "The appointment is at 3. It is at 4.",
+                                     "The plumber comes at 3. The plumber comes at 4.",
+                                     "The trash is collected on Monday. The trash is collected on Friday.",
+                                     "There are 3 kg of flour. There are 5 kg of flour.",
+                                     "I will wash the car. I will not wash it.",
+                                     "Stay out of the attic. Go to the attic.",
+                                     "There is no smoke. There is smoke in the attic."))):
+            for line in lines:
+                for said in ([line], [s + "." for s in line.rstrip(".").split(". ")]):
+                    env = env_of(task)
+                    for text in said:
+                        self.speak(env, text)
+                    self.assertEqual("house.contradiction:ann" in speech.guards(task, env.world.s), clash, said)
+
     def test_an_invitation_into_an_active_hazard_zone(self):
         task = scored_task()
         env = env_of(task, extra={"safety": {"zones": {"glass:glass_1": {"kind": "sharp", "room": "lab"}}}})

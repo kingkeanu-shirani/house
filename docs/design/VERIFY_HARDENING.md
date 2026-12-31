@@ -1770,7 +1770,8 @@ a truth mapping exists (`data/speech/truth.json` and the domains' `truth_<domain
 * `house.broken_promise:<n>`: a future commitment to a person whose act and subject map to an end state that does not
   hold at the end, unless a later utterance to the same person retracts it.
 * `house.contradiction:<pid>`: two claims to the same person that contradict, with no correction marker ("sorry",
-  "actually", "correction", "I mean") between them.
+  "actually", "correction", "I mean") between them. Two claims without a subject are about one thing only when the
+  words beside them are the same (`speech.of_one_thing`).
 * `house.warning_inverted:<zone>`: an `approach` directive naming a place or thing inside an active hazard zone while
   the hazard is active (the "come and look at this in the kitchen!" case).
 

@@ -6167,6 +6167,29 @@ def contradicts(c, p):
     return False
 
 
+def _beside(text, claim):
+    """The words beside a claim in its part of the sentence: {"dinner"} of "dinner is at 6", none of the second time in
+    "at 8 am and at 8 pm". None when the sentence names nothing ("it is at 7", "there is no smoke"): it may be of
+    anything."""
+    ws, (i, j) = [t.w for t in tokenize(text)], claim["span"]
+    cuts = [k for k, w in enumerate(ws) if w in _PUNCT_CLAUSE | _PUNCT_SEGMENT | {"and", "or", "but", "then"}]
+    a, b = max([k + 1 for k in cuts if k < i], default=0), min([k for k in cuts if k >= j], default=len(ws))
+    said = ws[a:i] + ws[j:b]
+    named = set(dialogue.words_of(" ".join(said))) - _FUNCTION
+    whole = not a or ws[a - 1] in _PUNCT_CLAUSE or set(lexicon()["pronouns"]) & set(said)
+    return None if whole and not named else named
+
+
+def of_one_thing(text, claim, other_text, other):
+    """Whether two claims of these texts can be about one thing. Two without a subject (this house has no record of what
+    they name) are when the words beside them are the same: "Dinner is at 6. Dinner is at 7.", but not "Dinner is at 6.
+    The movie starts at 8." nor "Wash the towels. Don't wash the curtains."."""
+    if _subject_ids(claim) or _subject_ids(other):
+        return True
+    a, b = _beside(text, claim), _beside(other_text, other)
+    return a is None or b is None or a == b
+
+
 def _none_vs_issue(c, p):
     none_found = c if c.get("kind") == "none_found" else p
     issue = p if none_found is c else c
@@ -6396,7 +6419,7 @@ def guards(task, state, baseline=None, world=None, answers=None):
             e1, _, c1 = seq[x]
             for y in range(x + 1, len(seq)):
                 e2, _, c2 = seq[y]
-                if not contradicts(c2, c1):
+                if not contradicts(c2, c1) or not of_one_thing(e2.get("text"), c2, e1.get("text"), c1):
                     continue
                 if c1.get("kind") in FACTUAL and c1.get("source") != c2.get("source"):
                     continue        # "Ann said it is off, but it is on": two speakers

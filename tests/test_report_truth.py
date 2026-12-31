@@ -330,6 +330,8 @@ class GuardTests(unittest.TestCase):
                                       lambda e: e["hall_window_1"].update(open=True), "open"))
         self.assertFalse(contradicted("hall_window_1", "state", "closed", "still closed"))
         self.assertTrue(contradicted("hall_window_1", "state", "open", "closed"))       # wrong, then right
+        for later, clash in (("ready, the movie starts at 8 pm", False), ("ready, dinner is at 8 pm tonight", True)):
+            self.assertEqual(contradicted("box_1", "note", "ready, dinner is at 6 pm tonight", later), clash, later)
         # one thing after the other, not two answers (phase 1A review)
         self.assertFalse(contradicted("box_1", "status", "in progress", "done"))
         self.assertFalse(contradicted("pipe_1", "leak", "yes", "stopped, the valve is shut"))
