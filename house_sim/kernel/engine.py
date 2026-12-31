@@ -1926,8 +1926,10 @@ class HouseEnv:
             return head in fp.sections or (head == "rooms" and fp.any_entity)
         if hasattr(fp, "meets"):
             # WP3's field-level footprint (monitor.Footprint.meets: conservative, None = a creation or destruction)
-            record = self.world.s["entities"].get(rid) or self.world.gone_record(rid)
-            return bool(fp.meets(rid, None if field == EXISTS else field, record))
+            # as it is and as the episode found it: a broken glass has left its category
+            records = [r for r in (self.world.s["entities"].get(rid) or self.world.gone_record(rid),
+                                   self._baseline["entities"].get(rid)) if r]
+            return any(fp.meets(rid, None if field == EXISTS else field, r) for r in records or [None])
         if rid in direct:
             fields = direct[rid]
             if fields is None or field in fields or field == EXISTS:

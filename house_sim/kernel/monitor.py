@@ -1442,20 +1442,19 @@ class _Sampler(object):
         return self._view
 
     def _types_changed(self, types):
-        entities = self.state["entities"]
-        baseline = (getattr(self.env, "_baseline", None) or {}).get("entities", {})
+        entities, before = self.state["entities"], self.env.world.journal_before
         for key, value in types:
             hit = self._type_hit.get((key, value))
             if hit is None:
                 hit = False
                 for eid in self.changed_ids:
-                    record = entities.get(eid) or baseline.get(eid) or {}
-                    if (key == "type" and (record.get("type") == value or value in record.get("is_a", ()))) or \
-                            (key == "category" and record.get("category") == value):
-                        hit = True
-                        break
-                    if eid not in entities and eid not in baseline:
-                        hit = True          # created and destroyed within the step: unknown type, be safe
+                    # as it is and as the step found it: a broken glass has left its category (what it was only in
+                    # between, inside one step, is missed)
+                    records = [r for r in (entities.get(eid), before("entities", eid)) if isinstance(r, dict)]
+                    if not records or any(
+                            key == "type" and (r.get("type") == value or value in r.get("is_a", ())) or
+                            key == "category" and r.get("category") == value for r in records):
+                        hit = True          # (no record: made and destroyed within the step, of whatever type)
                         break
                 self._type_hit[(key, value)] = hit
             if hit:
