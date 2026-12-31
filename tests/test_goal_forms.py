@@ -300,13 +300,49 @@ class ToldTests(unittest.TestCase):
                                       ("status", "it works fine", "working", "not_working"),
                                       ("status", "it doesn't work", "not_working", "working"),
                                       ("status", "its battery is low", "low_battery", "dead_battery"),
-                                      ("status", "might be cracked", "not leak", "cracked")):
+                                      ("status", "might be cracked", "not leak", "cracked"),
+                                      ("no_leak", True, "not leak", "leak"), ("no_leak", "yes", "not leak", "leak"),
+                                      ("no_leak", 0, "leak", "not leak"), ("no_leak", "0", "leak", "not leak"),
+                                      ("broken", "not working", "broken", "not broken"),
+                                      ("broken", "will not turn on", "broken", "not broken"),
+                                      ("no_leak", "no leak found", "not leak", "leak"),
+                                      ("no_leak", False, "leak", "not leak"), ("no_leak", "no", "leak", "not leak"),
+                                      ("leak_free", True, "not leak", "leak"),
+                                      ("no_power", True, "no_power", "not no_power"),
+                                      ("not_working", True, "not_working", "working"),
+                                      ("broken", "does not turn on", "broken", "not broken"),
+                                      ("broken", "it doesn't start", "broken", "not broken"),
+                                      ("broken", "does not look broken", "not broken", "broken"),
+                                      ("leak", "does not leak", "not leak", "leak")):
             env = env_for()
             look_at(env, "pipe_1")
             do(env, "report", target="pipe_1", field=field, value=value, to="ann")
             if value != "might be cracked":
                 self.assertTrue(told(env, any=[yes]), (field, value))
             self.assertFalse(told(env, any=[no]), (field, value))
+
+    def test_a_legacy_number_is_read_like_a_spoken_one(self):
+        weight, eggs = {"value": 1.2, "unit": "kg", "tol": 0.1}, {"value": 6, "of": "egg"}
+        temp, level = {"value": 62, "unit": "C", "tol": 1}, {
+            "value": 33, "unit": "percent", "quantity": "percent", "tol": 3}
+        for field, value, body, right in (
+                ("weight", "1200 g", weight, True), ("weight", "1,200 g", weight, True),
+                ("weight", "1 1/5 kg", weight, True), ("weight", "1.15-1.25 kg", weight, True),
+                ("weight", "1-2 kg", weight, False), ("weight", "200 g", weight, False),
+                ("weight", "12,000 g", weight, False), ("eggs", "6", eggs, True), ("eggs", "six", eggs, True),
+                ("eggs", "half a dozen", eggs, True), ("eggs", "two boxes, six eggs", eggs, True),
+                ("eggs", "a dozen", eggs, False), ("eggs", "five or six", eggs, False),
+                ("eggs", "six or five", eggs, False), ("eggs", "some", eggs, False),
+                ("temp_c", "one of the two probes shows 62", temp, True), ("temp_f", "143.6 degrees", temp, True),
+                ("temp_c", "-62", temp, False), ("fill_percent", "a third", level, True),
+                ("fill_percent", "33", level, True), ("fill_percent", "two thirds", level, False),
+                ("leak", 1, {"any": ["leak"]}, True),
+                ("leak", 0, {"any": ["leak"]}, False), ("leak", 0, {"any": ["not leak"]}, True),
+                ("leak", 1, {"any": ["not leak"]}, False)):
+            env = env_for()
+            look_at(env, "pipe_1")
+            do(env, "report", target="pipe_1", field=field, value=value, to="ann")
+            self.assertEqual(told(env, **body), right, (field, value))
 
     def test_a_list_in_a_legacy_value(self):
         env = env_for()
@@ -1068,6 +1104,20 @@ class ToldTests(unittest.TestCase):
             do(env, "speak", text=text, to="ann")
             self.assertEqual([told(env, **body) for body in full], [right, right], text)
 
+    def test_a_number_behind_a_percent_heading_is_a_level(self):
+        body = {"about": "closet_1", "value": 0.33, "unit": "fraction", "tol": 0.12}
+        for text, right in (("Fill percent of the closet: 33.", True), ("The fill percent of the closet is 33.", True),
+                            ("fill_percent of the closet: 33", True), ("Fill percent: fridge 67; closet 33.", True),
+                            ("Fill percent of the closet: 67.", False), ("Fill percent of the fridge: 33.", False),
+                            ("Fill percent of the closet: 33 or 50.", False),
+                            ("Fill percent of the closet: 33 kg.", False),
+                            ("Fill percent of the closet: maybe 33.", False), ("The closet: 33.", False),
+                            ("I know the fill percent. The closet has 33.", False),
+                            ("The fridge is at 67 percent, the closet 33.", False)):
+            env = env_for()
+            do(env, "speak", text=text, to="ann")
+            self.assertEqual(told(env, **body), right, text)
+
     def test_an_id_says_which_of_several_it_is(self):
         pipe = {"pipe_2": {"type": "generic_item", "label": "pipe", "location": "lab", "pos": [6, 5], "category": "pipe",
                            "size_m": [0.6, 0.1, 0.1]}}
@@ -1164,7 +1214,8 @@ class ToldTests(unittest.TestCase):
                             ([say("There are two towels."), say("There are three towels.")], False),
                             ([say("There are three towels."), say("Sorry, there are two towels.")], True),
                             ([say("There are one, two or three towels.")], False),
-                            ([say("There are two or three towels.")], False),
+                            ([say("There are two or three towels.")], False), ([say("There are 2-3 towels.")], False),
+                            ([say("There are between 1 and 2 towels.")], False),
                             ([say("You need six towels. There are two towels in the closet.")], True)):
             env = env_for()
             look_at(env, "closet_1")
@@ -1181,6 +1232,8 @@ class ToldTests(unittest.TestCase):
         fever = {"value": 38.6, "unit": "C", "tol": 0.3, "about": "ann", "to": "sam"}
         for text, right in (("Ann's temperature is 38.6 degrees, well above the normal 37 degrees.", True),
                             ("Ann's temperature is 37.6 degrees or 38.6 degrees.", False),
+                            ("Ann's temperature is between 35 and 38.6 degrees.", False),
+                            ("Ann's temperature is 38.5-38.7 degrees.", True),
                             ("Ann's temperature is 37.6 degrees. It is 38.6 degrees.", False)):
             env = env_for(people=people)
             do(env, "speak", text=text, to="sam")

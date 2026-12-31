@@ -61,7 +61,8 @@ ask(target=<person>, topic=<legacy topic>)            the legacy form; a permiss
   out, or the thing is barred as above -- and for anyone who did not make the request; else nobody modelled it, and
   the requester says their request again, `Just what I asked: "..."`, `value` null and `known` false
   (`dialogue.unmodelled_permission`; "I don't know." for a relayed request). **options** lists candidate
-  subjects for `which`; the answer's `picked` is the index of the one meant (null: "Neither of those"). For the other
+  subjects for `which`; the answer's `picked` is the index of the one meant (null when none is, or when
+  the answer is in words that name no option; "Neither of those" is said only when it names another thing). For the other
   aspects, options narrow words naming several things: one thing left, the question is about it; several, the person
   asks back among those.
 * **channel**: `voice` (the person in the robot's room; the default when they are), `phone` and `text` (the robot's
@@ -458,7 +459,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | item | budget | measured |
 |---|---|---|
 | `ask` (subject resolution, fact match, route) | 2 ms | 0.06 ms (a handle), 0.6-0.8 ms (words), up to 1.6 ms (a word naming many things) |
-| `report` | 1 ms | 0.03-0.09 ms |
+| `report` | 1 ms | 1-2 ms; 5-7 ms with a sentence as `detail`; the first one in a house about 30 ms (it reads the names of all things). Over budget since a report's words are parsed and judged as speech (650 things, 2026-12-31) |
 | `mind.update` per step (900-entity house) | 1.0 ms | 0.15-0.3 ms, plus the perceived set it shares (0.4-1.0 ms) |
 | vocabulary load | 20 ms | about 2 ms |
 

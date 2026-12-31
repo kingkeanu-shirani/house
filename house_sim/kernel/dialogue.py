@@ -1947,8 +1947,10 @@ def _answer_from_facts(ctx, pid, subject, aspect, detail, options, record, key, 
     if options:
         picked = _pick_option(env, state, options, value)
         result["picked"] = picked
-        if picked is None:
-            result["said"] = "Neither of those. " + said
+        target = value.get("id") if isinstance(value, dict) else value
+        if picked is None and isinstance(target, str) and any(
+                target in (state.get(table) or {}) for table in ("entities", "rooms", "people", "pets")):
+            result["said"] = "Neither of those. " + said            # (of words nobody can tell that)
             record["said"] = result["said"]
     return result
 

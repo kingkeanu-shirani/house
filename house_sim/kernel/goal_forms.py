@@ -91,8 +91,6 @@ _NUMBERED = re.compile(r"\b(?:(?:of|on|at|in|for|from) )?(?:the )?[a-z]+ \d+\b")
 # a question, or what is none: taken whole, so that a long sentence is read once and not again from its every letter
 _QUESTION = re.compile(r"([^.!?\n]*(?:\?|\byes\s*(?:or|/)\s*no\b))|[^.!?\n]+")
 _LEVEL = re.compile(r"\b(\d+) thousandth")
-_CHOICE = re.compile(r"\d[^,.;]{0,12}\bor\b\s*\d")         # "37 or 38", "37 C or 38 C"
-_NUMBER = re.compile(r"(-?\d+(?:\.\d+)?)\s*(%|[a-z\u00b0]+)?", re.I)
 # an adult's arm (0.72 m, people/common.py ARM_REACH_M) plus a seated or standing lean (0.3 to 0.4 m past the arm,
 # Duncan 1990's functional reach), from the middle of the person's 0.5 m cell to the nearest edge of the thing
 REACH_M = 1.2
@@ -454,7 +452,7 @@ def _field_says(field, value, wanted):
     issue ("leak": true, "needs_water": "no", "pests": "none")."""
     if isinstance(value, list):
         value = ". ".join(map(str, value))
-    if isinstance(value, bool):
+    if value in (0, 1):                 # also true and false
         sign = 1 if value else -1
     elif isinstance(value, str) and value.strip():
         said = says(value)
@@ -466,7 +464,15 @@ def _field_says(field, value, wanted):
         sign = -1 if denies else 1
     else:
         return False
-    return any(_meanings(sign, word) & wanted.meanings for tokens, _ in _clauses(field) for _, _, word in _runs(tokens))
+    for tokens, _ in _clauses(field):
+        for i, j, word in _runs(tokens):
+            own = sign
+            if {"no", "not", "without"} & set(tokens[:i]) or speech.free_at(tokens, i, j) is not None:
+                # a yes to "no_leak" is no leak, and so is "no leak found"; a bare no is a leak
+                own = 1 if value == 0 or str(value).strip().lower() in ("no", "false", "0") else -1
+            if _meanings(own, word) & wanted.meanings:
+                return True
+    return False
 
 
 def _as_one(rec):
@@ -570,15 +576,39 @@ class _Wanted(object):
         if _number(value):
             n, unit = value, unit or want["unit"]
         else:                       # a text: the number with its unit or what was counted behind it, else the first
-            found = _NUMBER.findall(value) if isinstance(value, str) else []
-            if not found:
-                return None
-            units = [reports.unit_of(u, want["quantity"])[1] if u else None for _, u in found]
-            k = next((k for k, (_, u) in enumerate(found) if units[k] or u and dialogue.phrase(u) == self.of), 0)
-            if len(found) > 1 and _CHOICE.search(value):
-                return False
-            n, unit = float(found[k][0]), units[k] or unit or want["unit"]
-        return self._near(reports.convert(n, unit, want["quantity"]) if unit else n)
+            found = self._numbers_of(value) if isinstance(value, str) else []
+            if not found or None in found:
+                return False if found else None
+            _, n, own = max(found, key=lambda f: f[0])          # (the first of the best)
+            unit = own or unit or want["unit"]
+        return all(self._near(reports.convert(x, unit, want["quantity"]) if unit else x) for x in _list(n))
+
+    def _numbers_of(self, value):
+        """[(rank, numbers, unit or None)] in the text of a legacy value, as the speech parser reads them ("1,200 g",
+        "half a dozen"): rank 2 with a unit of what is wanted or what is counted behind it, 0 for a bare word ("one of
+        the two shows 62"), else 1. A range has two numbers; None among them stands for a choice ("38 or 37")."""
+        toks, quantity = speech.tokenize(value), self.number["quantity"]
+        ws, out, i, last = [t.w for t in toks], [], 0, 0
+        while i < len(ws):
+            num = speech._number_at(ws, i, len(ws))
+            if num is None:
+                i += 1
+                continue
+            low, num = speech._range_at(value, toks, i, num, len(ws))
+            got = speech._quantity_at(ws, num, len(ws))
+            n, unit, end = (got[0], got[2], got[3]) if got and got[1] == quantity else (num[0], None, num[1])
+            if unit and ws[end - 1] in ("degrees", "degree", "zero"):
+                unit = None                         # in the unit of the field
+            elif not unit and end < len(ws):
+                unit = reports.unit_of(ws[end], quantity)[1]
+            if not unit and quantity == "percent" and 0 < n < 1 and "." not in ws[i]:
+                unit = "fraction"                   # "a third full"
+            if last and ws[i - 1] == "or" and not {",", ".", ";"} & set(ws[last:i]):
+                out.append(None)
+            rank = 2 if unit or end < len(ws) and dialogue.phrase(ws[end]) == self.of else int(ws[i][-1].isdigit())
+            out.append((rank, [n] if low is None else [low, n], unit))
+            i = last = end
+        return out
 
     def in_claim(self, claim):
         """Whether one spoken claim (kernel/speech.py) says it, whatever it is about (a number: None when the claim
@@ -588,7 +618,8 @@ class _Wanted(object):
             return None
         if self.number is not None:
             same = kind == "quantity" and sign > 0 and claim.get("quantity") == self.number["quantity"] and \
-                (self.number["quantity"] == "count" or self._same_of(claim.get("of")))
+                (self.number["quantity"] == "count" or self._same_of(claim.get("of"))) and \
+                ("low" not in claim or self._near(value) and self._near(claim["low"]))      # "2-3 kg" is no number
             return self._near(value) if same else None
         if claim.get("tense") == "future":
             return False
@@ -759,20 +790,23 @@ def _beside(tokens, start, end):
 
 
 def _level_words(text):
-    """A text with every level in it in whole thousandths: "a third full", "33 %", "1/3", "0.33 full"."""
+    """A text with every level in it in whole thousandths: "a third full", "33 %", "1/3", "0.33 full", and "33" behind
+    a heading that gives the unit ("fill percent of the closet: 33")."""
     text = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", str(text).lower())
     toks, out, at, i = speech.tokenize(text), [], 0, 0
-    words = [t.w for t in toks]
+    words, headed = [t.w for t in toks], False
     while i < len(toks):
+        headed = words[i] not in (".", "?", "!") and (headed or words[i].endswith(("percent", "percentage", "%")))
         part = speech.lexicon()["fractions"].at(words, i, len(words))           # "two thirds" before "two"
         value, end = (part[1], part[0]) if part else speech._number_at(words, i, len(words)) or (None, i + 1)
         percent = value is not None and words[end:end + 1] in (["%"], ["percent"])
         # a bare share is a level ("the bin is about 0.67"), one of a unit is not ("0.5 l")
-        if percent or value is not None and 0 < value < 1 and (
+        if percent or value is not None and (headed or 0 < value < 1) and (
                 words[end:end + 1] in ([], ["full"], ["of"]) or not words[end].isalpha()):
-            out += [text[at:toks[i].s], " {} thousandths ".format(round(value * (10 if percent else 1000)))]
+            scale = 10 if percent or value >= 1 else 1000
+            out += [text[at:toks[i].s], " {} thousandths ".format(round(value * scale))]
             at = toks[end - 1 + percent].e
-        i = end
+        i = end + percent                   # (a number's own percent sign heads nothing)
     return "".join(out) + text[at:]
 
 

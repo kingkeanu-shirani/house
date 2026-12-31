@@ -613,6 +613,12 @@ class PipelineTests(unittest.TestCase):
         data = ask(env, "ann", aspect="which", about="book", options=["book_1", "book_3"])[1]
         self.assertIsNone(data["picked"])
         self.assertTrue(data["said"].startswith("Neither"))
+        for words in ({"said": "The blue one."}, {"value": "the blue one"}):        # which that is the robot has to see
+            env = env_of([dict({"id": "which_book", "about": "kind:book", "aspect": "which"}, **words)])
+            data = ask(env, "ann", aspect="which", about="book", options=["book_1", "book_2"])[1]
+            self.assertIsNone(data["picked"])
+            self.assertIn("blue one", data["said"].lower())
+            self.assertNotIn("Neither", data["said"])
 
     def test_an_unmatched_question_counts_unnecessary_and_unmatched(self):
         env = env_of()
