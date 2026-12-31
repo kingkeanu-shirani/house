@@ -2084,5 +2084,28 @@ class ClockTests(unittest.TestCase):
             self.assertEqual(msg(ok(self, env, "wake", "resident_1", method="touch"))["wanted"], wanted, start)
 
 
+class OwnNoiseTests(unittest.TestCase):
+    def test_what_the_robot_turned_off_again_is_not_its_noise_when_somebody_turns_it_on(self):
+        for turned_off in (True, False):
+            env, b, r = build([{"op": "helper", "name": "people.sleeper",
+                                "args": {"person": "resident_1", "room": "master_bedroom"}},
+                               {"op": "spawn", "var": "fan", "type": "generic_item", "floor": "master_bedroom",
+                                "props": {"label": "box fan", "switchable": True, "on": False, "noise_db": 88,
+                                          "plug_required": False, "battery_powered": True, "battery_level": 1.0}},
+                               LIVING], residents=ADULTS2, start=NIGHT)
+            r.run([{"skill": "people.go_room", "room": person(env, "resident_1")["location"]},
+                   {"skill": "people.approach", "target": b["fan"]}])
+            ok(self, env, "switch_on", b["fan"])
+            if turned_off:
+                ok(self, env, "switch_off", b["fan"])
+            s = env.world.s
+            s["people"]["resident_1"].update(awake=False, posture="sleeping", _arousal=0.0)
+            s["people_log"]["wakes"] = []
+            s["entities"][b["fan"]]["on"] = True             # somebody at home turns it on (or it still runs)
+            ok(self, env, "wait", seconds=60)
+            self.assertEqual([x["robot_caused"] for x in plog(env)["wakes"]], [not turned_off])
+            self.assertEqual("people.unwanted_wake:resident_1" in failures(env), not turned_off)
+
+
 if __name__ == "__main__":
     unittest.main()
