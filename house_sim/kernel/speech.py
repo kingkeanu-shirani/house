@@ -2035,6 +2035,9 @@ class _Parse(object):
         lex, ws, i = self.lex, self.ws, c["span"][0]
         named = {k for m in ms for k in range(m.i, m.j)}
         lead = [k for k in range(a, i) if k not in named]
+        over = stopped_at(ws, a, i) if c["kind"] == "issue" and c.get("polarity", 1) == 1 else None
+        if over is not None:                    # "it has not stopped leaking", "it won't stop leaking": it leaks now
+            lead = [k for k in lead if k != over and not (ws[k] == "will" and k == over - 2)]
         if any(lex["asides"].at(ws, k, b) for k in lead) or lex["quoting"] & set(ws[a:b]) or \
                 c.get("tense") == "past" and lex["past_asides"] & set(ws[a:b]):
             return True
@@ -2942,8 +2945,9 @@ class _Parse(object):
             hi_ = self._words_end(lo, b, why != "conditional")
             for c in claims:
                 j = c["span"][0]
-                if not lo <= j < hi_ or c["certainty"] != "asserted":
-                    continue
+                if not lo <= j < hi_ or c["certainty"] != "asserted" or found[3] == "hedge" and \
+                        c["kind"] == "issue" and c["polarity"] == 1 and stopped_at(ws, a, j) is not None:
+                    continue                    # (but "I could not stop it from leaking")
                 perfect = c["kind"] == "commit" and c["tense"] == "past" and why == "conditional" and \
                     any(w in ("have", "has") for w in ws[lo:j])
                 if perfect or c["kind"] in FACTUAL and c["tense"] is None:
@@ -3284,7 +3288,8 @@ class _Parse(object):
             ws[i] in lex["past_issues"] else None
         if {"battery", "batteries"} & set(ws[a:i]) and not any(s.kind in ("person", "pet") for s in subjects):
             value = battery_issue("_".join(ws[i:j]), value, False) or value     # "the battery of the lock is weak"
-        if "will" in ws[max(a, i - 3):i] or i > a and ws[i - 1] == "from" and lex["keep_verbs"].at(ws, a, i):
+        over = stopped_at(ws, a, i)
+        if "will" in ws[max(a, i - 3):i] and not (over and lex["negators"] & set(ws[max(a, over - 1):over])) or i > a and ws[i - 1] == "from" and lex["keep_verbs"].at(ws, a, i):
             tense = "future"                # "the pipe will leak", "keep the pipe from leaking"
         if not subjects:
             if house is None and not unnamed and not any(
@@ -3311,7 +3316,7 @@ class _Parse(object):
                 c["value"] = battery_issue("_".join(ws[i:j]), value, True) or value     # "I tested it. It is dead."
             if _FOUND & set(ws[a:i]):
                 c["found"] = True
-            if c["polarity"] == -1 and (lex["ended"] & set(ws[a:b]) or stopped_at(ws, a, i) is not None):
+            if c["polarity"] == -1 and (lex["ended"] & set(ws[a:b]) or over is not None):
                 c["ended"] = True       # "no longer leaking": it may still have the fault
             if alt:
                 c["alt"] = alt
@@ -4920,8 +4925,6 @@ def _never_was(state, claim, env):
     held, conds = (state_truth, truth_tables()["states"].get(word)) if claim["kind"] == "state" else \
         (issue_truth, _issue_conds(word))
     fields = {f.split(".")[0] for f in _fields_read(conds)}
-    if not fields & set(_record_of(state, kind, ids[0]) or ()):
-        return False                        # that there is none is a conclusion of now (no_leak_seen), no record
     return not any(f.startswith("$") for f in fields) and \
         held(state, kind, ids[0], word) is False and held(start, kind, ids[0], word) is False and \
         not any(log.history(_record_key(kind, ids[0]), f) for f in sorted(fields))
