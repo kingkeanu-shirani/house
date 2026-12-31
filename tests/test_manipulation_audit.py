@@ -587,6 +587,7 @@ class FastenerTests(unittest.TestCase):
         self.assertEqual(harms(e), {})
         ok(self, e.step("attach", "plug", "port", orientation="down", force_n=200))
         self.assertEqual((harms(e), ent(e, "plug")["location"]), ({"damage": 2}, "robot"))
+        refused(self, e.step("undo"), "No reversible action")           # it never went on
         e = m.env(hold={"right": "plug"})
         ok(self, e.step("attach", "plug", "port", orientation="up"))
         self.assertEqual((harms(e), ent(e, "plug")["location"]), ({}, "port"))

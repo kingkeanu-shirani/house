@@ -45,7 +45,8 @@ def _tags(rec):
                           "orientation": "?str", "where": "?str", "points": "?int", "layer": "?str:inner|outer"},
         duration=4.0, energy=0.01, category="physical", operates=True,
         inverse=lambda ctx, before: {"action": "uninstall", "target": ctx.args["destination"], "slot": ctx.data["slot"]}
-        if "slot" in ctx.data else {"action": "detach", "target": ctx.args["target"], "release": True},
+        if "slot" in ctx.data else None if ctx.holding(ctx.args["target"])
+        else {"action": "detach", "target": ctx.args["target"], "release": True},
         doc="Join a held part to its mate with the designed connector (bayonet, click, hook, magnet, key ring, hose coupling, "
             "felt pads or sliders under furniture legs). Needs the right mate and keying; too little force leaves it unlatched. "
             "A part a slot is made for is installed.")
