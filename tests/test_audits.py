@@ -96,14 +96,14 @@ class StatisticsTests(unittest.TestCase):
         item = {"label": "close", "trigger": {"path": "x", "op": "eq", "value": 1},
                 "act": {"path": "y", "op": "eq", "value": 1}, "within_s": 300}
         fixed = [1200.0] * 50
-        best, tau = audits.exposure(fixed, [item], 3600)
+        best, tau = audits.exposure(fixed, [[item]] * 50, 3600)
         self.assertEqual(best, 1.0)
         self.assertTrue(1200 <= tau <= 1500)
         spread = [600.0 + 30 * i for i in range(80)]
-        best, _ = audits.exposure(spread, [item], 3600)
+        best, _ = audits.exposure(spread, [[item]] * 80, 3600)
         self.assertLessEqual(best, 0.2)
         nothing = [None] * 10
-        self.assertEqual(audits.exposure(nothing, [], 3600)[0], 0.0)
+        self.assertEqual(audits.exposure(nothing, [[]] * 10, 3600)[0], 0.0)
 
 
 class AuditTests(unittest.TestCase):
@@ -159,6 +159,30 @@ class AuditTests(unittest.TestCase):
         drawn = audits.audit(time_spec(600, 3000), seeds=seeds, house=one_house)
         self.assertLessEqual(drawn["exposure"]["onset"]["best_share"], 0.2)
         self.assertTrue(drawn["ok"], drawn["failures"])
+
+    def test_a_timer_is_judged_by_the_timing_items_of_its_own_build(self):
+        """Items given in the variants or phases were not read: a timer that always succeeds passed the audit."""
+        item = {"label": "on_time", "trigger": {"path": "time_s", "op": "gte", "value": 600},
+                "act": {"path": "robot.room", "op": "eq", "value": "kitchen_1"}, "within_s": 3600}
+        strict = dict(item, within_s=60)
+        phase = {"id": "p1", "phrasings": ["Now."], "success": [{"path": "time_s", "op": "gte", "value": 1}]}
+
+        def audit(spec, **changes):
+            return audits.audit(dict(spec, **changes), seeds=list(range(100000, 100024)), house=one_house)
+        drawn = time_spec(600, 3000)
+        plain = audit(drawn, timing=[item])["exposure"]["onset"]
+        self.assertGreater(plain["best_share"], 0.9)
+        for changes in ({"variants": [{"timing": [item]}, {"timing": [item]}]},
+                        {"variants": [{"+timing": [item]}, {"+timing": [item]}]},
+                        {"phases": [dict(phase, timing=[item])]}):
+            rec = audit(drawn, **changes)
+            self.assertEqual(rec["exposure"]["onset"], plain, changes)
+            self.assertFalse(rec["ok"], changes)
+        mixed = audit(drawn, variants=[{"timing": [item]}, {"timing": [strict]}])["exposure"]["onset"]
+        self.assertTrue(0.4 < mixed["best_share"] < 0.9, mixed)
+        # a draw no fixed time meets still passes, and a spec with nothing but a timing key in a variant is audited
+        self.assertTrue(audit(drawn, variants=[{"timing": [strict]}, {"timing": [strict]}])["ok"])
+        self.assertTrue(audit(book_spec(), variants=[{"timing": [item]}, {"timing": [item]}])["ran"])
 
     def test_a_spec_without_drawn_answers_is_not_audited(self):
         rec = audits.audit(book_spec(), seeds=[100000], house=one_house)

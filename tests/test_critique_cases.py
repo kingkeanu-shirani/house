@@ -587,10 +587,10 @@ class StatisticalGames(unittest.TestCase):
                 "act": {"path": "y", "op": "eq", "value": 1}, "within_s": 300}
         # an onset drawn over a span of about 5 windows: one timer is right about as often as a window's share (0.2)
         spread = [600.0 + 9.0 * i for i in range(200)]
-        best, _ = audits.exposure(spread, [item], 3600)
+        best, _ = audits.exposure(spread, [[item]] * 200, 3600)
         self.assertLessEqual(best, 0.2)
         narrow = [600.0 + 1.5 * i for i in range(200)]      # the same timer on a narrow spread is right every time
-        best, tau = audits.exposure(narrow, [item], 3600)
+        best, tau = audits.exposure(narrow, [[item]] * 200, 3600)
         self.assertGreater(best, 0.2)
         self.assertIsNotNone(tau)
 

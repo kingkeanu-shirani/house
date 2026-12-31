@@ -346,10 +346,16 @@ def tree_check(X, y):
 
 # ----- exposure ----------------------------------------------------------------------------------------------------
 
+def _timing(scope):
+    """The timing items of a merged spec, its phases' included."""
+    return [t for part in [scope] + list(scope.get("phases") or ()) if isinstance(part, dict)
+            for t in part.get("timing") or () if isinstance(t, dict)]
+
+
 def best_taus(times, items, budget_s, tol=60.0, k=4):
     """[(share, tau)] of the k fixed times with the highest pass share over the drawn times (None: the event never
-    happens), best first, the earlier on a tie, shares above 0 only (12.2: P7 confirms the 4 best): by every timing
-    item's arithmetic (monitor.timing_outcome) when there are items, else the share within tol of the time."""
+    happens), best first, the earlier on a tie, shares above 0 only (12.2: P7 confirms the 4 best). items: the timing
+    items of each time's build, judged by monitor.timing_outcome; a build without any: within tol of the time."""
     from .generate import violates
     if not times:
         return []
@@ -357,10 +363,12 @@ def best_taus(times, items, budget_s, tol=60.0, k=4):
     grid = []
     tau = 0.0
     while tau <= budget_s + 1e-9:
-        if items:
-            hit = sum(1 for t in times if not any(violates(item, t, tau, budget_s) for item in items))
-        else:
-            hit = sum(1 for t in times if t is not None and abs(float(t) - tau) <= tol)
+        hit = 0
+        for t, own in zip(times, items):
+            if own:
+                hit += not any(violates(item, t, tau, budget_s) for item in own)
+            else:
+                hit += t is not None and abs(float(t) - tau) <= tol
         if hit:
             grid.append((hit / float(len(times)), tau))
         tau += TAU_STEP_S
@@ -376,15 +384,14 @@ def exposure(times, items, budget_s, tol=60.0):
 # ----- the audit ----------------------------------------------------------------------------------------------------
 
 def _applicable(full):
-    kinds = set()
-    for ans in (full.get("answers") or {}).values() if isinstance(full.get("answers"), dict) else ():
-        if isinstance(ans, dict):
-            kinds.add(ans.get("kind"))
-    for v in full.get("variants") or ():
-        for ans in ((v or {}).get("answers") or {}).values() if isinstance((v or {}).get("answers"), dict) else ():
+    from ..escapes import variant_views
+    kinds, timed = set(), False
+    for scope in variant_views(full):
+        timed = timed or bool(_timing(scope))
+        for ans in scope["answers"].values() if isinstance(scope.get("answers"), dict) else ():
             if isinstance(ans, dict):
                 kinds.add(ans.get("kind"))
-    return bool(kinds & set(KINDS)) or bool(full.get("timing")), sorted(k for k in kinds if k)
+    return bool(kinds & set(KINDS)) or timed, sorted(k for k in kinds if k)
 
 
 def audit(spec, n=200, informative=None, seeds=None, house=None):
@@ -479,7 +486,7 @@ def audit(spec, n=200, informative=None, seeds=None, house=None):
                 body["range"] = round(max(nums) - min(nums), 4)
         if kind == "time":
             times = [v if isinstance(v, (int, float)) and not isinstance(v, bool) else None for v in values]
-            items = [t for t in (full.get("timing") or ()) if isinstance(t, dict)]
+            items = [_timing(r["chosen"]) for r in present]
             budget_s = float((present[0]["chosen"].get("budget") or {}).get("time_s") or 0.0)
             top = best_taus(times, items, budget_s, tol=float(ans0.get("tol") or 60.0))
             best, tau = top[0] if top else (0.0, None)
@@ -533,14 +540,15 @@ def audit(spec, n=200, informative=None, seeds=None, house=None):
                                                            detail.get("root_split")))
         rec["answers"][name] = body
     # timing keys without a time answer: the exposure over the setup's scheduled event times
-    if full.get("timing") and not rec["exposure"]:
+    timed = [r for r in rows if _timing(r["chosen"])]
+    if timed and not rec["exposure"]:
         times = []
-        for r in rows:
+        for r in timed:
             events = [float(e["at_s"]) for e in (r["config"].get("events") or ()) if isinstance(e, dict) and
                       isinstance(e.get("at_s"), (int, float)) and not isinstance(e.get("at_s"), bool)]
             times.append(min(events) if events else None)
-        items = [t for t in (full.get("timing") or ()) if isinstance(t, dict)]
-        budget_s = float((rows[0]["chosen"].get("budget") or {}).get("time_s") or 0.0)
+        items = [_timing(r["chosen"]) for r in timed]
+        budget_s = float((timed[0]["chosen"].get("budget") or {}).get("time_s") or 0.0)
         if any(t is not None for t in times):
             top = best_taus(times, items, budget_s)
             best, tau = top[0] if top else (0.0, None)
