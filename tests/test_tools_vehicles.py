@@ -1044,6 +1044,15 @@ class FixTests(unittest.TestCase):
         m.add("new_flapper", "toilet_flapper", "bath", pos=[1, 1])
         return m
 
+    def test_a_running_toilet_wastes_no_water_while_the_house_has_none(self):
+        env = self.toilet(chain_slack_mm=0.0).env(room="bath", pos=(3, 1))
+        for water, wasted in ((True, 60.0), (False, 0.0), (True, 60.0)):
+            env.world.s["utilities"]["water"] = water           # the street's supply, shut off and turned on again
+            before = ent(env, "toilet").get("wasted_l", 0.0)
+            ok(self, env.step("wait", seconds=600))
+            self.assertAlmostEqual(ent(env, "toilet")["wasted_l"] - before, wasted, places=3)
+            self.assertEqual(ent(env, "toilet")["running"], water)
+
     def test_running_toilet_chain_and_float(self):
         env = self.toilet(chain_slack_mm=0.0).env(room="bath", pos=(3, 1))
         ok(self, env.step("wait", seconds=600))
