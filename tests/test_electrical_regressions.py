@@ -1201,6 +1201,21 @@ class ClockTests(unittest.TestCase):
         ok(self, env, "wait", seconds=1800)
         self.assertFalse(ent(env, "ac").get("rang"), "summer time: Saturday on the wall, Friday 23:01 in standard time")
 
+    def test_a_ringing_clock_is_one_sound_and_fades_with_the_distance(self):
+        def beeps(result):
+            return [x["loudness"] for x in result["observation"].get("sounds") or () if x["kind"] == "alarm_clock_beeping"]
+        for room, loud in (("bedroom", 0.7), ("hall", 0.32), ("patio", 0.06)):
+            env = self._clock_house("2026-10-09T06:50:00", "07:00", room=room).env()
+            self.assertEqual(beeps(ok(self, env, "wait", seconds=600)), [loud], room)
+            self.assertEqual(beeps(ok(self, env, "wait", seconds=60)), [loud], room)
+        h = self._clock_house("2026-10-09T06:50:00", "07:00", room="shed")
+        h.c["rooms"]["shed"] = {"type": "shed", "size_m": [2.0, 2.0], "floor": 0, "ceiling_m": 2.5, "exits": [],
+                                "temperature_c": 21.0, "humidity": 0.45}
+        h.c["connections"]["c_ps"] = {"rooms": ["patio", "shed"], "cells": {"patio": [0, 0], "shed": [0, 0]}, "width_m": 0.85}
+        self.assertEqual(beeps(ok(self, h.env(), "wait", seconds=600)), [], "four rooms away")
+        env = self._clock_house("2026-10-09T06:50:00", "07:00", room="bedroom").env()
+        self.assertEqual(beeps(ok(self, env, "wait", seconds=3600)), [0.7], "it rang and fell silent during the wait")
+
     def test_a_superscript_digit_is_no_clock_time(self):
         env = self._clock_house("2026-10-09T06:50:00", "07:00", room="bedroom").env()
         ok(self, env, "approach", "ac")
