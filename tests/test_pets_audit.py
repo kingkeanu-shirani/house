@@ -173,7 +173,7 @@ class Medication(unittest.TestCase):
         self.assertFalse(ent(env, "bowl").get("med_in_food"))
 
     def _watered(self, liquid_l, deficit):
-        h = self._house(water_ok=True)
+        h = self._house(water_ok=True, held_grip="normal")
         h.c["pets"]["dog_1"]["water_deficit_ml"] = deficit
         h.add("wb", "dog_water_bowl", "living", pos=[5, 4], liquid_l=liquid_l, _last_l=liquid_l, owner="dog_1")
         env = self._env(h)
@@ -196,6 +196,17 @@ class Medication(unittest.TestCase):
         self.assertGreater(len(doses), 1)
         self.assertAlmostEqual(pet(env, "dog_1")["med_received"], (1.5 - ent(env, "wb")["liquid_l"]) / 1.5, delta=0.02)
         self.assertEqual(pet(env, "dog_1")["med_errors"], 0)
+
+    def test_dosed_water_that_is_poured_away_takes_its_share_of_the_dose_along(self):
+        env = self._watered(1.0, 0.0)
+        ok(self, step(env, "crouch"))
+        ok(self, step(env, "pick_up", "wb", grip="normal"))
+        for action, target in (("stand", ""), ("go_to", "kitchen"), ("approach", "sink")):
+            ok(self, step(env, action, target))
+        ok(self, step(env, "pour", "wb", "sink", amount_l=0.5))
+        left = ent(env, "wb")["liquid_l"]
+        self.assertLess(left, 0.7)
+        self.assertAlmostEqual(ent(env, "wb")["medicated"]["dose_total"], left, delta=0.02)
 
     def test_a_dog_that_finds_the_cats_spat_pill_swallows_it(self):
         h = House()
@@ -1010,6 +1021,36 @@ class Rates(unittest.TestCase):
             self.assertAlmostEqual(one, many, delta=0.002 * max(1.0, one))
         self.assertGreater(seen[0][0], 290.0)
 
+    def test_a_meal_is_the_same_meal_in_short_steps(self):
+        # admin-10: whether it was still hungry was asked once per tick, and a whole tick's food eaten then
+        for species in ("dog", "cat"):
+            seen = []
+            for seconds, times in ((300, 1), (10, 30), (2, 150)):
+                h = House()
+                h.pet("p", species, room="living", pos=[5, 5], hunger=0.5, behaviors={"steals_food": 0.0})
+                h.add("bowl", species + "_food_bowl", "living", pos=[5, 8], owner="p",
+                      food_g={species + "_kibble": 600.0},
+                      food_meta={species + "_kibble": {"wet": False, "served_s": 0.0, "density": 0.45}})
+                env = h.env("kitchen", [4, 5])
+                for _ in range(times):
+                    step(env, "wait", seconds=seconds)
+                seen.append(ent(env, "bowl")["food_g"][species + "_kibble"])
+                self.assertNotIn("_bite_s", pet(env, "p"))
+            self.assertLess(seen[0], 595.0)
+            for left in seen[1:]:
+                self.assertAlmostEqual(left, seen[0], delta=0.01, msg=species)
+
+    def test_a_bird_without_seed_is_empty_after_a_day(self):
+        # admin-16: the empty cup made it hungry a second time
+        h = House()
+        h.add("cage", "bird_cage", "living", pos=[5, 3], occupant="p")
+        h.pet("p", "bird", room="living", pos=[5, 3], enclosure="cage", hunger=0.0)
+        h.add("cup", "bird_seed_dish", "cage", owner="p", food_g={})
+        env = h.env("kitchen", [4, 5])
+        step(env, "wait", seconds=DAY // 4)
+        self.assertAlmostEqual(pet(env, "p")["hunger"], 0.25, delta=0.01)
+
+    def test_a_bird_eats_and_leaves_hulls(self):
         h = House()
         h.add("cage", "bird_cage", "living", pos=[5, 3], occupant="p")
         h.pet("p", "bird", room="living", pos=[5, 3], enclosure="cage")

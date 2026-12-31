@@ -314,8 +314,11 @@ def _expose(w, eid, rec, dt, tick, hours, weather, condition, rain, raining, roo
             _soaked_parcel(w, eid, rec)
             rec = entities[eid]
         in_the_street = room and state["rooms"][room].get("type") in STREET_ROOMS
-        if rec.get("package") and in_the_street and not rec.get("outgoing") and not _in_hand(state, eid) \
-                and not _enclosed(state, eid):
+        at_risk = rec.get("package") and in_the_street and not rec.get("outgoing") and not _in_hand(state, eid) \
+            and not _enclosed(state, eid)
+        if rec.get("_unattended_s") and not at_risk:
+            w.mut(eid)["_unattended_s"] = 0.0           # taken in: set out again, it has a new grace
+        if at_risk:
             left = float(rec.get("_unattended_s", 0.0)) + dt
             m = w.mut(eid)
             m["_unattended_s"] = left

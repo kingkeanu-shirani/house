@@ -517,7 +517,8 @@ def litter_look(kind):
     return "clay"
 
 
-@action("refill_litter", params={"target": "entity", "litter": "entity", "depth_cm": "?number", "kg": "?number",
+@action("refill_litter", params={"target": "entity", "litter": "entity", "depth_cm": "?number",
+                                 "kg": {"type": "number", "optional": True, "min": 0.05},
                                  "pour": {"type": "str", "default": "low", "choices": ["low", "high"]}},
         duration=lambda ctx: ctx.data.get("seconds", 20.0), energy=0.02, noise=0.1, category="physical",
         doc="Top up a litter box from a held, opened litter bag to depth_cm (or by kg). Pour low (from height raises dust and spills). "

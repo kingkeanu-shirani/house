@@ -73,7 +73,7 @@ from . import plugins as plugins_mod
 from . import replays as replays_mod
 from . import speech
 from .actions import ENTITY_PARAMS, NOVEL_OPERATE_MESSAGE, Ctx, motion_records
-from .errors import NOT_VISIBLE, ActionError
+from .errors import NOT_VISIBLE, ActionError, SpecError
 from .phys import settle
 from .perception import Perception, current_request
 from .plugins import (ACTIONS, AFTER, BEFORE, IDLE_PROBES, IDLE_TAKES_TICK, SYSTEM_IDLE, SYSTEM_PERIODS, SYSTEMS,
@@ -1619,7 +1619,12 @@ class HouseEnv:
                 if path not in gone:
                     w.set_path(path, value)
             if event.get("effect"):
-                results = run_hooks("event:" + event["effect"], w, event.get("args", {}), self)
+                args = event.get("args", {})
+                try:
+                    results = run_hooks("event:" + event["effect"], w, args, self)
+                except (KeyError, TypeError, ValueError) as exc:        # an argument missing, or of the wrong kind
+                    raise SpecError("event {} with args {}: {}: {}".format(
+                        event["effect"], args, type(exc).__name__, exc)) from exc
                 if not results:
                     raise RuntimeError("No handler for event effect " + event["effect"])
             log = dict(event.get("log", {}), gone=gone) if gone else event.get("log", {})

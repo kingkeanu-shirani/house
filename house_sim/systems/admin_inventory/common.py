@@ -3,6 +3,7 @@
 Nothing here mutates state except through the World passed in (journaled).
 """
 import re
+import unicodedata
 
 from ...kernel import body, camera, geometry, timeline
 from ...kernel.errors import require
@@ -21,7 +22,17 @@ NOT_BIN_FLAGS = ("packing_fill", "shred_pile", "multipack", "stock_item", "mail_
 
 
 def slug(text):
-    return SLUG_RE.sub("_", str(text or "").strip().lower()).strip("_")
+    """A name as a key. Letters and digits of any script stay, with the accents and vowel signs written on them."""
+    text = str(text or "").strip().lower()
+    if text.isascii():
+        return SLUG_RE.sub("_", text).strip("_")
+    kept = "_"
+    for c in unicodedata.normalize("NFC", text):
+        if c.isalnum() or unicodedata.category(c)[0] == "M" and kept[-1] != "_":
+            kept += c
+        elif kept[-1] != "_":
+            kept += "_"
+    return kept.strip("_")
 
 
 def words_in(part, text):
@@ -435,6 +446,10 @@ def in_order(record):
 
 FOLD_LAYERS = {"z_fold": 3, "letter_fold": 3, "half_fold": 2}
 BOOKLETS = ("passport", "manual")
+
+
+# what sheets taken from a stack have in common with it
+SHEET_STATE = ("wetness", "moisture", "soaked", "water_damaged", "crumpled")
 
 
 def refresh_paper(record):

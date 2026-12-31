@@ -208,6 +208,10 @@ def escape(w, pid, rid, via=None, robot=None):
         if rid in w.s["rooms"]:
             m["pos"] = C.free_cell_near(w.s, rid, None, ignore=(pid,))
         m["activity"] = "running_off"
+        walk = C.read_section(w.s).get("walk") or {}
+        if walk.get("pet") == pid and not walk.get("done"):     # its walk is over: this dog or another can start one
+            C.section(w)["walk"] = dict(walk, done=True, pending=None)
+            m["on_walk"] = False
     C.harm(w, "escape", stat="pet_escape", robot=robot, pet=pid, room=rid, via=via)
     # the bolt is seen where the pet ran out (the door it used, else where it stood): geometric camera only
     if isinstance(via, str) and via in w.s["entities"]:
@@ -516,12 +520,19 @@ def _food_ok_for(state, pet, bowl_rec, kind):
     return True
 
 
+BITE_S = 30.0       # the longest tick
+
+
 def _eat(w, pid, dt, idx, rooms):
     state = w.s
     pet = state["pets"][pid]
     sp = C.species(pet)
     if sp not in ("dog", "cat"):
         return
+    # one that began eats on for BITE_S, then looks whether it is still hungry: it leaves the same in short ticks
+    bite_s = C.num(pet.get("_bite_s"))
+    if bite_s:
+        w.pet_m(pid).pop("_bite_s")
     hunger = C.num(pet.get("hunger"))
     steals = C.behavior(pet, "steals_food")
     options = []
@@ -541,12 +552,13 @@ def _eat(w, pid, dt, idx, rooms):
         options.append((0 if own else 1, bowl, kinds))
     if not options:
         return
-    if sp == "cat" and hunger < 0.25:
+    if sp == "cat" and hunger < 0.25 and not bite_s:
         return
-    if sp == "dog" and hunger < 0.15 and not any(o[0] == 1 for o in options) and steals < 0.5:
+    if sp == "dog" and hunger < 0.15 and not bite_s and not any(o[0] == 1 for o in options) and steals < 0.5:
         return
     options.sort()
-    budget = C.eat_rate_g_s(pet) * dt
+    bite_s = bite_s or BITE_S
+    budget = C.eat_rate_g_s(pet) * min(dt, bite_s)
     raided = None
     for rank, bowl, kinds in options:
         if budget <= 0.01 or state["pets"][pid].get("escaped"):     # (it ran off to the bowl before this one)
@@ -592,6 +604,8 @@ def _eat(w, pid, dt, idx, rooms):
             if (meta.get("spoiled") or meta.get("wet") and C.now(state) - served > 4 * 3600) and \
                     not any(c.get("cause") == SPOILED for c in since):
                 upset_stomach(w, pid, robot=meta.get("spoiled"), bowl=bowl)
+    if bite_s > dt and state["pets"][pid].get("activity") == "eating":
+        w.pet_m(pid)["_bite_s"] = round(bite_s - dt, 4)
     return raided
 
 

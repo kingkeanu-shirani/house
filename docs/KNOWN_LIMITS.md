@@ -396,6 +396,7 @@ A pass on one of these specs says a little less than its request:
   called empty by them. `empty_into` tips both out.
 * Water with some drink (under 15 %) or vinegar (up to 30 %) in it is still named water, and an aquarium takes it in as
   clean water. Bleach and ammonia in it harm the fish.
+* A stack of papers has one wetness: a wet paper collated into a dry stack is as dry as the stack from then on.
 
 ## 3. Physics (kernel v3.0, docs/PHYSICS.md)
 
@@ -892,6 +893,8 @@ Approximations to know about:
 * Events are scripted state changes with seeded timing, not a continuous stochastic process. The clock has seasons and a
   daylight curve. Holidays, daylight saving time and latitude come with generation 2, as does the weather process (by
   region and date); generation-1 weather is clear or cloudy at 8-24 C whatever the date.
+  A scripted event's arguments are checked when it fires, not at setup: a missing or wrong one ends the run with an
+  error that names the event and its arguments.
 * Success is judged on the end state after done (docs/EVAL_HARNESS.md); milestones and the temporal keys are sampled
   after each action and every 30 s, inside waits too. What begins and ends between two samples is missed.
 * A run that leaves an auto standing order armed which never fires is slow to end: `finish` waits a simulated day for it

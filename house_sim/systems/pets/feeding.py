@@ -23,6 +23,7 @@ WET_TIMEOUT_S = 30 * 60       # uneaten wet food should be picked up after ~30 m
 WET_SPOIL_S = 4 * 3600        # 4 h at room temperature (FDA two-hour rule for warm rooms; 4 h at ~21 C)
 FRIDGE_KEEP_S = 3 * 86400
 MORSEL_G = 10.0               # a treat, lure or pill wrap taken by hand out of a food package (a biscuit weighs 4 g)
+HOPPER_G = 1800.0             # an automatic feeder's hopper: 4 l of kibble
 TRACE_SHARE = 0.05            # a kind making up less of a feeder's portion than this is crumbs, not a served food
 
 
@@ -350,6 +351,10 @@ def feed(ctx):
     exact = not realistic or (unit == "g" and measure == "scale")
     what = kind.replace("_", " ") if not realistic else C.food_look(kind, {"wet": wet})
     if "hopper_g" in bowl:
+        room_g = HOPPER_G - C.num(bowl.get("hopper_g"))
+        require(room_g > 0.5, "The feeder's hopper is full", "precondition")
+        if grams > room_g:          # the rest stays in the package
+            grams, how, exact = room_g, "as much as fits", False
         mix = hopper_mix(bowl)
         mix[kind] = C.num(mix.get(kind)) + grams
         m = w.mut(bowl_id)
@@ -368,9 +373,11 @@ def feed(ctx):
     put = grams - spilled
     marks = unsafe_marks(src)
     m = w.mut(bowl_id)
-    add_food(m, kind, put, {"wet": wet, "served_s": C.now(state), "density": density, "kcal_per_g": kcal,
-                            "for": bowl.get("owner"), **marks})
-    m["last_served"] = {"kind": kind, "g": round(put, 1), "t": C.now(state), "how": how}
+    in_bowl = put > 0.5 or not spilled      # not when all of it ran over the rim of a full bowl
+    if in_bowl:
+        add_food(m, kind, put, {"wet": wet, "served_s": C.now(state), "density": density, "kcal_per_g": kcal,
+                                "for": bowl.get("owner"), **marks})
+        m["last_served"] = {"kind": kind, "g": round(put, 1), "t": C.now(state), "how": how}
     consume_source(w, food_id, grams)
     notes = []
     if spilled > 0.5:
@@ -379,7 +386,9 @@ def feed(ctx):
         w.stat("spills")
         notes.append("{:.0f} g overflowed onto the floor".format(spilled) if exact else "food overflowed onto the floor")
     owner = bowl.get("owner")
-    if owner in state.get("pets", {}):
+    if not in_bowl:
+        notes.append("the bowl was full already, so none of it stayed in")
+    elif owner in state.get("pets", {}):
         note = account_serving(w, owner, kind, put, wet, ctx)
         if note and not realistic:
             # realistic perception: earlier meals and the daily allotment are learned from the log or by asking

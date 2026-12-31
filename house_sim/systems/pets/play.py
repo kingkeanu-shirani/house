@@ -79,13 +79,13 @@ def _fragile(rec):
 
 def _cells_items(state, rid):
     """cell -> [entity ids] for things standing in / on furniture in a room (footprints of floor entities; surface items
-    take their parent's footprint)."""
+    take their parent's footprint), without what is behind a shut door or lid."""
     out = {}
     for eid in sorted(state["entities"]):
         rec = state["entities"][eid]
         if rec.get("ground_layer") or "connects" in rec:
             continue
-        if root_room(state, eid) != rid:
+        if root_room(state, eid) != rid or geometry.shut_in(state, eid):
             continue
         room, cells = geometry.anchor(state, eid)
         for cell in cells or []:

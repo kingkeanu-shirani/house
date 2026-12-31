@@ -15,7 +15,7 @@ from ...kernel.phys import impact as phys_impact
 from ...kernel.plugins import after, hook
 from ..core import release_from_hands, subtree_mass
 from .common import admin_facts, ancestors, household, need_tool, units_metric
-from .hardening import reading as hardening_reading
+from .hardening import _kind, derived_tag_text, derived_tagged, reading as hardening_reading
 from .perceive import dumps
 
 WATER_SENSITIVE = ("paper", "cardboard", "fabric", "electronics", "leather")
@@ -69,7 +69,8 @@ def weigh_luggage(ctx):
 
 @action("tag_luggage", params={"target": "entity", "tag": "entity", "text": "text"}, duration=20.0, energy=0.002,
         category="physical",
-        doc="Write owner details on a held luggage tag (needs a held pen, or a pre-filled tag) and loop it through the bag's handle.")
+        doc="Write owner details on a held luggage tag (needs a held pen, or a tag that already says text) and loop it "
+            "through the bag's handle.")
 def tag_luggage(ctx):
     w = ctx.w
     target, tag = ctx.args["target"], ctx.args["tag"]
@@ -79,17 +80,31 @@ def tag_luggage(ctx):
     t = w.ent(tag)
     require(t.get("type") == "luggage_tag" or "luggage_tag" in t.get("is_a", []), "That is not a luggage tag", "argument")
     text = ctx.args["text"].strip()
-    if not t.get("tag_text"):
-        need_tool(ctx, "write", None, "Hold a pen to fill in the tag")
+    if not t.get("tag_text") or text != t["tag_text"].strip():
+        need_tool(ctx, "write", None, "Hold a pen to write that on the tag")
     release_from_hands(w, tag)
     tm = w.mut(tag)
     tm["location"], tm["relation"] = target, "attached"
     tm.pop("held_hand", None)
     tm["tag_text"] = text
-    bm = w.mut(target)
-    bm["tagged"] = True
-    bm["tag_text"] = text
+    _record_tag(w, target)
     return "Tagged {}".format(target)
+
+
+def _record_tag(w, bag):
+    """A bag's record says what the tag on it says (the rule of a schema-4 evaluation)."""
+    m = w.mut(bag)
+    m["tagged"], m["tag_text"] = derived_tagged(w.s, bag), derived_tag_text(w.s, bag)
+
+
+@after("detach", order=75)
+@after("fasten", order=75)
+def _tag_moved(ctx, result):
+    """A luggage tag was strapped to a bag, or taken off the one it was on (paper._remember_origin)."""
+    entities = ctx.w.s["entities"]
+    bag = ctx.data.get("admin_prev_loc") or ctx.args.get("destination")
+    if _kind(entities.get(ctx.args["target"]) or {}, "luggage_tag") and _is_bag(entities.get(bag) or {}):
+        _record_tag(ctx.w, bag)
 
 
 def _closed_round(w, container, bottle):
@@ -160,6 +175,8 @@ def _travel_check(w, args, env):
             if bag not in w.s["entities"]:
                 continue
             liquids_bags = [b for b in w.descendants(bag) if w.ent(b).get("luggage_class") == "liquids_bag"]
+            clear_bag = max(liquids_bags, key=lambda b: len(w.descendants(b)), default=None)     # one is allowed
+            clear_l = 0.0
             for item in w.descendants(bag):
                 if item not in w.s["entities"]:
                     continue                # it was in something just confiscated
@@ -169,14 +186,17 @@ def _travel_check(w, args, env):
                 if rec.get("medication") or rec.get("exempt_liquid"):
                     continue
                 size = float(rec.get("capacity_l", rec.get("liquid_l", 0.0)) or 0.0)
-                inside_clear_bag = any(w.within(item, lb) for lb in liquids_bags)
                 if size > 0.1:
                     result["confiscated"].append(item)
                     for sub in w.descendants(item):
                         w.destroy(sub)
                     w.destroy(item)
-                elif not inside_clear_bag:
+                elif clear_bag is None or not w.within(item, clear_bag):
                     result["violations"].append("{} not in the clear liquids bag".format(item))
+                else:
+                    clear_l += size
+            if clear_l > 1.0 + 1e-6:
+                result["violations"].append("more than 1 l in {}".format(clear_bag))
         for bag in args.get("checked", []):
             if bag not in w.s["entities"]:
                 continue

@@ -96,6 +96,12 @@ def _schedule(state):
     return cfg
 
 
+def _even_week(day):
+    """Whether a date's week is an "even" one: every second week without a break, as the calendar's recurrence counts
+    them, so also over the 53rd ISO week of 2026 (from 2021 until then these are the even ISO weeks)."""
+    return (day.toordinal() - 1) // 7 % 2 == 0
+
+
 def stream_due(state, stream, day=None):
     """Whether the stream is collected at the pickup collection_day(state, day): judged by the date the pickup was
     scheduled for, so one moved off a holiday (into the next week, past the 7th) takes the same streams."""
@@ -104,13 +110,10 @@ def stream_due(state, stream, day=None):
     rule = (cfg.get("streams") or {}).get(stream)
     if not rule:
         return False
-    week = day.isocalendar()[1]
     if rule == "weekly":
         return True
-    if rule == "even_weeks":
-        return week % 2 == 0
-    if rule == "odd_weeks":
-        return week % 2 == 1
+    if rule in ("even_weeks", "odd_weeks"):
+        return _even_week(day) == (rule == "even_weeks")
     if str(rule).startswith("monthly"):
         return day.day <= 7
     return False
@@ -370,7 +373,7 @@ def collection_events(config):
         if rule in ("weekly", "even_weeks", "odd_weeks"):
             day = first
             if rule != "weekly":
-                while (day.isocalendar()[1] % 2 == 0) != (rule == "even_weeks"):
+                while _even_week(day) != (rule == "even_weeks"):
                     day += datetime.timedelta(days=7)
             event = dict(base, id="admin_collection_{}".format(slug(stream)),
                          start="{}T{}".format(day.isoformat(), hhmm),
@@ -381,16 +384,16 @@ def collection_events(config):
             events.append(event)
             for skipped in skips:
                 d = datetime.date.fromisoformat(skipped)
-                due = rule == "weekly" or (d.isocalendar()[1] % 2 == 0) == (rule == "even_weeks")
-                if due and d >= start and d.weekday() == weekday:
-                    shifted = _shifted(cfg, d)
+                due = rule == "weekly" or _even_week(d) == (rule == "even_weeks")
+                shifted = _shifted(cfg, d)
+                if due and shifted >= start and d.weekday() == weekday:
                     events.append(dict(base, id="admin_collection_{}_{}".format(slug(stream), slug(skipped)),
                                        start="{}T{}".format(shifted.isoformat(), hhmm),
                                        notes="moved from {}".format(skipped)))
         elif str(rule).startswith("monthly"):
-            day, n = first, 0
+            day, n = first - datetime.timedelta(days=7), 0      # last week's may have moved to a day still to come
             while n < 12 and day <= start + datetime.timedelta(days=366):
-                if day.day <= 7:
+                if day.day <= 7 and _shifted(cfg, day) >= start:
                     events.append(dict(base, id="admin_collection_{}_{}".format(slug(stream), day.isoformat()),
                                        start="{}T{}".format(_shifted(cfg, day).isoformat(), hhmm)))
                     n += 1

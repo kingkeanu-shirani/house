@@ -17,9 +17,9 @@ from ...kernel.plugins import after, before, hook
 from ..core import release_from_hands
 from .hardening import STAPLE_TAGS, created, refuse
 from .perceive import count_seen, dumps, has_read, perceives, privacy_violation, was_read
-from .common import (FLAT_M, admin_facts, drop_cell, authority, doc_keys, flat_spot, indexed, is_child, merged_into,
-                     need_tool, reads, refresh_paper, requester, printed_face_down, require_readable, set_face,
-                     sheet_count, sheets_of)
+from .common import (FLAT_M, SHEET_STATE, admin_facts, drop_cell, authority, doc_keys, flat_spot, indexed, is_child,
+                     merged_into, need_tool, reads, refresh_paper, requester, printed_face_down, require_readable,
+                     set_face, sheet_count, sheets_of)
 
 SHRED_PILE_FOOT_M = (0.28, 0.18)    # the pile covers the floor of a home shredder's bin (about 28 x 18 cm)
 SHRED_PILE_MIN_H_M = 0.02           # a thin layer of strips
@@ -27,6 +27,8 @@ SHRED_PILE_MAX_H_M = 0.35           # a full 20-25 L bin
 DOC_META_KEYS = ("title", "doc_kind", "owner", "date", "sensitive", "original", "do_not_punch", "no_fold",
                  "action_required", "signed", "_important", "_doc_important", "_designated", "_file_as", "text", "label", "pii",
                  "_pii", "shred_required", "numbered", "year", "category_hint", "secret_fields", "value", "private")
+# what handling leaves on the sheets themselves: a paper keeps its own through a stack
+SHEET_MARKS = ("punch_holes", "holes_ragged", "holes_through_text", "creased", "torn", "corner_torn", "damaged")
 # what a stack takes over from a paper collated into it, and gives up when the two are split again
 STACK_FLAGS = ("sensitive", "_important", "_doc_important", "pii", "_pii", "shred_required", "original", "do_not_punch",
                "no_fold")
@@ -51,8 +53,16 @@ def ensure_parts(record):
     parts = record.setdefault("parts", {})
     key = record.get("doc_key")
     if key and (key not in parts or doc_keys(record) == [key]):
-        parts[key] = dict(parts.get(key) or {}, **{k: copy.deepcopy(record[k]) for k in DOC_META_KEYS if k in record})
+        parts[key] = dict(parts.get(key) or {}, **{k: copy.deepcopy(record[k]) for k in DOC_META_KEYS + SHEET_MARKS
+                                                    if k in record})
     return parts
+
+
+def _since_joined(record, own):
+    """What happened to a stack as a whole since its papers were put together: holes go through all of it, the rest is
+    what its own paper (the part own) did not bring along."""
+    return {k: record[k] for k in SHEET_MARKS + SHEET_STATE
+            if record.get(k) and (k == "punch_holes" or record[k] != own.get(k))}
 
 
 def on_work_surface(w, eid):
@@ -482,12 +492,13 @@ def collate(ctx):
         require(not w.children(eid) or all(w.ent(c).get("relation") == "attached" for c in w.children(eid)), "Empty it first", "precondition")
     require(ctx.holding(a) or on_work_surface(w, a), "Hold or reach the first stack", "precondition")
     mb = w.mut(b)
-    ensure_parts(mb)
     ma = w.mut(a)
-    ensure_parts(ma)
-    parts = dict(mb.get("parts", {}))
-    for key, meta in ma.get("parts", {}).items():
-        parts.setdefault(key, meta)
+    parts = {}
+    for stack in (mb, ma):
+        own = ensure_parts(stack).get(stack.get("doc_key")) or {}
+        since = {k: v for k, v in _since_joined(stack, own).items() if k in SHEET_MARKS}
+        for key, meta in stack["parts"].items():
+            parts.setdefault(key, dict(meta, **since))
     mb["parts"] = parts
     if ctx.args.get("position") == "underneath":
         mb["sheets"] = sheets_of(mb) + sheets_of(ma)
@@ -496,6 +507,8 @@ def collate(ctx):
     for flag in STACK_FLAGS:
         if ma.get(flag):
             mb[flag] = True
+    if ma.get("punch_holes") != mb.get("punch_holes"):
+        mb["punch_holes"] = None            # a stack is punched when every sheet of it is
     if float(ma.get("value") or 0) > float(mb.get("value") or 0):
         mb["value"] = ma["value"]
     if ma.get("private") and not mb.get("private"):
@@ -551,6 +564,7 @@ def sort_pages(ctx):
         refresh_paper(m)
         return "Only one document in the stack"
     own = doc.get("doc_key") if doc.get("doc_key") in keys else keys[0]
+    marks = _since_joined(doc, parts.get(own, {}))
     created = []
     merged = admin_facts(w).get("merged") or {}
     inside = [eid for eid in sorted(merged) if merged_into(w.s, eid) == doc_id]
@@ -563,7 +577,7 @@ def sort_pages(ctx):
             continue
         meta = copy.deepcopy(parts.get(key, {}))
         meta.pop("secret_fields", None)
-        props = {k: v for k, v in meta.items() if k not in ("label",)}
+        props = dict({k: v for k, v in meta.items() if k not in ("label",)}, **marks)
         new_id = w.new_id("doc_" + str(key))
         record = w.reg.make(doc.get("type", "document"), location, **props)
         record["label"] = meta.get("label") or record.get("label")
@@ -599,6 +613,7 @@ def sort_pages(ctx):
     for k, v in meta.items():
         if k not in ("secret_fields",):
             m[k] = copy.deepcopy(v)
+    m.update(marks)
     m["doc_key"] = own
     m["parts"] = {own: meta}
     refresh_paper(m)
@@ -643,10 +658,13 @@ SORT_FIELDS = {"by_date": "date", "by_title": "title", "by_author": "author", "b
 
 
 def _sort_value(rec, field):
+    """What the shelf order compares: numbers as numbers, and before any text."""
     value = rec.get(field)
     if field == "title" and value is None:
         value = rec.get("text") or rec.get("label")
-    return str(value if value is not None else "").lower()
+    if isinstance(value, (int, float)):
+        return 0, value, ""
+    return 1, 0, str(value if value is not None else "").lower()
 
 
 def _filing_index(w, folder, doc_id, position="by_date"):

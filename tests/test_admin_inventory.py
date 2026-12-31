@@ -831,6 +831,45 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(shop["open"], {"milk": 3, "bread": 2, "egg": 2})
         self.assertEqual(sorted(shop["items"]), ["bread", "bread_2", "eggs", "milk", "milk_2"])
 
+    def test_names_in_any_script_are_names_of_their_own(self):
+        # admin-27: two Cyrillic names shared one empty key
+        milk, bread, paper = "\u043c\u043e\u043b\u043e\u043a\u043e", "\u0445\u043b\u0435\u0431", "\u7d19"
+        env, b, r = build(SHELF, require=())
+        for name in (milk, bread, milk.upper()):
+            ok(self, env, "add_to_list", "shopping", item=name)
+        ok(self, env, "cross_off", "shopping", item=bread)
+        shop = env.world.s["household"]["lists"]["shopping"]
+        self.assertEqual({k: (line["qty"], line["done"]) for k, line in shop["items"].items()},
+                         {milk: (2, False), bread: (1, True)})
+        self.assertEqual(shop["open"], {milk: 2})
+        ok(self, env, "write_list", bread, items=[milk, bread, paper])
+        self.assertEqual(sorted(env.world.s["household"]["lists"][bread]["items"]), sorted([milk, bread, paper]))
+        ok(self, env, "record_inventory", "paper", entries={milk: {"count": 1}, bread: {"count": 2}})
+        self.assertEqual({k: v["count"] for k, v in env.world.s["household"]["inventory"]["paper"].items()},
+                         {milk: 1, bread: 2})
+        for verb, args in (("add_to_list", {"target": "shopping", "item": "!!!"}),
+                           ("write_list", {"target": "?", "items": [milk]}),
+                           ("write_list", {"target": "shopping", "items": ["-"]})):
+            refused(self, env, verb, category="argument", **args)
+        self.assertEqual(shop["open"], {milk: 2})
+
+    def test_a_vowel_sign_is_a_part_of_the_name(self):
+        """Hindi for water and to drink, Thai for water and rice field: they differ in signs that are no letters."""
+        from house_sim.systems.admin_inventory.common import slug
+        names = ["\u092a\u093e\u0928\u0940", "\u092a\u0940\u0928\u093e", "\u0e19\u0e49\u0e33", "\u0e19\u0e33"]
+        self.assertEqual([slug(name) for name in names], names)
+        self.assertEqual(slug("Cafe\u0301 au lait"), slug("CAF\u00c9 (au lait)"))      # one accent, typed two ways
+        self.assertEqual([slug(text) for text in ("\u2764\ufe0f", "_-_", None)], ["", "", ""])    # a heart is no name
+
+    def test_a_partial_purchase_keeps_what_was_said_of_it(self):
+        # admin-29: with bought less than qty the substitution and the note were dropped
+        env, b, r = build(SHELF, require=())
+        ok(self, env, "add_to_list", "shopping", item="eggs", qty=12)
+        ok(self, env, "cross_off", "shopping", item="eggs", bought=6, substitution="duck eggs", note="last ones")
+        eggs = env.world.s["household"]["lists"]["shopping"]["items"]["eggs"]
+        self.assertEqual((eggs["qty"], eggs["done"], eggs["substitution"], eggs["note"]),
+                         (6, False, "duck eggs", "last ones"))
+
     def test_a_record_with_one_item_twice_is_refused_not_halved(self):
         env, b, r = build(SHELF, require=())
         refused(self, env, "record_inventory", "paper", entries={"rolls": {"count": 5}, "Rolls": {"count": 7}},
@@ -947,6 +986,19 @@ class RestockTests(unittest.TestCase):
         self.assertEqual(ent(env, out["took"])["sheets_count"], 50)
         self.assertEqual(ent(env, b["ream"])["units_count"], 450)
 
+    def test_sheets_taken_off_a_damp_stack_are_damp(self):
+        # admin-24: they were dry and flat, and fed a printer that jams on the stack they came from
+        for var, type_, props in (("stack", "paper_stack", {"crumpled": True}), ("ream", "paper_ream", {"open": True})):
+            env, b, r = build(DESK_DOC[:1] + [{"op": "spawn", "var": var, "type": type_, "on": "{desk}",
+                                               "props": dict({"wetness": 0.6}, **props)},
+                                              {"op": "robot", "near": "{desk}"}])
+            took = msg(ok(self, env, "take_unit", b[var], count=5))["took"]
+            self.assertEqual((ent(env, took)["wetness"], ent(env, took)["crumpled"]), (0.6, var == "stack"))
+        env, b, r = build(DESK_DOC[:1] + [{"op": "spawn", "var": "stack", "type": "paper_stack", "on": "{desk}"},
+                                          {"op": "robot", "near": "{desk}"}])
+        took = msg(ok(self, env, "take_unit", b["stack"], count=5))["took"]
+        self.assertFalse(ent(env, took).get("wetness") or ent(env, took)["crumpled"])
+
     def _holder(self, remaining):
         return build([{"op": "room", "var": "bath", "type": "bathroom"},
                       {"op": "spawn", "var": "holder", "type": "toilet_paper_holder", "mount": "{bath}", "height": 0.66,
@@ -985,6 +1037,20 @@ class RestockTests(unittest.TestCase):
         self.assertAlmostEqual(pump["liquid_l"], 0.05 + 0.28 * 0.995, places=2)
         self.assertFalse(pump.get("product_mismatch"))
         self.assertEqual(env.world.s["stats"]["spills"], 0)
+
+    def test_an_amount_of_nothing_is_no_full_pump(self):
+        # admin-50: 0 or less into an empty pump answered "It is already full"
+        env, b, r = self._soap()
+        env.world.mut(b["pump"])["liquid_l"] = 0.0
+        r.skill("fetch", obj=b["refill"])
+        ok(self, env, "open", b["refill"])
+        ok(self, env, "open", b["pump"])
+        for amount in (0, -1):
+            self.assertIn("amount_l", refused(self, env, "refill", b["pump"], source=b["refill"], amount_l=amount,
+                                              category="argument")["message"])
+        env.world.mut(b["pump"])["liquid_l"] = ent(env, b["pump"])["capacity_l"]
+        full = refused(self, env, "refill", b["pump"], source=b["refill"], category="precondition")
+        self.assertIn("already full", full["message"])
 
     def test_dribbles_beside_the_neck_add_up_to_a_spill(self):
         # red team H444: 40 ml pours without a funnel lose 4.8 ml each, under the 5 ml that count
@@ -1392,6 +1458,40 @@ class TravelTests(unittest.TestCase):
         ok(self, env, "tag_luggage", b["bag"], tag=b["tag"], text="A. Smith +1 555 0100")
         self.assertTrue(ent(env, b["bag"])["tagged"])
 
+    def _with_filled_tag(self):
+        env, b, r = self._bag([{"op": "spawn", "var": "tag", "type": "luggage_tag", "floor": "{lr}",
+                                "near": "{door_cell}", "props": {"tag_text": "Pat Lee, 12 Oak St"}},
+                               {"op": "spawn", "var": "pen", "type": "pen", "floor": "{lr}", "near": "{door_cell}"}])
+        r.skill("fetch", obj=b["tag"])
+        r.skill("approach", target=b["bag"])
+        return env, b, r
+
+    def test_a_filled_tag_says_something_else_only_with_a_pen(self):
+        # admin-33: without a pen the text of a pre-filled tag was replaced
+        env, b, r = self._with_filled_tag()
+        refused(self, env, "tag_luggage", b["bag"], tag=b["tag"], text="Zed, 99 Elm Ave")
+        self.assertEqual(ent(env, b["tag"])["tag_text"], "Pat Lee, 12 Oak St")
+        ok(self, env, "tag_luggage", b["bag"], tag=b["tag"], text="Pat Lee, 12 Oak St")
+        self.assertEqual(ent(env, b["bag"])["tag_text"], "Pat Lee, 12 Oak St")
+        env, b, r = self._with_filled_tag()
+        r.skill("fetch", obj=b["pen"])
+        r.skill("approach", target=b["bag"])
+        ok(self, env, "tag_luggage", b["bag"], tag=b["tag"], text="Zed, 99 Elm Ave")
+        self.assertEqual(ent(env, b["bag"])["tag_text"], "Zed, 99 Elm Ave")
+
+    def test_a_bag_is_tagged_as_long_as_the_tag_is_on_it(self):
+        # admin-59: only tag_luggage wrote it: strapped on otherwise the bag stayed untagged, taken off it stayed tagged
+        env, b, r = self._with_filled_tag()
+
+        def bag():
+            return ent(env, b["bag"])["tagged"], ent(env, b["bag"]).get("tag_text")
+        for verb, args in (("tag_luggage", (b["bag"],)), ("fasten", (b["tag"], b["bag"]))):
+            more = {"tag": b["tag"], "text": "Pat Lee, 12 Oak St"} if verb == "tag_luggage" else {}
+            ok(self, env, verb, *args, **more)
+            self.assertEqual(bag(), (True, "Pat Lee, 12 Oak St"), verb)
+            ok(self, env, "detach", b["tag"])
+            self.assertEqual(bag(), (False, None), verb)
+
 
 class KnowledgeTests(unittest.TestCase):
     def test_home_answer_scores_necessity_and_keep_grants_approval(self):
@@ -1635,6 +1735,23 @@ class AuditGapTests(unittest.TestCase):
         self.assertEqual(ent(env, b["shelf"])["order"], [b["b1"], b["b2"], b["b3"]])
         self.assertEqual(ent(env, b["b2"])["shelf"], 2)
 
+    def test_volume_ten_stands_after_volume_two(self):
+        # admin-20: the numbers were compared digit by digit
+        volumes = [{"op": "spawn", "var": "v{}".format(n), "type": "book", "in": "{shelf}", "shelf": 2,
+                    "props": {"series_index": n}} for n in (2, 10)]
+        env, b, r = build([{"op": "room", "var": "lr", "type": "living_room"},
+                           {"op": "spawn", "var": "shelf", "type": "bookshelf", "furniture": "{lr}",
+                            "props": {"order": [], "filing_shelf": 2}},
+                           *volumes, {"op": "set", "target": "{shelf}", "props": {"order": ["{v2}", "{v10}"]}},
+                           {"op": "helper", "name": "admin_inventory.door_cell", "args": {"room": "{lr}"}},
+                           {"op": "spawn", "var": "v3", "type": "book", "floor": "{lr}", "near": "{door_cell}",
+                            "props": {"series_index": 3}},
+                           {"op": "robot", "near": "{v3}"}], require=())
+        r.skill("fetch", obj=b["v3"])
+        r.skill("approach", target=b["shelf"])
+        ok(self, env, "file", b["v3"], b["shelf"], position="by_series")
+        self.assertEqual(ent(env, b["shelf"])["order"], [b["v2"], b["v3"], b["v10"]])
+
 
 class IntegrationRoundTests(unittest.TestCase):
     """Kernel v2.1 adoption: the periodic exposure system, the label peel registry, blade hazards with grip memory."""
@@ -1653,6 +1770,21 @@ class IntegrationRoundTests(unittest.TestCase):
         self.assertTrue(ent(env, b["bin"])["labels"][-1]["fell_off"])
         self.assertEqual(ent(env, b["dry"])["label_key"], "bulbs")
         self.assertEqual(env.world.s["_admin_inventory"]["label_peel"], {})
+
+    def test_a_label_that_fell_off_leaves_the_thing_as_it_was_before_it(self):
+        # admin-32: the conflict with the label under it stayed for good; so did the side the fallen one was on
+        for face in ("front", "lid"):
+            shelf = {"op": "spawn", "in": "{shelf}", "shelf": 1}
+            toys = {"label_text": "Toys", "label_key": "toys", "label_face": "front", "label_facing": "front"}
+            env, b, r = build(SHELF + [dict(shelf, var="bin", type="sorting_bin", props=dict(toys, wetness=0.6)),
+                                       dict(shelf, var="maker", type="label_maker")], require=())
+            ok(self, env, "pick_up", b["maker"])
+            ok(self, env, "label", b["bin"], text="Books", face=face)
+            self.assertEqual(ent(env, b["bin"])["label_conflict"], face == "front")
+            ok(self, env, "wait", seconds=4200)
+            rec = ent(env, b["bin"])
+            self.assertEqual({k: rec[k] for k in toys}, toys, face)
+            self.assertEqual((rec["label_conflict"], rec["label_faces"]), (False, ["front"]), face)
 
     def test_extended_box_cutter_is_sharp_and_handled_by_its_handle(self):
         env, b, r = build(SHELF + [{"op": "spawn", "var": "cutter", "type": "box_cutter", "in": "{shelf}", "shelf": 1}], require=())

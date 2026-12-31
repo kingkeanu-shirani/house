@@ -18,6 +18,7 @@ of the state (or of the episode baseline), so replays, other processes and stric
 
 * Masses: ``subtree_mass`` is the kernel's only implementation (core and the body delegate to it). Liquid adds
   ``liquid_l * density``: the record's ``liquid_density`` (kg/L), else liquids.json by the liquid's name, else water.
+  A pet bowl's ``food_g``, a feeder's ``hopper_g`` and a litter box's ``litter_kg`` count too.
 * Loads: ``load_on(sid, slot)`` sums the subtree masses resting in one slot; ``rating(sid, slot)`` is the effective
   rated load (per-instance variation already applied by props); ``baseline_load(env, sid, slot)`` is what the slot
   carried at episode start (the scene allowance of the overload law).
@@ -261,8 +262,10 @@ def liquid_density(rec):
 
 
 def own_mass(rec):
-    """An entity's own mass plus the liquid it holds (kg); the data layer is consulted only for liquids."""
-    mass = num(rec.get("mass_kg"), 0.0)
+    """An entity's own mass plus the liquid, litter and pet food it holds (kg); the data layer is consulted only for
+    liquids."""
+    grams = num(rec.get("hopper_g")) + sum(num(g) for g in (rec.get("food_g") or {}).values())
+    mass = num(rec.get("mass_kg"), 0.0) + num(rec.get("litter_kg")) + grams / 1000.0
     liters = num(rec.get("liquid_l"), 0.0)
     if liters > 0:
         return mass + liters * liquid_density(rec)

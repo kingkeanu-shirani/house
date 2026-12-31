@@ -372,14 +372,12 @@ def _enclose(w, pid, before, dest):
     w.mut(dest)["occupant"] = pid
 
 
-def _fits(state, pet, rec):
-    if C.species(pet) == "dog":
-        need = SIZE_RANK.get(C.size_of(pet), 2)
-        have = SIZE_RANK.get(rec.get("crate_size", "large"), 3)
-        return have >= need
-    if C.species(pet) == "cat":
-        return rec.get("category") in ("pet_crate",) or rec.get("crate_size") in ("small", "medium", "large")
-    return True
+def _require_fit(pet, pid, rec):
+    """A dog or cat goes into a crate or carrier of its size, not into a hamster's or a bird's cage."""
+    fits = C.species(pet) not in ("dog", "cat") or rec.get("category") == "pet_crate" or bool(rec.get("crate_size"))
+    if fits and C.species(pet) == "dog":
+        fits = SIZE_RANK.get(rec.get("crate_size", "large"), 3) >= SIZE_RANK.get(C.size_of(pet), 2)
+    require(fits, "The {} is too small for {}".format(rec.get("label", "crate"), pet.get("label", pid)), "precondition")
 
 
 @action("crate", params={"target": "pet", "destination": "entity", "lure": "?entity"},
@@ -405,7 +403,7 @@ def crate(ctx):
     held_in = state["entities"].get(before) or {}
     require(not held_in.get("openable") or held_in.get("open"),
             "Open the {} it is in first".format(held_in.get("label", "cage")), "precondition")
-    require(_fits(state, pet, rec), "The {} is too small for {}".format(rec.get("label", "crate"), pet.get("label", pid)), "precondition")
+    _require_fit(pet, pid, rec)
     require(C.num(pet.get("anxiety")) < 0.85, "{} is too frightened; calm it first".format(pet.get("label", pid)), "social")
     trained = C.behavior(pet, "crate_trained") >= 0.5
     lure = ctx.args.get("lure")
@@ -490,6 +488,7 @@ def uncrate(ctx):
         require(is_enclosure(drec), "That is not an enclosure", "precondition")
         require(drec.get("open"), "Open the {} first".format(drec.get("label", "cage")), "precondition")
         require(not drec.get("occupant") or drec.get("occupant") == pid, "Something is already inside", "precondition")
+        _require_fit(pet, pid, drec)
         _enclose(w, pid, crate_id, dest)
         ctx.data["seconds"] = 15.0
         C.log(w, "moved_enclosure", pet=pid, frm=crate_id, to=dest)
@@ -696,6 +695,13 @@ def _pick_up_waste_on_walk(ctx, pid):
     return bag
 
 
+def _at_the_front(state):
+    """The robot is where walks start and go on: outside on the street side of the house."""
+    rid = state["robot"]["room"]
+    return C.is_outdoor(state, rid) and (
+        C.escape_zone(state, rid) or state["rooms"][rid].get("type") in ("front_yard", "porch", "driveway", "sidewalk"))
+
+
 @action("walk_pet", params={"target": "pet", "command": {"type": "str", "default": "continue",
                                                           "choices": ["start", "continue", "wait_at_curb", "cross", "leave_it", "avoid",
                                                                       "shorten_leash", "wait", "pick_up_waste", "turn_back", "finish"]},
@@ -721,7 +727,7 @@ def walk_pet(ctx):
         require(C.species(pet) == "dog", "Only dogs go for leash walks here", "precondition")
         require(pet.get("leashed") and pet.get("leash") and ctx.holding(pet["leash"]), "Leash the dog and hold the leash first", "precondition")
         rid = state["robot"]["room"]
-        require(C.is_outdoor(state, rid) and (C.escape_zone(state, rid) or state["rooms"][rid].get("type") in ("front_yard", "porch", "driveway", "sidewalk")),
+        require(_at_the_front(state),
                 "Start from the front of the house (porch, front yard, driveway or sidewalk)", "precondition")
         name = ctx.args.get("route") or "block"
         route = route_of(state, name)
@@ -739,6 +745,8 @@ def walk_pet(ctx):
         return _advance(ctx, pid, start=True)
     require(walk and not walk.get("done") and walk.get("pet") == pid, "Start the walk first", "precondition")
     require(pet.get("leashed") and pet.get("leash") and ctx.holding(pet["leash"]), "You are not holding {}'s leash".format(pet.get("label", pid)), "precondition")
+    require(command == "turn_back" or _at_the_front(state),
+            "The walk goes on from the front of the house: go back out there, or turn back", "precondition")
     route = route_of(state, walk["route"])
     segs = route["segments"]
     seg = segs[walk["seg"]] if 0 <= walk["seg"] < len(segs) else {}
@@ -801,8 +809,6 @@ def walk_pet(ctx):
         walk["pending"] = None
         C.section(w)["walk"] = walk
         if w.s["pets"][pid].get("escaped"):
-            walk["done"] = True
-            C.section(w)["walk"] = walk
             return consequence
         return consequence + "; " + _advance(ctx, pid)
     if seg.get("kind") == "crossing" and pending == "crossing_clear":
