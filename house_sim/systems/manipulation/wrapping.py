@@ -219,17 +219,18 @@ def unwrap(ctx):
         m["opened_out"] = True
         ctx.data["manip_s"] = 6.0
         return "Opened out {}{}".format(eid, ": " + ", ".join(notes) if notes else " (nothing inside)")
-    require(rec.get("wrapped") or rec.get("shrink_wrapped") or rec.get("packaged"), "It is not wrapped", "precondition")
+    sheets = [c for c in w.children(eid) if w.ent(c).get("used_as_wrap")]       # every layer comes off
+    require(sheets or rec.get("wrapped") or rec.get("shrink_wrapped") or rec.get("packaged"), "It is not wrapped",
+            "precondition")
     if tool and C.num(ctx.args.get("depth_mm"), 3.0) > C.num(wrapped.get("padding_mm"), 0.5) + 2.0:
         if C.material(rec) in ("leather", "fabric", "plastic", "paper", "wood") or rec.get("has_cable") or rec.get("soft"):
             C.mark_damage(w, eid, "cut", "blade went {:.0f} mm deep".format(C.num(ctx.args.get("depth_mm"))), broken=False)
             notes.append("the blade cut the item")
-    by = wrapped.get("by")
     unwrapped(w, eid)
     m.pop("shrink_wrapped", None)
     m.pop("packaged", None)
     C.end_containment(w, eid, by="robot")      # a break the wrap held in: its pieces are out now (kernel uncontained)
-    if by in w.s["entities"] and w.ent(by).get("used_as_wrap"):
+    for by in sheets:
         bm = w.mut(by)
         bm["location"] = rec.get("location") if rec.get("location") not in ("robot",) else w.robot["room"]
         bm["relation"] = "on"
@@ -294,6 +295,9 @@ def cover(ctx):
     rec = ctx.obj(eid, touch=True)
     require(ctx.holding(tool), "Hold the cover first", "precondition")
     C.require_apart(w, tool, eid)
+    on = rec.get("covered_by")
+    require(on not in w.s["entities"] or w.ent(on).get("location") != eid,
+            "{} covers it already; take that off first (uncover)".format(on), "precondition")
     trec = w.ent(tool)
     area = C.num(trec.get("cover_area_m2"), _unfolded_area(trec))
     need = cover_need(rec)

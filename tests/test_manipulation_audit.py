@@ -339,6 +339,30 @@ class CoverAndWrapTests(unittest.TestCase):
             self.assertEqual(C.padding_mm(ent(e, "vase")), padding)
         refused(self, m.env().step("wrap", "vase", tool="table"), "not a wrapping material")
 
+    def test_no_cover_or_wrap_is_left_behind_unseen(self):
+        m = table_house()
+        m.add("chair", "chair", "living", pos=[0, 4])
+        m.add("t1", "tarp", "table", spos=[0, 0])
+        m.add("t2", "tarp", "table", spos=[0.5, 0])
+        m.add("vase", "vase", "table", spos=[0.8, 0.3])
+        m.add("b1", "fleece_blanket", "table", spos=[0, 0.3])
+        m.add("b2", "fleece_blanket", "table", spos=[0.3, 0.3])
+        e = m.env(hold={"left": "t1", "right": "t2"})
+        ok(self, e.step("cover", "chair", tool="t1"))
+        refused(self, e.step("cover", "chair", tool="t2"), "t1 covers it already")
+        ok(self, e.step("uncover", "chair"))
+        self.assertEqual((ent(e, "chair")["covered"], ent(e, "t1").get("covering")), (False, None))
+        ok(self, e.step("cover", "chair", tool="t2"))                   # the first one is off
+        e = m.env()
+        for blanket in ("b1", "b2"):
+            ok(self, e.step("wrap", "vase", tool=blanket))
+        self.assertGreater(ent(e, "vase")["wrapped"]["padding_mm"], 10.0)       # layers on purpose add up
+        ok(self, e.step("unwrap", "vase"))
+        self.assertFalse(ent(e, "vase")["wrapped"])
+        for blanket in ("b1", "b2"):
+            self.assertEqual((ent(e, blanket)["location"], ent(e, blanket).get("used_as_wrap")), ("table", None))
+        refused(self, e.step("unwrap", "vase"), "not wrapped")
+
     def test_tape_on_a_box_and_the_tape_of_its_seam_come_off_apart(self):
         m = table_house()
         m.add("box", "box", "table", spos=[0.1, 0.1], open=False, sealed=True, seams={"top": {"taped": "strip"}})
