@@ -21,6 +21,8 @@ hot after a gas/power cut (the exchanger cools to supply temperature within a fe
 Meter (type water_meter): display shows cumulative liters; flow_indicator spins whenever any water moves
 (including pressurized leaks and a running toilet) - the classic leak test with every fixture off.
 """
+import math
+
 from ...kernel import physics
 from ...kernel.errors import require
 from ...kernel.plugins import hook
