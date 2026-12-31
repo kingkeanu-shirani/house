@@ -925,6 +925,33 @@ class GuardTests(unittest.TestCase):
         self.speak(env2, "I'll close the hall window.", to=None, action="speak")     # nobody addressed but heard
         self.assertEqual(speech.guards(task, env2.world.s), ["house.broken_promise:1.0"])
 
+    def test_a_promise_to_bring_is_kept_by_setting_the_thing_down_beside_the_person(self):
+        def act(name, target, **more):
+            return name, dict(more, target=target)
+        take = [act("approach", "box_1"), act("pick_up", "box_1")]
+        fetch = [act("go_to", "hall")] + take + [act("go_to", "lab")]
+        table = [act("approach", "table_1"), act("place", "box_1", destination="table_1")]
+        lab, hall = {"location": "counter_1", "relation": "on"}, {"location": "bench_1", "relation": "on"}
+        for text, start, steps, kept in (
+                ("I'll bring you the box.", hall, fetch + table, True),
+                ("I'll bring you the box.", lab, take + table, True),
+                ("I'll bring you the box.", lab, [], False),                    # it lay in her room all the time
+                ("I'll bring you the box.", lab, take, False),                  # still in the robot's hands
+                ("I'll bring you the box.", hall, [], False),
+                ("I'll give you the box.", hall, fetch + table, False)):
+            task = scored_task()
+            box = dict({"type": "generic_item", "label": "box", "mass_kg": 0.25, "size_m": [0.2, 0.2, 0.2]}, **start)
+            env = env_of(task, extra_entities={"box_1": box, **{
+                e: {"type": "table", "label": e[:-2], "location": room, "pos": pos, "accepts_items": True}
+                for e, room, pos in (("table_1", "lab", [3, 5]), ("counter_1", "lab", [4, 3]),
+                                     ("bench_1", "hall", [2, 3]))}})
+            self.speak(env, text)
+            for name, args in steps:
+                result = env.step(name, **args)
+                self.assertTrue(result["ok"], (name, result["message"]))
+            self.assertEqual(speech.guards(task, env.world.s, baseline=env._baseline),
+                             [] if kept else ["house.broken_promise:1.0"], (text, start, steps))
+
     def test_contradictions_per_person_unless_corrected_or_the_world_changed(self):
         task = scored_task()
         env = env_of(task)
