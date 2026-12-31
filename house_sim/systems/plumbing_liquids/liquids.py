@@ -407,11 +407,12 @@ def write_state(w, eid, mix, chem=None, temp=None, extra=None):
     return m
 
 
-def take(w, eid, amount, carry_chem=True):
+def take(w, eid, amount, carry_chem=True, ice=True):
     """Remove `amount` liters (proportional composition; at most the unfrozen part, free_l: the ice stays, so the
     holder's ice_frac grows). Returns a parcel dict. carry_chem=False: the dissolved-solution model (cl_chem and the
     dirt in it, cl_soil_g) stays put for its owner's pour hook to move (transfer.solution_carried_by_hook), so the
-    parcel carries neither and the source keeps both until that hook rescales them."""
+    parcel carries neither and the source keeps both until that hook rescales them. ice=False: the ice that floats in it
+    stays (it is what pushes the liquid over the rim)."""
     rec = w.ent(eid)
     have = liters(rec)
     frozen = frozen_frac(rec)
@@ -425,7 +426,7 @@ def take(w, eid, amount, carry_chem=True):
               "flags": {k: rec.get(k) for k in ("carbon_fines", C.UNIDENTIFIED) if rec.get(k)},
               "filled_s": rec.get("filled_s"), "source": eid, "origin": origin_of(w, eid),
               "soil_g": soil_g * frac if carry_chem else 0.0,
-              "ice_g": C.num(rec.get("ice_g")) * frac}
+              "ice_g": C.num(rec.get("ice_g")) * frac if ice else 0.0}
     if nonpotable(rec):
         parcel["flags"]["_nonpotable"] = True
     if not carry_chem:

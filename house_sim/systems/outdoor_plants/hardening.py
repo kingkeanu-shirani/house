@@ -242,6 +242,19 @@ def poured_flow(w, src, liters, dest):
     return w.mess_flow(kind, round(float(liters), 6), source, ("entity", dest), origin="water_plant:{}".format(src), cause=src)
 
 
+def down_the_drain(w, src, liters, dest):
+    """`liters` out of held vessel src through a downspout or a drain grate: they end in the storm drain, by
+    plumbing_liquids' rule (pollution, mess flow) when that domain is loaded."""
+    P = sys.modules.get(PLUMBING.rsplit(".", 1)[0] + ".transfer")
+    if P is None:
+        m = w.mut(src)
+        m["liquid_l"] = round(float(m["liquid_l"]) - liters, 3)
+        return
+    parcel = P.L.take(w, src, liters)
+    P.H.delivery_flow(w, dest, "storm_drain", parcel, src)
+    P.into_storm_drain(w, dest, parcel, src)
+
+
 def meter_water(w, liters):
     """Count hose litres on the house water meter (resources.json meters.water.path; plumbing's meter_add when loaded)."""
     if liters <= 0:

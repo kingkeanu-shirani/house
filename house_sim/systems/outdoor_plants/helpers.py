@@ -27,6 +27,7 @@ import math
 from ...kernel import geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
+from ...tasks.setup import op_weather
 from . import common as C
 from . import furnish as F
 from . import lawn as L
@@ -415,7 +416,7 @@ def lawn(ctx, room="backyard", height_mm=None, moisture=None, leaves=None, clipp
 def weather_plan(ctx, now=None, events=None, forecast=None, rules=None):
     cfg = ctx.config
     wx = cfg.setdefault("weather", {})
-    wx.update(copy.deepcopy(now or {}))
+    op_weather(ctx, now or {})
     if isinstance(wx.get("process"), dict):
         # a scripted weather (and forecast) on a generation-2 house: the default weather process yields to it for
         # the whole episode (TIER1_SWEEP 13.2, weather.override_until_s)

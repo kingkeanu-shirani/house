@@ -32,6 +32,7 @@ from ...kernel import clock, geometry
 from ...kernel.errors import SpecError
 from ...kernel.plugins import scenario_helper
 from ...kernel.util import setup_first as _first
+from ...tasks.setup import op_weather
 from . import liquids as L
 
 
@@ -753,10 +754,10 @@ def irrigation(ctx, start_in_h=1.0, minutes=20, room=None, rain=False):
     ents[ctrl]["program"] = [{"zone": "zone_1", "start_h": round(hour % 24, 3), "minutes": int(minutes), "days": ["daily"]}]
     ents[ctrl]["settings"] = {"mode": "auto", "rain_delay_h": 24, "manual_zone": "none"}
     if rain:
-        ctx.config.setdefault("weather", {}).update(condition="rain", rain_mm_24h=round(ctx.rng.uniform(12, 30), 1), temperature_c=14.0)
+        op_weather(ctx, {"condition": "rain", "rain_mm_24h": round(ctx.rng.uniform(12, 30), 1), "temperature_c": 14.0})
         ctx.config.setdefault("plumbing", {})["wet_until_s"] = 86400.0      # the lawn stays saturated for a day
     else:
-        ctx.config.setdefault("weather", {}).update(condition="clear", rain_mm_24h=0.0, temperature_c=round(ctx.rng.uniform(24, 31), 1))
+        op_weather(ctx, {"condition": "clear", "rain_mm_24h": 0.0, "temperature_c": round(ctx.rng.uniform(24, 31), 1)})
     return {"controller": ctrl, "zone": "zone_1", "heads": heads, "irrigation_yard": rid}
 
 

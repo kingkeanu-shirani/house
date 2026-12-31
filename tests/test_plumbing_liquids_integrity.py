@@ -10,6 +10,7 @@ from house_sim.kernel.plugins import load_domains
 
 load_domains()
 from house_sim.systems.plumbing_liquids import common as C  # noqa: E402
+from house_sim.systems.plumbing_liquids import hardening as H  # noqa: E402
 from house_sim.systems.plumbing_liquids import ice as I  # noqa: E402
 from house_sim.systems.plumbing_liquids import liquids as L  # noqa: E402
 from tests.test_outdoor_plants import make as make_garden  # noqa: E402
@@ -341,6 +342,20 @@ class Mixes(unittest.TestCase):
         self.assertAlmostEqual(ent(e, "b")["cl_chem"]["bleach"] + ent(e, "rag")["cl_chem"]["bleach"], 4.0, delta=0.01)
         self.assertGreater(ent(e, "b")["cl_chem"]["bleach"], 3.0)
 
+    def test_what_a_vessel_takes_from_a_running_tap_does_not_reach_the_basin_too(self):
+        for amount in (0.3, 1.5):
+            m = Mini()
+            m.kitchen_sink(plug="closed", plug_kind="stopper")
+            vessel(m, "jug", "kitchen", liters=0)
+            e = m.env(room="kitchen", pos=(3, 2), hold={"right": "jug"})
+            ok(self, e.step("approach", "ksink"))
+            ok(self, e.step("turn_on_water", "ksink", flow=0.35, temp="cold"))
+            basin, metered = ent(e, "ksink").get("liquid_l", 0.0), psec(e)["meter_l"]
+            ok(self, e.step("fill", "jug", source="ksink", amount_l=amount))
+            basin, metered = ent(e, "ksink")["liquid_l"] - basin, psec(e)["meter_l"] - metered
+            self.assertGreater(basin, 0.02)                  # the tap goes on running after the fill
+            self.assertAlmostEqual(ent(e, "jug")["liquid_l"] + basin, metered, delta=0.03)
+
     def test_a_fill_from_a_running_tap_is_metered_once(self):
         drawn = {}
         for running in (False, True):
@@ -626,6 +641,41 @@ class WaterOnFloors(unittest.TestCase):
         self.assertGreater(damage[0], 0.0)
         self.assertEqual(damage[0], damage[1])
 
+    def test_what_a_thing_soaks_up_does_not_run_onto_the_floor_too(self):
+        from house_sim.kernel.phys import liquids as PL, props as PP
+
+        def pour(target, liquid, liters, inside=None):
+            """(litres in the things, litres in puddles, spills counted, litres of the liquid's mess kind)"""
+            m = Mini()
+            m.add("bucket", "utility_bucket", "kitchen", pos=[3, 2], liquid=liquid, liquid_l=liters)
+            m.add(target, target, "kitchen", pos=[4, 1])
+            if inside:
+                m.add("inside", "generic_item", target, relation="in", **inside)
+            e = m.env(room="kitchen", pos=(4, 2), hold={"left": "bucket", "right": "bucket"})
+            ok(self, e.step("pour", "bucket", target))
+            things = [t for t in (target, "inside") if t in e.world.s["entities"]]
+            caps = {t: PL.absorb_capacity_l(PP.props(e.world.s, t)) for t in things}
+            kind = H.liquid_kind(liquid)
+            return (sum(ent(e, t).get("wetness", 0.0) * caps[t] for t in things),
+                    sum(ent(e, s)["liquid_l"] for s in spills(e)), stat(e, "spills"), sum(l for _, _, l in H.parcels(e.world.s, kind)))
+        soaked, puddle, count, mess = pour("bath_towel", "water", 1.0)              # wetting a towel is no spill
+        self.assertAlmostEqual(soaked, 1.0, delta=0.01)
+        self.assertEqual((puddle, count, mess), (0, 0, 0))
+        soaked, puddle, count, mess = pour("bath_towel", "water", 3.0)              # more than it takes runs off
+        self.assertAlmostEqual(soaked + puddle, 3.0, delta=0.01)
+        self.assertGreater(puddle, 1.0)
+        self.assertEqual(count, 1)
+        for target, liquid in (("sofa", "juice"), ("sofa", "water"), ("bath_towel", "dirty_water")):
+            soaked, puddle, count, mess = pour(target, liquid, 1.0)             # in the sofa it is as spilt as under it
+            self.assertAlmostEqual(soaked, 1.0, delta=0.01)
+            self.assertEqual((puddle, count), (0, 1), (target, liquid))
+            self.assertAlmostEqual(mess, 1.0, delta=0.01)
+        self.assertEqual([pour("sofa", "juice", liters)[2] for liters in (0.001, 0.01)], [0, 1])   # a drop is no spill
+        soaked, puddle, count, mess = pour("basket", "dirty_water", 2.0, inside=dict(
+            label="shirt", category="garment", material="cotton", mass_kg=0.2, size_m=[0.3, 0.2, 0.05]))
+        self.assertAlmostEqual(soaked + puddle, 2.0, delta=0.01)
+        self.assertAlmostEqual(mess, 2.0, delta=0.01)
+
     def test_a_slow_leak_leaves_the_same_puddle_whatever_the_steps(self):
         found = []
         for chunk in (600, 60, 2):
@@ -717,6 +767,67 @@ class Hoses(unittest.TestCase):
         e = hose_house("yard").env(room="yard", pos=(3, 5), hold={"right": "hose"})
         ok(self, e.step("spray", "yard", seconds=600, pattern="full"))
         self.assertEqual(stat(e, "flood"), 0)
+
+    def open_hose(self, room, valve=1.0):
+        """The robot in the room with the open end of a running hose in its hand."""
+        m = hose_house(room, valve=valve)
+        del m.c["entities"]["end"], m.c["entities"]["hose"]["nozzle"]
+        e = m.env(room=room, pos=(5, 5), hold={"right": "hose"})
+        wait(self, e, 60)
+        return e
+
+    def test_a_spray_lays_its_water_down_once(self):
+        for seconds in (10, 60):
+            with self.subTest(seconds=seconds):
+                e = self.open_hose("living")
+                for step in (("spray", {"target": "living", "seconds": seconds}), ("wait", {"seconds": 60})):
+                    lies, metered = psec(e)["floor_water"]["hose"], psec(e)["meter_l"]
+                    ok(self, e.step(step[0], **step[1]))
+                    ran = psec(e)["meter_l"] - metered       # the open end runs on for the seconds after the spray too
+                    self.assertGreater(ran, 16.0 * step[1]["seconds"] / 60.0 - 0.01)
+                    self.assertAlmostEqual(psec(e)["floor_water"]["hose"] - lies, ran, delta=0.05)
+        e = self.open_hose("yard")
+        soaked = psec(e)["ground_soak_l"]["yard"]
+        ok(self, e.step("spray", "yard", seconds=20))
+        self.assertLess(psec(e)["ground_soak_l"]["yard"] - soaked, 1.0)      # what the open end lets go afterwards
+
+    def test_what_a_can_takes_from_a_running_spigot_does_not_reach_the_ground_too(self):
+        for hose in (False, True):
+            for amount in (0.5, 4.0):
+                m = hose_house("yard", valve=0.5)
+                del m.c["entities"]["end"], m.c["entities"]["hose"]["nozzle"]
+                if not hose:
+                    del m.c["entities"]["hose"]
+                vessel(m, "can", "yard", liters=0, capacity_l=8.0)
+                e = m.env(room="yard", pos=(1, 5), hold={"right": "can"})
+                wait(self, e, 60)
+                soaked, metered = psec(e)["ground_soak_l"]["yard"], psec(e)["meter_l"]
+                ok(self, e.step("fill", "can", source="sp", amount_l=amount))
+                soaked, metered = psec(e)["ground_soak_l"]["yard"] - soaked, psec(e)["meter_l"] - metered
+                self.assertAlmostEqual(ent(e, "can")["liquid_l"] + soaked, metered, delta=0.05, msg=(hose, amount))
+                before = psec(e)["ground_soak_l"]["yard"]
+                wait(self, e, 60)
+                self.assertGreater(psec(e)["ground_soak_l"]["yard"] - before, 8.0, (hose, amount))     # it runs on
+
+    def test_a_spray_is_as_strong_as_the_spigot_is_open(self):
+        for end in ("open", "trigger"):
+            left = {}
+            for valve in (1.0, 0.05):
+                m = hose_house("yard", valve=valve)
+                if end == "open":
+                    del m.c["entities"]["end"], m.c["entities"]["hose"]["nozzle"]
+                m.add("bike", "generic_item", "yard", pos=[6, 6], label="bike", size_m=[1.0, 0.5, 0.9],
+                      soil={"mud": 0.5}, portable=False)
+                e = m.env(room="yard", pos=(5, 5), hold={"right": "hose"})
+                wait(self, e, 60)
+                metered = psec(e).get("meter_l", 0.0)
+                ok(self, e.step("spray", "bike", seconds=60))
+                sprayed, flow = psec(e)["counts"]["spray_l"], min(18.0 * valve, 16.0 if end == "open" else 8.0)
+                self.assertAlmostEqual(sprayed, flow, delta=0.01, msg=(end, valve))
+                self.assertAlmostEqual(psec(e)["meter_l"] - metered, sprayed, delta=0.6, msg=(end, valve))
+                left[valve] = ent(e, "bike")["soil"].get("mud", 0.0)
+            self.assertLess(left[1.0], 0.15, end)
+            self.assertGreater(left[0.05], 0.4, end)
 
     def test_a_sprinkler_stops_when_its_water_goes(self):
         for part in ("hose", "end"):
@@ -845,6 +956,29 @@ class HotAndCold(unittest.TestCase):
                 ok(self, e.step("empty", "tray", destination="g"))
                 self.assertEqual(bool(spills(e)), over)
 
+    def test_ice_that_pushes_a_drink_over_the_rim_stays(self):
+        for liters, source, beside in ((0.34, "bin", 0.0), (0.2, "tray", 50.0), (0.0, "tray", 50.0)):
+            with self.subTest(liters=liters, source=source):
+                m = self.ice_house()
+                glass(m, "g", "counter", spos=[-0.3, 0.0], liquid="water" if liters else None, liquid_l=liters,
+                      _mix={"water": liters} if liters else {}, temperature_c=4.0, capacity_l=0.35)
+                m.add("tray", "ice_cube_tray", "kitchen", ice_g=380.0, ice_cubes=14, frozen_frac=1.0, cell_fill=0.95,
+                      temperature_c=-4.0, _warm_s=I.WARM_RELEASE_S)
+                e = m.env(room="kitchen", pos=(5, 2), hold={"right": "tray" if source == "tray" else "scoop"})
+                if source == "tray":
+                    ok(self, e.step("empty", "tray", destination="g"))
+                else:
+                    ok(self, e.step("fill", "g", source="bin", count=3, tool="scoop"))
+                given = 380.0 if source == "tray" else 75.0
+                floor = sum(r["ice_g"] for r in e.world.s["entities"].values() if r.get("category") == "ice_cubes")
+                g = ent(e, "g")
+                self.assertAlmostEqual(floor, beside, delta=0.1)       # whole cubes the glass has no room for
+                self.assertGreater(g["ice_g"], 0.95 * (given - beside))
+                self.assertEqual(g["ice_cubes"], round(g["ice_g"] / I.CUBE_G))
+                ran_over = sum(ent(e, s)["liquid_l"] for s in spills(e))
+                self.assertAlmostEqual(g["liquid_l"] + g["ice_g"] / 1000.0 + ran_over,
+                                       liters + (given - beside) / 1000.0, delta=0.002)
+
 
 class DocumentedVerbs(unittest.TestCase):
     def test_a_dispenser_fill_stops_at_the_line_or_the_brim(self):
@@ -858,6 +992,21 @@ class DocumentedVerbs(unittest.TestCase):
         self.assertAlmostEqual(level(until="fill_line"), 0.3, delta=0.02)
         self.assertAlmostEqual(level(until="brim"), 0.35, delta=0.02)
         self.assertAlmostEqual(level(), 0.75 * 0.35, delta=0.02)
+
+    def test_a_fill_from_a_held_jug_stops_at_the_line_and_a_pour_does_not(self):
+        def level(verb="fill", held=1.8, **line):
+            m = standing()
+            glass(m, "g", "counter", capacity_l=0.35, **line)
+            vessel(m, "jug", "kitchen", liters=held)
+            e = m.env(room="kitchen", pos=(5, 2), hold={"right": "jug"})
+            ok(self, e.step("fill", "g", source="jug") if verb == "fill" else e.step("pour", "jug", destination="g"))
+            return ent(e, "g")["liquid_l"], stat(e, "spills")
+        for want, args in ((0.9 * 0.35, {}), (0.2, {"fill_line_l": 0.2}), (0.1, {"held": 0.1}),
+                           (0.9 * 0.35 - 0.1, {"ice_g": 100.0, "ice_cubes": 4, "temperature_c": -2.0})):   # ice takes room
+            liters, spilled = level(**args)
+            self.assertAlmostEqual(liters, want, delta=0.02)
+            self.assertEqual(spilled, 0)
+        self.assertEqual(level("pour")[1], 1)       # a pour without an amount is all of it
 
     def test_a_fixtures_stops_open_part_way(self):
         m = Mini()

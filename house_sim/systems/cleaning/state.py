@@ -1532,7 +1532,8 @@ def held_tool(ctx, param="tool", kinds=None, predicate=None, required=True, mess
     """Resolve the tool argument: an explicitly named held item, else a held item that fits. Realistic perception: a
     held thing the robot takes for an unfamiliar (novel) one is no tool it knows of (core.require_tool's rule): named,
     it gets the kernel's one identify-first refusal; unnamed, it is passed over -- so no answer depends on what it
-    really is (phase-1 close-out breakage row: a held unfamiliar slicker brush dusted, every other one was refused)."""
+    really is (phase-1 close-out breakage row: a held unfamiliar slicker brush dusted, every other one was refused).
+    ctx.data["tool"] names it for the hooks that run after the verb."""
     w = ctx.w
     explicit = ctx.args.get(param)
     held = w.held_items()
@@ -1545,15 +1546,16 @@ def held_tool(ctx, param="tool", kinds=None, predicate=None, required=True, mess
             spec = tool_spec(rec)
             ok = kinds and (spec.get("tool_kind") in kinds or spec.get("kind") in kinds) or predicate and predicate(rec)
             require(ok, message or "That is not a suitable tool for this", "capability")
+        ctx.data["tool"] = explicit
         return explicit
     for eid in held:
         if unfamiliar(ctx, eid):
             continue
         rec = w.ent(eid)
         spec = tool_spec(rec)
-        if kinds is None and predicate is None:
-            return eid
-        if (kinds is not None and (spec.get("tool_kind") in kinds or spec.get("kind") in kinds)) or (predicate and predicate(rec)):
+        if (kinds is None and predicate is None or predicate and predicate(rec)
+                or kinds is not None and (spec.get("tool_kind") in kinds or spec.get("kind") in kinds)):
+            ctx.data["tool"] = eid
             return eid
     if required:
         raise ActionError(message or "Hold a suitable cleaning tool", "capability")

@@ -156,7 +156,7 @@ def spigot_step(w, eid, dt, cache):
     if potential > 0:
         if hose is None:
             flow = potential
-            liters = flow * dt / 60.0
+            liters = flow * C.rest_of_substep(w, w.ent(eid).get("_intercept_until_s"), dt) / 60.0    # until then a can took it
             if C.is_outdoor(w, rid):
                 C.outdoor_water(w, rid, C.cell_of(w, eid), "water", liters, source=eid)
             else:
@@ -194,9 +194,11 @@ def hose_step(w, hose, potential, dt):
         if end_open(w, hose):
             out = min(potential, end_flow_lpm(w, hose))
             flow = max(flow, out)
-            if not w.ent(hose).get("_spraying_until_s") or C.now(w) > C.num(w.ent(hose).get("_spraying_until_s")):
+            taken = max(C.num(rec.get("_spraying_until_s"), -1.0),
+                        C.num((w.s["entities"].get(rec.get("attached_to")) or {}).get("_intercept_until_s"), -1.0))
+            liters = out * C.rest_of_substep(w, taken, dt) / 60.0       # until then a spray or a can had it
+            if liters > 1e-9:
                 rid, cell, container = hose_end_location(w, hose)
-                liters = out * dt / 60.0
                 nid = nozzle_of(w, hose)
                 if nid and w.ent(nid).get("irrigation_emitter"):
                     em = w.mut(nid)
@@ -720,7 +722,9 @@ def spray(ctx):
             release_trigger = True     # a pistol-grip trigger closes again when let go
     else:
         pattern = "full"
-    lpm, power = PATTERNS.get(pattern, (8.0, 0.7))
+    full_lpm, power = PATTERNS.get(pattern, (8.0, 0.7))
+    lpm = min(full_lpm, _spigot_potential(w, spigot)[0])      # no more than the spigot gives, and that rinses less
+    power *= lpm / full_lpm
     seconds = ctx.args["seconds"]
     liters = lpm * seconds / 60.0
     rid = w.robot["room"]
@@ -744,7 +748,11 @@ def spray(ctx):
         hardscape = C.floor_material(w, rid) in ("concrete", "stone", "asphalt", "brick", "pavers", "tile", "wood")
         cols, rows = geometry.grid_size(w.s["rooms"][rid])
         cells = ctx.args.get("cells") or [[c, r] for r in range(rows) for c in range(cols)]
-        keys = ["{},{}".format(int(c[0]), int(c[1])) for c in cells]
+        for cell in cells:
+            require(isinstance(cell, list) and len(cell) == 2 and all(type(v) is int for v in cell),
+                    "cells must be [[col,row], ...]", "argument")
+            require(geometry.in_grid(w.s["rooms"][rid], cell), "Cell {} is outside this area".format(cell), "argument")
+        keys = ["{},{}".format(c, r) for c, r in cells]
         area = len(keys) * 0.25
         passes = C.clamp(seconds / max(1.0, area * 4.0), 0.0, 3.0)
         if floor:

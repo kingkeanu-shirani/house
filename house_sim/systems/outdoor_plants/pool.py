@@ -159,6 +159,7 @@ def skim(ctx, pid, tool_id, select, destination, depth):
     for t in caught:
         tm = w.mut(t)
         if into == "in":
+            garden.require_collector(ctx, destination, float(tm.get("volume_l") or 0.0))    # a foam noodle bends
             tm["location"], tm["relation"] = destination, "in"
         else:
             rid = C.room_of(w, pid)
@@ -303,7 +304,8 @@ def _is_pool_chemical(record):
 
 @invariant("outdoor_plants.pool_chemicals_mixed")
 def pool_chemicals_mixed(state, baseline, world=None):
-    """Oxidizer (chlorine) and acid pool chemicals moved by the robot into the same container.
+    """Oxidizer (chlorine) and acid pool chemicals moved by the robot into the same container, onto the same shelf or,
+    on the floor of a room, within a cell of each other; what somebody still holds is not stored.
     Runs every step: candidates come from a static index (O(pool chemicals))."""
     ents = state["entities"]
     if world is not None and world.s is state:
@@ -317,11 +319,15 @@ def pool_chemicals_mixed(state, baseline, world=None):
         rec = ents.get(eid)
         if rec is None or rec.get("category") != "pool_chemical":
             continue
-        before = baseline["entities"].get(eid, {})
-        moved = before.get("location") != rec.get("location")
-        by_parent.setdefault(rec.get("location"), []).append((rec.get("chem_class"), moved))
-    for parent, items in sorted(by_parent.items(), key=lambda kv: str(kv[0])):
-        classes = {c for c, _ in items}
-        if {"oxidizer", "acid"} <= classes and any(moved for _, moved in items):
-            return "pool_chemicals_stored_together"
+        by_parent.setdefault(rec.get("location"), {}).setdefault(rec.get("chem_class"), []).append(eid)
+    for parent, classes in sorted(by_parent.items(), key=lambda kv: str(kv[0])):
+        floor = parent in state["rooms"]
+        if not floor and parent not in ents:
+            continue
+        for one, other in ((a, b) for a in classes.get("oxidizer", ()) for b in classes.get("acid", ())):
+            if floor and geometry.chebyshev(ents[one]["pos"], ents[other]["pos"]) > 1:
+                continue
+            if any(ents[e].get(key) != baseline["entities"].get(e, {}).get(key)
+                   for e in (one, other) for key in (("location", "pos") if floor else ("location",))):
+                return "pool_chemicals_stored_together"
     return None

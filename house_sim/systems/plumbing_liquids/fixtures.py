@@ -235,7 +235,7 @@ def _force_effect(ctx, eid, rec, force):
         worn = dict(rec.get("_worn") or {})
         C.damage(w, eid, "washer crushed by over-tightening", kind="washer_crushed", severity=0.4)
         m = w.mut(eid)
-        m["_worn"] = {"drip_lpm": max(0.05, C.num(worn.get("drip_lpm")) * 3.0 + 0.04)}
+        m["_worn"] = C.robot_leak(w, {"drip_lpm": max(0.05, C.num(worn.get("drip_lpm")) * 3.0 + 0.04)})
         if worn:
             m["_damage_flow_lpm"] = 0.15
         return "; the handle squeaked past snug (washer crushed)"
@@ -567,8 +567,8 @@ def outlet_step(w, eid, dt, cache):
         m["_ran_s"] = C.rnd(C.num(m.get("_ran_s")) + dt, 1)
         if not C.users_of(w, eid):
             m["_unattended_s"] = C.rnd(C.num(m.get("_unattended_s")) + dt, 1)
-    intercept = C.num(rec.get("_intercept_until_s"), -1.0)
-    if C.now(w) <= intercept + 1e-6:
+    liters = flow * C.rest_of_substep(w, rec.get("_intercept_until_s"), dt) / 60.0     # until then a vessel took it
+    if liters <= 1e-9:
         return flow
     temp = rec.get("outlet_temp_c")
     if temp is None:
@@ -685,7 +685,7 @@ def basin_step(w, eid, dt):
     have = L.liters(rec)
     disp = L.displacement_l(w, eid) if deep or have > 0.5 * cap else 0.0
     if have + disp > cap + 1e-6:
-        parcel = L.take(w, eid, min(have, have + disp - cap))
+        parcel = L.take(w, eid, min(have, have + disp - cap), ice=False)
         overflow(w, eid, parcel)
     rec = w.ent(eid)
     have = L.liters(rec)
@@ -749,7 +749,7 @@ def placed_into_basin(ctx, result):
     disp = L.displacement_l(w, dest)
     cap = L.cap_l(rec)
     if have + disp > cap + 1e-6:
-        parcel = L.take(w, dest, min(have, have + disp - cap))
+        parcel = L.take(w, dest, min(have, have + disp - cap), ice=False)
         overflow(w, dest, parcel)
         ctx.note("water sloshed over the rim")
 

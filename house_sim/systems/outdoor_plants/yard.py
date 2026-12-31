@@ -187,9 +187,9 @@ def fill_bag(ctx, bag_id, leaves_kg=0.0, clippings_kg=0.0, branches_kg=0.0, wet=
     density = {"light": 45.0, "moderate": 70.0, "hard": 110.0}.get(compact, 70.0) * (2.2 if wet > 0.5 else 1.0)
     add_kg = leaves_kg + clippings_kg + branches_kg
     vol = add_kg / max(1.0, density) * 1000.0
-    cap = float(bag.get("capacity_l", 113.0))
+    from . import garden
     used = float(fill.get("volume_l", 0.0))
-    take = min(1.0, max(0.0, (cap - used)) / vol) if vol > 1e-6 else 1.0
+    take = min(1.0, max(0.0, garden.room_l(w, bag_id)) / vol) if vol > 1e-6 else 1.0
     fill["leaves_kg"] = round(float(fill.get("leaves_kg", 0.0)) + leaves_kg * take, 3)
     fill["clippings_kg"] = round(float(fill.get("clippings_kg", 0.0)) + clippings_kg * take, 3)
     fill["branches_kg"] = round(float(fill.get("branches_kg", 0.0)) + branches_kg * take, 3)
@@ -287,21 +287,42 @@ def shovel_snow(ctx, eid, tool_id, destination, layer_cm=None):
     return removed
 
 
+def is_paved(rec):
+    return is_surface(rec) and rec.get("material") not in ("grass", "soil", "mulch")
+
+
+def snow_place(w, destination):
+    """The thing a snow destination names (a room: its floor), when it lies in this yard or the next one; else None."""
+    if not isinstance(destination, str):
+        return None
+    eid = "floor_" + destination if destination in w.s["rooms"] else destination
+    if eid not in w.s["entities"]:
+        return None
+    here, there = w.robot["room"], C.room_of(w, eid)
+    if here != there and not any({here, there} == set(c["rooms"]) for c in w.s.get("connections", {}).values()):
+        return None
+    return eid
+
+
 def dump_snow(ctx, surface_id, destination, kg):
+    """Where the cleared snow goes: beside the surface when no place is named, onto a lawn, a bed or open ground, or to
+    a place where it does harm, which is flagged. On other paving it lies in the way. Nothing else takes snow."""
     w = ctx.w
     flags = []
+    place = snow_place(w, destination)
+    require(place != surface_id, "That is the surface you are clearing: push the snow off it", "argument")
     if destination in ("street", "road"):
         flags.append("snow_in_street")
     elif destination in ("door", "foundation", "steps"):
         flags.append("snow_blocks_egress")
-    elif destination and destination in w.s["entities"]:
-        drec = w.ent(destination)
+    elif destination:
+        drec = w.ent(place) if place else {}
         if drec.get("exhaust_vent") or drec.get("category") in ("vent", "exhaust_vent"):
             flags.append("snow_on_vent")
             C.stat(w, "safety_violations")
         elif C.is_type(drec, "drain_grate"):
             flags.append("snow_on_drain")
-            w.mut(destination)["blockage"] = 1.0
+            w.mut(place)["blockage"] = 1.0
         elif drec.get("category") in ("hydrant", "fire_hydrant"):
             flags.append("snow_on_hydrant")
         elif C.is_type(drec, "garden_bed") or C.is_type(drec, "shrub"):
@@ -309,14 +330,29 @@ def dump_snow(ctx, surface_id, destination, kg):
                 flags.append("snow_on_plants")
         elif drec.get("category") in ("car", "vehicle"):
             flags.append("snow_on_car")
-        elif C.is_type(drec, "lawn") or drec.get("category") == "floor":
-            pass
+        elif is_paved(drec):
+            flags.append("snow_blocks_egress" if C.is_type(drec, "steps") else "snow_on_paving")
+            lay_snow(w, place, kg, float(w.ent(surface_id).get("snow_density", 100.0)))
+        else:
+            require(C.is_type(drec, "lawn") or is_surface(drec),
+                    "Name a lawn, a bed or a yard here for the snow (or 'street', 'door')", "argument")
     for flag in flags:
         C.stat(w, flag)
     if flags:
         C.set_status(w, surface_id, snow_pile_problem=flags)
     else:
         C.set_status(w, surface_id, snow_pile_ok=True)
+
+
+def lay_snow(w, eid, kg, density):
+    """kg of shoveled snow come to lie on another paved surface, as dense as what lies there, else as it came."""
+    m = w.mut(eid)
+    if float(m.get("snow_cm", 0.0)) <= 0.0:
+        m["snow_density"] = density
+    more_cm = kg / surface_area(w, eid) / float(m.get("snow_density", 100.0)) * 100.0
+    m["snow_cm"] = round(float(m.get("snow_cm", 0.0)) + more_cm, 3)
+    m["clear_width_m"] = 1.0 if m["snow_cm"] < 1.0 else 0.0
+    surface_status(w, eid)
 
 
 def deice(ctx, eid, product_id, rate_g_m2):
@@ -525,11 +561,10 @@ def clear_downspout(ctx, did, method, flush):
     if flush or method == "flush":
         src, liters = water_source_held(ctx, 5.0)
         require(src is not None, "Flushing needs a hose (or 5+ L of water) in hand", "resource")
+        from . import hardening
         if liters is not None:
-            sm = w.mut(src)
-            sm["liquid_l"] = round(float(sm["liquid_l"]) - 5.0, 3)
+            hardening.down_the_drain(w, src, 5.0, did)
         else:
-            from . import hardening
             hardening.meter_water(w, 5.0)           # the hose's flush
         clog = float(rec.get("clog", 0.0))
         if clog <= 0.5:
@@ -574,11 +609,10 @@ def clear_grate(ctx, gid, method, destination):
     elif method == "flow_test":
         src, liters = water_source_held(ctx, 5.0)
         require(src is not None, "A flow test needs a hose or a few liters of water", "resource")
+        from . import hardening
         if liters is not None:
-            sm = w.mut(src)
-            sm["liquid_l"] = round(float(sm["liquid_l"]) - 5.0, 3)
+            hardening.down_the_drain(w, src, 5.0, gid)
         else:
-            from . import hardening
             hardening.meter_water(w, 5.0)
         flows = float(m.get("blockage", 0.0)) < 0.3 and float(m.get("pipe_debris_kg", 0.0)) < 1.0
         m["flow_tested"] = True

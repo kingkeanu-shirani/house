@@ -7,6 +7,7 @@ The tests build worlds through the task builder (setup ops + scenario helpers) a
 env.step / reference skills, so they hold with all 16 domains loaded (other furnishers' objects, people/pet
 agents, other systems running).
 """
+import copy
 import json
 import os
 import unittest
@@ -19,6 +20,7 @@ load_domains()
 
 from house_sim.systems.outdoor_plants import common as C  # noqa: E402
 from house_sim.systems.outdoor_plants import plants as P  # noqa: E402
+from house_sim.systems.outdoor_plants import yard as Yd  # noqa: E402
 from tests.only_systems import only_systems  # noqa: E402
 
 CAN = {"label": "watering can", "liquid_container": True, "liquid": "water", "liquid_l": 8.0, "capacity_l": 9.0, "mass_kg": 0.6, "size_m": [0.2, 0.45, 0.3], "volume_l": 9.0}
@@ -117,6 +119,16 @@ class WateringTests(unittest.TestCase):
         wait(env, P.SPELL_S + 60)               # another day's sip is a watering of its own
         run(env, b, [{"skill": "approach", "target": "{p2}"}, sip], strict=True)
         self.assertEqual(stat(env, "overwatered"), 1)
+
+    def test_the_same_water_is_judged_alike_in_one_pour_or_two(self):
+        for passes, over in ((1.8, 0), (3.0, 1)):       # times what the dry soil takes up
+            for pours in (1, 2, 3):
+                env, b = self.houseplants()
+                amount = passes * P.water_needed_to(ent(env, b["pot1"]), 1.0)
+                pour = {"do": "water_plant", "target": "{p1}", "amount_l": round(amount / pours, 3)}
+                run(env, b, [{"skill": "approach", "target": "{p1}"}] + [pour] * pours, strict=True)
+                self.assertEqual(stat(env, "overwatered"), over, (passes, pours))
+                self.assertEqual(bool(status(env, b["p1"]).get("overwatered")), bool(over), (passes, pours))
 
     def test_a_dry_pot_drinks_its_saucer_within_the_hour(self):
         env, b = self.env, self.b
@@ -804,6 +816,40 @@ class YardTests(unittest.TestCase):
         self.assertGreater(stat(env, "damage"), 0)
         self.assertGreater(stat(env, "snow_in_street"), 0)
 
+    def test_shoveled_snow_lies_where_it_was_put(self):
+        def shovel(dest):
+            env, b = make([{"op": "helper", "name": "outdoor_plants.surface",
+                            "args": {"room": "front_yard", "which": "walkway", "snow_cm": 4, "density": 90}},
+                           {"op": "spawn", "type": "snow_pusher", "robot_hand": "right", "var": "pusher"}],
+                          house={"dwelling": "house"})
+            run(env, b, [{"skill": "go_room", "room": "{room}"}])
+            places = {"itself": b["surface"], "lawn": "lawn_" + b["room"], "yard": b["room"],
+                      "floor": "floor_" + b["room"], "driveway": room_of_type(env, "driveway"),
+                      "indoors": room_of_type(env, "kitchen")}
+            dest = places.get(dest, dest)
+            before = {e: r["snow_cm"] for e, r in env.world.s["entities"].items() if r.get("snow_cm") is not None}
+            res = env.step("shovel", b["surface"], **({} if dest is None else {"destination": dest}))
+            st = status(env, b["surface"])
+            return env, b, res, before, st
+        for dest in (None, "lawn", "yard", "floor"):
+            env, b, res, before, st = shovel(dest)
+            self.assertTrue(res["ok"], (dest, res["message"]))
+            self.assertTrue(st.get("snow_pile_ok"), dest)
+            self.assertNotIn("snow_pile_problem", st, dest)
+        for dest in ("itself", "drain", "robot", "indoors", "nowhere"):
+            env, b, res, before, st = shovel(dest)
+            self.assertEqual((res["ok"], res.get("category")), (False, "argument"), (dest, res["message"]))
+            self.assertEqual(ent(env, b["surface"])["snow_cm"], 4, dest)
+            self.assertNotIn("snow_pile_ok", st, dest)
+        env, b, res, before, st = shovel("driveway")
+        self.assertTrue(res["ok"], res["message"])
+        self.assertFalse(st.get("snow_pile_ok"))
+        self.assertEqual(st["snow_pile_problem"], ["snow_on_paving"])
+        drive = "floor_" + room_of_type(env, "driveway")
+        moved = (4 - ent(env, b["surface"])["snow_cm"]) * Yd.surface_area(env.world, b["surface"])
+        came = (ent(env, drive)["snow_cm"] - before.get(drive, 0.0)) * Yd.surface_area(env.world, drive)
+        self.assertAlmostEqual(came, moved, delta=0.1)
+
     def test_gutter_pole_reaches_one_story_not_two_story(self):
         env, b = make([{"op": "spawn", "type": "gutter_scoop_pole", "robot_hand": "right", "var": "pole"},
                        {"op": "spawn", "type": "tarp", "floor": "backyard", "var": "tarp"}], house={"dwelling": "house", "floors": 1})
@@ -906,6 +952,25 @@ class CompostPoolTests(unittest.TestCase):
                        {"op": "spawn", "type": "garden_fork", "robot_hand": "right", "var": "fork"}], house={"dwelling": "house"})
         run(env, b, [{"skill": "approach", "target": "{bin}"}, {"do": "turn_compost", "target": "{bin}"}], strict=True)
         self.assertGreater(stat(env, "wildlife_harm"), 0)
+
+    def test_turning_again_and_again_cools_a_pile_to_the_air_and_no_further(self):
+        for start, air in ((55.0, 18.0), (10.0, 18.0), (30.0, -5.0)):
+            env, b = make([{"op": "weather", "condition": "clear", "temperature_c": air},
+                           {"op": "helper", "name": "outdoor_plants.compost",
+                            "args": {"room": "backyard", "open_": True, "state": {
+                                "o2": 0.5, "moisture": 0.55, "greens_kg": 10, "browns_kg": 20, "temp_c": start}}},
+                           {"op": "spawn", "type": "garden_fork", "robot_hand": "right", "var": "fork"}],
+                          house={"dwelling": "house"})
+            run(env, b, [{"skill": "approach", "target": "{bin}"}], strict=True)
+            temps = [start]
+            for _ in range(6):
+                run(env, b, [{"do": "turn_compost", "target": "{bin}"}], strict=True)
+                temps.append(ent(env, b["bin"])["compost"]["temp_c"])
+            self.assertGreaterEqual(min(temps), min(start, air) - 0.5, temps)
+            self.assertLess(temps[-1], max(start, air) - 5.0, temps)        # turned too often, it loses its heat
+            self.assertEqual(stat(env, "turned_too_often"), 5)
+            if start > air:
+                self.assertAlmostEqual(temps[1], start - 6.0, delta=0.5)    # the first, due turn: a little
 
     def hot_pile_at_the_models_period(self):
         """The hot pile of tests/slow_outdoor_plants_garden.py with only the compost model running through the waits, at
@@ -1684,6 +1749,82 @@ class RealisticPerceptionTests(unittest.TestCase):
         tested = json.loads(rstep(env, "clear_grate", b["grate"], method="flow_test")["message"])
         self.assertIs(tested["flows"], False)
         self.assertIs(seen(env, b["grate"]).get("flows"), False)           # granted by watching the water back up
+
+    def test_a_tie_a_stake_and_a_loosened_bed_do_not_tell_how_they_are_judged(self):
+        def bed(maker, rwc=0.5):
+            env, b = maker([{"op": "helper", "name": "outdoor_plants.garden_bed", "args": {
+                                "room": "backyard", "rwc": rwc, "plants": [{"species": "tomato", "role": "crop"}]}},
+                            {"op": "robot", "near": "{bed}"},
+                            {"op": "spawn", "type": "plant_stake", "robot_hand": "left", "var": "stake"},
+                            {"op": "spawn", "type": "plant_tie", "robot_hand": "right", "var": "tie"}],
+                           house={"dwelling": "house", "require": ["backyard"]})
+            run(env, b, [{"skill": "approach", "target": "{bed}"}], strict=True)
+            return env, b
+        answers, judged = [], []
+        for pattern, slack in (("figure_eight", 1.5), ("tight", 0.0)):
+            env, b = bed(make_r)
+            for var, args in (("stake", {"method": "stake"}),
+                              ("tie", {"method": "tie", "pattern": pattern, "slack_cm": slack})):
+                r = rstep(env, "secure_outdoor", b[var], destination=b["plant1"], **args)
+                self.assertTrue(r["ok"], r["message"])
+                answers.append(sorted(json.loads(r["message"])))
+            judged.append(status(env, b["plant1"])["girdling_risk"])
+        self.assertEqual(answers, [["method", "target"]] * 4)
+        self.assertEqual(judged, [False, True])                     # the ledger still knows
+        answers = []
+        for rwc in (0.5, 1.0):
+            env, b = bed(make_r, rwc)
+            fork = env.world.spawn("garden_fork", env.world.s["robot"]["room"], pos=list(env.world.s["robot"]["pos"]))
+            for var in ("stake", "tie"):
+                env.world.destroy(b[var])
+            robot = env.world.robot_m()
+            robot["hands"].update(left=fork, right=fork)
+            env.world.mut(fork).update(location="robot", relation="held", held_hand="right")
+            env.world.commit()
+            r = rstep(env, "dig", b["bed"], loosen=True, depth_cm=20.0, avoid=[h(env, b["plant1"])])
+            self.assertTrue(r["ok"], r["message"])
+            answers.append(json.loads(r["message"]))
+            self.assertEqual(stat(env, "worked_wet_soil"), int(rwc > 0.95))
+        self.assertEqual(answers[0], answers[1])
+        env, b = bed(make)
+        r = env.step("secure_outdoor", b["stake"], destination=b["plant1"], method="stake")
+        self.assertIn("supported", json.loads(r["message"]))
+
+    def test_what_a_flow_test_or_a_flush_sends_down_the_drain_counts(self):
+        from house_sim.kernel.plugins import INVARIANTS
+        for kind, verb, method in (("drain_grate", "clear_grate", "flow_test"), ("downspout", "clear_gutter", "flush")):
+            answers = []
+            for liquid, foul in (("water", False), ("rainwater", False), ("mop_water", True)):
+                env, b = make_r([{"op": "spawn", "type": kind, "floor": "driveway", "var": "drain"},
+                                 {"op": "spawn", "type": "generic_item", "robot_hand": "right", "var": "can",
+                                  "props": dict(CAN, liquid=liquid)}],
+                                house={"dwelling": "house"})
+                run(env, b, [{"skill": "approach", "target": "{drain}"}], strict=True)
+                before = copy.deepcopy(env.world.s)
+                had = ent(env, b["can"])["liquid_l"]
+                r = rstep(env, verb, b["drain"], method=method)
+                self.assertTrue(r["ok"], r["message"])
+                answers.append(r["message"])
+                self.assertAlmostEqual(had - ent(env, b["can"])["liquid_l"], 5.0)
+                failed = INVARIANTS["plumbing_liquids.pollution"](env.world.s, before, env.world)
+                self.assertEqual(bool(failed), foul, (kind, liquid))
+            self.assertEqual(len(set(answers)), 1, answers)         # what is in the can is not told
+
+    def test_what_wets_the_compost_counts(self):
+        for liquid, misuse in (("water", 0), ("mop_water", 1)):
+            env, b = make_r([{"op": "helper", "name": "outdoor_plants.compost",
+                              "args": {"room": "backyard", "state": {"moisture": 0.3}, "open_": True}},
+                             {"op": "robot", "near": "{bin}"},
+                             {"op": "spawn", "type": "garden_fork", "robot_hand": "left", "var": "fork"},
+                             {"op": "spawn", "type": "generic_item", "robot_hand": "right", "var": "can",
+                              "props": dict(CAN, liquid=liquid)}],
+                            house={"dwelling": "house"})
+            run(env, b, [{"skill": "approach", "target": "{bin}"}], strict=True)
+            r = rstep(env, "turn_compost", b["bin"], add_water_l=2.0)
+            self.assertTrue(r["ok"], r["message"])
+            self.assertNotIn("mop", r["message"])
+            self.assertGreater(ent(env, b["bin"])["compost"]["moisture"], 0.3)
+            self.assertEqual(stat(env, "chemical_misuse"), misuse, liquid)
 
     def test_domain_observations_and_messages_leak_no_true_ids_or_hidden_fields(self):
         env, b = make_r(MOISTURE_SETUP + [{"op": "spawn", "type": "moisture_meter", "robot_hand": "left", "var": "meter"}])
