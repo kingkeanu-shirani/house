@@ -339,6 +339,28 @@ class EventTests(unittest.TestCase):
         strong = self.run_event(dict(scene), "physics.load_test", {"target": "shelf", "kg": 5})
         self.assertFalse([e for e in strong.world.s["event_log"] if str(e["kind"]).startswith("phys.")])
 
+    def test_an_event_that_cannot_work_is_refused_at_setup(self):
+        """It stopped the episode when its time came, or did nothing without a word."""
+        def built(effect, args):
+            cfg = S.config(S.table_scene())
+            return cfg, setup(cfg, [{"op": "event", "at_s": 5, "effect": effect, "args": args}])
+        for effect, args in (("robot.battery", {}), ("robot.battery", {"level": "low"}),
+                             ("robot.fault", {"kind": "arm_failed"}), ("robot.fault", {"kind": "arm_fail", "part": "left"}),
+                             ("robot.fault", {"kind": "arm_weak", "part": "left", "severity": "half"}),
+                             ("physics.bmp", {"target": "table"}), ("physics.bump", {"targets": "table"}),
+                             ("physics.bump", {"target": "table", "g": "3"}), ("no_such_effect", {})):
+            with self.assertRaises(SpecError, msg=(effect, args)):
+                built(effect, args)
+        for effect, args in (("robot.battery", {"level": 50}), ("robot.fault", {"kind": "arm_weak", "part": "left"}),
+                             ("robot.network", {"ok": False, "until_s": 60}), ("start_rain", {}),
+                             ("physics.bump", {"target": ["table"], "g": 0.3, "direction": "toward_edge", "by": "robot"}),
+                             ("physics.pull", {"target": "table", "kg": 1, "at": "top_drawer"})):
+            cfg, bindings = built(effect, args)
+            self.assertEqual(len(cfg["events"]), 1)
+            self.assertNotIn("_physics_warnings", bindings)
+        self.assertEqual(built("physics.bump", {"target": "tabel"})[1]["_physics_warnings"],
+                         ["physics.bump at 5 s names 'tabel', which is not in the house"])
+
     def test_wind_gust_and_rain_over_the_yard(self):
         napkin = S.item("yard", pos=[2, 2], label="paper napkin", material="paper", mass_kg=0.004,
                         size_m=[0.4, 0.4, 0.002])

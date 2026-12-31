@@ -156,7 +156,7 @@ from ..generator.place import Placer
 from ..kernel import camera as camera_mod
 from ..kernel import geometry, sight
 from ..kernel.errors import SpecError
-from ..kernel.plugins import SCENARIO_HELPERS
+from ..kernel.plugins import HOOKS, SCENARIO_HELPERS, enabled_domains
 from ..kernel.predicates import check, root_room
 from ..kernel.schema import normalize
 from .spec import VAR, substitute
@@ -736,8 +736,53 @@ def op_robot_fault(ctx, op):
                                                     "args": clear})
 
 
+# the kernel's event effects: the arguments that are numbers, then the others (docs/PHYSICS.md 6, body.ev_*)
+EFFECT_ARGS = {
+    "robot.battery": ("level", ""), "robot.network": ("until_s", "ok"), "robot.clear_fault": ("", "kind part how"),
+    "robot.fault": ("severity until_s", "kind part latent source"),
+    "physics.bump": ("g max_h_m", "target room direction"), "physics.nudge": ("newtons height_m", "target direction"),
+    "physics.pull": ("kg newtons height_m", "target at direction"), "physics.load_test": ("kg shelf", "target slot"),
+    "physics.wind_gust": ("mps sustained_mps direction_deg", "room outdoor local"),
+    "physics.rain": ("mm_h seconds", "room"), "physics.transport": ("drop_m drops jostle", "target"),
+    "physics.brake": ("accel_g", "target direction"), "physics.tilt": ("deg direction_deg", "target"),
+    "physics.drop": ("height_m", "target")}
+
+
+def _check_effect(effect, args):
+    """SpecError for an effect nobody handles and for a kernel effect with arguments it cannot use: at its time it would
+    stop the episode or silently do nothing. A domain that HOUSE_SIM_DOMAINS leaves out may own an unknown effect."""
+    if not HOOKS.get("event:{}".format(effect)) and (effect in EFFECT_ARGS or enabled_domains() is None):
+        raise SpecError("event: unknown effect {!r}".format(effect))
+    if effect not in EFFECT_ARGS:
+        return
+    numbers, others = (names.split() for names in EFFECT_ARGS[effect])
+    unknown = sorted(set(args) - set(numbers) - set(others) - ({"by"} if effect.startswith("physics.") else set()))
+    if unknown:
+        raise SpecError("event: {} has no argument {}".format(effect, ", ".join(unknown)))
+    bad = [name for name in numbers if args.get(name) is not None and not _is_number(args[name])]
+    if bad or effect == "robot.battery" and args.get("level") is None:
+        raise SpecError("event: {} needs a number for {}".format(effect, ", ".join(bad or ["level"])))
+    if effect in ("robot.fault", "robot.clear_fault"):
+        _fault_target(args.get("kind"), args.get("part"))
+
+
+def _missing_targets(config):
+    """Warnings for physics events at things the house does not hold when it begins: a typo, unless the thing comes
+    later."""
+    found = []
+    for event in config.get("events") or []:
+        if str(event.get("effect")).startswith("physics."):
+            target = (event.get("args") or {}).get("target")
+            found += ["{} at {} s names {!r}, which is not in the house".format(event["effect"], event.get("at_s"), eid)
+                      for eid in (target if isinstance(target, list) else [target])
+                      if eid is not None and eid not in config["entities"]]
+    return found
+
+
 def op_event(ctx, op):
     """An event; "at_s": null (a time op that drew "never") schedules nothing (VERIFY_HARDENING 9.2)."""
+    if op.get("effect") is not None:
+        _check_effect(op["effect"], op.get("args") or {})
     if "at_s" in op and op["at_s"] is None:
         return
     event = {k: copy.deepcopy(v) for k, v in op.items() if k != "op"}
@@ -2079,6 +2124,7 @@ def apply_setup(config, ops, registry, seed, spec, bindings=None, camera=None, p
         if isinstance(schema, int) and not isinstance(schema, bool) and schema >= NEW_SPEC_SCHEMA:
             raise SpecError("physically impossible staged scene: " + "; ".join(problems[:10]))
         ctx.physics_warnings.extend(p for p in problems if p not in ctx.physics_warnings)
+    ctx.physics_warnings.extend(_missing_targets(ctx.config))
     if ctx.physics_warnings:
         ctx.bindings["_physics_warnings"] = list(ctx.physics_warnings)
     return ctx.bindings
