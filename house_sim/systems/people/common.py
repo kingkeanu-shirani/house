@@ -265,11 +265,6 @@ def wall(state):
     return clock.wall(state)
 
 
-def hour(state):
-    current = wall(state)
-    return current.hour + current.minute / 60.0 + current.second / 3600.0
-
-
 def hm(text):
     """'07:30' -> 450 minutes after midnight."""
     h, _, m = str(text).partition(":")
@@ -277,7 +272,7 @@ def hm(text):
 
 
 def minute_of_day(state):
-    return int(hour(state) * 60) % 1440
+    return minute_and_weekday(state)[0]
 
 
 def in_window(state, start, end, now=None):
@@ -295,8 +290,7 @@ def weekday(state):
 def minute_and_weekday(state):
     """(minute_of_day(state), weekday(state)) from one wall-clock reading (the same values)."""
     current = wall(state)
-    h = current.hour + current.minute / 60.0 + current.second / 3600.0
-    return int(h * 60) % 1440, current.strftime("%A")
+    return current.hour * 60 + current.minute, current.strftime("%A")
 
 
 # ----------------------------------------------------------------------

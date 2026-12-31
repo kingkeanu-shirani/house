@@ -8,7 +8,7 @@ Strict journaling:  HOUSE_SIM_STRICT=1 python -m unittest tests.test_people_inte
 import unittest
 
 from house_sim.kernel import camera
-from house_sim.systems.people import model as M
+from house_sim.systems.people import common as C, model as M
 from tests.test_people import ADULTS2, build, ent, failures, msg, ok, person, plog, refused, stats
 from tests.test_people_hardening import build as hardened_build
 
@@ -1923,6 +1923,23 @@ class TrueReplyTests(unittest.TestCase):
         self.assertEqual(entries("2026-10-08", "2026-10-11"), (["trip"], True))
         self.assertEqual(entries("2026-10-06", "2026-10-08"), ([], False))
         self.assertEqual(entries("2026-10-08T20:00", "2026-10-09T02:00"), (["trip"], False))     # over since last night
+
+
+class ClockTests(unittest.TestCase):
+    def test_every_minute_of_the_day_is_read_as_itself(self):
+        """08:10:00 was read as 08:09 (and 23 more minutes as the one before)."""
+        state = {"time_s": 0, "clock": {"start": "2026-10-09T00:00:00"}}
+        for minute in range(1440):
+            state["time_s"] = 60 * minute
+            self.assertEqual((C.minute_of_day(state), C.minute_and_weekday(state)), (minute, (minute, "Friday")))
+
+    def test_a_wake_a_quarter_of_an_hour_early_is_still_the_one_asked_for(self):
+        for start, wanted in (("08:10:00", True), ("08:09:00", False), ("08:11:00", True)):
+            env, b, r = build([{"op": "helper", "name": "people.sleeper",
+                                "args": {"person": "resident_1", "room": "master_bedroom"}},
+                               {"op": "robot", "near": "resident_1"}], residents=ADULTS2, start="2026-10-09T" + start)
+            env.world.s["people"]["resident_1"]["wake_request"] = {"at": "08:25", "method": "touch"}
+            self.assertEqual(msg(ok(self, env, "wake", "resident_1", method="touch"))["wanted"], wanted, start)
 
 
 if __name__ == "__main__":
