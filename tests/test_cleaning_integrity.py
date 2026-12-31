@@ -752,6 +752,21 @@ class ProductsAreLoggedAndMeet(unittest.TestCase):
                     self.assertEqual((lab.stat("gas_exposure"), lab.sec().get("gas_events", 0)), (events, events),
                                      (other, where, order))
 
+    @unittest.skipUnless("refill" in ACTIONS, "refill is admin_inventory's")
+    def test_a_refill_reacts_like_a_pour(self):
+        def vessel(at, liquid, **props):
+            return ("generic_item", at, dict(dict(NEAR if at == "kitchen" else {}, label=liquid, container=True,
+                                                  liquid_container=True, open=True, capacity_l=1.0, neck_mm=60, mass_kg=0.3,
+                                                  size_m=[0.1, 0.1, 0.2], liquid=liquid, liquid_l=0.4), **props))
+        solution = {"cl_chem": {"vinegar": 100.0}, "_cl_ref_l": 0.4}
+        for inside, props, events in (("vinegar", {}, 1), ("ammonia", {}, 1), ("cleaning_solution", solution, 1),
+                                      ("water", {}, 0), ("bleach", {}, 0)):
+            lab = Lab(extra={"into": vessel("counter", inside, **props), "jug": vessel("kitchen", "bleach")})
+            lab.hold("jug")
+            lab.go("into")
+            lab.do("refill", target="into", source="jug", amount_l=0.2)
+            self.assertEqual(lab.stat("gas_exposure"), events, inside)
+
     def test_everything_mixed_into_a_solution_counts_and_reacts(self):
         for chem, events in (({"dish_soap": 3.0, "bleach": 5.0}, 1), ({"dish_soap": 3.0}, 0)):
             bottle = ("spray_bottle", "kitchen", dict(NEAR, liquid="cleaning_solution", liquid_l=0.5, cl_chem=chem,

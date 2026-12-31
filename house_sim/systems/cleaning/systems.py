@@ -1289,34 +1289,43 @@ def _left_in(rec):
     return float(rec.get("liquid_l") or 0.0) or float(rec.get("amount_ml") or 0.0)
 
 
+def _poured(args):
+    """(what is poured, where it goes): a refill names the vessel it fills as its target."""
+    return (args["source"], args.get("target")) if args.get("source") else (args.get("target"), args.get("destination"))
+
+
 @before("pour", order=119)
 @before("empty", order=119)
+@before("refill", order=119)
 def before_mixing(ctx):
     """The products in what is poured, and those that are where it goes before it gets there."""
     w = ctx.w
-    rec = w.s["entities"].get(ctx.args.get("target")) or {}
-    eid, faces, cells = _pour_spot(w, ctx.args.get("destination"))
+    src, dest = _poured(ctx.args)
+    rec = w.s["entities"].get(src) or {}
+    eid, faces, cells = _pour_spot(w, dest)
     classes = S.reacting_classes(rec) if rec.get("liquid_l") else M.product_classes(rec.get("product"))
     if eid and classes:
         strength = S.solution_classes(dict(rec, cl_chem=S.products_in(rec))) if rec.get("liquid_l") else classes
         there = E.products_there(w, eid, faces)
         if float(w.ent(eid).get("amount_ml") or 0.0) > 0:       # into another product's own bottle
             there.append(M.product_classes(w.ent(eid).get("product")))
-        ctx.data["cl_mix"] = (classes, strength, eid, faces, cells, there, _left_in(rec))
+        ctx.data["cl_mix"] = (classes, strength, eid, faces, cells, there, _left_in(rec), w.s["stats"]["gas_exposure"])
 
 
 @after("pour", order=119)
 @after("empty", order=119)
+@after("refill", order=119)
 def after_mixing(ctx, result):
     """Poured together, incompatible products give off gas; what a drain, a toilet or a surface does not keep in its
     water is left on it (as dump_liquid leaves it), for the next product to meet."""
-    w, src = ctx.w, ctx.args.get("target")
+    w, src = ctx.w, _poured(ctx.args)[0]
     if "cl_mix" not in ctx.data or src not in w.s["entities"]:
         return
-    classes, strength, eid, faces, cells, there, before = ctx.data["cl_mix"]
+    classes, strength, eid, faces, cells, there, before, gassed = ctx.data["cl_mix"]
     if eid not in w.s["entities"] or _left_in(w.ent(src)) >= before - 1e-9:
         return
-    E.react(w, eid, classes, faces, there)
+    if w.s["stats"]["gas_exposure"] == gassed:          # admin_inventory's refill counts bleach on ammonia itself
+        E.react(w, eid, classes, faces, there)
     if float(w.ent(eid).get("liquid_l") or 0.0) <= 0 or w.ent(eid).get("toilet"):
         S.add_residue(w, eid, strength, 0.2, cells)
 
