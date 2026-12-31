@@ -1233,6 +1233,22 @@ class GardenWorkTests(Case):
             left = ent(env, y.bed).get("spoil_l", 0.0) + (ent(env, "tarp").get("load") or {}).get("soil_l", 0.0)
             self.assertAlmostEqual(left, 0.0, delta=0.05, msg=places)
 
+    def test_the_soil_goes_onto_a_spread_tarp_beside_the_hole_or_nowhere(self):
+        y = Yard()
+        y.hold("spade", "spade")
+        y.add("away", "tarp", "den", pos=[2, 2], spread=True)
+        y.add("far", "tarp", "yard", pos=[16, 14], spread=True)
+        y.add("folded", "tarp", "yard", pos=[6, 7], spread=False)
+        env = y.env()
+        for where in (dict(target=y.bed, spos=[0.4, 0.5]), dict(target=y.lawn, cell=[3, 3])):
+            hole = dict(where, diameter_cm=30.0, depth_cm=10.0)
+            for onto in ("away", "far", "folded", "table"):
+                self.refused(env, "dig", onto=onto, **hole)
+            do(self, env, "dig", onto="tarp", **hole)
+        self.assertAlmostEqual(ent(env, "tarp")["load"]["soil_l"], 2 * 7.07, delta=0.05)
+        do(self, env, "dig", y.bed, spos=[1.0, 0.5], diameter_cm=30.0, depth_cm=10.0, onto=y.bed)
+        self.assertAlmostEqual(ent(env, y.bed)["spoil_l"], 7.07, delta=0.05)
+
     def test_soil_from_a_bag_fills_the_hole_round_a_plant(self):
         for source, short in ((None, True), ("soil", None)):
             y = Yard()

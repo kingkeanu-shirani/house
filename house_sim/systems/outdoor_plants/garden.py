@@ -334,11 +334,6 @@ def buried_strike(w, host_id, x, y, radius_m, depth_cm, tool):
     return hits
 
 
-def spread_ok_target(w, eid):
-    rec = w.s["entities"].get(eid) or {}
-    return C.is_type(rec, "tarp") and rec.get("spread")
-
-
 def open_hole_at(w, host_id, center, diameter_cm, depth_cm):
     """(hole, center, diameter, depth) a dig at center (m) of a bed or lawn works on: where a hole is open already
     (nothing planted in it yet) it goes on in that one, as wide and as deep as either; else a new one (None)."""
@@ -408,7 +403,10 @@ def place_spoil(ctx, host_id, hole, volume_l, onto):
     def lies_on(place):
         if place not in places:
             w.mut(hole)["soil_on"] = places + [place] if places else place
-    if onto and spread_ok_target(w, onto):
+    if onto and onto != host_id:
+        rec = w.ent(onto)
+        require(C.is_type(rec, "tarp") and rec.get("spread") and C.reachable(ctx, onto, 4),
+                "Spread a tarp beside the hole for its soil (onto)", "precondition")
         m = w.mut(onto)
         load = m.setdefault("load", {})
         load["soil_l"] = round(float(load.get("soil_l", 0.0)) + volume_l, 2)
