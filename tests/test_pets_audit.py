@@ -1017,7 +1017,8 @@ class Rates(unittest.TestCase):
             for seconds, times in ((300, 1), (10, 30), (2, 150)):
                 h = House()
                 h.pet("p", species, room="living", pos=[5, 5], hunger=0.5, behaviors={"steals_food": 0.0})
-                h.add("bowl", species + "_food_bowl", "living", pos=[5, 8], owner="p", food_g={species + "_kibble": 600.0},
+                h.add("bowl", species + "_food_bowl", "living", pos=[5, 8], owner="p",
+                      food_g={species + "_kibble": 600.0},
                       food_meta={species + "_kibble": {"wet": False, "served_s": 0.0, "density": 0.45}})
                 env = h.env("kitchen", [4, 5])
                 for _ in range(times):

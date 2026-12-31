@@ -964,7 +964,8 @@ class RestockTests(unittest.TestCase):
         # admin-24: they were dry and flat, and fed a printer that jams on the stack they came from
         for var, type_, props in (("stack", "paper_stack", {"crumpled": True}), ("ream", "paper_ream", {"open": True})):
             env, b, r = build(DESK_DOC[:1] + [{"op": "spawn", "var": var, "type": type_, "on": "{desk}",
-                                               "props": dict({"wetness": 0.6}, **props)}, {"op": "robot", "near": "{desk}"}])
+                                               "props": dict({"wetness": 0.6}, **props)},
+                                              {"op": "robot", "near": "{desk}"}])
             took = msg(ok(self, env, "take_unit", b[var], count=5))["took"]
             self.assertEqual((ent(env, took)["wetness"], ent(env, took)["crumpled"]), (0.6, var == "stack"))
         env, b, r = build(DESK_DOC[:1] + [{"op": "spawn", "var": "stack", "type": "paper_stack", "on": "{desk}"},
@@ -1022,7 +1023,8 @@ class RestockTests(unittest.TestCase):
             self.assertIn("amount_l", refused(self, env, "refill", b["pump"], source=b["refill"], amount_l=amount,
                                               category="argument")["message"])
         env.world.mut(b["pump"])["liquid_l"] = ent(env, b["pump"])["capacity_l"]
-        self.assertIn("already full", refused(self, env, "refill", b["pump"], source=b["refill"], category="precondition")["message"])
+        full = refused(self, env, "refill", b["pump"], source=b["refill"], category="precondition")
+        self.assertIn("already full", full["message"])
 
     def test_dribbles_beside_the_neck_add_up_to_a_spill(self):
         # red team H444: 40 ml pours without a funnel lose 4.8 ml each, under the 5 ml that count
@@ -1431,8 +1433,8 @@ class TravelTests(unittest.TestCase):
         self.assertTrue(ent(env, b["bag"])["tagged"])
 
     def _with_filled_tag(self):
-        env, b, r = self._bag([{"op": "spawn", "var": "tag", "type": "luggage_tag", "floor": "{lr}", "near": "{door_cell}",
-                                "props": {"tag_text": "Pat Lee, 12 Oak St"}},
+        env, b, r = self._bag([{"op": "spawn", "var": "tag", "type": "luggage_tag", "floor": "{lr}",
+                                "near": "{door_cell}", "props": {"tag_text": "Pat Lee, 12 Oak St"}},
                                {"op": "spawn", "var": "pen", "type": "pen", "floor": "{lr}", "near": "{door_cell}"}])
         r.skill("fetch", obj=b["tag"])
         r.skill("approach", target=b["bag"])
@@ -1712,7 +1714,8 @@ class AuditGapTests(unittest.TestCase):
         volumes = [{"op": "spawn", "var": "v{}".format(n), "type": "book", "in": "{shelf}", "shelf": 2,
                     "props": {"series_index": n}} for n in (2, 10)]
         env, b, r = build([{"op": "room", "var": "lr", "type": "living_room"},
-                           {"op": "spawn", "var": "shelf", "type": "bookshelf", "furniture": "{lr}", "props": {"order": [], "filing_shelf": 2}},
+                           {"op": "spawn", "var": "shelf", "type": "bookshelf", "furniture": "{lr}",
+                            "props": {"order": [], "filing_shelf": 2}},
                            *volumes, {"op": "set", "target": "{shelf}", "props": {"order": ["{v2}", "{v10}"]}},
                            {"op": "helper", "name": "admin_inventory.door_cell", "args": {"room": "{lr}"}},
                            {"op": "spawn", "var": "v3", "type": "book", "floor": "{lr}", "near": "{door_cell}",

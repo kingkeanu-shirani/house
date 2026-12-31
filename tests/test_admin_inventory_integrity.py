@@ -1096,8 +1096,10 @@ class HandledWithCare(unittest.TestCase):
             bottles = [spawn("b{}_{}".format(i, k), "generic_item", **{"in": "{clear%d}" % i, "props": {
                 "label": "bottle", "liquid_container": True, "liquid": "shampoo", "liquid_l": 0.1, "capacity_l": 0.1,
                 "volume_l": 0.05, "size_m": [0.02, 0.02, 0.05]}}) for i, n in enumerate(bags) for k in range(n)]
-            env, b, r = build(OFFICE_DESK[:1] + [spawn("bag", "carry_on_bag", floor="{office_room}")] + clear + bottles + [
-                {"op": "event", "at_s": 5, "effect": "admin_travel_check", "args": {"mode": "flight", "carry_on": ["{bag}"]}}])
+            carry_on = spawn("bag", "carry_on_bag", floor="{office_room}")
+            env, b, r = build(OFFICE_DESK[:1] + [carry_on] + clear + bottles +
+                              [{"op": "event", "at_s": 5, "effect": "admin_travel_check",
+                                "args": {"mode": "flight", "carry_on": ["{bag}"]}}])
             ok(self, env, "wait", seconds=10)
             check = env.world.s["household"]["travel_checks"][-1]
             self.assertEqual(check["confiscated"], [])

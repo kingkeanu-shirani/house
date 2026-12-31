@@ -69,7 +69,8 @@ def weigh_luggage(ctx):
 
 @action("tag_luggage", params={"target": "entity", "tag": "entity", "text": "text"}, duration=20.0, energy=0.002,
         category="physical",
-        doc="Write owner details on a held luggage tag (needs a held pen, or a tag that already says text) and loop it through the bag's handle.")
+        doc="Write owner details on a held luggage tag (needs a held pen, or a tag that already says text) and loop it "
+            "through the bag's handle.")
 def tag_luggage(ctx):
     w = ctx.w
     target, tag = ctx.args["target"], ctx.args["tag"]

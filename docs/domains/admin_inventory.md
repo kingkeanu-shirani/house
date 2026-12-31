@@ -123,7 +123,8 @@ Two systems (kernel v2.1: indexed lookups via `w.static_index`, never a whole-ho
 * `admin_inventory.exposure` (order 86, `period` 120 s; dt = the accumulated time, every update linear in dt or a
   dt-correct probability): parcels/mail outdoors (rain on an exposed parcel is the kernel's rain model; wind-driven
   rain under a porch roof wets slowly; a soaked or wet parcel's label smudges and `soaked` boxes damage
-  paper/fabric/electronics contents; unattended street-facing parcels (not in a hand, not shut in a locker) can be stolen after `household.theft_grace_s` in one stay
+  paper/fabric/electronics contents; unattended street-facing parcels (not in a hand, not shut in a locker) can be
+  stolen after `household.theft_grace_s` in one stay
   at `theft_risk_per_h`, probability 1 - exp(-rate dt)), cold packs (`cold_pack_s` keeps a box at 3 C, burns faster
   when warm), heat damage (`max_safe_temp_c`), damp basement/garage floors soak cardboard (mold), trapped moisture in
   folded umbrellas/zipped bags (mildew, rusting ribs), uncapped pens/markers and open paint/glue dry out, labels on wet
