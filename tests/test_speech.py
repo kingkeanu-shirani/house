@@ -421,6 +421,16 @@ class NegateTests(unittest.TestCase):
         self.assertEqual(speech.negate("The box weighs 250 grams.", st, self.env), "The box weighs 375 grams.")
         self.assertEqual(speech.negate("Beep.", st, self.env), "Beep.")
 
+    def test_a_time_behind_at_is_changed_too(self):
+        st = self.env.world.s
+        self.assertEqual(speech.negate("The plumber is coming at 3 pm.", st, self.env),
+                         "The plumber is not coming at 10:30 pm.")
+        for text in ("Dinner is at 6 pm.", "Dinner is at 6.", "Dinner is at 6:30 pm.", "Dinner is at three thirty.",
+                     "Dinner is at ten to six.", "Dinner is at half past six.", "Dinner is at noon.",
+                     "Dinner is around midday.", "Dinner is in 2 hours.", "Dinner is in an hour."):
+            before, after = one(self.env, text, "time"), one(self.env, speech.negate(text, st, self.env), "time")
+            self.assertNotEqual(before["value"], after["value"], text)
+
 
 class ParaphraseTests(unittest.TestCase):
     def setUp(self):
@@ -1940,6 +1950,14 @@ class MisreadingTests(unittest.TestCase):
                 speech.paraphrase(text.format(digits), 1, env.world.s, env)
         self.assertEqual(speech.guards(task, env.world.s), [])
         self.assertEqual(one(env, "The box weighs 1,250 g.", "quantity")["value"], 1.25)
+
+    def test_a_small_amount_keeps_its_value_in_the_other_units(self):
+        env = env_of()
+        for amount in ("1 g", "5 g", "2 oz", "5 ml", "1 mm", "250 g", "0.5 cm", "3 fl oz"):
+            text = "The box is {} more.".format(amount)
+            before, after = (one(env, t, "quantity")["value"] for t in (text, speech.convert_units(text)))
+            self.assertLess(abs(after - before), 0.02 * before, speech.convert_units(text))
+        self.assertEqual(speech.convert_units("The box weighs 250 g."), "The box weighs 8.8 oz.")
 
     def test_what_did_not_stop_leaking_leaks(self):
         self.check(honest=("The dishwasher did not stop leaking.", "The dishwasher does not stop leaking.",

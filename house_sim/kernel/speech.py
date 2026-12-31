@@ -4040,10 +4040,10 @@ def negate(text, state=None, env=None, to=None):
                 edit(toks[i].s, toks[num[1] - 1].e, _fmt_number(num[0] * 1.5))
         elif kind == "time":
             word = ws[i]
-            if c.get("value") is not None and (re.match(r"^\d+:\d\d$", word) or re.match(r"^\d+$", word) or
-                                              word in ("noon", "midnight", "half", "quarter")):
-                ampm = j < len(ws) and any(w in ("am", "pm") for w in ws[i:j])
-                edit(s, e, _fmt_time(max(c["value"], 1) * 1.5, ampm))
+            if _time_at(ws, i, j, state) is not None:           # "at 3 pm" keeps its "at", "in 2 hours" gets one
+                at = "" if word in AT_WORDS or word not in lex["raw"]["relative_time"] else "at "
+                edit(toks[i + (word in AT_WORDS)].s, e,
+                     at + _fmt_time(max(c["value"], 1) * 1.5, any(w in ("am", "pm") for w in ws[i:j])))
             elif word in lex["raw"]["day_flip"]:
                 edit(toks[i].s, toks[i].e, lex["raw"]["day_flip"][word])
     out = text
@@ -4156,7 +4156,7 @@ _BIG = {"oz": ("lb", 16.0), "g": ("kg", 1000.0), "fl oz": ("gal", 128.0), "ml": 
 def convert_units(text, system="other", state=None, env=None, to=None):
     """The utterance with each spoken quantity (a number and a unit) in the other unit system: system "metric" or
     "imperial" (the target), or "other" (each quantity flips). Values are rounded to the digits a person says (one
-    decimal, whole numbers above 100); the claims keep their values within 2 %."""
+    decimal, whole numbers above 100, more digits of a small number); the claims keep their values within 2 %."""
     from . import reports
     text = str(text or "")
     toks = tokenize(text)
@@ -4188,6 +4188,8 @@ def convert_units(text, system="other", state=None, env=None, to=None):
             big, factor = _BIG[to_unit]
             to_unit, shown = big, shown / factor
         digits = 0 if abs(shown) >= 100 else 1
+        while abs(round(shown, digits) - shown) > 0.02 * abs(shown):        # 1 g is 0.035 oz
+            digits += 1
         text_value = ("{:.%df}" % digits).format(shown)
         if "." in text_value:
             text_value = text_value.rstrip("0").rstrip(".")
