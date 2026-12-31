@@ -1078,6 +1078,20 @@ class Outdoor(unittest.TestCase):
                 self.assertEqual(psec(e).get("irrigated_min", 0) > 10, ran)
                 self.assertEqual(psec(e).get("irrigated_in_rain_min", 0) > 10, in_rain)
 
+    def test_a_program_that_starts_before_midnight_runs_on_after_it(self):
+        for driver in ("plumbing_liquids", "outdoor_plants"):
+            for days, minutes in (([], 40.0), (["Friday"], 40.0), (["Saturday"], 0.0)):
+                with self.subTest(driver=driver, days=days):
+                    m = Mini()
+                    m.c["clock"] = {"start": "2026-05-15T22:00:00"}          # a Friday
+                    m.add("head", "sprinkler_head", "yard", pos=[5, 5])
+                    m.add("ctrl", "irrigation_controller", "garage", pos=[0, 2], mounted=True, mount_height_m=1.4,
+                          zones={"zone_1": ["head"]}, driver=driver,
+                          program=[{"zone": "zone_1", "start_h": 23.75, "minutes": 40, "days": days}])
+                    e = m.env(room="garage", pos=[1, 2])
+                    wait(self, e, 4 * 3600)
+                    self.assertAlmostEqual(ent(e, "head").get("run_s", 0.0) / 60.0, minutes, delta=1.0)
+
     def test_irrigation_rain_delay_resumes_but_off_does_not(self):
         def house(rain):
             m = Mini()

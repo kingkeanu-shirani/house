@@ -14,7 +14,7 @@ Root zone holds ~27 mm of available water; summer ET ~5 mm/day; loam infiltrates
 """
 import math
 
-from ...kernel import body_faults, geometry
+from ...kernel import body_faults, clock, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook, inspector, system
 from . import common as C
@@ -496,10 +496,9 @@ def drive_controllers(w):
         elif ctrl.get("manual_started_s") is not None:
             w.mut(cid).pop("manual_started_s", None)
         if mode == "auto" and not (ctrl.get("rain_sensor") and C.raining(w)):
-            h, day = C.hour(w), C.weekday(w)
             for item in ctrl.get("program", []):
-                start = float(item.get("start_h", 5.0))
-                if (not item.get("days") or day in item["days"]) and start <= h < start + float(item.get("minutes", 15)) / 60.0:
+                if clock.timer_runs(state, float(item.get("start_h", 5.0)), float(item.get("minutes", 15)),
+                                    item.get("days") or None):
                     want_on |= set(zones.get(str(item.get("zone")), []))
         all_emitters = sorted({e for ids in zones.values() for e in ids})
         for eid in all_emitters:

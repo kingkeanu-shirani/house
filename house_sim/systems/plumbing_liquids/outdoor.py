@@ -907,14 +907,10 @@ def controller_plan(w, eid):
         mode, delay_until = "auto", None
     active = set()
     if mode == "auto" and not (rec.get("rain_sensor") and raining(w)):
-        today = clock.now(w.s).strftime("%A")
-        hour = clock.hour(w.s)
         for entry in rec.get("program") or []:
             days = entry.get("days") or ["daily"]
-            if "daily" not in days and today not in days:
-                continue
-            start = C.num(entry.get("start_h"))
-            if start <= hour < start + C.num(entry.get("minutes"), 10.0) / 60.0:
+            if clock.timer_runs(w.s, C.num(entry.get("start_h")), C.num(entry.get("minutes"), 10.0),
+                                None if "daily" in days else days):
                 active.add(entry.get("zone"))
     manual = settings.get("manual_zone")
     if manual and manual != "none" and mode != "off" and now < C.num(rec.get("manual_until_s")):
