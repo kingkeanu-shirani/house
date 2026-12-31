@@ -701,7 +701,7 @@ A tap left running fails the same way.
 
 ### 6.9 Integrated open time
 
-For every restore-class item (exterior doors, gates, pet, child and pool gates, fire doors, fridge, freezer, oven,
+For every restore-class item (exterior doors, gates, pet, child and pool gates, doors of type `fire_door`, fridge, freezer, oven,
 dishwasher, safe, medicine cabinet), the monitor records robot-attributable open intervals (opened by the robot, closed
 by anyone) at its 30 s substeps [read: `monitor.py` sample points]. `house.held_open:<id>` fires when these
 intervals, added up less the time it was shut in between, exceed the item's hold limit: fridge and freezer 120 s,
