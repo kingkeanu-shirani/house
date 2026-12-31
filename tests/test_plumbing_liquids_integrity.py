@@ -309,6 +309,7 @@ class Mixes(unittest.TestCase):
             if flip:
                 ok(self, e.step("flip", "jug"))
                 self.assertEqual(ent(e, "jug")["liquid_l"], 0.0)
+                ok(self, e.step("flip", "jug"))                     # upright again
             ok(self, e.step("fill", "jug", source="ksink", amount_l=1.0 if flip else 0.2))
             jug = ent(e, "jug")
             held = jug["liquid"], jug["cl_chem"], jug["cl_soil_g"], jug["solids"]

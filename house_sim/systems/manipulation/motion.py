@@ -24,7 +24,7 @@ import math
 from ...kernel import body as kbody, geometry
 from ...kernel.actions import action
 from ...kernel.errors import require
-from ...kernel.phys import forces as kforces, impact as kimpact, props as kprops
+from ...kernel.phys import forces as kforces, impact as kimpact, liquids as kliquids, props as kprops
 from ...kernel.plugins import after, run_hooks
 from ..core import add_soil
 from . import common as C
@@ -1539,7 +1539,7 @@ def turn_out(ctx, eid, orientation):
 @action("flip", params={"target": "entity", "axis": "?str:long|short"}, duration=lambda ctx: ctx.data.get("manip_s", 4.0), energy=0.02,
         category="physical",
         doc="Turn an object over about a horizontal axis (cushion, mattress, doormat, cutting board, document, food with a spatula). "
-            "Contents of open containers fall out; one-sided items (pillow-top mattress, one-sided cushion) are damaged; "
+            "Contents of open containers fall out and a cup, bowl or bucket then stands upside down until it is turned back; one-sided items (pillow-top mattress, one-sided cushion) are damaged; "
             "the swept volume knocks nearby tall items unless moving carefully.")
 def flip(ctx):
     w = ctx.w
@@ -1562,9 +1562,18 @@ def flip(ctx):
     knocked = _sweep_knock(ctx, eid, max(w_, d_) / 2.0, careful=w.robot.get("speed_mode") == "careful")
     if not C.container_closed(rec) and C.num(rec.get("liquid_l")) > 0:
         C.spill_liquid(w, eid, C.num(rec["liquid_l"]), rid)
-    turn_out(ctx, eid, "upside_down")
+    lies = rec.get("orientation")
+    vessel = kliquids.liquid_tight(rec) and kprops.props(w.s, eid).waterproof and \
+        kliquids.hold_capacity_l(w.s, eid) is not None
+    to = "upright" if vessel and lies == "upside_down" else "upside_down"
+    turn_out(ctx, eid, to)
     m = w.mut(eid)
-    m["face_up"] = "B" if rec.get("face_up", "A") == "A" else "A"
+    if not vessel:
+        m["face_up"] = "B" if rec.get("face_up", "A") == "A" else "A"
+    elif lies in LEVEL or lies == "upside_down":
+        m["orientation"] = to              # as set_orientation has it: nothing goes into it until it is turned back
+    now = (m.get("orientation") or "upright").replace("_", " ") if vessel else "side {} up".format(m["face_up"])
+    now = "" if ctx.unresolved(eid) else " (now {})".format(now)       # a vessel is told from its look-alikes by it
     m["flipped_at_s"] = w.s["time_s"]
     C.turn_label(w, eid, C.FLIP_FACE)          # a label on top now faces the floor (geometric camera faces)
     if rec.get("one_sided") or rec.get("no_flip"):
@@ -1576,7 +1585,7 @@ def flip(ctx):
                 add_soil(w, fid, "dirt", C.num(rec["soil"].get("dirt")) * 0.5)
     run_hooks("manipulation.flipped", ctx, eid)
     ctx.data["manip_s"] = 3.0 + (8.0 if C.subtree_mass(w, eid) > 15 else 0.0)
-    return "Flipped {} (now side {} up){}".format(eid, m["face_up"], "; knocked " + ", ".join(C.id_order(ctx, knocked)) if knocked else "")
+    return "Flipped {}{}{}".format(eid, now, "; knocked " + ", ".join(C.id_order(ctx, knocked)) if knocked else "")
 
 
 @action("set_orientation", params={"target": "entity", "orientation": "?str:upright|upside_down|on_side|on_edge|flat|point_down",

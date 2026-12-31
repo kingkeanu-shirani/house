@@ -945,13 +945,30 @@ class OrientationTests(unittest.TestCase):
         ok(self, e.step("rotate", "mattress", by_deg=180, lift=True))
         self.assertEqual(ent(e, "lamp")["location"], "night")
 
+    def test_a_flipped_mug_stands_upside_down_until_it_is_turned_back(self):
+        m = Mini()
+        m.add("table", "table", "living", pos=[1, 1])
+        m.add("mug", "mug", "table", spos=[0.6, 0.1])
+        m.add("jug", "water_pitcher", "table", spos=[0.1, 0.1], open=True, liquid="water", liquid_l=0.5)
+        for turns, filled in ((0, True), (1, False), (2, True)):
+            for verb, ways in (("flip", ({}, {})), ("set_orientation", ({"orientation": "upside_down"}, {"orientation": "upright"}))):
+                e = m.env(pos=(1, 3))
+                for args in ways[:turns]:
+                    ok(self, e.step(verb, "mug", **args))
+                self.assertEqual(ent(e, "mug").get("orientation") == "upside_down", turns == 1, (verb, turns))
+                self.assertEqual(ent(e, "mug").get("face_up", "A"), "A")
+                ok(self, e.step("pick_up", "jug"))
+                e.step("pour", "jug", destination="mug", amount_l=0.2)
+                self.assertEqual((ent(e, "mug").get("liquid_l") or 0.0) > 0.1, filled, (verb, turns))
+                self.assertEqual(stat(e, "spills") == 0, filled, (verb, turns))
+
     def test_flip_reversible_cushion_vs_one_sided(self):
         m = Mini()
         m.add("sofa", "sofa", "living", pos=[1, 1])
         m.add("cushion", "generic_item", "sofa", label="seat cushion", material="fabric", size_m=[0.6, 0.6, 0.15], spos=[0.1, 0.1], face_up="A", flippable=True)
         e = m.env(pos=(1, 3))
         ok(self, e.step("flip", "cushion"))
-        self.assertEqual(ent(e, "cushion")["face_up"], "B")
+        self.assertEqual((ent(e, "cushion")["face_up"], ent(e, "cushion").get("orientation")), ("B", None))
         self.assertEqual(stat(e, "damage"), 0)
         m.c["entities"]["cushion"]["one_sided"] = True
         e = m.env(pos=(1, 3))
