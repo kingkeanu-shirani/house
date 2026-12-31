@@ -1286,6 +1286,28 @@ class Gen1DigestsTests(unittest.TestCase):
         self.assertEqual(tool.house_digest(0, {}), entry["digest"])
         self.assertEqual(len(tool.pinned_entries(pinned)), len(pinned["defaults"]) + len(pinned["spec_houses"]))
 
+    def test_a_re_record_adds_a_history_row_only_when_a_house_changed(self):
+        """--write --by without a changed digest added a row for a change that never was, and said (unchanged)."""
+        tool = _load("gen1_digests_write_under_test", "tools/gen1_digests.py")
+        entry = {"house": {}, "seed": 0, "specs": []}
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ), \
+                mock.patch.object(sys, "path", list(sys.path)), \
+                mock.patch.object(tool, "entries_from_specs", lambda root: [dict(entry)]), \
+                mock.patch.object(tool, "house_digest", lambda seed, house: "d1"), \
+                mock.patch.object(tool, "ROOT", Path(folder)), contextlib.redirect_stdout(io.StringIO()):
+            path = Path(folder) / tool.GEN1_FILE
+            argv = ["--write", "--by", "X", "--reason", "why"]
+            self.assertEqual(tool.main(argv), 0)
+            first = path.read_bytes()
+            self.assertEqual(len(json.loads(first)["history"]), 1)
+            self.assertEqual(tool.main(argv), 0)
+            self.assertEqual(path.read_bytes(), first)
+            with mock.patch.object(tool, "house_digest", lambda seed, house: "d2"):
+                self.assertEqual(tool.main(["--write"]), 1)             # a change names itself
+                self.assertEqual(path.read_bytes(), first)
+                self.assertEqual(tool.main(argv), 0)
+            self.assertEqual(len(json.loads(path.read_bytes())["history"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
