@@ -510,7 +510,7 @@ class RunOnTests(unittest.TestCase):
 class FastForwardTests(unittest.TestCase):
     def test_bad_arguments_are_refused(self):
         env = HouseEnv(config(), seed=0)
-        for args in ((0,), (604801,), (600, 45), (600, 0), (600, 7200), (True,)):
+        for args in ((0,), (604801,), (90.9,), (600, 45), (600, 0), (600, 7200), (True,)):
             with self.assertRaises(ValueError, msg=args):
                 env.fast_forward(*args)
 
