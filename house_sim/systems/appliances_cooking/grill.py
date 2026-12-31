@@ -241,7 +241,7 @@ def step_grill(w, gid, dt):
             hg["pooled_l"] = C.rnd(left, 3) if left > POOL_MIN_L else 0.0
         if tank and watts > 0:
             tm = w.mut(tank)
-            tm["fuel_kg"] = C.rnd(max(0.0, C.num(tm.get("fuel_kg")) - watts / 46.0e6 * dt), 4)
+            tm["fuel_kg"] = C.rnd(max(0.0, C.num(tm.get("fuel_kg")) - watts / 46.0e6 * dt), 7)    # 1 s on low: 0.03 g
         if lit != lit_burners(rec):
             g["lit"] = lit
     elif g.get("coals_lit"):
@@ -262,7 +262,7 @@ def step_grill(w, gid, dt):
         if (settings.get("vents") or "open") == "closed":
             watts *= 0.1
     if not g.get("coals_lit") and C.num(g.get("ash_c"), amb) > amb:
-        g["ash_c"] = C.rnd(amb + (C.num(g.get("ash_c")) - amb) * math.exp(-dt / 21600.0), 2)
+        g["ash_c"] = C.rnd(amb + (C.num(g.get("ash_c")) - amb) * math.exp(-dt / 21600.0), 7)
     target = amb + watts / (35.0 if lid_closed else 50.0)
     grate = target + (grate - target) * math.exp(-dt / 420.0)
     g["grate_c"] = C.rnd(grate, 2)
