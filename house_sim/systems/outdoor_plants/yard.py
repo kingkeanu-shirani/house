@@ -531,10 +531,11 @@ def clear_gutter(ctx, gid, method, drop, flush):
 
 
 def water_source_held(ctx, liters=5.0):
+    from . import hardening
     w = ctx.w
     for eid in w.held_items():
         rec = w.ent(eid)
-        if C.unresolved(ctx, eid):
+        if C.unresolved(ctx, eid) or hardening.shut(rec):
             continue                    # an unread look-alike or an unfamiliar thing is no water source, whatever it is
         if rec.get("tool_kind") in ("hose", "garden_hose", "watering_wand", "hose_nozzle") or rec.get("hose") or rec.get("category") in ("hose", "garden_hose"):
             from ...kernel import physics
@@ -561,7 +562,7 @@ def clear_downspout(ctx, did, method, flush):
         garden.debris_into(ctx, {"kind": "leaves", "kg": outlet, "green": False}, ctx.args.get("destination") if ctx.args.get("destination") in w.s["entities"] and w.s["entities"][ctx.args.get("destination")].get("container") else None, label="wet leaves", src=("entity", did))
     if flush or method == "flush":
         src, liters = water_source_held(ctx, 5.0)
-        require(src is not None, "Flushing needs a hose (or 5+ L of water) in hand", "resource")
+        require(src is not None, "Flushing needs a hose (or 5+ L of water in an open vessel) in hand", "resource")
         from . import hardening
         if liters is not None:
             hardening.down_the_drain(w, src, 5.0, did)
@@ -609,7 +610,7 @@ def clear_grate(ctx, gid, method, destination):
             garden.debris_into(ctx, {"kind": "sediment", "kg": sediment, "green": False}, destination, label="silt", src=("drain", gid))
     elif method == "flow_test":
         src, liters = water_source_held(ctx, 5.0)
-        require(src is not None, "A flow test needs a hose or a few liters of water", "resource")
+        require(src is not None, "A flow test needs a hose or a few liters of water in an open vessel", "resource")
         from . import hardening
         if liters is not None:
             hardening.down_the_drain(w, src, 5.0, gid)

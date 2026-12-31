@@ -340,9 +340,10 @@ def turn(ctx, bid, tool_id, rotations, add_water_l, add_browns):
     if add_water_l:
         # realistic: the robot pours what it holds (which liquid is in an unlabelled can must not decide a refusal)
         any_liquid = C.realistic(ctx)
-        src = C.find_held(ctx, lambda r: r.get("liquid_container") and (any_liquid or r.get("liquid") in ("water", "rainwater")) and float(r.get("liquid_l", 0)) > 0)
-        require(src is not None, "Hold a can with water to wet the pile", "resource")
-        from . import verbs
+        from . import hardening, verbs
+        src = C.find_held(ctx, lambda r: r.get("liquid_container") and not hardening.shut(r) and float(r.get("liquid_l", 0)) > 0 and
+                          (any_liquid or r.get("liquid") in ("water", "rainwater")))
+        require(src is not None, "Hold an open can with water to wet the pile", "resource")
         use, liquid = verbs.draw_water(ctx, src, "container", float(add_water_l))
         verbs.wrong_liquid(ctx, liquid, [], bid)
         total = float(c.get("greens_kg", 0.0)) + float(c.get("browns_kg", 0.0))

@@ -1472,6 +1472,25 @@ class GardenWorkTests(Case):
         self.assertGreater(min(total), 0.4 * sum(total) / len(total))       # no patch stays bare for ever
         self.assertAlmostEqual(sum(total) / len(total), 60.0, delta=9.0)
 
+    def test_no_water_comes_out_of_a_closed_jug(self):
+        jug = {"label": "water jug", "liquid_container": True, "openable": True, "liquid": "water", "liquid_l": 8.0,
+               "capacity_l": 10.0, "mass_kg": 0.5}
+        for verb, target, args in (("clear_grate", "grate", {"method": "flow_test"}),
+                                   ("clear_grate", "spout", {"method": "flow_test"}),
+                                   ("turn_compost", None, {"add_water_l": 2.0})):
+            for vessel, pours in ((dict(jug, open=False), False), (dict(jug, open=True), True),
+                                  (dict(jug, openable=False, lid_on=True, pour_opening="spout"), True)):
+                y = Yard()
+                y.add("spout", "downspout", "yard", pos=[6, 5])
+                y.hold("jug", "generic_item", **vessel)
+                y.hold("fork", "garden_fork", hand="left")
+                env = y.env()
+                if pours:
+                    do(self, env, verb, target or y.bin, **args)
+                    self.assertLess(ent(env, "jug")["liquid_l"], 8.0, (verb, target))
+                else:
+                    self.assertIn("open", self.refused(env, verb, target or y.bin, **args))
+
     def test_a_hopper_takes_what_fits(self):
         y = Yard()
         y.add("spreader", "broadcast_spreader", "yard", pos=[7, 6], hopper_max_kg=18.0)
