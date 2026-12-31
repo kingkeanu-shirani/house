@@ -884,6 +884,9 @@ def op_prior_knowledge(ctx, op):
     for key in ("map", "seen", "snapshots", "records"):
         prior.setdefault(key, {})
     prior.setdefault("grants", [])
+    for key in ("snapshots", "memory"):
+        if not isinstance(op.get(key) or {}, dict):
+            raise SpecError("prior_knowledge: {} is an object, name to value".format(key))
     times = []
     rooms_map = op.get("map")
     if rooms_map is not None:
@@ -948,8 +951,13 @@ def op_prior_knowledge(ctx, op):
         memory[key] = {"value": copy.deepcopy(value), "time_s": t, "scope": (spec.get("scope") if isinstance(spec, dict)
                                                                           else None) or "household"}
     if op.get("import") is not None:
-        if not isinstance(op["import"], dict):
+        dump = op["import"]
+        if not isinstance(dump, dict):
             raise SpecError("prior_knowledge: import is a Mind dump")
+        for key in ("map", "seen", "snapshots"):
+            table = dump.get(key) or {}
+            if not isinstance(table, dict) or not all(isinstance(entry, dict) for entry in table.values()):
+                raise SpecError("prior_knowledge: import.{} is an object of objects".format(key))
         prior["import"] = copy.deepcopy(op["import"])
     earlier = [prior.get("from_s")] if isinstance(prior.get("from_s"), (int, float)) else []
     if times or earlier:

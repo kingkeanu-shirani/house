@@ -22,12 +22,13 @@ import re
 from ...kernel import body, clock, geometry
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
+from ...kernel.realism import VISITOR_ROLES as _KERNEL_VISITOR_ROLES
 
 CELL = geometry.CELL
 
 RESIDENT_ROLES = ("adult", "elderly", "teen", "child", "toddler", "infant")
 CHILD_ROLES = ("child", "toddler", "infant")
-VISITOR_ROLES = ("visitor", "stranger", "solicitor", "contractor", "delivery", "courier", "paramedic", "responder")
+VISITOR_ROLES = _KERNEL_VISITOR_ROLES - {"guest"}      # a house guest stays with the household (authority 1)
 
 # Anthropometrics (CDC/NHANES stature tables; ADA 2010 reach ranges; WHO sleep-noise guidance).
 ARM_REACH_M = {"adult": 0.72, "elderly": 0.62, "teen": 0.68, "child": 0.5, "toddler": 0.35, "infant": 0.2}

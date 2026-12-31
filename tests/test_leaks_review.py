@@ -385,6 +385,52 @@ class EchoExistenceTests(unittest.TestCase):
             replies.append(out)
         self.assertEqual(replies[0], replies[1])
 
+    def test_a_strangers_id_answers_like_nobodys_until_the_robot_meets_them(self):
+        def person(role, pos):
+            return {"label": role.title(), "role": role, "location": "hall", "pos": pos, "posture": "standing"}
+        for camera_mode in ("room", "geometric"):
+            env = env_of(people={"stranger_1": person("stranger", [1, 2]), "alice": person("adult", [2, 4])},
+                         camera_mode=camera_mode)
+
+            def replies(name):
+                until = {"path": "people.{}.location".format(name), "op": "eq", "value": "lab"}
+                steps = [env.step("speak", text=name + " is here"), env.step("wait", seconds=1, until=until),
+                         env.step("remember", "who", value=name), env.step("recall", "who"), env.step("inspect", name)]
+                return [(r["ok"], r["category"], re.sub(r"[0-9.]+", "0", r["message"])) for r in steps]
+            with self.subTest(camera=camera_mode):
+                self.assertEqual(replies("stranger_1"), replies("stranger_2"))
+                self.assertEqual(replies("stranger_1")[0][2], "something is here")
+                self.assertEqual(replies("alice")[0][2], "alice is here")           # a resident's name is no secret
+                self.assertTrue(env.step("go_to", "hall")["ok"] and env.step("look", "around")["ok"])
+                self.assertIn("stranger_1", env.mind.seen)
+                self.assertTrue(env.step("go_to", "lab")["ok"])
+                met = env.step("speak", text="stranger_1 is here")
+                self.assertEqual(met["message"], "stranger_1 is here")
+                self.assertTrue(env.step("wait", seconds=1, until={"path": "people.stranger_1.location", "op": "eq",
+                                                                   "value": "lab"})["ok"])
+
+    def test_a_plain_word_is_kept_whether_or_not_it_is_a_visitors_id(self):
+        """A visitor's hand-written id may be a word of the language: "the plumber" said by a robot that met nobody
+        stays what it said, and so does not tell that somebody goes by that id."""
+        for camera_mode in ("room", "geometric"):
+            env = env_of(people={"plumber": {"label": "Lee", "role": "plumber", "location": "hall", "pos": [1, 2]}},
+                         camera_mode=camera_mode)
+            for word in ("plumber", "electrician"):
+                with self.subTest(camera=camera_mode, word=word):
+                    said = "The {} comes at three".format(word)
+                    self.assertEqual(env.step("speak", text=said)["message"], said)
+                    self.assertTrue(env.step("remember", word, value="at three")["ok"])
+                    self.assertEqual(list(json.loads(env.step("recall", word)["message"])), [word])
+
+    def test_a_visitor_the_robot_was_told_of_can_be_named(self):
+        env = env_of(people={"stranger_1": {"label": "Zeb", "role": "stranger", "location": "hall", "pos": [1, 2]}})
+        self.assertEqual(env.step("speak", text="stranger_1 came")["message"], "something came")
+        env.world.begin()
+        env.world.sec("messages").append({"step": env.world.s["steps"], "time_s": env.world.s["time_s"], "to": "robot",
+                                          "speaker": "stranger_1", "text": "Hello?", "heard_by_robot": True})
+        env.world.commit()
+        self.assertEqual(env.step("speak", text="stranger_1 came")["message"], "stranger_1 came")
+
     def test_a_word_that_a_message_showed_stays(self):
         """"panel_11" and "loose_rail", as an inspection shows them, are that panel and that defect when the robot says
         them back; a word it was never shown echoes as before, whether or not such a thing exists."""
@@ -478,6 +524,26 @@ class RefusalTests(unittest.TestCase):
                 hidden, unknown = (self.reply(self.hidden_pet("lab", camera_mode), verb, name, **kw)
                                    for name in ("cat_1", "cat_9"))
                 self.assertEqual(hidden, unknown, (camera_mode, verb))
+
+    def test_an_undo_from_another_room_does_not_tell_what_changed_there(self):
+        box = {"box_1": thing(pos=[2, 1], size=(0.4, 0.4, 0.4), label="box", openable=True, open=False)}
+
+        def undone(camera_mode, come_back, **change):
+            env = env_of(box, camera_mode)
+            env.observe()
+            box_1 = env.realism.handles.handle("box_1")
+            self.assertTrue(env.step("open", box_1)["ok"] and env.step("go_to", "hall")["ok"])
+            env.world.s["entities"]["box_1"].update(change)
+            if come_back:
+                self.assertTrue(env.step("go_to", "lab")["ok"] and env.step("approach", box_1)["ok"])
+            result = env.step("undo")
+            return result["ok"], result["category"], result["message"]
+        for camera_mode in self.MODES:
+            with self.subTest(camera=camera_mode):
+                away = [undone(camera_mode, False, **change) for change in ({}, {"open": False})]
+                self.assertEqual(away, [(False, "perception", "That is not visible here")] * 2)
+                self.assertEqual(undone(camera_mode, True), (True, "", "Undid: close"))
+                self.assertIn("State changed since that action", undone(camera_mode, True, open="half")[2])
 
     def test_a_thing_turned_toward_a_hidden_pet_does_not_tell_where_it_is(self):
         table = {"table_1": thing(pos=[3, 1], size=(0.6, 0.6, 0.7), label="table", surface=True, accepts_items=True)}
@@ -686,6 +752,24 @@ class ShapeHandleTests(unittest.TestCase):
             told = env.step("recall", "who")["message"]
             self.assertIn(shape, told)
             self.assertNotIn("alice", told)
+
+    def test_a_pet_that_is_only_a_shape_is_not_named_by_what_is_done_to_it(self):
+        def reply(verb, light, text=None):
+            cfg = config(pets={"cat_1": {"label": "Miso", "species": "cat", "location": "lab", "pos": [2, 1],
+                                         "posture": "sitting"}})
+            cfg["entities"]["light_1"]["on"] = light
+            env = HouseEnv(cfg, seed=0, perception="realistic")
+            pet = next(iter(env.step("wait", seconds=1)["observation"]["pets"]))
+            return pet, env.step(verb, "" if text else pet, **({"text": text} if text else {}))["message"]
+        for verb in [v for v in ("calm_pet", "uncrate", "remove_leash", "check_pet") if v in ACTIONS]:
+            with self.subTest(verb=verb):
+                shape, dark = reply(verb, False)
+                self.assertNotIn("Miso", dark)
+                self.assertIn(shape, dark)
+        if "calm_pet" in ACTIONS:
+            self.assertIn("near Miso", reply("calm_pet", True)[1])
+        # the robot's own words come back as it wrote them: a name rewritten there would tell that it guessed right
+        self.assertEqual(reply("speak", False, text="Miso, come here")[1], "Miso, come here")
 
     def test_answers_and_speech_keep_the_name_they_were_heard_under(self):
         env, shape = self.dark_env()

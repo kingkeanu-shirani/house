@@ -604,10 +604,11 @@ labelled "water bottle"; whose it is shows only on the read-tier `name_label` st
   `vessel_feel`, `moisture_feel`, and `inner_feel` (pressing a thick item: dry / damp / wet inside); granted at touch level.
 * `inspect where=closely` holding a probe/liquid thermometer (`tool_kind` thermometer / probe_thermometer, or a
   liquid/bath thermometer): `measured.outlet_temp_c` of a running tap or `measured.temperature_c` of basin/vessel water,
-  +- half the tool's rated accuracy (0.3 C unrated), granted as a measurement. Holding a moisture meter: `measured.moisture`
-  (stains: ~0.1 dry drywall, 0.35-0.95 active) or `measured.moisture_inner`, granted as a measurement. The instrument
-  error is **one fixed draw** per (seed, tool, target, field) from the kernel's `ctx.fixed_rng` (kernel round 5; the
-  domain's own hash draw is gone): re-reading, stepping to another cell or waiting does not redraw it.
+  +- 0.3 C whatever the tool's rating, granted as a measurement. Holding a moisture meter: `measured.moisture`
+  (stains: ~0.1 dry drywall, 0.35-0.95 active) or `measured.moisture_inner`, granted as a measurement. The number is
+  the kernel's own for a measured field (`ctx.percept_value`), the same in the readings, in the rest of the message and in
+  every later observation; its error is **one fixed draw** per thing and field, which re-reading, another tool, another
+  cell or waiting does not redraw.
 * Actions grant what they reveal: pour/fill (inspect: both levels, and the liquid only when the robot could tell what
   it was), wring (touch: wetness), valves (touch: `settings`, `valve_open`), plug/drain (inspect: `plug`), flush with
   the lid up and plunge (inspect: bowl; plunging resolves which plunger it was).

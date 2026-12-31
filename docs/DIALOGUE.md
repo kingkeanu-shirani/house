@@ -373,14 +373,14 @@ value they were read from: docs/PERCEPTION.md), not part of this update or of th
 |---|---|
 | `recall` / `recall(prefix)` | stored memories `{key: {"value", "stored": "today 09:12", "stored_s"}}` ("before the episode" for setup memories) |
 | `recall("map")` | the known map: `{room: {"label", "type", "exits", "connections", "seen", "seen_s"}}` |
-| `recall("seen:")` / `recall("seen:<handle>")` | last-seen beliefs: `{"label", "room", "on" / "in": handle, "seen": "yesterday 18:40", "seen_s", "stale"}` (`stale` unless perceived now; memories stored under `seen:` keys come along as `"memories"`) |
+| `recall("seen:")` / `recall("seen:<handle>")` | last-seen beliefs: `{"label", "room", "on" / "in": handle, "seen": "yesterday 18:40", "seen_s", "stale"}` (`stale` unless perceived now) |
 | `recall("seen:room:<room>")` | everything last seen in a room |
-| `recall("snap:")` | snapshot names with their room, time and number of things |
-| `snapshot(name)`, `diff(name)` | the perceived scene now, kept in the Mind; the changes against a snapshot (one you took or one from prior knowledge) |
+| `recall("snap:")` | snapshot names with their room, time and number of things; what the robot stored under a key that begins with the word asked for (`map`, `seen:...`, `snap:...`) comes along as `"memories"` in all these forms |
+| `snapshot(name)`, `diff(name)` | the perceived scene now, kept in the Mind; the changes against a snapshot (one you took or one from prior knowledge): gone (`after` null) is what the robot would see from here if it still stood there, new (`before` null) what the snapshot would have shown |
 
 With realistic perception these memory actions name every thing whose handle was issued before -- the robot perceived
 it, this episode or in prior knowledge -- whether or not it is in view; anything never perceived stays "something".
-Times read whole seconds. An unresolved look-alike is remembered by what it looked like ("jar of white powder"), never
+Times read whole seconds; a stored value comes back as it was stored. An unresolved look-alike is remembered by what it looked like ("jar of white powder"), never
 by its true label -- prior knowledge included: a prior belief keeps the identity level the robot had (`level`), so a
 look-alike seen at a glance is recalled by its group's descriptor and one read before by its label.
 

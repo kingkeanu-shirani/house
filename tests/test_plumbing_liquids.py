@@ -2721,6 +2721,29 @@ class PerceptionHardening(unittest.TestCase):
             readings.add(d["measured"]["outlet_temp_c"])
         self.assertEqual(len(readings), 1)                               # stepping around does not redraw the error
 
+    def test_a_dip_of_the_thermometer_gives_one_number(self):
+        # the reading, the rest of the message, the observations after it and the robot's own readings are one number,
+        # whatever the tool: two thermometers gave two errors to average
+        seen = set()
+        for tool in ("probe_1", "probe_2"):
+            m = Mini()
+            m.kitchen_sink()
+            m.add(tool, "generic_item", "kitchen", label="instant-read thermometer", tool_kind="thermometer",
+                  accuracy_c=0.5, size_m=[0.15, 0.03, 0.02], portable=True)
+            m.add("tumbler_1", "generic_item", "kitchen", pos=[3, 2], label="tumbler", liquid="water", liquid_l=0.3,
+                  capacity_l=0.4, liquid_container=True, container=True, open=True, temperature_c=38.0,
+                  size_m=[0.08, 0.08, 0.12])
+            e = m.env(room="kitchen", pos=[3, 1], hold={"left": tool}, perception="realistic")
+            h = e.realism.handles.handle("tumbler_1")
+            step = e.step("inspect", h, where="closely")
+            d = json.loads(ok(self, step)["message"])
+            value = d["measured"]["temperature_c"]
+            self.assertAlmostEqual(value, 38.0, delta=1.2)
+            self.assertEqual([value] * 3, [d["readings"][0]["value"], d["temperature_c"],
+                                           step["observation"]["visible_entities"][h]["temperature_c"]])
+            seen.add(value)
+        self.assertEqual(len(seen), 1)
+
     def test_plungers_share_neutral_labels(self):
         # red-team: cleaning's rinse routed a "toilet plunger" label to a flush, telling the flange plunger apart
         reg = default_registry()

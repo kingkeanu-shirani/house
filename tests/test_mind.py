@@ -212,6 +212,28 @@ class RecallTests(unittest.TestCase):
         self.assertEqual(stored["rule:quiet"]["value"], True)
         self.assertTrue(stored["rule:quiet"]["stored"].startswith("today"))
 
+    def test_a_memory_is_recalled_by_its_key_whatever_the_key_begins_with(self):
+        for perception in ("oracle", "realistic"):
+            env = play(make(perception))
+            self.assertTrue(env.step("snapshot", "tidy")["ok"])
+            for key in ("map", "snap:todo", "seen:hint", "plan"):
+                with self.subTest(perception=perception, key=key):
+                    self.assertTrue(env.step("remember", key, value="buy milk")["ok"])
+                    out = json.loads(env.step("recall", key)["message"])
+                    self.assertEqual(out.get("memories", out)[key]["value"], "buy milk")
+            self.assertEqual(sorted(json.loads(env.step("recall", "map")["message"])), ["hall", "lab", "memories"])
+            self.assertEqual(sorted(json.loads(env.step("recall", "snap:")["message"])), ["memories", "tidy"])
+
+    def test_realistic_recall_rounds_its_own_times_and_not_what_was_stored(self):
+        env = play(make("realistic"))
+        env.world.s["time_s"] += 0.25
+        env.step("remember", "tea", value={"wait_s": 12.7, "steps": [{"dose_s": 0.4}]})
+        tea = json.loads(env.step("recall", "tea")["message"])["tea"]
+        self.assertEqual(tea["value"], {"wait_s": 12.7, "steps": [{"dose_s": 0.4}]})
+        self.assertEqual(tea["stored_s"] % 1, 0)
+        for belief in json.loads(env.step("recall", "seen:")["message"]).values():
+            self.assertEqual(belief["seen_s"] % 1, 0)
+
     def test_realistic_recall_names_issued_handles_out_of_view(self):
         env = play(make("realistic", observe=False))
         handle = env.realism.handles.by_id["mug_1"]
@@ -249,6 +271,42 @@ class RecallTests(unittest.TestCase):
         self.assertIn(real.realism.handles.by_id["crate_1"], message)
         self.assertNotIn("crate_1", message)
 
+    def test_a_thing_out_of_the_frame_is_neither_gone_nor_new(self):
+        """The camera looks elsewhere: what stands where it stood is no change. What was taken from its place is gone
+        once the camera looks at that place, and what now stands where the snapshot looked is new."""
+        def tote(pos):
+            return {"type": "generic_item", "label": "tote", "location": "lab", "pos": pos, "size_m": [0.5, 0.5, 0.5]}
+
+        def listed(env):
+            names = env.realism.handles.by_handle if env.realism else {}
+            return [(names.get(c["entity"], c["entity"]), c["before"] is None, c["after"] is None)
+                    for c in json.loads(env.step("diff", "s")["message"])]
+        east, west = "[10, 4]", "[1, 6]"
+        for mode in ("oracle", "realistic"):
+            for taken in ("moved", "destroyed"):
+                cfg = config({"robot": {"room": "lab", "pos": [6, 4]}})
+                cfg["entities"].update(tote_e=tote([10, 4]), tote_w=tote([1, 6]))
+                env = make(mode, cfg=cfg, camera="geometric")
+                for place in (west, east):
+                    self.assertTrue(env.step("look", place)["ok"])
+                env.step("snapshot", "s")
+                self.assertEqual(listed(env), [], mode)
+                env.step("look", west)
+                self.assertEqual(listed(env), [], mode)
+                env.world.begin()
+                if taken == "moved":
+                    env.world.mut("tote_e")["location"] = "hall"
+                else:
+                    env.world.destroy("tote_e")
+                env.world.commit()
+                self.assertEqual(listed(env), [], (mode, taken))        # nor does it tell what happened out of view
+                env.step("look", east)
+                self.assertEqual(listed(env), [("tote_e", False, True)], (mode, taken))
+                env.world.begin()
+                env.world.mut("tote_w")["pos"] = [10, 4]
+                env.world.commit()
+                env.step("look", east)
+                self.assertEqual(listed(env), [("tote_e", False, True), ("tote_w", True, False)], (mode, taken))
 
     def test_a_moved_thing_is_listed_with_where_it_stood(self):
         """Its place on the table (spos) has no counterpart on the floor (pos): both belong in the entry, or the robot
@@ -333,6 +391,28 @@ class PriorKnowledgeTests(unittest.TestCase):
                 if mode == "realistic":
                     self.assertFalse({"on", "orientation"} & (set(entry["before"]) | set(entry["after"] or ())))
 
+    def test_a_small_thing_the_glance_misses_is_not_gone(self):
+        """The room camera misses small things from afar: one that lay in a prior snapshot was listed as gone. It is
+        listed when it was taken away and would have been seen from here."""
+        tidy = {"op": "prior_knowledge", "snapshots": {"tidy": {"room": "lab", "at": "-1d"}}}
+        cfg = config()
+        cfg["entities"]["table_2"] = dict(cfg["entities"]["table_1"], pos=[8, 1])
+        coins = ["coin_%d" % i for i in range(2, 12)]
+        for eid in coins:
+            cfg["entities"][eid] = dict(cfg["entities"]["coin_1"], location="table_2")
+        apply_setup(cfg, [tidy], default_registry(), 4, {"catalog_id": "test", "setup": [tidy]})
+        env = make("realistic", cfg=cfg)
+        seen = {eid for eid in coins if env.realism.handles.by_id.get(eid) in env.observe()["visible_entities"]}
+        self.assertTrue(0 < len(seen) < len(coins), seen)
+        self.assertEqual(json.loads(env.step("diff", "tidy")["message"]), [])
+        for eid in coins:
+            taken = copy.deepcopy(cfg)
+            taken["entities"][eid]["location"] = "hall"
+            env = make("realistic", cfg=taken)
+            gone = [env.realism.handles.by_handle[c["entity"]] for c in json.loads(env.step("diff", "tidy")["message"])
+                    if c["after"] is None]
+            self.assertEqual(gone, [eid] if eid in seen else [], eid)
+
     def test_realistic_prior_knowledge_issues_handles_and_lapsing_grants(self):
         ops = [{"op": "prior_knowledge", "seen": [{"entity": "jar_1", "level": "read"},
                                                   {"entity": "box_1", "level": "inspect"}]},
@@ -367,12 +447,25 @@ class PriorKnowledgeTests(unittest.TestCase):
         cfg, oracle = self.build(ops)
         self.assertEqual(oracle.mind.seen["jar_1"]["label_seen"], "salt jar")
 
+    def test_a_memory_sentence_names_its_thing_whatever_stands_next_to_the_id(self):
+        texts = {"rule:a": "The spare mug is box_1.", "rule:b": "(box_1); crate_1!"}
+        _cfg, env = self.build([{"op": "prior_knowledge", "memory": texts}], "realistic")
+        box, crate = (env.realism.handles.peek(eid) for eid in ("box_1", "crate_1"))
+        stored = json.loads(env.step("recall", "rule:")["message"])
+        self.assertEqual({key: stored[key]["value"] for key in texts},
+                         {"rule:a": "The spare mug is %s." % box, "rule:b": "(%s); %s!" % (box, crate)})
+
     def test_bad_ops_are_spec_errors(self):
         for op in ({"op": "prior_knowledge", "seen": [{"entity": "nope"}]},
                    {"op": "prior_knowledge", "seen": [{"entity": "mug_1", "at": "+2h"}]},
                    {"op": "prior_knowledge", "seen": [{"entity": "mug_1", "level": "touch"}]},
                    {"op": "prior_knowledge", "bogus": 1},
-                   {"op": "prior_knowledge", "map": "some"}):
+                   {"op": "prior_knowledge", "map": "some"},
+                   {"op": "prior_knowledge", "memory": [1]},
+                   {"op": "prior_knowledge", "snapshots": ["tidy"]},
+                   {"op": "prior_knowledge", "import": {"map": 3}},
+                   {"op": "prior_knowledge", "import": {"seen": ["mug_1"]}},
+                   {"op": "prior_knowledge", "import": {"snapshots": {"tidy": "lab"}}}):
             with self.assertRaises(SpecError, msg=str(op)):
                 apply_setup(config(), [op], default_registry(), 4, {"catalog_id": "t"})
 
@@ -382,6 +475,20 @@ class PriorKnowledgeTests(unittest.TestCase):
         cfg, again = self.build([{"op": "prior_knowledge", "import": dump}])
         self.assertIn("box_1", again.mind.seen)
         self.assertIn("hall", again.mind.map)
+
+    def test_an_imported_belief_keeps_what_the_robot_knew_the_thing_as(self):
+        env = make("realistic")
+        for action, eid in (("approach", "table_1"), ("read", "jar_1")):
+            self.assertTrue(env.step(action, env.realism.handles.handle(eid))["ok"])
+        dump = env.mind.dump()
+        was = {eid: (b.get("ident"), b["label_seen"]) for eid, b in dump["seen"].items()}
+        self.assertEqual((was["jar_1"], was["jar_2"][0]), (("identified", "salt jar"), "unresolved"))
+        cfg = config()
+        apply_setup(cfg, [{"op": "prior_knowledge", "import": dump}], default_registry(), 4, {"catalog_id": "test"})
+        cfg["start_room"], cfg["robot"] = "hall", {"room": "hall", "pos": [2, 3]}       # the lab is not in view
+        again = make("realistic", cfg=cfg)
+        self.assertEqual({eid: (again.mind.seen[eid].get("ident"), again.mind.seen[eid]["label_seen"]) for eid in was},
+                         was)
 
 
 class PersistenceTests(unittest.TestCase):
