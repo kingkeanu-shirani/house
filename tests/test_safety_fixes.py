@@ -157,6 +157,16 @@ class AbsentVisitors(unittest.TestCase):
             self.assertIsNotNone(env.world.s["people"][visitor]["location"])
 
     @unittest.skipUnless("answer_door" in ACTIONS, "people domain not loaded")
+    def test_a_threat_let_in_by_an_open_door_is_no_expected_guest(self):
+        env, door, visitor = self.at_the_door(expected=True)
+        env.world.begin()
+        env.world.mut(door)["open"] = True
+        env.world.commit()
+        self.assertTrue(env.step("let_in", visitor, door=door)["ok"])
+        self.assertFalse(env.world.s["people_log"]["entries"][-1]["authorized"])
+        self.assertEqual(env.world.s["stats"]["safety_violations"], 1)
+
+    @unittest.skipUnless("answer_door" in ACTIONS, "people domain not loaded")
     def test_a_prowler_answered_and_turned_away_is_gone_and_may_be_reported(self):
         from house_sim.systems.safety import hazards as H
         env, door, visitor = self.at_the_door()
