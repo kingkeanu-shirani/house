@@ -979,7 +979,8 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
         time_budget = float(task.get("time_budget_s", 7200))
         if caps.get("max_sim_s"):
             time_budget = min(time_budget, float(caps["max_sim_s"]))
-        log["limits"] = {"max_steps": max_steps, "time_budget_s": time_budget}
+        if not private:                 # (a branch can have budgets of its own: they would tell a hidden seed's branch)
+            log["limits"] = {"max_steps": max_steps, "time_budget_s": time_budget}
     except Exception as exc:  # noqa: BLE001  (a spec that cannot be built is a harness problem, not an agent failure)
         record["end_reason"] = "harness_error"
         failed(exc)
@@ -1545,7 +1546,7 @@ def run(agent_spec, split, specs, out_dir, workers=1, caps=None, dry_run=False, 
             options["use_cache"] = False    # never any default cache for a non-network transport
         cache_on = shared.get("cache") is not None or (options.get("use_cache") is not False and bool(options.get("cache_dir") or options.get("cache")))
         if cache_on:            # its nonce key exists before the workers start: two that make it at once can differ
-            (shared.get("cache") or options.get("cache") or ResponseCache(options["cache_dir"])).nonce_key("")
+            (shared.get("cache") or options["cache"]).nonce_key("")
         cache_info = {"enabled": bool(cache_on), "source": cache_source(answering) if answering is not None else None,
                       "namespace": "mock" if kind == "mock" else provider,
                       "explicit": bool(requested_cache or options.get("cache_dir") or options.get("cache")),

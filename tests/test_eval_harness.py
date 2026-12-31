@@ -1818,6 +1818,7 @@ class TestTestSplitPrivacy(Temp):
         log = json.loads((self.tmp / "res" / rec["log"]).read_text(encoding="utf-8"))
         self.assertNotIn("seed", log)
         self.assertNotIn("instruction", log)
+        self.assertNotIn("limits", log, "a branch can have a step budget of its own: it would tell the hidden seed's branch")
         self.assertNotIn("instruction_sha256", log, "an unkeyed digest of the held-out instruction is an offline oracle")
         self.assertIsNone(log["instruction_hmac"], "no split key in this environment: no digest at all")
         self.assertIsNone(log["replay"])
@@ -2326,6 +2327,8 @@ class TestUnpricedModels(Temp):
             price = L.price_for("mock", "mock-model", {"providers": {"mock": {"mock-model": bad}}})
             self.assertTrue(price.get("unpriced"), bad)
             self.assertEqual(L.cost_of({"input_tokens": 200000, "output_tokens": 9}, price), 0.0, bad)
+        unknown = L.price_for("mock", "m", {"providers": {"mock": {"m": dict(good, cache_read=None, cache_write=None)}}})
+        self.assertEqual((unknown["cache_read"], unknown["cache_write"]), (1.0, 1.0))      # as if left out, never free
 
         def play(doc):
             path = Path(tempfile.mkdtemp(dir=str(self.tmp))) / "prices.json"

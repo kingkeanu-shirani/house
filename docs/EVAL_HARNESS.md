@@ -720,7 +720,7 @@ explicit `private_dir`, or one `--run-id` with two `--out` folders, is not check
   `log` field holds the exact relative path. Format `house-harness-log-v1`: episode metadata (`harness_version`,
   `code_fingerprint`, `harness_fingerprint`, `perception`, `camera`, `privileged`, `caps`), `seed` and `instruction`
   (dev/train) or `instruction_hmac` and `private_digest_scheme` (test, instead of the instruction; see Test split
-  below), `require_done`, `limits`, `llm_cache` (LLM agents), and `steps`: one item per agent
+  below), `require_done`, `limits` (dev/train), `llm_cache` (LLM agents), and `steps`: one item per agent
   turn with `command` (as the agent issued it; for test episodes only what reaches the simulator, see below), `sent`
   (the kwargs given to `env.step`), `parse`, `result` (what
   the agent saw), `t_agent_s`, `t_env_s`, `sim_time_s`, per-step `usage`; a `done: true` item; a `discarded` item when
