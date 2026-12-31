@@ -122,7 +122,7 @@ def nudge(w, args, env=None):
             continue
         mass = max(1e-6, support.subtree_mass(state, eid))
         weight = mass * G
-        push = statics.overhang_dir_deg(state, eid) if direction is None else direction
+        push = statics.nearest_edge_deg(state, eid) if direction is None else direction
         lying = state["entities"][eid].get("orientation") == "on_side"
         z = max(1e-3, support.com_height(state, eid))
         h = max(1e-3, _num(args.get("height_m"), z))

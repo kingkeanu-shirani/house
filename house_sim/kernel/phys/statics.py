@@ -238,6 +238,11 @@ def edge_gaps(state, eid):
             (cy, (yaw + 270.0) % 360.0)]
 
 
+def nearest_edge_deg(state, eid):
+    """Room-frame direction (degrees) of the edge of its surface that eid is nearest to; None when not placed on one."""
+    return min(edge_gaps(state, eid), default=(0.0, None))[1]
+
+
 def edge_run_m(state, eid, direction_deg):
     """Distance (m) from eid's centre of mass to the edge of its surface in a room-frame direction (0 past it). None
     when eid is not placed on a surface."""

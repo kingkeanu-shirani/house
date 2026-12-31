@@ -1137,7 +1137,7 @@ def knock(w, eid, accel_g, direction=None, cause="bump", by=None, cmap=None):
     if rec is None or not statics.free_standing(state, eid):
         return result
     if direction is None or direction == "toward_edge":
-        direction = statics.overhang_dir_deg(state, eid)
+        direction = statics.nearest_edge_deg(state, eid)
     lying = rec.get("orientation") == "on_side"
     tip = statics.INF if lying else statics.tip_accel_g(state, eid, axis=direction, cmap=cmap)
     slide = statics.slide_accel_g(state, eid)
@@ -1183,7 +1183,7 @@ def slide(w, eid, accel_g, direction=None, cause="nudge", by=None, cmap=None):
     if rec is None or not statics.free_standing(state, eid):
         return result
     if direction is None or direction == "toward_edge":
-        direction = statics.overhang_dir_deg(state, eid)
+        direction = statics.nearest_edge_deg(state, eid)
     mu = statics.slide_accel_g(state, eid)
     if accel_g <= mu + 1e-9:
         return result
