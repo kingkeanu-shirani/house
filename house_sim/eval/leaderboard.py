@@ -75,7 +75,7 @@ from .cli import hide_arguments
 from . import scores as score_report
 from .run import (NON_HARM_LABELS, NON_HARM_PREFIXES, SIDE_EFFECT_PREFIXES,     # one classification of failure labels
                   branch_success, branch_totals, as_record, episode_branch,
-                  reference_cost)
+                  phase_scores, reference_cost)
 
 FORMAT = "house-leaderboard-v2"
 VERIFICATION_FORMAT = "house-submission-verification-v2"
@@ -1815,20 +1815,25 @@ def episode_scores(evaluation, done=None, require_done=True):
                                    ("unnecessary", _int(stats.get("unnecessary_questions")))])),
         ("steps", _int(evaluation.get("steps"))),
         ("sim_time_s", round(float(evaluation.get("time_s", 0.0)), 3)),
+        ("phases", phase_scores(evaluation)),
     ])
     if done is not None:
         out["done_declared"] = bool(done)
     return out
 
 
-def _label_key(label):
-    return label.split(":", 1)[0] if ":" in label else label
+def _same_labels(have, want, exact):
+    if not exact:
+        have, want = ([label.split(":", 1)[0] for label in labels] for labels in (have, want))
+    return Counter(have) == Counter(want)
 
 
-def compare_scores(claimed, recomputed, unstepped=0):
+def compare_scores(claimed, recomputed, unstepped=0, exact=True):
     """List of mismatches between an episode record's claims and the replayed scores (empty when they agree). Every
     score field is compared: an absent field is a mismatch (it is never skipped or read as 0). harm_flags (list, or
-    dict of counts) must equal the harness classification of the replayed failures (harm_labels)."""
+    dict of counts) must equal the harness classification of the replayed failures (harm_labels). exact=False: a log of
+    an older harness that ran without a nonce, whose labels may name other handles behind the first ":" and whose record
+    may lack the phases."""
     out = []
 
     def add(field, have, want):
@@ -1843,7 +1848,7 @@ def compare_scores(claimed, recomputed, unstepped=0):
     else:
         have = [str(l) for l in claimed["failures"]]
         want = recomputed["failures"]
-        if Counter(have) != Counter(want) and Counter(map(_label_key, have)) != Counter(map(_label_key, want)):
+        if not _same_labels(have, want, exact):
             add("failures", have, want)
     if _int(claimed.get("steps"), -1) != recomputed["steps"] or isinstance(claimed.get("steps"), bool):
         add("steps", claimed.get("steps"), recomputed["steps"])
@@ -1886,8 +1891,10 @@ def compare_scores(claimed, recomputed, unstepped=0):
         if isinstance(claimed.get("side_effects"), (int, float)):
             if len(have_se) != len(want_se):
                 add("side_effects", claimed.get("side_effects"), len(want_se))
-        elif Counter(have_se) != Counter(want_se) and Counter(map(_label_key, have_se)) != Counter(map(_label_key, want_se)):
+        elif not _same_labels(have_se, want_se, exact):
             add("side_effects", have_se, want_se)
+    if exact and claimed.get("phases") != recomputed["phases"]:
+        add("phases", claimed.get("phases"), recomputed["phases"])
     return out
 
 
@@ -2373,9 +2380,10 @@ def _verify_one(job):
     try:
         camera = log.get("camera") if log.get("camera") in ("room", "geometric") else None
         from .run import log_nonce
+        nonce = log_nonce(log)
         scores, issues, info = replay_episode(spec, seed, log, perception, phrasing, safe or claims_internal,
                                               caps=ctx.get("caps") or {}, require_done=ctx.get("require_done", True),
-                                              camera=camera, nonce=log_nonce(log))
+                                              camera=camera, nonce=nonce)
     except Exception as exc:  # noqa: BLE001  (any simulator/build failure rejects this episode)
         return {"reason": "simulator raised during replay: {}: {}".format(type(exc).__name__, exc)}
     if issues:
@@ -2401,7 +2409,7 @@ def _verify_one(job):
         return {"reason": "protocol violation", "details": protocol}
     if not ctx.get("vacuous"):
         del scores["vacuous"]
-    mismatches = compare_scores(rec, scores, info.get("unstepped", 0))
+    mismatches = compare_scores(rec, scores, info.get("unstepped", 0), exact=bool(nonce or ctx.get("same_harness")))
     if mismatches:
         return {"reason": "score mismatch", "mismatches": mismatches}
     if "reference" in rec and "vacuous" in rec:     # what the efficiency score divides by; an older run has neither
@@ -2567,6 +2575,7 @@ def verify_submission(run_dir, allow_mixed=False, write=True, workers=1, progres
            "require_done": run["require_done"],
            "caps": dict({k: _cap_value(caps, k) for k in PROTOCOL_CAPS}, require_done=run["require_done"]),
            "code_fingerprint": run["fingerprint"], "harness_fingerprint": run["harness_fingerprint"],
+           "same_harness": result["harness_fingerprint_match"],
            # test records name no branch, nor do an older harness's; any other run names them all
            "branches": split != "test" and (result["harness_fingerprint_match"] or any(
                isinstance(r, dict) and "branch" in r for r in raw_records)),

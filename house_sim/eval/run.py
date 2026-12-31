@@ -830,6 +830,12 @@ def _classify(failures):
     return harms, side
 
 
+def phase_scores(evaluation):
+    """How each phase of a multi-phase task went; None for a task without phases."""
+    return [{k: phase.get(k) for k in ("id", "success", "steps", "time_s", "end_reason")}
+            for phase in evaluation.get("phases") or []] or None
+
+
 def run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None, ledger=None, run_id=None, private_dir=None,
                 save_replay=True, camera=None):
     """Run one harness episode (episode from splits.episodes) and return its record (EVAL_CONTRACTS.md schema). With
@@ -1090,8 +1096,7 @@ def _run_episode(spec, episode, agent, caps=None, out_dir=None, perception=None,
                   steps=int(evaluation.get("steps", n)), sim_time_s=float(evaluation.get("time_s", 0.0)),
                   tokens={"input": int(usage.get("input", 0) or 0), "output": int(usage.get("output", 0) or 0)},
                   cost_usd=round(float(usage.get("cost_usd", 0.0) or 0.0), 6), done_declared=done, end_reason=end_reason,
-                  phases=[{k: phase.get(k) for k in ("id", "success", "steps", "time_s", "end_reason")}
-                          for phase in evaluation.get("phases") or []] or None)
+                  phases=phase_scores(evaluation))
     record["wall_s"] = round(time.monotonic() - wall0, 3)
     if split in ("dev", "train") and not private:
         record["seed"] = seed           # raw seeds only for public splits, never for test

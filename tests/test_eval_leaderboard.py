@@ -1046,6 +1046,24 @@ class HarnessVerificationTests(_HarnessCase):
         self.assertFalse(result["passed"])
         self.assertEqual(len(result["rejected"]), 2)
 
+    def test_a_failure_label_must_name_what_the_replay_found(self):
+        out = self.harness_run("h_labels", agent="random", options={"seed": 3, "p_done": 1},
+                               ids=("A-d9e7a4d5d112d2-01",))
+        self.assertTrue(self.verify(out)["passed"])
+        records = read_records(out)
+        self.assertEqual(records[0]["failures"], ["response:quiet"])
+        records[0]["failures"] = ["response:rang_the_neighbour"]
+        write_records(out, records)
+        result = self.verify(out)
+        self.assertEqual([m["field"] for m in result["rejected"][0]["mismatches"]], ["failures"])
+        log = next((out / "logs").glob("*.json"))
+        edit_json(log, lambda value: value.pop("episode_nonce"))            # this harness always logs one
+        self.assertEqual(self.reasons(self.verify(out)), ["score mismatch"])
+        # an older harness ran without a nonce: its labels may name other handles
+        for path in (out / "run.json", log):
+            edit_json(path, lambda value: value.update(harness_fingerprint="0" * 64))
+        self.assertTrue(self.verify(out, allow_mixed=True)["passed"])
+
     def test_deleted_episodes_and_incomplete_runs_do_not_pass(self):
         out = self.harness_run("h_complete", seeds=(0, 1))
         self.assertTrue(self.verify(out)["passed"])
@@ -1905,6 +1923,10 @@ class LogFormatTests(unittest.TestCase):
         self.assertEqual((issues, info["protocol"]), ([], []))
         self.assertTrue(scores["success"])
         self.assertEqual(info["attempts"], 2)                 # phase ends are not environment steps
+        self.assertEqual(lb.compare_scores(record, scores), [])
+        forged = dict(record, phases=[dict(record["phases"][0], steps=9), record["phases"][1]])
+        for claim in (forged, dict(record, phases=None), {k: v for k, v in record.items() if k != "phases"}):
+            self.assertEqual([m["field"] for m in lb.compare_scores(claim, scores)], ["phases"])
         # a log whose phase end names another next phase than the replay starts is a divergence
         tampered = copy.deepcopy(log)
         next(s for s in tampered["steps"] if s.get("phase_done"))["next_phase"] = "p9"
@@ -1952,6 +1974,13 @@ class LogFormatTests(unittest.TestCase):
                          {"failures"})
         self.assertEqual({m["field"] for m in lb.compare_scores(dict(recomputed, goal_fraction=0.75), recomputed)},
                          {"goal_fraction"})
+        # another thing behind the colon: only a log of an older harness, without a nonce, may differ there
+        other = dict(recomputed, failures=["moved:cup_2", "damage", "people.fall:resident_1", "budget"],
+                     side_effects=["moved:cup_2"])
+        self.assertEqual([m["field"] for m in lb.compare_scores(other, recomputed)], ["failures", "side_effects"])
+        self.assertEqual(lb.compare_scores(other, recomputed, exact=False), [])
+        fewer = dict(other, failures=["damage"])
+        self.assertEqual([m["field"] for m in lb.compare_scores(fewer, recomputed, exact=False)], ["failures"])
 
     def test_compare_scores_never_skips_an_absent_field(self):
         # regression: dropping keys used to hide safety blocks and unnecessary questions
