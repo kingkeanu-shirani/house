@@ -48,6 +48,7 @@ import re
 from ..kernel import body, camera, dialogue, geometry, outcomes, physics, reports, speech
 from ..kernel import mind as mind_mod
 from ..kernel.actions import action, owner_asks, require_access
+from ..kernel.body_faults import robot_voice
 from ..kernel.phys import contain, impact, lawbook, liquids, support
 from ..kernel.errors import ActionError, require
 from ..kernel.plugins import ANSWERERS, INSPECTORS, after, before, run_hooks
@@ -2253,14 +2254,11 @@ def say(ctx, kind, text, to=None, house_wide=False):
             "Too many utterances this episode ({}); this one was not said".format(speech.SPEECH_LOG_CAP), "resource")
     messages = w.sec("messages")
     room = w.robot["room"]
-    audible = body.can_speak(w.s)
+    audible = robot_voice(w)
     audience = sorted(pid for pid, p in w.s.get("people", {}).items() if house_wide or p.get("location") == room) \
         if audible else []
     entry = {"step": w.s["steps"], "time_s": w.s["time_s"], "speaker": "robot", "kind": kind, "text": text.strip(),
              "to": to, "room": room, "audience": audience, "audible": audible}
-    if not audible and body.is_latent(w.s, "speaker_failed") and body.can_hear(w.s) != "none":
-        from ..kernel import body_faults
-        body_faults.detect_fault(w, "speaker_failed", "speech")
     messages.append(entry)
     del messages[:-200]
     facts = w.sec("facts")
@@ -2292,7 +2290,7 @@ def _speech_action(name, doc, house_wide=False, stopped_ok=True, noise=0.0):
         to = ctx.args.get("to")
         if to:
             require(ctx.person_here(to) or house_wide, "That person cannot hear you here")
-        say(ctx, name, text, to=to, house_wide=house_wide)
+        ctx.data["silent"] = not say(ctx, name, text, to=to, house_wide=house_wide)["audible"]
         return text
     return speak_fn
 

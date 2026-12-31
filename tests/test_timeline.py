@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from house_sim.generator import generate_house
-from house_sim.kernel import body, plugins, timeline
+from house_sim.kernel import body, body_faults, plugins, timeline
 from house_sim.kernel.phys import lawbook
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.phys import observe
@@ -423,6 +423,14 @@ class AutoOrderTests(unittest.TestCase):
         ordered.step("wait", seconds=5)
         self.assertGreater(commanded.world.s["stats"]["noise"], 0)
         self.assertEqual(ordered.world.s["stats"]["noise"], commanded.world.s["stats"]["noise"])
+        mute = env_of()
+        mute.world.begin()
+        body_faults.add_fault(mute.world, "speaker_failed", latent=True)
+        mute.world.commit()
+        self.watch(mute, {"path": "time_s", "op": "gte", "value": 0}, [said])
+        mute.step("wait", seconds=5)
+        self.assertTrue(mute.world.s["order_log"][-1]["ok"])
+        self.assertEqual(mute.world.s["stats"].get("noise", 0), 0)      # it went to a failed speaker
         env = env_of()
         env.step("approach", "box")
         env.step("open", "box")

@@ -960,13 +960,13 @@ class HouseEnv:
         facts.setdefault("action_times", {}).setdefault(args.get("target") or "robot", {})[action] = state["time_s"] + seconds
         facts["last_action"] = {"action": action, "target": args.get("target", ""), "step": state["steps"]}
 
-    def note_inner(self, action, args, seconds, ok=True):
+    def note_inner(self, action, args, seconds, ok=True, silent=False):
         """A command the robot ran inside the step (an auto standing order's, the one an undo runs) goes on its record
         as the step's own does: the facts and the action trail. Its entry stands before the step's own one, which stays
-        the last of the trail."""
+        the last of the trail. silent: what it said went to a failed speaker."""
         if ok:
             self._note_facts(action, args, seconds)
-            if ACTIONS[action].noise:
+            if ACTIONS[action].noise and not silent:
                 self.world.stat("noise", float(ACTIONS[action].noise))
         state = self.world.s
         trail = self.world.sec("action_log")
@@ -1107,7 +1107,7 @@ class HouseEnv:
             # action completes when its time is spent; a wait's own sample is its start)
             self._monitor.sample(self, "action", at=None if spec.idle else state["time_s"] + seconds)
             message = _with_notes(result, ctx.notes)
-            if spec.noise:
+            if spec.noise and not ctx.data.get("silent"):        # silent: it went to a failed speaker
                 w.stat("noise", float(spec.noise))
             self._note_facts(action, args, seconds)
             if spec.irreversible:
@@ -1537,7 +1537,7 @@ class HouseEnv:
             settle.settle(self, "action", ctx)
             w.release(sp)
             w.log_writes()
-            self._note_order(action, ctx.args, act, spent, True)
+            self._note_order(action, ctx.args, act, spent, True, ctx.data.get("silent"))
             self._monitor.sample(self, "order", at=w.s["time_s"] + spent)  # what it reached: at the command's end
             message = _with_notes(result, ctx.notes)
             if spent > 1e-9:
@@ -1562,10 +1562,10 @@ class HouseEnv:
             w.stat(category + "_blocks")
         return category
 
-    def _note_order(self, action, args, act, seconds, ok):
+    def _note_order(self, action, args, act, seconds, ok, silent=False):
         """An auto standing order's command on the robot's record: note_inner, the history (util.command_records) and,
         realistic, its act (open_order)."""
-        self.note_inner(action, args, seconds, ok)
+        self.note_inner(action, args, seconds, ok, silent)
         if ok:
             self._order_records.append({"command": dict(copy.deepcopy(args), action=action), "ok": True})
         if act is not None:

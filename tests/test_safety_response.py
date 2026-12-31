@@ -9,7 +9,7 @@ import unittest
 from house_sim.kernel import geometry
 from house_sim.kernel.plugins import ACTIONS
 from house_sim.systems.safety import evac as EV
-from tests.test_safety import BASKET, EXT, REG, Lab, fx, held, ignite, rebuild, shatter
+from tests.test_safety import BASKET, EXT, REG, Lab, fx, held, ignite, rebuild, shatter, stove
 
 AIR = {"smoke": 0.0, "co": 0.0, "gas": 0.0, "odor": {}, "toxic": {}, "dT": 0.0}
 CAT = {"cat": {"label": "the cat", "species": "cat", "location": "living", "pos": [4, 4], "posture": "sitting",
@@ -89,6 +89,40 @@ class SmallFlames(unittest.TestCase):
         lab.edit(lambda w: w.create("paper", paper))
         lab.wait(120)
         self.assertTrue(lab.ent("paper").get("burning"))
+
+    def test_what_a_flame_warmed_cools_when_it_is_out(self):
+        """15 s and, an hour later, 8 s under the flame lit paper that takes 20 s; without the hour they still do."""
+        for pause, burns in ((3600, False), (2, True)):
+            lab = self.candle_on()
+            paper = REG.make("generic_item", "living", pos=[5, 4], label="garland", material="paper", mass_kg=0.02,
+                             size_m=[0.5, 0.5, 0.01], mount_height_m=0.85)
+            lab.edit(lambda w: w.create("paper", paper))
+            lab.wait(15)
+            self.assertGreater(lab.ent("paper")["_preheat"], 0.0)
+            lab.edit(lambda w: w.mut("candle").update(lit=False))
+            lab.wait(pause)
+            lab.edit(lambda w: w.mut("candle").update(lit=True))
+            lab.wait(8)
+            self.assertEqual(bool(lab.ent("paper").get("burning")), burns, pause)
+
+    def test_a_flame_on_a_turned_table_burns_where_it_stands(self):
+        for rot, over_it in ((90, True), (0, False)):
+            lab = self.candle_on(rot=rot)
+            paper = REG.make("generic_item", "living", pos=[4, 5], label="garland", material="paper", mass_kg=0.02,
+                             size_m=[0.3, 0.3, 0.01], mount_height_m=0.85)
+            lab.edit(lambda w: (w.create("paper", paper), w.mut("candle").update(spos=[0.9, 0.26])))
+            lab.wait(60)
+            self.assertEqual(lab.harms().get("candle_ignited", 0), int(over_it), rot)
+
+    def test_what_a_fire_warmed_cools_when_it_is_out(self):
+        lab = Lab(extra=fx(BASKET), robot={"room": "living", "pos": [3, 4]})
+        fid = ignite(lab, "basket", 20.0)
+        paper = REG.make("generic_item", "kitchen", pos=[3, 5], label="newspaper", material="paper", mass_kg=0.2,
+                         size_m=[0.3, 0.3, 0.02])
+        lab.edit(lambda w: w.create("paper", dict(paper, _preheat=60.0)))
+        put_out(lab, fid)
+        lab.wait(60)
+        self.assertEqual(lab.ent("paper")["_preheat"], 0.0)
 
     def test_a_small_flame_can_be_snuffed_or_soaked(self):
         for how in ("extinguish", "soak"):
@@ -678,6 +712,48 @@ class FightingFire(unittest.TestCase):
         self.assertIn("Aimed jug at", lab.ok("aim", "basket", point="base")["message"])
 
 
+class Smothering(unittest.TestCase):
+    def test_a_lid_that_is_too_small_stays_in_the_hands_that_hold_it(self):
+        for hand in ("left", "both"):
+            for diameter, out in ((0.1, False), (0.3, True)):
+                with self.subTest(hand=hand, out=out):
+                    extra = stove({}, burning=True)
+                    extra["lid"][2]["lid_diameter_m"] = diameter
+                    lab = Lab(extra=extra, robot={"room": "kitchen", "pos": [3, 3]})
+                    held(lab, "lid", "left")
+                    lab.config["entities"]["lid"]["held_hand"] = hand
+                    if hand == "both":
+                        lab.config["robot"]["hands"]["right"] = "lid"
+                    rebuild(lab)
+                    fid = ignite(lab, "pan", 10.0)
+                    lab.ok("approach", fid)
+                    before = dict(lab.s["robot"]["hands"])
+                    lab.ok("smother", fid, tool="lid")
+                    self.assertEqual(lab.ent(fid)["stage"] == "out", out)
+                    self.assertEqual(lab.s["robot"]["hands"], {"left": None, "right": None} if out else before)
+                    self.assertEqual(lab.ent("lid").get("held_hand"), None if out else hand)
+
+    def test_powder_on_a_fire_that_is_out_is_told_so_and_not_used_up(self):
+        for product, amount in (("baking_soda", 0.45), ("flour", 0.45), ("baking_soda", 0.01)):
+            with self.subTest(product=product, amount=amount):
+                extra = stove({}, burning=True)
+                extra["box"] = ("generic_item", "counter", {"spos": [0.5, 0.1], "label": "box", "product": product,
+                                                            "amount_kg": amount, "size_m": [0.1, 0.05, 0.15]})
+                lab = Lab(extra=extra, robot={"room": "kitchen", "pos": [3, 3]})
+                held(lab, "box")
+                rebuild(lab)
+                fid = ignite(lab, "pan", 10.0)
+                lab.ok("approach", fid)
+                if amount < 0.1:            # it still burns: too little is still too little
+                    self.assertIn("Not enough", lab.ok("smother", fid, tool="box")["message"])
+                    self.assertNotEqual(lab.ent(fid)["stage"], "out")
+                    continue
+                put_out(lab, fid)
+                self.assertIn("no fire there", lab.ok("smother", fid, tool="box")["message"])
+                self.assertEqual((lab.ent(fid)["stage"], lab.ent("box")["amount_kg"], lab.stat("fire")),
+                                 ("out", amount, 0))
+
+
 class GasKnob(unittest.TestCase):
     def test_closing_the_leaking_burner_makes_no_spark(self):
         burner = {"burner": ("generic_item", "kitchen", {"pos": [3, 4], "label": "gas burner", "safety_burner": True,
@@ -970,6 +1046,15 @@ class CleaningBiohazards(unittest.TestCase):
         spill = lab.ent("spill")
         self.assertAlmostEqual(spill["liquid_l"] + spill["solids_kg"] + lab.ent("bag")["biohazard_waste_kg"], before,
                                places=2)
+
+    def test_what_an_early_scoop_leaves_lies_on_the_floor(self):
+        for waited, bagged in ((0, 0.18), (90, 0.3)):
+            lab = self.lab("vomit_spill", liquid_l=0.0, solids_kg=0.3)
+            lab.edit(lambda w: w.mut("spill").update(absorbed_s=w.s["time_s"]))
+            lab.wait(waited)
+            self.assertTrue(self.step(lab, "scoop", "bag")["ok"])
+            self.assertAlmostEqual(lab.ent("bag")["biohazard_waste_kg"], bagged, places=3)
+            self.assertAlmostEqual(lab.ent("spill")["solids_kg"] + lab.ent("bag")["biohazard_waste_kg"], 0.3, places=3)
 
     def test_paper_towels_soak_up_what_their_sheets_can(self):
         lab = self.lab("urine_puddle", liquid_l=1.0)

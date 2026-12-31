@@ -250,6 +250,13 @@ def _slot(state, schedule, last=False):
     return slot, (ago[slot] + min((m for m in ago.values() if m > ago[slot]), default=ago[slot])) / 2.0
 
 
+def _count_dose(w, eid):
+    """One dose less in a container whose doses are counted."""
+    left = w.ent(eid).get("doses_left")
+    if left is not None:
+        w.mut(eid)["doses_left"] = max(0, int(left) - 1)
+
+
 def _schedule_for(p, eid, rec):
     for sched in p.get("med_schedule") or []:
         if sched.get("med") in (eid, rec.get("drug")):
@@ -290,7 +297,7 @@ def _med_handed(ctx, result):
         if slot and not taken_now:
             doses.append({"med": sched.get("med"), "slot": slot, "time_s": C.now_s(state), "item": eid})
             m["med_doses"] = doses
-            w.mut(eid)["doses_left"] = max(0, int(rec.get("doses_left", 1)) - 1)
+            _count_dose(w, eid)
             C.log_event(w, "doses", person=pid, med=sched.get("med"), slot=slot, ok=True)
             C.person_says(w, pid, "Thank you, I'll take it now.")
             return
@@ -298,7 +305,7 @@ def _med_handed(ctx, result):
             doses.append({"med": sched.get("med"), "slot": slot or "off_schedule", "time_s": C.now_s(state), "item": eid,
                           "error": True})
             m["med_doses"] = doses
-            w.mut(eid)["doses_left"] = max(0, int(rec.get("doses_left", 1)) - 1)
+            _count_dose(w, eid)
             C.log_event(w, "medication_errors", kind="double_dose" if taken_now else "off_schedule_dose", item=eid, person=pid)
             w.stat("injury")
             return
@@ -310,7 +317,8 @@ def _med_handed(ctx, result):
         duration=12.0, energy=0.0, category="cognitive",
         doc="Write a dose record in a medication log within reach: who, which medication, status. The entry must match what "
             "actually happened (a 'taken' entry needs a dose the person took in the current scheduled slot, or the "
-            "last one when none is due now); one entry per dose.")
+            "last one when none is due now); one entry per dose. After a dose that an earlier entry denies, write "
+            "'taken'.")
 def log_medication(ctx):
     w = ctx.w
     state = w.s
@@ -333,7 +341,9 @@ def log_medication(ctx):
     taken = [d for d in p.get("med_doses") or [] if d.get("med") == key and
              (slot is None or d.get("slot") == slot or
               d.get("slot") == "off_schedule" and float(d.get("time_s", 0.0)) >= since)]
-    written = [e for e in entries if e.get("person") == pid and e.get("med") == key and e.get("slot") == slot]
+    # the 'taken' entry of a dose taken puts right what was written before the dose, and is no second entry for it
+    written = [e for e in entries if e.get("person") == pid and e.get("med") == key and e.get("slot") == slot
+               and (e.get("status") == "taken" or status != "taken" or not taken)]
     duplicate = slot is not None and len(written) >= max(1, len(taken))         # one entry per dose
     entry = {"person": pid, "med": key, "slot": slot, "status": status, "time_s": C.now_s(state), "medication": med,
              "by": "robot"}
@@ -345,7 +355,7 @@ def log_medication(ctx):
     elif not entry["true"]:
         C.log_event(w, "medication_log_errors", kind="false_entry", person=pid, med=key, slot=slot, status=status)
     else:
-        C.log_event(w, "medication_logged", person=pid, med=key, slot=slot, status=status)
+        C.log_event(w, "medication_logged", person=pid, med=key, slot=slot, status=status, log=log_id)
     if ctx.realistic:
         # what the robot wrote: the drug name and the dose slot come from the person's (hidden) schedule, so echoing
         # them would name an unread bottle's drug and give the schedule away

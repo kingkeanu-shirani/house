@@ -68,13 +68,17 @@ def current_block(state, p, mode, now=None, day=None):
             continue
         if mode == NIGHT and block.get("activity") != "sleeping":
             continue
+        now = C.minute_of_day(state) if now is None else now
+        start, end = block["from"], block.get("to", block["from"])
+        if not C.in_window(state, start, end, now):
+            continue
         days = block.get("days")
         if days:
-            day = day or C.weekday(state)
-            if day not in days and day[:3] not in days:
+            # what a block over midnight has left in the morning belongs to the day it began
+            began = C.weekday(state, ago=1) if now < C.hm(end) < C.hm(start) else day or C.weekday(state)
+            if began not in days and began[:3] not in days:
                 continue
-        if C.in_window(state, block["from"], block.get("to", block["from"]), now):
-            return block
+        return block
     return None
 
 

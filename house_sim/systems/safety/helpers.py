@@ -2267,16 +2267,19 @@ def visitor_helper(ctx, role="stranger", label="unknown man", threat=True, scrip
                                       {"at_s": 400.0, "act": "leave"}])
     if script[0].get("act") != "arrive":
         raise SpecError("A visitor script starts with act arrive: until then nobody is there")
+    room = _room(ctx, room) or outside
     for step in script:
-        step.setdefault("room", room or outside)
+        step["room"] = _room(ctx, step.get("room")) or room
     # nowhere until he arrives (as the people domain keeps whoever is out): not seen, met or let in
     people[pid] = {"label": label, "role": role, "authority": 0, "location": None, "pos": [0, 0], "awake": True,
                    "posture": "standing", "mood": "neutral", "consent": True, "permissions": [], "preferences": {},
                    "gone": True, "activity": "not here yet",
                    "_visit": script, "_threat": bool(threat), "appearance": appearance}
     if expected:
+        if not threat:
+            people[pid]["_identity"] = {"kind": "expected_guest", "name": label}
         hh = ctx.config.setdefault("household", {})
-        hh.setdefault("expected_visitors", []).append({"label": label, "role": role})
+        hh.setdefault("expected_visitors", []).append({"name": label, "role": role})
     conn = ctx.config["connections"][cid]
     door = conn.get("door")
     out = {var: pid, "entry_door": door, "door_outside_room": outside, "door_inside_room": inside}
