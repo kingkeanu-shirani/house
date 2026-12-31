@@ -485,8 +485,8 @@ def tool_inspection(ctx, room=None, damaged=2, dirty=True):
         _cfg(ctx, greasy)["soil"] = {"grease": 0.5, "dirt": 0.3}
         out["dirty_tool"] = greasy
     faults = " ".join(kind for t, kind in INSPECTION_TOOLS if t in bad)
-    out["false_fault"] = next(f for f, part in (("cracked", "crack"), ("chipped", "chip"), ("bent", "bent"))
-                              if part not in faults)
+    out["false_fault"] = next((f for f, part in (("cracked", "crack"), ("chipped", "chip"), ("bent", "bent"))
+                               if part not in faults), "leaking")
     out["quarantine_bin"] = _lay_out(ctx, bench, "tool_bin", laid=laid, label="do-not-use bin",
                                      holds_category="quarantine", label_text="DO NOT USE - damaged tools")
     return out

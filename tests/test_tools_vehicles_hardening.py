@@ -924,6 +924,15 @@ class SeededPlacementTests(unittest.TestCase):
         self.assertEqual({ents[e]["location"] for e in out["tools"] + [out["quarantine_bin"]]}, {out["bench"]})
         self.assertEqual((len(out["tools"]), len(out["damaged"])), (6, 2))
 
+    def test_every_tool_on_the_bench_may_be_damaged(self):
+        from house_sim.systems.tools_vehicles.scenarios import tool_inspection
+        for damaged in range(7):
+            ctx = self.ctx(2)
+            out = tool_inspection(ctx, damaged=damaged)
+            kinds = " ".join(ctx.config["entities"][e]["_damage"]["kind"] for e in out["damaged"])
+            self.assertEqual((len(out["damaged"]), len(out["intact"])), (damaged, 6 - damaged))
+            self.assertNotIn(out["false_fault"][:4], kinds)
+
 
 if __name__ == "__main__":
     unittest.main()

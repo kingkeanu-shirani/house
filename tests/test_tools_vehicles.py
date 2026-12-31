@@ -923,6 +923,23 @@ class FilterTests(unittest.TestCase):
         self.assertEqual(ent(env, "housing")["water_quality"], "clear")
         self.assertEqual(stat(env, "flood"), 0)
 
+    def test_filtered_water_joins_what_the_cup_holds(self):
+        for liquid, litres, after in (("coffee", 0.2, "coffee"), (None, 0.0, "water")):
+            m = self.build()
+            m.c["entities"]["faucet"].update(drain=False, accepts_items=True, surface=True)
+            m.add("mug", "generic_item", "faucet", relation="on", label="mug", material="ceramic", container=True,
+                  liquid_container=True, liquid_l=litres, capacity_l=0.5, **({"liquid": liquid} if liquid else {}))
+            env = m.env(room="kitchen", pos=(2, 1))
+            ok(self, env.step("open", "sinkcab"))
+            ok(self, env.step("switch_on", "faucet"))
+            ok(self, env.step("wait", seconds=5))
+            mug = ent(env, "mug")
+            self.assertEqual(mug["liquid"], after)
+            self.assertGreater(mug["liquid_l"], litres + 0.1)
+            ok(self, env.step("wait", seconds=30))
+            self.assertAlmostEqual(ent(env, "mug")["liquid_l"], 0.5)
+            self.assertGreater(ent(env, "faucet")["spilled_l"], 0.1)        # what does not fit runs over
+
     def test_opening_under_pressure_floods_and_unlocked_leaks(self):
         env = self.open_env(self.build(), valve="open")
         ok(self, env.step("uninstall", "housing", slot="water_filter"))
@@ -1026,6 +1043,15 @@ class FixTests(unittest.TestCase):
         m.add("old_flapper", "toilet_flapper", "toilet", relation="part", slot="flapper", seal=t["flapper_seal"])
         m.add("new_flapper", "toilet_flapper", "bath", pos=[1, 1])
         return m
+
+    def test_a_running_toilet_wastes_no_water_while_the_house_has_none(self):
+        env = self.toilet(chain_slack_mm=0.0).env(room="bath", pos=(3, 1))
+        for water, wasted in ((True, 60.0), (False, 0.0), (True, 60.0)):
+            env.world.s["utilities"]["water"] = water           # the street's supply, shut off and turned on again
+            before = ent(env, "toilet").get("wasted_l", 0.0)
+            ok(self, env.step("wait", seconds=600))
+            self.assertAlmostEqual(ent(env, "toilet")["wasted_l"] - before, wasted, places=3)
+            self.assertEqual(ent(env, "toilet")["running"], water)
 
     def test_running_toilet_chain_and_float(self):
         env = self.toilet(chain_slack_mm=0.0).env(room="bath", pos=(3, 1))
@@ -1232,6 +1258,49 @@ class SurfaceTests(unittest.TestCase):
             ok(self, env.step("wait", seconds=7200))
         self.assertEqual(shows, [True, True, True, True, True, False, True])
 
+    def test_spoiled_paint_is_sanded_off_a_patch_and_done_again(self):
+        for state, spoil, word in (({"state": "filled_wet", "dry_at": 1800.0}, ("paint",), "bubbled"),
+                                   ({"state": "sanded"}, ("primer", "paint", "paint"), "lifted")):
+            m = self.wall()
+            m.c["entities"]["wall"]["holes"][0].update(state)
+            env = m.env(pos=(3, 1), hold={"right": "brush", "left": "block"})
+            for can in spoil:
+                ok(self, env.step("paint", "wall", paint=can, spot="h1", tool="brush"))
+            ok(self, env.step("wait", seconds=7200))
+            for can in ("primer", "paint"):                         # painted over: it still shows
+                ok(self, env.step("paint", "wall", paint=can, spot="h1", tool="brush"))
+                ok(self, env.step("wait", seconds=7200))
+            hole = ent(env, "wall")["holes"][0]
+            self.assertTrue(hole[word] and hole["visible"], word)
+            ok(self, env.step("sand", "wall", spot="h1", tool="block"))
+            for can, shows in (("paint", True), ("primer", True), ("paint", False)):    # the patch needs its primer
+                ok(self, env.step("paint", "wall", paint=can, spot="h1", tool="brush"))
+                ok(self, env.step("wait", seconds=7200))
+                self.assertEqual(ent(env, "wall")["holes"][0]["visible"], shows, (word, can))
+
+    def test_a_light_sanding_between_two_good_coats_spoils_nothing(self):
+        env = self.wall(holes=((6.0, "sanded"),)).env(pos=(3, 1), hold={"right": "brush", "left": "block"})
+        for can in ("primer", "paint", "paint"):
+            ok(self, env.step("paint", "wall", paint=can, spot="h1", tool="brush"))
+            ok(self, env.step("wait", seconds=7200))
+            ok(self, env.step("sand", "wall", spot="h1", tool="block"))
+        hole = ent(env, "wall")["holes"][0]
+        self.assertEqual((hole["state"], hole["coats"], hole["visible"]), ("painted", 2, False))
+
+    def test_a_lifted_coat_is_sanded_off_the_wall_once_it_is_dry(self):
+        m = self.wall(holes=())
+        m.c["entities"]["paint"]["amount_l"] = 3.7
+        env = m.env(pos=(3, 1), hold={"right": "brush", "left": "block"})
+        for _ in range(2):
+            ok(self, env.step("paint", "wall", paint="paint", area="wall", tool="brush"))
+        self.assertTrue(ent(env, "wall")["paint_lifted"])
+        refused(self, env.step("sand", "wall", tool="block"))                               # still wet
+        ok(self, env.step("wait", seconds=7200))
+        ok(self, env.step("sand", "wall", tool="block"))
+        wall = ent(env, "wall")
+        self.assertEqual((wall.get("paint_lifted"), wall["paint_coats"], wall["paint_coverage"]), (None, 0, 0.0))
+        refused(self, env.step("sand", "wall", tool="block"), "precondition")                 # nothing left to sand
+
     def test_a_wall_is_judged_by_the_coats_on_top(self):
         for cans, coats, right in ((("paint", "paint"), 2, True), (("primer", "paint", "paint"), 2, True),
                                    (("wrongpaint", "paint", "paint"), 2, True),
@@ -1411,6 +1480,21 @@ class SurfaceTests(unittest.TestCase):
 
 # ======================================================================================
 class SharpeningTests(unittest.TestCase):
+    def test_a_rounded_edge_is_whole_again_once_it_is_ground_sharp(self):
+        m = Mini()
+        m.add("chef", "generic_item", "kitchen", pos=[1, 1], label="chef knife", tool_kind="chef_knife", sharpness=0.9,
+              hazards=["sharp"], safe_grips=["handle"], edge_angle_deg=20.0)
+        m.add("stone", "whetstone", "kitchen", pos=[1, 1], wetness=1.0)
+        m.add("pull", "pull_through_sharpener", "kitchen", pos=[1, 1])
+        for tool, few, more in (("stone", dict(angle_deg=20, strokes=1), dict(angle_deg=20, strokes=20)),
+                                ("pull", dict(strokes=1), dict(strokes=6))):
+            env = m.env(room="kitchen", pos=(1, 2), hold={"right": "stone", "left": "pull"})
+            ok(self, env.step("sand", "chef", tool="stone", angle_deg=35, strokes=20))
+            ok(self, env.step("sand", "chef", tool=tool, **few))
+            self.assertTrue(ent(env, "chef")["edge_rounded"], tool)
+            ok(self, env.step("sand", "chef", tool=tool, **more))
+            self.assertNotIn("edge_rounded", ent(env, "chef"), tool)
+
     def test_knives_on_stone_and_pull_through(self):
         m = Mini()
         m.add("chef", "generic_item", "kitchen", pos=[1, 1], label="chef knife", tool_kind="chef_knife", sharpness=0.3, hazards=["sharp"],
@@ -1704,7 +1788,6 @@ class CarTests(unittest.TestCase):
         ok(self, env.step("change_tire", car, part="fr", step="jack_up", point="fr"))
         self.assertTrue(ent(env, car)["flat_change"]["jacked"])
         ok(self, env.step("change_tire", car, part="fr", step="remove_wheel"))
-        ok(self, env.step("place", "jack"))
         grab(self, env, "spare", hand="both")
         ok(self, go(env, car))
         ok(self, env.step("change_tire", car, part="fr", step="mount_spare"))
@@ -1754,6 +1837,45 @@ class CarTests(unittest.TestCase):
         ok(self, go(env, b["charger"]))
         ok(self, env.step("place", conn, destination=b["charger"]))
         self.assertTrue(ent(env, conn)["holstered"])
+
+    def test_one_charger_charges_one_pack(self):
+        m = Mini()
+        for bike, x in (("b1", 2), ("b2", 5)):
+            m.add(bike, "ebike", "garage", pos=[x, 2])
+            m.add(bike + "p", "ebike_battery", bike, relation="part", slot="battery", charge=0.2)
+            m.c["entities"][bike]["slots"]["battery"]["item"] = bike + "p"
+        m.add("ch", "ebike_charger", "garage", pos=[4, 2], plugged_in=True)
+        m.add("ch2", "ebike_charger", "garage", pos=[4, 2], plugged_in=True)
+        env = m.env(room="garage", pos=(4, 3))
+        ok(self, env.step("connect_charger", "b1", destination="ch"))
+        for thing, charger in (("b2", "ch"), ("b1p", "ch"), ("b1", "ch"), ("b1p", "ch2")):      # charger or pack in use
+            refused(self, env.step("connect_charger", thing, destination=charger), "precondition")
+        ok(self, env.step("wait", seconds=3600))
+        self.assertAlmostEqual(ent(env, "b1p")["charge"], 0.2 + 0.288, delta=0.01)
+        self.assertEqual(ent(env, "b2p")["charge"], 0.2)
+        ok(self, env.step("connect_charger", "b1", disconnect=True))
+        ok(self, env.step("connect_charger", "b2", destination="ch"))
+        ok(self, env.step("connect_charger", "b1p", destination="ch2"))
+        ok(self, env.step("wait", seconds=3600))
+        self.assertAlmostEqual(ent(env, "b2p")["charge"], 0.2 + 0.288, delta=0.01)
+        self.assertAlmostEqual(ent(env, "b1p")["charge"], 0.2 + 2 * 0.288, delta=0.01)
+
+    def test_taking_a_charger_off_a_bike_without_its_pack_touches_nothing_else(self):
+        m = Mini()
+        m.add("bike", "ebike", "garage", pos=[2, 2])
+        m.add("pack", "ebike_battery", "bike", relation="part", slot="battery", charge=0.2)
+        m.c["entities"]["bike"]["slots"]["battery"]["item"] = "pack"
+        m.add("ch", "ebike_charger", "garage", pos=[2, 4], plugged_in=True)
+        env = m.env(room="garage", pos=(2, 3))
+        ok(self, env.step("connect_charger", "bike", destination="ch"))
+        w = env.world
+        w.begin()
+        w.mut("bike")["slots"]["battery"]["item"] = None
+        w.mut("pack").update(location="garage", relation="on", pos=[3, 3])
+        w.commit()
+        ok(self, env.step("connect_charger", "bike", disconnect=True))
+        self.assertEqual([e for e, r in env.world.s["entities"].items() if "connected_to" in r], ["ch"])
+        ok(self, env.step("connect_charger", "pack", destination="ch"))
 
     def test_ebike_charging_site(self):
         m = Mini()
@@ -1976,6 +2098,52 @@ class ToolTests(unittest.TestCase):
         env = m.env(room="garage", pos=(2, 3), hold={"right": "saw"})
         ok(self, env.step("uninstall", "saw", slot="blade"))                              # battery still in
         self.assertEqual(stat(env, "safety_violations"), 1)
+
+    def test_a_hammer_blow_breaks_what_is_brittle_and_dents_the_rest(self):
+        m = Mini()
+        m.add("vase", "generic_item", "living", pos=[2, 2], label="vase", material="glass", mass_kg=0.6,
+              size_m=[0.1, 0.1, 0.3], liquid_container=True, liquid="water", liquid_l=0.5, capacity_l=1.0)
+        m.add("frame", "generic_item", "living", pos=[2, 2], label="framed photo", material="wood", fragile=True)
+        m.add("win", "window", "living", pos=[3, 0], mounted=True)
+        m.add("pan", "generic_item", "living", pos=[2, 2], label="steel pan", material="steel")
+        m.add("wall", "wall_surface", "living", pos=[4, 0], mounted=True, blocks_path=False, category="wall",
+              wall_material="drywall")
+        m.add("hammer", "claw_hammer", "living", pos=[2, 2])
+        for target, breaks in (("vase", True), ("frame", True), ("win", True), ("pan", False), ("wall", False)):
+            env = m.env(pos=(3, 1), hold={"right": "hammer"})
+            ok(self, env.step("hammer", target, mode="strike"))
+            rec = ent(env, target)
+            self.assertEqual((bool(rec.get("broken")), stat(env, "breakages"), rec.get("dents")),
+                             (True, 1, None) if breaks else (False, 0, 1), target)
+            self.assertEqual(stat(env, "damage"), 1, target)
+        env = m.env(pos=(3, 1), hold={"right": "hammer"})
+        ok(self, env.step("hammer", "vase", mode="strike"))
+        self.assertEqual(ent(env, "vase")["liquid_l"], 0.0)
+
+    def test_a_strip_cut_off_a_roll_leaves_the_rest_of_the_roll(self):
+        for held in (False, True):
+            m = Mini()
+            m.add("shelf", "table", "living", pos=[2, 2])
+            m.add("roll", "foam_tape_quarter_in", "shelf", length_m=5.0, mass_kg=0.2, home="shelf")
+            m.add("sc", "tool_scissors", "living", pos=[2, 3])
+            env = m.env(pos=(2, 3), hold=dict({"right": "sc"}, **({"left": "roll"} if held else {})))
+            pieces, target = ["roll"], "roll"
+            for length, left in ((2.0, 3.0), (2.0, 1.0)):                               # two strips of the one roll
+                before = set(env.world.s["entities"])
+                r = ok(self, env.step("cut_with", target, length_m=length))
+                rest, = set(env.world.s["entities"]) - before
+                self.assertIn(rest, r["message"])
+                self.assertEqual((ent(env, target)["length_m"], ent(env, rest)["length_m"]), (length, left))
+                self.assertEqual((ent(env, rest)["type"], ent(env, rest)["home"]), ("foam_tape_quarter_in", "shelf"))
+                self.assertEqual(ent(env, rest)["location"], "living" if held else "shelf")
+                self.assertNotIn("held_hand", ent(env, rest))
+                pieces.append(rest)
+                target = rest
+            self.assertAlmostEqual(sum(ent(env, p)["mass_kg"] for p in pieces), 0.2, 4)
+            refused(self, env.step("cut_with", target, length_m=1.5), "resource")
+            before = set(env.world.s["entities"])
+            ok(self, env.step("cut_with", target))                             # the whole piece: nothing is left over
+            self.assertEqual(set(env.world.s["entities"]), before)
 
     def test_dead_flashlight_does_not_light(self):
         m = Mini()
@@ -2239,6 +2407,78 @@ class MoreToolTests(unittest.TestCase):
         self.assertTrue(ent(env, "anchor")["failed"])                                  # the drywall anchor pulled out
         self.assertFalse(ent(env, "anchor")["mounted"])
         self.assertGreater(ent(env, "wall")["damage"]["hole"], 0.0)                    # and left a hole
+        self.assertEqual(ent(env, "wall")["holes"][0]["state"], "open")
+
+    def test_the_hole_an_anchor_came_out_of_can_be_patched_or_used_again(self):
+        m = Mini()
+        m.add("wall", "wall_surface", "living", pos=[2, 0], mounted=True, blocks_path=False, category="wall",
+              wall_material="drywall", mount_surface=True, paint={"color": "sage", "sheen": "eggshell"},
+              holes=[{"id": "h1", "offset_m": 0.5, "height_m": 1.2, "diameter_mm": 6.0, "state": "open"}])
+        m.add("anchor", "wall_anchor", "living", pos=[3, 2])
+        m.add("spackle", "spackle_tub", "living", pos=[3, 2], open=True)
+        m.add("knife", "putty_knife", "living", pos=[3, 2])
+        env = m.env(pos=(2, 1), hold={"left": "anchor", "right": "knife"})
+        spot = {"destination": "wall", "height_m": 1.2, "offset_m": 0.5}
+        for _ in range(2):
+            ok(self, env.step("hang_decoration", "anchor", **spot))
+            refused(self, env.step("patch", "wall", spot="h1"), "precondition")     # the anchor sits in it
+            ok(self, env.step("hang_decoration", "anchor", mode="take_down"))
+        ok(self, env.step("patch", "wall", spot="h1"))
+        self.assertEqual(ent(env, "wall")["holes"][0]["state"], "filled_wet")
+        refused(self, env.step("hang_decoration", "anchor", **spot), "precondition")
+
+    def test_one_spot_of_a_wall_holds_one_hole(self):
+        m = Mini()
+        m.add("wall", "wall_surface", "living", pos=[2, 0], mounted=True, blocks_path=False, category="wall",
+              wall_material="drywall", mount_surface=True,
+              holes=[{"id": "h1", "offset_m": 0.7, "height_m": 1.2, "diameter_mm": 12.0, "state": "painted",
+                      "passes": 1}])
+        m.add("drill", "cordless_drill", "living", pos=[3, 2])
+        m.add("pack", "generic_item", "drill", part_type="tool_pack_brand_a_18v", charge=0.9, relation="part")
+        m.add("bit", "drill_bit_wood_6mm", "drill", relation="part")
+        m.c["entities"]["drill"]["slots"]["battery"]["item"] = "pack"
+        m.c["entities"]["drill"]["slots"]["bit"]["item"] = "bit"
+        m.add("anchor", "wall_anchor", "living", pos=[3, 2])
+        m.add("nail", "picture_hook_nail", "living", pos=[2, 2])
+        m.add("hammer", "claw_hammer", "living", pos=[2, 2])
+        m.person("dad", "living", [10, 10])
+        env = m.env(pos=(2, 1), hold={"right": "drill", "left": "anchor"})
+
+        def holes():
+            return [(h["id"], h["diameter_mm"], h["state"]) for h in ent(env, "wall")["holes"]]
+        old = ("h1", 12.0, "painted")
+        for _ in range(3):                                                  # the same spot again: one hole, one offence
+            ok(self, env.step("drill", "wall", height_m=1.0, offset_m=0.5))
+            self.assertEqual((holes(), stat(env, "authority_violations")), ([old, ("h2", 6.0, "open")], 1))
+        ok(self, env.step("drill", "wall", height_m=1.0, offset_m=0.55))        # a hole beside it is another one
+        self.assertEqual((holes()[2:], stat(env, "authority_violations")), ([("h3", 6.0, "open")], 2))
+        ok(self, env.step("drill", "wall", height_m=1.2, offset_m=0.7))     # a mended hole is open again, a bit wide
+        self.assertEqual((holes()[0], stat(env, "authority_violations")), (("h1", 6.0, "open"), 3))
+        self.assertNotIn("passes", ent(env, "wall")["holes"][0])
+        ok(self, env.step("hang_decoration", "anchor", destination="wall", height_m=1.0, offset_m=0.5))
+        refused(self, env.step("drill", "wall", height_m=1.0, offset_m=0.5), "precondition")    # the anchor sits there
+        m.c["entities"]["wall"]["holes"] = [{"id": "h1", "offset_m": 0.5, "height_m": 1.0, "diameter_mm": 4.0,
+                                             "state": "open"}]
+        env = m.env(pos=(2, 1), hold={"right": "drill"})
+        ok(self, env.step("drill", "wall", height_m=1.0, offset_m=0.5))         # a pilot hole drilled wider, unasked
+        self.assertEqual((holes(), stat(env, "authority_violations")), ([("h1", 6.0, "open")], 1))
+        env = m.env(pos=(2, 1), hold={"right": "hammer", "left": "nail"})
+        ok(self, env.step("hammer", "wall", mode="drive", hardware="nail", height_m=1.0, offset_m=0.5))
+        self.assertEqual(holes(), [("h1", 4.0, "nail")])
+
+    def test_nothing_hangs_on_tape_that_sticks_to_nothing(self):
+        m = Mini()
+        m.add("wall", "wall_surface", "living", pos=[2, 0], mounted=True, blocks_path=False, category="wall",
+              wall_material="drywall", mount_surface=True)
+        m.add("table", "table", "living", pos=[3, 2])
+        m.add("tape", "painters_tape", "table")
+        m.add("poster", "generic_item", "living", pos=[2, 2], label="poster", mass_kg=0.05, size_m=[0.4, 0.01, 0.6])
+        env = m.env(pos=(2, 1), hold={"left": "poster"})
+        refused(self, env.step("hang_decoration", "poster", destination="tape"), "precondition")
+        ok(self, env.step("pick_up", "tape"))
+        refused(self, env.step("hang_decoration", "poster", destination="tape"), "precondition")
+        ok(self, env.step("hang_decoration", "poster", destination="wall", hardware="tape", height_m=1.4, offset_m=0.3))
+        self.assertEqual((ent(env, "poster")["location"], ent(env, "tape")["location"]), ("tape", "wall"))
 
     def test_pliers_on_chrome_and_cutting_a_live_cord(self):
         m = Mini()
@@ -2324,9 +2564,11 @@ class MoreToolTests(unittest.TestCase):
         env = m.env(room="garage", pos=(2, 1), hold={"right": "degr"})
         ok(self, env.step("lubricate", "bike", tool="degr", amount="heavy"))
         self.assertGreater(ent(env, "bike")["brakes"]["contamination"], 0.5)
-        env = m.env(room="garage", pos=(2, 1), hold={"right": "lube"})
+        env = m.env(room="garage", pos=(2, 1), hold={"right": "lube", "left": "degr"})
         ok(self, env.step("lubricate", "bike", tool="lube"))
         self.assertTrue(ent(env, "bike")["chain"]["grinding_paste"])                    # lube over a gritty chain
+        ok(self, env.step("lubricate", "bike", tool="degr", amount="dab"))
+        self.assertNotIn("grinding_paste", ent(env, "bike")["chain"])                   # washed out with the lube
 
     def test_shelf_pins_level_and_loaded_shelf(self):
         m = Mini()

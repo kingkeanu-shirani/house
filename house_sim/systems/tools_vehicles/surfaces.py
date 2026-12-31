@@ -55,6 +55,7 @@ def drop_cloth_under(w, eid):
     return None
 
 
+V_SHARP = 0.85               # the sharpness a pull-through V sharpener gets to
 DUST_KINDS = ("drywall_dust", "sawdust", "dust")
 DUST_G_PER_LEVEL = 7.5       # a floor cell's worth: 0.25 m2 x about 30 g/m2 per soil level (cleaning's scale); a pass over one
                              # patch sheds 1.5 g, under the debris tolerance of 5 g: several patches' dust is not
@@ -215,6 +216,14 @@ def sand(ctx):
     if isinstance(rec.get("inflation"), dict):
         m["inflation"]["sanded"] = True
         return "Roughened the rubber around the puncture"
+    if rec.get("paint_lifted") and not ctx.args.get("spot"):
+        require(C.now(w) >= float(rec.get("paint_wet_until", 0.0)), "The paint is still wet: let it dry before sanding")
+        m.update(paint_coats=0, paint_coverage=0.0)
+        m.pop("paint_lifted")
+        m.pop("paint_color_ok", None)
+        ctx.spend(60.0 * _paint_area_m2(rec))
+        _mess(w, eid, "dust", 0.3, notes, "sanding dust")
+        return "Sanded the lifted paint off: {}".format("; ".join(notes + ["the wall needs new coats"]))
     if C.hole_list(rec):
         h = _hole(w, eid, ctx.args.get("spot"))
         _update_hole_time(w, h)
@@ -222,8 +231,13 @@ def sand(ctx):
             h["state"] = "gouged"
             h["passes"] = max(0, int(h.get("passes", 1)) - 1)      # that pass is spoiled
             notes.append("the spackle was still wet: it smeared and gouged")
-        elif h.get("state") == "filled":
+        elif h.get("state") == "filled" or h.get("state") == "painted" and (h.get("bubbled") or h.get("lifted")):
             h["state"] = "sanded"
+            if h.get("bubbled") or h.get("lifted"):         # the spoiled paint comes off, and the primer under it
+                h.update(primed=False, coats=0)
+                h.pop("bubbled", None)
+                h.pop("lifted", None)
+                notes.append("the spoiled paint came off: prime the bare patch")
         elif h.get("state") == "recessed":
             notes.append("sanding cannot raise a low spot: fill it again")
         elif h.get("state") in ("open", "nail"):
@@ -251,6 +265,12 @@ def _knife_edge(rec):
     return serrated, material, bevel, angle
 
 
+def _edge_restored(m):
+    """A rounded edge ground sharp again (at least as a V sharpener leaves one) is a whole edge."""
+    if float(m["sharpness"]) >= V_SHARP:
+        m.pop("edge_rounded", None)
+
+
 def _sharpen_knife(ctx, eid, rec, tool, trec):
     w = ctx.w
     require("sharpness" in rec or rec.get("hazards") and "sharp" in rec.get("hazards", []), "Only knives and blades go on a sharpener", "argument")
@@ -268,9 +288,10 @@ def _sharpen_knife(ctx, eid, rec, tool, trec):
             C.log(w, "knife_damaged", knife=eid, reason=reason)
             return "Pulled through the V sharpener: {}".format(reason)
         strokes = int(ctx.args.get("strokes") or 6)
-        m["sharpness"] = C.rnd(min(0.85, sharp + 0.06 * strokes), 3)
+        m["sharpness"] = C.rnd(min(V_SHARP, sharp + 0.06 * strokes), 3)
         m["edge_angle_deg"] = float(trec.get("v_angle_deg", 20.0))
         m["burr"] = False
+        _edge_restored(m)
         ctx.spend(2.0 * strokes)
         if ctx.realistic:
             return "Pulled through the coarse and fine slots: the edge now feels {}".format(C.sharpness_word(m["sharpness"]))
@@ -298,6 +319,7 @@ def _sharpen_knife(ctx, eid, rec, tool, trec):
         m["sharpness"] = C.rnd(min(1.0, sharp + gain), 3)
         m["burr"] = strokes >= 20 and float(trec.get("grit", 1000)) < 3000
         m["edge_angle_deg"] = angle
+        _edge_restored(m)
     sm["wetness"] = C.rnd(max(0.0, float(trec.get("wetness", 0.0)) - 0.1), 3)
     _soil(w, tool, "dirt", 0.1)
     ctx.spend(1.5 * strokes)
@@ -377,8 +399,7 @@ def paint(ctx):
         if tool and w.ent(tool).get("tool_kind") == "paint_roller":
             _mess(w, eid, "paint_acrylic", 0.15, notes, "roller spatter")
     else:
-        size = rec.get("size_m") or [3.0, 0.1, 2.4]
-        area_m2 = float(rec.get("area_m2", float(size[0]) * float(size[2])))
+        area_m2 = _paint_area_m2(rec)
         need = area_m2 / 10.0
         if ctx.realistic:
             # how much is left in the can and the wall's exact area are not read out by a refusal
@@ -416,6 +437,11 @@ def paint(ctx):
         notes.append("the new paint looks different from the wall (color or sheen)" if ctx.realistic else
                      "the paint does not match the wall ({}/{})".format(crec.get("paint_color"), crec.get("sheen")))
     return "Painted {} ({}){}".format(eid, area, ": " + "; ".join(notes) if notes else "")
+
+
+def _paint_area_m2(rec):
+    size = rec.get("size_m") or [3.0, 0.1, 2.4]
+    return float(rec.get("area_m2", float(size[0]) * float(size[2])))
 
 
 def touch_up_visible(h):

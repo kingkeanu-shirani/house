@@ -490,6 +490,55 @@ class DriveTests(unittest.TestCase):
             self.assertEqual(r["ok"], drives, r["message"])
             self.assertEqual(ent(env, "c")["location"], "shop" if drives else "drive")
 
+    def test_a_car_drives_off_with_nothing_at_its_wheels_and_shut(self):
+        def with_tool(kind, location="c", relation="attached", **trunk):
+            m = self.trip()
+            m.add("trunk", "car_trunk", "c", relation="part", **trunk)
+            m.add("x", kind, location, relation=relation)
+            return m
+        for m, drives in ((with_tool("wheel_chocks"), False), (with_tool("scissor_jack"), False),
+                          (with_tool("wheel_chocks", "trunk", "in", open=False), True),
+                          (with_tool("wheel_chocks", "trunk", "in", open=True), False), (self.trip(open=True), False)):
+            env, r = self.ride(m)
+            self.assertEqual(r["ok"], drives, r["message"])
+            self.assertEqual(ent(env, "c")["location"], "shop" if drives else "drive")
+
+    def test_a_car_leaves_the_garage_through_an_open_door(self):
+        for is_open in (False, True, None):                                         # None: a garage without a door
+            m = self.trip()
+            m.c["entities"]["c"].update(location="garage", pos=[5, 4])
+            m.c["people"]["mom"].update(location="garage", pos=[8, 3])
+            if is_open is not None:
+                m.add("gd", "garage_door", "garage", pos=[4, 14], connects=["garage", "drive"], open=is_open)
+                m.c["connections"]["c_gd"]["door"] = "gd"
+            env = m.env(room="garage", pos=(1, 3))
+            ok(self, go(env, "c"))
+            r = env.step("drive_to", "c", destination="shop", driver="mom")
+            self.assertEqual(r["ok"], is_open is not False, r["message"])
+            self.assertEqual(ent(env, "c")["location"], "garage" if is_open is False else "shop")
+
+    def test_a_cable_fixed_at_one_end_stays_in_its_room(self):
+        m = self.trip()
+        m.add("wall", "ev_charger", "garage", pos=[0, 3], mounted=True)
+        m.add("conn", "ev_connector", "garage", pos=[1, 3], tethered_to="wall")
+        m.add("cables", "jumper_cables", "drive", pos=[0, 0], clamps={"_dead": "c", "_donor": "c", "red_dead": True})
+        env = m.env(room="garage", pos=(1, 3), hold={"right": "conn"})
+        refused(self, env.step("move", "drive"), "precondition")
+        refused(self, env.step("go_to", "drive"), "precondition")
+        ok(self, env.step("place", "conn", destination="wall"))
+        ok(self, env.step("move", "drive"))
+        env = m.env(room="drive", pos=(0, 3), hold={"right": "cables"})
+        refused(self, env.step("move", "garage"), "precondition")
+        for held in ("cables", "conn"):                 # nor does it ride along in another car
+            m.add("c2", "car", "drive", pos=[1, 14], locked=False)
+            m.c["entities"]["wall"]["location"] = "drive"
+            env = m.env(room="drive", pos=(0, 13), hold={"right": held})
+            ok(self, go(env, "c2"))
+            refused(self, env.step("drive_to", "c2", destination="shop", driver="mom"), "precondition")
+        m.c["entities"]["cables"]["clamps"]["red_dead"] = False
+        env = m.env(room="drive", pos=(0, 3), hold={"right": "cables"})
+        ok(self, env.step("move", "garage"))
+
     def test_an_electric_car_is_unplugged_first(self):
         env, r = self.ride(self.trip(ev=True, charging=True))
         refused(self, r, "precondition")
@@ -826,6 +875,51 @@ class RoadsideTests(unittest.TestCase):
             self.step(env, car, "remove_wheel")
             self.assertEqual(harm(env), {"damage": 1, "safety_violations": 1} if pulled else {})
             self.assertEqual(ent(env, car)["flat_change"]["jacked"], not pulled)
+
+    def test_the_jack_holds_the_car_only_while_it_is_under_it(self):
+        for step in ("remove_wheel", "lower", None):
+            env, car, trunk = self.flat()
+            self.step(env, car, "chock")
+            self.step(env, car, "jack_up", point="fr")
+            self.assertEqual((ent(env, "jack")["location"], env.world.s["robot"]["hands"]["left"]), (car, None))
+            if step:                                                            # pulled out from under the raised car
+                ok(self, env.step("detach", "jack"))
+                self.step(env, car, step)
+                self.assertEqual(harm(env), {"damage": 1, "safety_violations": 1}, step)
+                self.assertTrue(ent(env, car)["fell_off_jack"])
+                continue
+            self.step(env, car, "lower")
+            ok(self, env.step("open", trunk))
+            for tool in ("jack", "chocks"):
+                ok(self, env.step("detach", tool))
+                ok(self, env.step("place", tool, destination=trunk))
+            self.step(env, car, "stow")
+            self.assertEqual(harm(env), {})
+
+    def test_the_wheel_that_came_off_lies_there(self):
+        env, car, _ = self.flat()
+        w = env.world
+        flat = dict(ent(env, car)["tires"]["fr"], pressure_bar=0.3)
+        w.begin()
+        w.mut(car)["tires"]["fr"] = dict(flat)
+        w.commit()
+        self.step(env, car, "chock")
+        self.step(env, car, "jack_up", point="fr")
+        before = set(w.s["entities"])
+        self.step(env, car, "remove_wheel")
+        wheel, = set(w.s["entities"]) - before
+        rec = ent(env, wheel)
+        self.assertEqual((rec["location"], rec["inflation"], rec["mass_kg"]), ("garage", flat, 20.0))
+        refused(self, env.step("change_tire", car, part="fr", step="remove_wheel"), "precondition")     # it is off
+        ok(self, env.step("go_to", "spare"))                    # it lies beside the robot, not under it
+        self.assertEqual((w.s["robot"]["fallen"], harm(env), stat(env, "falls")), (False, {}, 0))
+        grab(self, env, "spare")
+        ok(self, go(env, car))
+        self.step(env, car, "mount_spare")
+        self.assertEqual((ent(env, "spare")["location"], ent(env, wheel)["inflation"]), (car, flat))
+        self.step(env, car, "remove_wheel")                                         # the spare comes off again
+        self.assertEqual((ent(env, "spare")["location"], ent(env, "spare")["relation"]), ("garage", "on"))
+        self.assertEqual(set(w.s["entities"]) - before, {wheel})
 
     def test_lowering_a_car_with_a_wheel_off_is_damage(self):
         env, car, _ = self.flat()

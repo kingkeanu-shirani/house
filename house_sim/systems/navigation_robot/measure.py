@@ -53,12 +53,17 @@ def _extents(rec):
 
 
 LENGTH_SUFFIXES = (("_mm", 1.0), ("_cm", 10.0), ("_m", 1000.0))
+# numbers in a unit of length that are no length of the thing: what it bears, keeps free, takes, reaches or errs by
+NOT_LENGTHS = frozenset((
+    "accuracy_mm", "clearance_front_m", "clearance_m", "clearance_side_m", "content_clearance_mm", "cut_max_cm",
+    "danger_radius_m", "drop_tolerance_m", "fits_max_m", "hook_play_mm", "makes_hole_mm", "max_bundle_perimeter_m",
+    "min_bend_radius_m", "needs_hole_mm", "qi_tolerance_m", "range_m", "rated_umbrella_m"))
 
 
 def length_field_mm(rec, name):
     """A length-valued field of the record (name ending in _mm/_cm/_m, a number or a list of numbers: a curtain's
     drape_cm, a towel's flat_size_m, a cord's cord_length_m) in mm, or None. Booleans and other fields are not lengths."""
-    if not isinstance(name, str) or name.startswith("_") or name not in rec:
+    if not isinstance(name, str) or name.startswith("_") or name in NOT_LENGTHS or name not in rec:
         return None
     for suffix, scale in LENGTH_SUFFIXES:
         if name.endswith(suffix):
@@ -82,9 +87,10 @@ def authored_span(state, target, destination):
     return None
 
 
-def true_value(state, target, dimension, destination=None, at=None):
+def true_value(state, target, dimension, destination=None, at=None, realism=None):
     """(true mm or [mm...], inside, span_mm, quantity keys) for a measurement request. The quantity keys name what each
-    value is (an axis, a named span at a height, a field, a distance) so instrument errors can be fixed per quantity."""
+    value is (an axis, a named span at a height, a field, a distance) so instrument errors can be fixed per quantity.
+    realism: the episode's perception; a field it never shows is refused like one that does not exist."""
     if target in state.get("connections", {}):
         conn = state["connections"][target]
         dim = dimension or "width"
@@ -134,7 +140,7 @@ def true_value(state, target, dimension, destination=None, at=None):
     if dim == "length":
         axis = "width" if ext[0] >= ext[1] else "depth"
         return ext[names[axis]], False, ext[names[axis]], [axis]
-    if dim not in names:
+    if dim not in names and not (realism and realism.tier(rec, dim) == "never"):
         field = length_field_mm(rec, dim)
         if field is not None:
             # a length the object's type exposes as a field (curtain drape, towel flat size, cord length): taped as is
@@ -153,21 +159,39 @@ def fixed_rng(ctx, *parts):
     return random.Random("nav-instrument|{}|{}".format(seed, "|".join(str(p) for p in parts)))
 
 
-def instrument(ctx, tool_id):
+def dead_instrument(rec):
+    """Why a held tape, laser meter or level gives no reading at all, or None."""
+    if rec.get("broken"):
+        return "That measuring tool is damaged"
+    if rec.get("battery_powered") and C.num(rec.get("battery_level"), 1.0) <= 0.02:
+        return "That measuring tool's battery is flat"
+    return None
+
+
+def instrument(ctx, tool_id, method=None):
+    """(tool id, its record, method) to measure with: the first held tape or laser that fits the method asked for and
+    works. An estimate with none in hand and none asked for."""
     w = ctx.w
-    candidates = C.tool_candidates(ctx, tool_id)        # never an unfamiliar held thing (phase-1 close-out)
-    for eid in candidates:
+    dead = other = None
+    for eid in C.tool_candidates(ctx, tool_id):         # never an unfamiliar held thing (phase-1 close-out)
         if not eid or not ctx.holding(eid):
             continue
         rec = w.ent(eid)
         if rec.get("tool_kind") in ("tape_measure", "laser_meter") or "measure" in (rec.get("affordances") or []):
-            require(not rec.get("broken"), "That measuring tool is damaged", "resource")
-            if rec.get("battery_powered"):
-                require(C.num(rec.get("battery_level"), 1.0) > 0.02, "The laser meter's battery is flat", "resource")
-            return eid, rec
-    if tool_id:
-        raise ActionError("Hold the measuring tool first", "precondition")
-    return None, None
+            kind = "laser" if rec.get("tool_kind") == "laser_meter" else "tape"
+            if method == "estimate":
+                return eid, rec, method
+            if method not in (None, kind):
+                other = other or "That tool is a {}".format(kind)
+            elif dead_instrument(rec) is None:
+                return eid, rec, kind
+            else:
+                dead = dead or dead_instrument(rec)
+    require(dead is None, dead, "resource")
+    require(other is None, other, "argument")
+    require(not tool_id, "Hold the measuring tool first", "precondition")
+    require(method in (None, "estimate"), "Hold a tape measure or laser meter", "capability")
+    return None, None, "estimate"
 
 
 CASE_LENGTH_SOURCES = ("case_length_mm", "label_text")     # fields that tell a tape's case length when known at read tier
@@ -248,23 +272,15 @@ def measure(ctx):
     # reading the tape needs the cameras (the body's imaging: switched on, no privacy mode, no room policy, working)
     ctx.require_imaging()
     require(C.light_level(state, state["robot"]["room"]) >= 0.2 or C.robot_has_light(state), "Too dark to read a measurement", "perception")
-    tool_id, trec = instrument(ctx, ctx.args.get("tool"))
-    method = ctx.args.get("method")
-    if method in (None, "tape", "laser"):
-        if trec is None:
-            require(method is None, "Hold a tape measure or laser meter", "capability")
-            method = "estimate"
-        else:
-            kind = "laser" if trec.get("tool_kind") == "laser_meter" else "tape"
-            require(method in (None, kind), "That tool is a {}".format(kind), "argument")
-            method = kind
+    tool_id, trec, method = instrument(ctx, ctx.args.get("tool"), ctx.args.get("method"))
     if method == "tape" and ctx.args.get("add_case"):
         # adding the case length is arithmetic the robot does with the number printed on the case: realistic perception
         # needs that number read first (the tape's case_length_mm is hidden; its label states it), else add_case would
         # apply a value the robot never learned (review P2-c 4.14). Asked whatever the reading, so it tells nothing.
         require(case_length_known(ctx, tool_id, trec), "Read the tape's case length first (it is printed on the case)",
                 "precondition")
-    true, inside, span, quantities = true_value(state, target, ctx.args.get("dimension"), end, ctx.args.get("at"))
+    true, inside, span, quantities = true_value(state, target, ctx.args.get("dimension"), end, ctx.args.get("at"),
+                                                getattr(ctx.env, "realism", None))
     units = ctx.args.get("units") or "mm"
     values, notes = [], []
     for t, quantity in zip((true if isinstance(true, list) else [true]), quantities):
@@ -379,13 +395,13 @@ def check_level(ctx):
     target = ctx.args["target"]
     rec = ctx.obj(target, touch=True)
     ctx.require_imaging()       # the bubble (or the eyeballed tilt) is read with the cameras
-    tool = None
-    for eid in C.tool_candidates(ctx, ctx.args.get("tool")):
-        if eid and ctx.holding(eid) and (w.ent(eid).get("tool_kind") == "spirit_level" or "check_level" in (w.ent(eid).get("affordances") or [])):
-            tool = eid
-            break
+    levels = [eid for eid in C.tool_candidates(ctx, ctx.args.get("tool")) if eid and ctx.holding(eid) and (
+        w.ent(eid).get("tool_kind") == "spirit_level" or "check_level" in (w.ent(eid).get("affordances") or []))]
     if ctx.args.get("tool"):
-        require(tool, "Hold the level first", "precondition")
+        require(levels, "Hold the level first", "precondition")
+    tool = next((eid for eid in levels if dead_instrument(w.ent(eid)) is None), None)
+    if levels and tool is None:
+        raise ActionError(dead_instrument(w.ent(levels[0])), "resource")
     tilt, wobble = true_tilt(rec)
     # fixed per (target, axis, instrument): re-reading does not re-dither, so many readings average to nothing finer
     # than the level's resolution (or the eyeball's +/-0.8 deg)
@@ -420,7 +436,7 @@ def mark(ctx):
     w = ctx.w
     state = w.s
     target = ctx.args["target"]
-    ctx.obj(target, touch=True)
+    rec = ctx.obj(target, touch=True)
     # realistic perception: an unfamiliar thing is refused identify-first, before any check whose wording could name it
     # (closeout_REV 7 / VER2 6: "Hold a pencil" was rewritten to "Hold a unfamiliar medium object" for an unfamiliar
     # pencil alone, telling it from every other unfamiliar twin)
@@ -433,6 +449,14 @@ def mark(ctx):
     require(tool, "Hold a pencil", "capability")
     height = ctx.args["height_m"]
     require(height <= geometry.robot_reach_m(state) + 1e-9, "Too high to mark from here; use a step stool", "capability")
+    size = [float(v) for v in rec.get("size_m") or [C.CELL] * 3]
+    bottom = geometry.height_m(state, target)
+    require(ctx.args["x_m"] <= max(size[:2]) + 1e-6,
+            "That is past the end of it (it is about {:.1f} m wide)".format(max(size[:2])), "argument")
+    require(height <= bottom + size[2] + 1e-6,
+            "That is above the top of it (it is about {:.1f} m high)".format(bottom + size[2]), "argument")
+    require(rec.get("portable") or height >= bottom - 1e-6,
+            "That is below it (it starts about {:.1f} m up)".format(bottom), "argument")
     measured = C.num((C.nav_read(state).get("measured") or {}).get(target), -1e9)
     precise = C.now(state) - measured <= 900.0
     err = ctx.rng.uniform(-1.0, 1.0) if precise else ctx.rng.uniform(-15.0, 15.0)
@@ -496,7 +520,7 @@ def leveling_system(w, dt, tick):
         with w.writing("physical", cause=eid):
             m = w.mut(eid)
             before_mm = C.num(m.get("_walked_mm"))
-            m["_walked_mm"] = round(before_mm + 2.0 * dt / 30.0 * (1.0 + wobble / 3.0), 2)
+            m["_walked_mm"] = round(before_mm + 2.0 * dt / 30.0 * (1.0 + wobble / 3.0), 6)
             if before_mm < 30.0 <= m["_walked_mm"]:
                 w.stat("damage")
                 C.damage_entity(w, eid, "walked", 0.3)

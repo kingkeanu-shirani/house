@@ -284,7 +284,7 @@ def loose_into_stream(w, container, composition, source=None):
     crec = w.ent(container)
     cstream = crec.get("waste_stream")
     organic = all(k in ("crumbs", "leaves", "food", "coffee", "hair") for k in composition)
-    ok = cstream == "trash" or (cstream in ("compost", "yard_waste") and organic)
+    ok = cstream in ("trash", "landfill") or (cstream in ("compost", "yard_waste") and organic)
     if not ok:
         m = w.mut(container)
         m.setdefault("stream_errors", []).append({"item": "loose:" + ",".join(sorted(composition)), "issue": "sweepings"})

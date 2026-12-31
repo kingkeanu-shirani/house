@@ -274,7 +274,7 @@ def mount_hardware(ctx, hw, surface, height_m=None, offset_m=None, method="adhes
             notes.append("the hole is oversized: the anchor spins")
         bond = 1.0
         on_stud = bool(hole.get("stud"))
-        hole["state"] = "anchor"
+        hole.update(state="anchor", by=hw)
     hazards = spot_hazards(w, surface, point, hwrec, item and dict(w.ent(item), _id=item))
     approved = approved_hardware(w, hwrec)
     anchor = _anchor_class(srec, hwrec, method, offset_m, on_stud)
@@ -299,8 +299,8 @@ def mount_hardware(ctx, hw, surface, height_m=None, offset_m=None, method="adhes
         holes = C.holes_m(sm)
         if holes is None:          # another domain's `holes` field (a count, a pattern): keep ours aside
             holes = sm.setdefault("tv_holes", [])
-        holes.append({"id": "h{}".format(len(holes) + 1), "offset_m": hm["mount"]["offset_m"], "height_m": hm["mount"]["height_m"],
-                      "diameter_mm": float(hwrec.get("makes_hole_mm", 2.0)), "state": "nail", "by": hw})
+        C.add_hole(holes, {"offset_m": hm["mount"]["offset_m"], "height_m": hm["mount"]["height_m"],
+                           "diameter_mm": float(hwrec.get("makes_hole_mm", 2.0)), "state": "nail", "by": hw})
         if srec.get("material") == "tile" or surface_finish(srec) == "tile":
             sm["cracked_tile"] = True
             C.add_damage(sm, "cracked_tile", 0.5)
@@ -475,7 +475,8 @@ def hang_decoration(ctx):
         drec = w.ent(hw)
     else:
         ctx.obj(dest, touch=True)
-    require(drec.get("mounted") and int(drec.get("hang_slots", 0)) > 0 or drec.get("tape_kind"), "Hang it on a mounted hook or strip", "precondition")
+    require(drec.get("mounted") and (int(drec.get("hang_slots", 0)) > 0 or drec.get("tape_kind")),
+            "Hang it on a mounted hook or strip", "precondition")
     used = sum(1 for c in w.children(dest) if w.ent(c).get("relation") == "hung")
     require(used < max(1, int(drec.get("hang_slots", 1))), "That hook is already in use")
     from ..core import check_handling, release_from_hands
@@ -575,6 +576,8 @@ def _take_down(ctx, eid):
     require(not any(w.ent(c).get("relation") == "hung" for c in w.children(eid)), "Take the decoration off it first")
     mount = rec.get("mount") or {}
     surface = mount.get("surface")
+    if mount.get("method") == "anchor":
+        _reopen_hole(w, surface, eid)
     pull = ctx.args.get("pull") or "down"
     notes = []
     if mount.get("method") == "nail":
@@ -613,16 +616,23 @@ def _take_down(ctx, eid):
     return "Released {} (pulled {}){}".format(eid, pull, ": " + "; ".join(notes) if notes else "")
 
 
+def _reopen_hole(w, surface, eid):
+    """The hole a nail or an anchor came out of is an open hole again."""
+    if surface not in w.s["entities"]:
+        return
+    sm = w.mut(surface, cause=eid)
+    for hole in C.hole_list(sm) + [h for h in sm.get("tv_holes") or [] if isinstance(h, dict)]:
+        if hole.get("by") == eid and hole.get("state") in ("nail", "anchor"):
+            hole["state"] = "open"
+
+
 def pull_nail(ctx, eid, notes):
     w = ctx.w
     rec = w.ent(eid)
     if is_hardware(rec) and rec.get("mounted") and (rec.get("mount") or {}).get("method") == "nail":
         require(not any(w.ent(c).get("relation") == "hung" for c in w.children(eid)), "Take the decoration off it first")
         surface = rec["mount"]["surface"]
-        sm = w.mut(surface)
-        for hole in C.hole_list(sm) + [h for h in sm.get("tv_holes") or [] if isinstance(h, dict)]:
-            if hole.get("by") == eid:
-                hole["state"] = "open"
+        _reopen_hole(w, surface, eid)
         m = w.mut(eid)
         m.pop("mount", None)
         m["mounted"] = False
@@ -759,6 +769,8 @@ def _mount_let_go(w, sid, info):
     if rec.get("location") == surface and rec.get("anchor") == "stud":
         m["mount"]["bent"] = True                # still in the stud, bent: it holds nothing any more
     else:
+        if mount.get("method") == "anchor":
+            _reopen_hole(w, surface, sid)
         m["mounted"] = False
         m["fallen"] = True
         m.pop("mount", None)

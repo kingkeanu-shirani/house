@@ -475,7 +475,10 @@ Approximations to know about:
 * A cord or cable pulls out only when the robot carries one end in its hands: what rides on a cart or on furniture it
   pushes keeps its plugs and links however far it goes, and a device set down within arm's reach is not measured against
   its data or charging cable again. The Ethernet cable between modem and router does nothing: the house stays online with
-  it pulled.
+  it pulled. Jumper cables clamped to a car and the connector of a car's wall charger stay in their room, but inside it
+  their length is asked only when a clamp or the connector goes on.
+* A car leaves a garage only through an open garage door, but comes home into the garage through a shut one: whoever
+  drives is taken to work the opener. A wheel that was taken off cannot be put back on: only a compact spare is mounted.
 * A thermostat's `setting_options` still name 90 F or 32 C as the highest heating setpoint, but above 89 F or 31.5 C it
   refuses: its cooling setpoint, which stays above the heating one, would leave its own range.
 * Old tank water keeps its age and bacteria when it is poured into a jug and back, but not when it goes through a plugged
@@ -738,6 +741,8 @@ Approximations to know about:
 
 ## 6. People, pets and communication
 
+* Somebody standing on a ladder or stool (`occupied_by`) counts as standing on it until they leave the room, also when
+  they walk off inside it.
 * An alert that names a wandering person ends the wandering once it is acknowledged, but not when the household has an
   issue about a thing that has this person as its subject: the alert is filed under that issue and counts for the thing.
 * Glass, a puddle or something infectious on the floor harms who walks over it by themselves (`_walk`), but not who the
@@ -891,6 +896,8 @@ Approximations to know about:
   after each action and every 30 s, inside waits too. What begins and ends between two samples is missed.
 * A run that leaves an auto standing order armed which never fires is slow to end: `finish` waits a simulated day for it
   in frames of 30 s (about half a minute; one long frame is two to three times faster but gives other results).
+* A pet that wanders out through an open door does so at the first step of the clock after its delay is over: up to 30 s
+  late in a long wait.
 * The robot notices only what its sensors could: a doorbell, an alarm or speech wakes it from a wait only when
   `interrupt_on` asks for it.
 

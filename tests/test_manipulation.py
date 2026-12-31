@@ -2013,6 +2013,15 @@ class JobTests(unittest.TestCase):
         self.assertEqual(job["state"], "done")
         self.assertTrue(ent(e, "shelf_board")["mounted"])
 
+    def test_a_held_board_sinks_as_far_in_short_steps_as_in_a_long_one(self):
+        # rounded to 0.1 mm every step, it sank 0.1 mm a second in steps of 1 s instead of 0.083
+        for seconds, times in ((60, 1), (1, 60)):
+            e = self._hold().env(pos=(2, 3), hold={"right": "shelf_board"})
+            for _ in range(times):
+                ok(self, e.step("hold_steady", "shelf_board", duration_s=seconds))
+            sunk = 1.40 - e.world.s["manipulation"]["jobs"]["hold"]["pose"]["z"]
+            self.assertAlmostEqual(sunk / e.world.s["time_s"], 0.005 / 60.0, places=7)
+
     def test_left_in_the_robots_frame_goes_the_wrong_way(self):
         e = self._hold().env(pos=(2, 3), hold={"right": "shelf_board"})
         ok(self, e.step("hold_steady", "shelf_board", adjust="up", amount_m=0.05, brace=True, duration_s=5))

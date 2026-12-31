@@ -375,7 +375,7 @@ def jobs_system(w, dt, tick):
             mass = C.subtree_mass(w, item)
             if mass > 2.0 and not job.get("brace"):
                 pose = dict(job.get("pose") or {})
-                pose["z"] = round(C.num(pose.get("z")) - 0.002 * dt / 30.0 * mass / 2.0, 4)
+                pose["z"] = round(C.num(pose.get("z")) - 0.002 * dt / 30.0 * mass / 2.0, 8)
                 j["pose"] = pose
             error = _pose_error(job)
             if error <= C.num(job.get("tol_m"), 0.01) + 1e-9:

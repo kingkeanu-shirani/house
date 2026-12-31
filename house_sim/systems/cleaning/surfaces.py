@@ -10,7 +10,7 @@ from ...kernel import geometry, physics
 from ...kernel.actions import action
 from ...kernel.errors import require
 from ...kernel.phys import liquids
-from ...kernel.plugins import run_hooks
+from ...kernel.plugins import hook, run_hooks
 from . import engine as E
 from . import model as M
 from . import state as S
@@ -128,6 +128,14 @@ def deposit_waste(w, container, composition, source=None):
         from . import waste
         waste.loose_into_stream(w, container, composition, source)
     return None
+
+
+@hook("loose_waste")
+def _tipped_in(w, container, composition, source):
+    """Another domain's verb tipped loose waste into a trash can. One that this domain does not take for a bin (a scene's
+    own can: a fixed thing with a label) is not soiled by it."""
+    if S.holds_loose(w.ent(container)):
+        deposit_waste(w, container, composition, source)
 
 
 def apply_floor_or_spill(ctx, target, verb, tool):
