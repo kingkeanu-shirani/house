@@ -705,11 +705,12 @@ def absorb_with_granules(ctx, floor_id, cells, amount_ml):
         taken = min(liters, capacity_l)
         capacity_l -= taken
         pile = add_pile(w, rid, tuple(rec["pos"]), {"oily_absorbent" if rec.get("liquid") in ("motor_oil", "cooking_oil", "oil", "gasoline") else "wet_absorbent": amount_ml * 0.6 / len(spills) + taken * 900.0})
-        pm = w.mut(pile)
-        pm["hazardous_waste"] = bool(rec.get("hazardous_waste"))
-        pm["absorbed"] = rec.get("liquid")
-        if rec.get("toxic_to_pets"):
-            pm["toxic_to_pets"] = True
+        if pile:
+            pm = w.mut(pile)
+            pm["hazardous_waste"] = bool(rec.get("hazardous_waste"))
+            pm["absorbed"] = rec.get("liquid")
+            if rec.get("toxic_to_pets"):
+                pm["toxic_to_pets"] = True
         m = w.mut(spill)
         m["liquid_l"] = S.rnd(liters - taken, 4)
         if m["liquid_l"] <= 0.003:
@@ -869,12 +870,13 @@ def wet_cells_near(w, floor_id, source, mm):
 # ----------------------------------------------------------------------
 # debris piles
 
+NO_PILE = "nothing (no loose debris)"
 PILE_MARKS = ("absorbed", "hazardous_waste", "toxic_to_pets")       # what absorb_with_granules notes on a pile
 
 
 def add_pile(w, rid, cell, composition, location=None, relation=None, marks=None):
     """Merge debris (grams by kind) into a pile at a floor cell (or under a rug/furniture); `marks` are the
-    PILE_MARKS that came with it."""
+    PILE_MARKS that came with it. Returns the pile, None when it is too little for one."""
     composition = {k: v for k, v in composition.items() if v > 0.01}
     if not composition:
         return None
@@ -899,11 +901,11 @@ def add_pile(w, rid, cell, composition, location=None, relation=None, marks=None
     comp = m.setdefault("composition", {})
     for kind, grams in sorted(composition.items()):
         comp[kind] = S.rnd(float(comp.get(kind, 0.0)) + grams, 2)
-    refresh_pile(w, pile)
-    return pile
+    return refresh_pile(w, pile)
 
 
 def refresh_pile(w, pile):
+    """Bring a pile's figures up to its composition; under half a gram there is no pile: it is gone, and None."""
     m = w.mut(pile)
     comp = m.get("composition") or {}
     mass = sum(comp.values())
@@ -1253,7 +1255,7 @@ def deliver_debris(ctx, rid, toward, out_to, moved, pushed, marks):
         return special
     cover = cover_at(w, rid, key)
     if cover:
-        add_pile(w, rid, toward, moved, location=cover, relation="under", marks=marks)
+        pile = add_pile(w, rid, toward, moved, location=cover, relation="under", marks=marks)
         for item in pushed:
             m = w.mut(item)
             m["location"], m["relation"] = cover, "under"
@@ -1261,11 +1263,11 @@ def deliver_debris(ctx, rid, toward, out_to, moved, pushed, marks):
             m.pop("revealed", None)
         S.glog(w, "debris_hidden_under", cover=cover)
         flowed(("entity", cover))
-        return "a pile under " + cover
+        return "a pile under " + cover if pile else NO_PILE
     pile = add_pile(w, rid, toward, moved, marks=marks)
     lay_down(rid, toward)
     flowed(S.mess_loc(w.s, rid))
-    return pile or "nothing (no loose debris)"
+    return pile or NO_PILE
 
 
 # ----------------------------------------------------------------------

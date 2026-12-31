@@ -286,6 +286,30 @@ class DebrisStaysMess(unittest.TestCase):
         self.assertLess(lab.ent("stairs")["soil_faces"]["t1"].get("crumbs", 0.0), 0.4)
         self.assertTrue(piles(lab))
 
+    def test_a_sweep_names_the_pile_that_is_there_and_none_when_the_dust_is_too_little_for_one(self):
+        sofa = SweptFromUnderFurniture.SOFA
+        for room, to in (("kitchen", [2, 4]), ("hall", [1, 3])):        # the hall's under the sofa
+            for dust, made in ((0.3, False), (1.0, True)):
+                lab = Lab(extra={"sofa": sofa}, floor_cells={room: {"2,2": {"dust": dust}, "2,3": {"dust": dust}}})
+                lab.hold("broom")
+                if room == "hall":
+                    lab.do("move", target="hall")
+                said = lab.do("sweep", target="floor_" + room, cells=[[2, 2], [2, 3]], toward=to)["message"]
+                self.assertEqual(len(piles(lab)), int(made), (room, dust))
+                named = "a pile under sofa" if room == "hall" else "".join(piles(lab))
+                self.assertIn(named if made else "into nothing", said)
+
+    def test_a_pinch_of_absorbent_on_two_spills_is_spread_and_a_heap_of_it_is_a_marked_pile(self):
+        oil = {"liquid": "motor_oil", "liquid_l": 0.05, "hazardous_waste": True}
+        for ml, made in ((0.5, 1), (300.0, 2)):             # the pinch is used up on the first
+            lab = Lab(extra={"s1": ("spill", "kitchen", dict(oil, pos=[2, 2])),
+                             "s2": ("spill", "kitchen", dict(oil, pos=[2, 3])),
+                             "gran": ("oil_absorbent", "kitchen", {"pos": [1, 1], "amount_ml": ml})})
+            lab.hold("gran")
+            lab.do("apply_cleaner", target="floor_kitchen", tool="gran", cells=[[2, 2], [2, 3]], amount_ml=ml)
+            heaps = [r for r in lab.w.s["entities"].values() if r.get("category") == "debris"]
+            self.assertEqual([(r["absorbed"], r["hazardous_waste"]) for r in heaps], [("motor_oil", True)] * made)
+
 
 class ProductAmounts(unittest.TestCase):
     def test_a_bottle_gives_no_more_than_it_holds(self):
@@ -1392,7 +1416,8 @@ class WashedProduce(unittest.TestCase):
                      size_m=[0.07, 0.07, 0.07], mass_kg=0.15)
         water = {"liquid": "water", "liquid_l": 4.0}
         for sponge, basin, soap in (({}, {}, False), ({}, water, False), ({"vinegar": 5.0}, {}, False),
-                                    ({"dish_soap": 5.0}, {}, True), ({}, dict(water, cl_chem={"dish_soap": 6.0}), True)):
+                                    ({"dish_soap": 5.0}, {}, True),
+                                    ({}, dict(water, cl_chem={"dish_soap": 6.0}), True)):
             lab = Lab(extra={"apple": apple}, props={"sponge": {"cl_chem": sponge}, "sink": basin})
             lab.hold("apple", "sponge")
             lab.go("sink")

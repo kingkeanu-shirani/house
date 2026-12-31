@@ -241,6 +241,7 @@ Each of these can make a score too low.
   dry out of them. A cloth, a sponge or a mop that is wrung out is accounted for.
 * **`sweep` leaves an outdoor floor as it is**: its leaves and dirt are one level for the whole floor, which only the
   outdoor clearing verbs lower. A swept pile moves whole on every floor, on a carpet too.
+  Less than half a gram swept together makes no pile and is gone, so light dust swept cell by cell is not kept.
 * **Weak cleaning solutions.** In water two products react from 1 ml a litre on, whichever went in first. On a surface
   what a weak solution left behind is judged by its share of the label strength, so there the order can still matter.
 * **A wet floor warning in unusual words** ("mind the puddle") is not recognised: say that the floor is wet or slippery.
