@@ -1396,6 +1396,9 @@ class OneVolumeRuleTests(unittest.TestCase):
 
 # ======================================================================================
 class LayoutGoalTests(unittest.TestCase):
+    def judge(self, e, kind, **goal):
+        return EVALUATORS[kind](e.world, dict(goal, kind=kind))["ok"]
+
     def test_a_pile_is_no_grid_and_a_grid_on_a_turned_tray_is(self):
         goal = {"items": ["b0", "b1", "b2", "b3"], "rows": 2, "cols": 2, "within": "table"}
         spots = [[0.0, 0.0], [0.2, 0.0], [0.0, 0.15], [0.2, 0.15]]       # the books touch, none overlaps
@@ -1415,6 +1418,22 @@ class LayoutGoalTests(unittest.TestCase):
             ok(self, e.step("pick_up", "b%d" % i))
             ok(self, e.step("stack", "b%d" % i, "b0"))
         self.assertFalse(self.judge(e, "grid", **goal))
+
+    def test_shoes_in_the_robots_hands_are_no_pair_put_together(self):
+        goal = {"pairs": {"s": {"items": ["a", "b"]}}}
+        m = table_house(size_m=[1.6, 0.8, 0.75], surface_size_m=[1.6, 0.8])
+        m.add("a", "dress_shoe", "table", spos=[0.1, 0.1])
+        m.add("b", "dress_shoe", "table", spos=[1.2, 0.1])
+        e = m.env(pos=(1, 3))
+        self.assertFalse(self.judge(e, "pairs", **goal))
+        ok(self, e.step("pick_up", "b"))
+        ok(self, e.step("pick_up", "a"))
+        self.assertFalse(self.judge(e, "pairs", **goal))
+        ok(self, e.step("place", "a", "table"))
+        self.assertFalse(self.judge(e, "pairs", **goal))
+        ok(self, e.step("arrange", "b", "table", spos=[0.13, 0.0]))
+        self.assertTrue(self.judge(e, "pairs", **goal))
+
 
 class ArrangeAndAlignTests(unittest.TestCase):
     def test_a_bench_arranged_with_a_turn_needs_room_for_the_turned_bench(self):

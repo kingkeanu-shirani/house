@@ -849,6 +849,8 @@ def g_pairs(w, g):
             parallel = C.ang_diff(pa[3], pb[3]) <= C.num(g.get("tol_deg"), 20.0)
         elif same_place and ra.get("relation") == "in":
             near = True   # together in the same box/compartment
+        if "robot" in (ra.get("location"), rb.get("location")):
+            near = False           # both take the robot's own position; a pair in its hands is not put anywhere yet
         good = near and parallel and where_ok
         out[name] = {"ok": good, "together": near, "parallel": parallel, "location_ok": where_ok}
         ok = ok and good
