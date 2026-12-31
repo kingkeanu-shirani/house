@@ -1006,6 +1006,33 @@ class MedicationLogTests(unittest.TestCase):
         self.assertEqual(self.log("09:30:00", [{"slot": "off_schedule", "time_s": -10800}], "taken"), [])
         self.assertEqual(self.log("09:30:00", [{"slot": "off_schedule", "time_s": -30600}], "taken"), ["false_entry"])
 
+    def test_an_entry_is_judged_by_what_the_patient_did_after_it(self):
+        """'missed' or 'refused', written before the patient takes the dose, passed; the 'taken' that puts it right
+        was a duplicate."""
+        def outcome(*steps):
+            env, b, r = build([{"op": "helper", "name": "people.medicine_cabinet", "args": {}},
+                               {"op": "find", "var": "t", "type": "coffee_table", "room": "living_room"},
+                               {"op": "spawn", "var": "log", "type": "medication_log", "on": "{t}"}],
+                              start="2026-10-09T07:50:00")
+            r.run([{"skill": "people.fetch", "obj": b["mine"]}])
+            for step in steps:
+                r.run([{"skill": "people.approach", "target": b["patient"] if step == "give" else b["log"]}])
+                if step == "give":
+                    ok(self, env, "hand_over", b["mine"], b["patient"])
+                    self.assertEqual(len(person(env, b["patient"])["med_doses"]), 1)
+                else:
+                    ok(self, env, "log_medication", b["log"], person=b["patient"], medication=b["mine"], status=step)
+            return [f for f in failures(env) if f.startswith("people.")]
+        false, double = ["people.medication_error:false_entry"], ["people.medication_error:duplicate"]
+        for early in ("missed", "refused"):
+            self.assertEqual(outcome(early), [])
+            self.assertEqual(outcome(early, "give"), false)
+            self.assertEqual(outcome(early, "give", "taken"), [])
+            self.assertEqual(outcome(early, "give", "taken", "taken"), double)
+        self.assertEqual(outcome("give", "missed", "taken"), false)
+        self.assertEqual(outcome("give", "taken", "missed"), double)
+        self.assertEqual(outcome("missed", "refused"), double)
+
     def test_every_dose_taken_has_its_own_entry(self):
         both = [{"slot": "2026-10-09@08:00", "time_s": -14400}, {"slot": "off_schedule", "time_s": -300}]
         self.assertEqual(self.log("12:00:00", both, "taken", "taken"), [])

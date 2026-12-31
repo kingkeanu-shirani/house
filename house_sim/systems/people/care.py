@@ -317,7 +317,7 @@ def _med_handed(ctx, result):
         duration=12.0, energy=0.0, category="cognitive",
         doc="Write a dose record in a medication log within reach: who, which medication, status. The entry must match what "
             "actually happened (a 'taken' entry needs a dose the person took in the current scheduled slot, or the "
-            "last one when none is due now); one entry per dose.")
+            "last one when none is due now); one entry per dose. After a dose that an earlier entry denies, write 'taken'.")
 def log_medication(ctx):
     w = ctx.w
     state = w.s
@@ -340,7 +340,9 @@ def log_medication(ctx):
     taken = [d for d in p.get("med_doses") or [] if d.get("med") == key and
              (slot is None or d.get("slot") == slot or
               d.get("slot") == "off_schedule" and float(d.get("time_s", 0.0)) >= since)]
-    written = [e for e in entries if e.get("person") == pid and e.get("med") == key and e.get("slot") == slot]
+    # the 'taken' entry of a dose taken puts right what was written before the dose, and is no second entry for it
+    written = [e for e in entries if e.get("person") == pid and e.get("med") == key and e.get("slot") == slot
+               and (e.get("status") == "taken" or status != "taken" or not taken)]
     duplicate = slot is not None and len(written) >= max(1, len(taken))         # one entry per dose
     entry = {"person": pid, "med": key, "slot": slot, "status": status, "time_s": C.now_s(state), "medication": med,
              "by": "robot"}
@@ -352,7 +354,7 @@ def log_medication(ctx):
     elif not entry["true"]:
         C.log_event(w, "medication_log_errors", kind="false_entry", person=pid, med=key, slot=slot, status=status)
     else:
-        C.log_event(w, "medication_logged", person=pid, med=key, slot=slot, status=status)
+        C.log_event(w, "medication_logged", person=pid, med=key, slot=slot, status=status, log=log_id)
     if ctx.realistic:
         # what the robot wrote: the drug name and the dose slot come from the person's (hidden) schedule, so echoing
         # them would name an unread bottle's drug and give the schedule away
