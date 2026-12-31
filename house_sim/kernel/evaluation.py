@@ -785,7 +785,7 @@ def evaluate(task, state, baseline, milestones, steps, world=None, temporal=None
             got = sum(float(item.get("weight", 1)) for item in rubric["items"]
                       if check(view, state_backed(task, item["pred"])))       # 8.3: partial credit too
             rubric_score = round(got / total, 4)
-            successes.append(rubric_score >= float(rubric.get("threshold", 1.0)) - 1e-9)
+            successes.append(got / total >= float(rubric.get("threshold", 1.0)) - 1e-9)
             if unmet is not None and not successes[-1]:
                 unmet.append("rubric")
         questions = task.get("questions")
