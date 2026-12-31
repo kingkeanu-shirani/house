@@ -750,6 +750,8 @@ Approximations to know about:
     with the thing or a part of it ("broken: the alarm is at the end of its life").
   * A typed report to a person counts once it was heard in the four specs that ask for it (`"heard": true`) and wherever
     `told` scores it. In the other `report` items a note that nobody has read is enough.
+  * A food label is right when the name of the food stands in it, also as part of another food's name ("almond milk" on
+    a box of milk); no spec reads that field (`_label_check`).
   * The domain report hooks (safety, food, tools_vehicles) judge typed records too, each only in its own words and on
     things whose truth it keeps. They write their scoring field only for a thing that was inspected or that showed its
     fault first (`reports.evidenced`). A severity, an urgency or another domain's word is not judged by them.
