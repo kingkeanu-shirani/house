@@ -354,7 +354,7 @@ A pass on one of these specs says a little less than its request:
   pin its size.
 * In a generation-1 house the egg carton, utensil crock, bin liner box, knife block, fruit bowl, jewelry box and compost
   caddy count as 30 l, whatever their size, so no bag or small box takes them: the generation-1 digests pin it.
-* In about one generation-1 kitchen in 30 the wall cabinet that made way for the refrigerator or the range hangs over a
+* In about one generation-1 kitchen in 15 the wall cabinet that made way for the refrigerator or the range hangs over a
   window, over its neighbour or a cell off the wall: the generation-1 digests pin it.
 * In about one generation-2 house in 600 a smart-home device, placed after the belongings, takes the last free spot at
   the home of a thing that lies about (a tablet's side table): it cannot be put back there.
