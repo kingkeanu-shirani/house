@@ -341,7 +341,7 @@ def transfer(ctx):
         rate = ctx.args.get("rate") or "normal"
         over = {"slow": 0.004, "normal": 0.025, "fast": 0.07}[rate]
         grams = max(0.0, need * (1.0 + over))
-        out["note"] = ("stopped when the display read about {} {}" if grams <= available else
+        out["note"] = ("stopped when the display read about {} {}" if need <= available else
                        "it ran out before the display read {} {}").format(int(round(target)), unit)
         if ctx.realistic:
             ctx.grant(scale, "read", ["display"])

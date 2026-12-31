@@ -573,6 +573,19 @@ class Measuring(unittest.TestCase):
         out = msg_json(r.do("transfer", target=b["flour"], destination=b["bowl"], until_reading=400)["message"])
         self.assertEqual((out["moved_g"], out["note"]), (100.0, "it ran out before the display read 400 g"))
 
+    def test_a_source_that_just_reaches_the_reading_did_not_run_out(self):
+        """The hand stops a little late: 300 g in the bag are enough for 300 g on the display, without the overshoot."""
+        for grams in (300.0, 303.0):
+            env, b, r = scene([
+                {"op": "spawn", "var": "scale", "type": "kitchen_scale", "on": "{counter}",
+                 "props": {"on": True, "tare_g": 500.0}},
+                {"op": "spawn", "var": "bowl", "type": "mixing_bowl", "on": "{scale}"},
+                {"op": "spawn", "var": "flour", "type": "all_purpose_flour", "on": "{counter}",
+                 "props": {"open": True, "food": {"qty_g": grams}}}])
+            r.skill("approach", target=b["scale"])
+            out = msg_json(r.do("transfer", target=b["flour"], destination=b["bowl"], until_reading=300)["message"])
+            self.assertEqual((out["moved_g"], out["note"]), (grams, "stopped when the display read about 300 g"))
+
     def test_portion_by_scale_is_even_eyeballing_is_not(self):
         def run(method):
             env, b, r = scene([
