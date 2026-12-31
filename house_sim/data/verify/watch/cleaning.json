@@ -134,6 +134,7 @@
    "worse": "up",
    "tol": 0.01
   },
+  "launderable": "identity",
   "leaks": "identity",
   "lid_kind": "identity",
   "liner": "identity",
