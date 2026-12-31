@@ -228,12 +228,12 @@ def doors_system(w, dt, tick):
                 m.pop("_moving_until_s", None)
     with w.writing("volition", "navigation_robot.pets"):
         _pets_follow(w)
-        _pets_wander(w)
+        _pets_wander(w, dt)
     with w.writing("volition", "navigation_robot.people"):
         _people_traffic(w, dt)
 
 
-def _pets_wander(w):
+def _pets_wander(w, dt):
     """Pets flagged nav_wanders slip out of their room through a passage left open for nav_wander_delay_s (60 s)."""
     state = w.s
     now = C.now(state)
@@ -242,30 +242,26 @@ def _pets_wander(w):
         if not pet.get("nav_wanders") or C.asleep(pet) or pet.get("leashed") or pet.get("crated") or pet.get("escaped"):
             continue
         rid = pet.get("location")
-        for cid in sorted(state.get("connections", {})):
-            conn = state["connections"][cid]
-            if rid not in conn.get("rooms", []) or conn.get("kind") in ("stairs", "elevator_door", "hatch"):
+        ways = [cid for cid, conn in sorted(state.get("connections", {}).items())
+                if rid in conn.get("rooms", []) and conn.get("kind") not in ("stairs", "elevator_door", "hatch")
+                and state["entities"].get(conn.get("door") or "", {}).get("open")]
+        if pet.get("_door_watch") not in ways:
+            if not ways and not pet.get("_door_watch"):
                 continue
-            other = conn["rooms"][1] if conn["rooms"][0] == rid else conn["rooms"][0]
-            door = state["entities"].get(conn.get("door") or "")
-            if door is None:
+            m = w.pet_m(pid)
+            m.pop("_door_open_since", None)
+            m.pop("_door_watch", None)
+            if not ways:
                 continue
-            if not door.get("open"):
-                if pet.get("_door_open_since") is not None and pet.get("_door_watch") == cid:
-                    m = w.pet_m(pid)
-                    m.pop("_door_open_since", None)
-                continue
-            since = pet.get("_door_open_since") if pet.get("_door_watch") == cid else None
-            if since is None:
-                m = w.pet_m(pid)
-                m["_door_open_since"], m["_door_watch"] = now, cid
-                break
-            if now - C.num(since) >= C.num(pet.get("nav_wander_delay_s"), 60.0):
-                m = w.pet_m(pid)
-                m.pop("_door_open_since", None)
-                m.pop("_door_watch", None)
-                pet_through(w, pid, other, cid, "pet_wandered")
-                break
+            m["_door_open_since"], m["_door_watch"] = now - dt, ways[0]     # it opened since the last substep
+            pet = state["pets"][pid]
+        if now - C.num(pet.get("_door_open_since")) >= C.num(pet.get("nav_wander_delay_s"), 60.0):
+            cid = pet["_door_watch"]
+            rooms = state["connections"][cid]["rooms"]
+            m = w.pet_m(pid)
+            m.pop("_door_open_since", None)
+            m.pop("_door_watch", None)
+            pet_through(w, pid, rooms[1] if rooms[0] == rid else rooms[0], cid, "pet_wandered")
 
 
 ROUTE_STEP_S = 30.0     # a resident pottering along nav_route_cells takes a cell every half minute

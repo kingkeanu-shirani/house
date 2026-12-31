@@ -690,6 +690,8 @@ Approximations to know about:
 
 ## 6. People, pets and communication
 
+* Somebody standing on a ladder or stool (`occupied_by`) counts as standing on it until they leave the room, also when
+  they walk off inside it.
 * An alert that names a wandering person ends the wandering once it is acknowledged, but not when the household has an
   issue about a thing that has this person as its subject: the alert is filed under that issue and counts for the thing.
 * Glass, a puddle or something infectious on the floor harms who walks over it by themselves (`_walk`), but not who the
@@ -838,6 +840,8 @@ Approximations to know about:
   region and date); generation-1 weather is clear or cloudy at 8-24 C whatever the date.
 * Success is judged on the end state after done (docs/EVAL_HARNESS.md); milestones and the temporal keys are sampled
   after each action and every 30 s, inside waits too. What begins and ends between two samples is missed.
+* A pet that wanders out through an open door does so at the first step of the clock after its delay is over: up to 30 s
+  late in a long wait.
 * The robot notices only what its sensors could: a doorbell, an alarm or speech wakes it from a wait only when
   `interrupt_on` asks for it.
 

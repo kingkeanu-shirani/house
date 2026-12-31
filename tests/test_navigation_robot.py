@@ -2751,7 +2751,7 @@ class TestAuditAdditions(unittest.TestCase):
     def test_cat_wanders_out_of_open_door(self):
         self.m.pet("cat", "bath", [3, 2], species="cat", nav_wanders=True)
         env = self.m.env(room="hall", pos=(2, 2))
-        ok(self, step(env, "wait", seconds=120))
+        ok(self, step(env, "wait", seconds=90))         # 60 s to slip out; after 120 s it is back in the bath
         self.assertEqual(env.world.s["pets"]["cat"]["location"], "hall")
         m2 = Mini()
         m2.c["entities"]["door_bath"]["open"] = False
@@ -2759,6 +2759,22 @@ class TestAuditAdditions(unittest.TestCase):
         env2 = m2.env(room="hall", pos=(2, 2))
         ok(self, step(env2, "wait", seconds=120))
         self.assertEqual(env2.world.s["pets"]["cat"]["location"], "bath")
+
+    def test_a_pet_slips_out_at_the_same_time_however_the_wait_is_cut(self):
+        # its clock started at the end of the first substep that saw the door open: 90 s in one wait, 61 in steps of
+        # 1 s; and with two doors open it looked from one to the other for ever
+        for rid, doors in (("bath", ["door_bath"]), ("yard", ["door_back", "gate_side"])):
+            for waits in ([59], [1] * 59, [20, 39]):
+                m = Mini()
+                for eid in doors:
+                    m.c["entities"][eid]["open"] = True
+                m.pet("cat", rid, [3, 2], species="cat", nav_wanders=True)
+                env = m.env(room="living", pos=(5, 4))
+                for seconds in waits:
+                    ok(self, step(env, "wait", seconds=seconds))
+                self.assertEqual(env.world.s["pets"]["cat"]["location"], rid)
+                ok(self, step(env, "wait", seconds=1))
+                self.assertNotEqual(env.world.s["pets"]["cat"]["location"], rid, len(waits))
 
     def test_traffic_person_blocked_by_parked_robot(self):
         self.m.person("ann", "hall", [1, 1], nav_route_cells=[[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 4], [1, 3], [1, 2]])
