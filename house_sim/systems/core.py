@@ -353,10 +353,13 @@ def hands_free_count(w):
 
 
 def release_from_hands(w, eid):
+    """eid leaves the hands, whichever verb takes it out of them, and the grip it was held by goes with it."""
     robot = w.robot_m()
     for hand, held in robot["hands"].items():
         if held == eid:
             robot["hands"][hand] = None
+    if "held_grip" in w.s["entities"].get(eid, {}):
+        w.mut(eid).pop("held_grip")
 
 
 def require_tool(ctx, capability, tool_id=None, consume=True):

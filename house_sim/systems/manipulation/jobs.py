@@ -181,10 +181,7 @@ def support(ctx):
             say_as(w, job["person"], "This is the spot. Let's lower it together.")
         return "Moved with your partner into {}".format(nxt)
     if mode in ("lower", "release"):
-        robot = w.robot_m()
-        for hand in ("left", "right"):
-            if robot["hands"].get(hand) == eid:
-                robot["hands"][hand] = None
+        release_from_hands(w, eid)
         rid = w.robot["room"]
         if mode == "release" and C.num(job.get("robot_height_m")) > 0.2:
             # let go of a lifted end: it crashes down from about 0.7 of its height (the kernel's fall)
@@ -430,10 +427,7 @@ def jobs_system(w, dt, tick):
 
 
 def _mount(w, item, result, j):
-    robot = w.robot_m()
-    for hand in ("left", "right"):
-        if robot["hands"].get(hand) == item:
-            robot["hands"][hand] = None
+    release_from_hands(w, item)
     m = w.mut(item, cause=[item])
     target = result["mount_to"]
     m["location"] = target

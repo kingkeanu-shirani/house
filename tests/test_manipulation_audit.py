@@ -1528,6 +1528,29 @@ class LiftConsequencesTests(unittest.TestCase):
 class BareHandTests(unittest.TestCase):
     """What pick_up does not take into the bare hand comes off its place by no other verb either."""
 
+    def test_the_grip_ends_when_the_knife_leaves_the_hand(self):
+        ways = (("place", "tub"), ("throw", "tub"), ("pack", "tub"), ("stack", "board"), ("attach", "rack"))
+        for verb, dest in ways:
+            with self.subTest(verb=verb):
+                m = table_house()
+                m.add("knife", "generic_item", "table", label="knife", spos=[0.0, 0.0], hazards=["sharp"],
+                      safe_grips=["handle"], size_m=[0.3, 0.04, 0.02], mass_kg=0.15, connector={"mates": ["magnet"]})
+                m.add("board", "generic_item", "table", label="board", spos=[0.5, 0.2], size_m=[0.35, 0.25, 0.02],
+                      accepts_items=True, surface=True)
+                m.add("rack", "generic_item", "living", label="magnetic rack", pos=[2, 4], tags=["magnet"])
+                m.add("tub", "generic_item", "living", label="tub", container=True, accepts_items=True, pos=[1, 4],
+                      size_m=[0.5, 0.5, 0.3], inner_size_m=[0.48, 0.48, 0.28], capacity_l=60.0)
+                e = m.env(pos=(1, 3))
+                refused(self, e.step("pick_up", "knife"), "safe grip")
+                ok(self, e.step("pick_up", "knife", grip="handle"))
+                ok(self, e.step("set_orientation", "knife", orientation="flat"))        # still held by its handle
+                self.assertEqual(ent(e, "knife")["held_grip"], "handle")
+                ok(self, e.step(verb, "knife", dest))
+                self.assertEqual((ent(e, "knife")["location"], ent(e, "knife").get("held_grip")), (dest, None))
+                e.step("crouch")
+                if verb != "attach":                                # detach takes it by the handle by itself
+                    refused(self, e.step("pick_up", "knife"), "safe grip")
+
     WAYS = (("uncover", "pot", {"covering": "pot"}), ("detach", "x", {}), ("unfasten", "x", {"fastened_at": "handle"}),
             ("unclip", "x", {"clipped_to": "pot"}), ("unsnap", "x", {"snap_cap": True}))
 
