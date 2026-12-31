@@ -657,9 +657,11 @@ class WatchTests(unittest.TestCase):
 
     def test_a_polished_shoe_is_no_damage_but_a_dulled_one_is(self):
         """`shine` is a shoe's gloss; the shiny patch an iron leaves is damage.shine."""
-        for before, haze_s, found in ((0.3, 360, []), (0.85, 0, ["house.damaged:shoe.polish_smeared", "house.damaged:shoe.shine"])):
+        dulled = ["house.damaged:shoe.polish_smeared", "house.damaged:shoe.shine"]
+        for before, haze_s, found in ((0.3, 360, []), (0.85, 0, dulled)):
             config, p, s = build()
-            p.c["entities"]["shoe"] = p.reg.make("dress_shoe", p.on(s["table"], "shoe_care_mat"), color="black", shine=before)
+            mat = p.on(s["table"], "shoe_care_mat")
+            p.c["entities"]["shoe"] = p.reg.make("dress_shoe", mat, color="black", shine=before)
             polish, brush = p.on(s["table"], "shoe_polish", color="black"), p.on(s["table"], "shoe_brush")
             env = env_of(config)
             hold(env, polish)

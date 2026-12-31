@@ -1384,6 +1384,24 @@ class CleanerLeftOnThings(unittest.TestCase):
             self.assertEqual(self._marks(product, "disinfect"), ["apple"], product)
 
 
+class WashedProduce(unittest.TestCase):
+    """Soap on food is what a cleaner on the sponge or in the basin leaves there, not the washing itself."""
+
+    def test_only_a_cleaner_on_the_sponge_or_in_the_basin_puts_soap_on_an_apple(self):
+        apple = item("apple", category="produce", food={"kind": "apple", "state": "raw"}, soil={"dirt": 0.3},
+                     size_m=[0.07, 0.07, 0.07], mass_kg=0.15)
+        water = {"liquid": "water", "liquid_l": 4.0}
+        for sponge, basin, soap in (({}, {}, False), ({}, water, False), ({"vinegar": 5.0}, {}, False),
+                                    ({"dish_soap": 5.0}, {}, True), ({}, dict(water, cl_chem={"dish_soap": 6.0}), True)):
+            lab = Lab(extra={"apple": apple}, props={"sponge": {"cl_chem": sponge}, "sink": basin})
+            lab.hold("apple", "sponge")
+            lab.go("sink")
+            message = lab.do("wash", target="apple", tool="sponge", destination="sink")["message"]
+            tainted = (lab.ent("apple").get("contamination") or {}).get("chemical", 0.0) > 0
+            self.assertEqual((tainted, "soap on food" in message), (soap, soap), (sponge, basin))
+            self.assertLess(lab.ent("apple")["soil"].get("dirt", 0.0), 0.15)
+
+
 class TimeAndWater(unittest.TestCase):
     def test_a_tub_dried_yesterday_starts_a_new_damp_clock_today(self):
         tub = item("plastic tub", material="plastic", size_m=[0.15, 0.15, 0.1], mass_kg=0.1, wetness=0.6)
