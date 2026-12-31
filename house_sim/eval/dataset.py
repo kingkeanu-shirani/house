@@ -440,7 +440,7 @@ def id_form(token):
 
 
 def typed_id_like(token, types):
-    """True when the token starts with <registered type>_<n>, alone or followed by "_<suffix>": fridge_2,
+    """True when the token starts with <registered type>_<n>, alone or followed by "_<suffix>": mug_2,
     refrigerator_1_gasket, range_radiant_1_lf, top_freezer_refrigerator_1_crisper_1. (Only the token's start counts:
     room ids such as linen_closet_1 end in a type name, closet, without being entity ids.)"""
     if not types or "_" not in token:
