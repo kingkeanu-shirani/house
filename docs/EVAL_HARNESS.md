@@ -597,8 +597,8 @@ as on a schema-4 spec. `run.json` and every log carry `harness_version`; the cha
 well, so `load_runs` refuses to put old and new runs in one table. Success rates published before it
 (docs/AGENT_RESULTS.md) stand as measured under the old rule and are not comparable with new ones.
 
-* **The allowance** is what the spec's own reference does, per branch, merged over its coverage seeds and, for where
-  things end up (`legacy_ledger.PLACES`: moved, floor, outdoors, unstored), over seeds 0 to 11:
+* **The allowance** is what the spec's own reference does (with what a standing order of it does after done), per branch,
+  merged over its coverage seeds and, for where things end up (`legacy_ledger.PLACES`: moved, floor, outdoors, unstored), over seeds 0 to 11:
   `python -m house_sim --compile-envelopes` (tasks/legacy_ledger.py) writes
   `house_sim/data/verify/legacy_envelopes.json`, `runner.build` puts the branch's row in `task["house_ledger"]`.
 * **Only plain harm counts** (`Ledger.excuse`, `house_sim/data/verify/legacy.json`): a thing binned, carried to another
