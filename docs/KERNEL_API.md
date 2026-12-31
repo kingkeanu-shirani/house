@@ -1180,8 +1180,9 @@ observed(w, rule, realism=None, env=None) -> True | False | None
                                                 window without the network, realistic: the condition word only),
                                                 time_s / clock always; all / any / not three-valued
 holds_perceived(w, rule, realism=None, env=None) -> bool
-                                                check(state, rule) and observed(...) is True: what ends a wait's until,
-                                                fires a standing order and passes a guard
+                                                what ends a wait's until, fires a standing order and passes a guard:
+                                                oracle check(state, rule) and observed(...) is True; realistic observed(...)
+                                                is True alone, on the rendered values (the true state is not asked)
 entity_seen(w, eid, realism=None, env=None, field=None) -> bool
                                                 held; room camera: visible, not a dark shape, realistic not missed
                                                 from this viewpoint; geometric: camera.acuity above a shape (realistic:

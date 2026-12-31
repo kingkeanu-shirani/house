@@ -12,7 +12,7 @@ Actions (registration names as before; the new parameters are additive and defau
         UNTIL_FORMS (condition_shorthand: "rain" / "dry", {"weather": <condition>}, {"rain": true|false},
         {"person_enters": <person>} / {"person_leaves": <person>} against the robot's room when the wait is given);
         watch's condition and guard take the same dict forms. `until` ends the wait at the first 30 s substep
-        boundary (or at once) where it holds AND the robot observes it holding (holds_perceived: per referenced id,
+        boundary (or at once) where the robot observes it holding (holds_perceived: per referenced id,
         realism and the camera included, TIER1_INTEGRATION 1.3); a condition the robot cannot watch when the wait is
         issued is refused ("Wait only on what the robot can observe").
         `interrupt_on` lists notice kinds (NOTICE_KINDS; "urgent" is a group) that end the wait at the boundary after
