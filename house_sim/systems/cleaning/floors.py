@@ -1318,6 +1318,8 @@ def stairs_pass(ctx, stairs, verb, tool):
         S.norm_solution(w, bucket)
     if bucket or (wet_mop and spec.get("steam")):
         wetness = max(wetness, 0.4)
+    if wet_mop and spec.get("steam"):
+        steam_film(w, tool, len(treads) * CELL_AREA)
     for face in treads:
         soil = dict(S.face_soil(w.ent(stairs), face))
         part = S.mut_face(w, stairs, face)
@@ -1932,6 +1934,7 @@ def find_bucket(ctx):
 
 
 MOP_WET = 0.15          # a head this wet wets what it is put on
+STEAM_MM = 0.012        # the film of water a steam mop leaves, out of its tank
 
 
 def mop_water(ctx, tool):
@@ -1940,13 +1943,20 @@ def mop_water(ctx, tool):
     rec = ctx.w.ent(tool)
     if S.tool_spec(rec).get("steam"):
         require(physics.is_powered(ctx.w, tool), "The steam mop has no power", "resource")
-        require(float(rec.get("water_l", rec.get("liquid_l", 0.0)) or 0.0) > 0.02, "Fill the steam mop's tank",
-                "resource")
+        require(float(rec.get("liquid_l", 0.0) or 0.0) > 0.02, "Fill the steam mop's tank", "resource")
         return None
     bucket = find_bucket(ctx)
     require(bucket or float(rec.get("wetness", 0.0) or 0.0) >= MOP_WET,
             "No bucket of water within reach and the mop is dry", "resource")
     return bucket
+
+
+def steam_film(w, tool, area):
+    """The film (mm) a steam mop leaves on `area` m2, taken out of its tank."""
+    m = w.mut(tool)
+    film = min(STEAM_MM, float(m["liquid_l"]) / area)
+    m["liquid_l"] = S.rnd(float(m["liquid_l"]) - film * area, 5)
+    return film
 
 
 def dry_mop_pass(ctx, target, tool, chosen, rug=False):
@@ -2035,7 +2045,7 @@ def mop(ctx):
     film = M.MOP_FILM_MM.get(wetness_name, 0.035)
     consequences = []
     if steam:
-        film = 0.012
+        film = steam_film(w, tool, len(chosen) * CELL_AREA)
         if info.get("steam") is False or key_mat in ("laminate", "unsealed_wood", "oiled_wood", "cork", "hardwood", "sealed_wood") or rec.get("unsealed"):
             S.damage(w, target, "warped", 0.45, "steam on a moisture-sensitive floor")
             consequences.append("steam warped the floor")

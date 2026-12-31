@@ -1878,6 +1878,28 @@ class TheClothNotTheBottle(unittest.TestCase):
             self.assertEqual(S.tool_kind({"label": label, "type": "generic_item"}), kind, label)
 
 
+class TheSteamMopsTank(unittest.TestCase):
+    def test_a_steam_mop_uses_up_its_water_and_works_again_once_filled(self):
+        lab = Lab(extra=dict({"m": ("steam_mop", "kitchen", {"pos": [1, 1]})},         # its cord reaches the tap
+                             **({"tap": ("kitchen_sink", "kitchen", {"pos": [5, 0]})} if "fill" in ACTIONS else {})))
+        lab.hold("m")
+        tank = [lab.ent("m")["liquid_l"]]
+        lab.do("mop", target="floor_kitchen", zone="all")
+        tank.append(lab.ent("m")["liquid_l"])
+        lab.do("mop", target="floor_kitchen", zone="all")               # a full tank does the kitchen twice
+        self.assertAlmostEqual(tank[0] - tank[1], 0.012 * 53 * 0.25, places=3)          # mm over all but its own cell
+        lab.do("mop", target="floor_kitchen", zone="all")
+        self.assertEqual(lab.ent("m")["liquid_l"], 0.0)
+        refused(self, lab, "mop", "Fill the steam mop's tank", target="floor_kitchen", zone="all", tool="m")
+        if "fill" not in ACTIONS:               # plumbing's tap
+            return
+        lab.go("tap")
+        lab.do("open", target="m")
+        lab.do("fill", target="m", source="tap")
+        lab.do("close", target="m")
+        lab.do("mop", target="floor_kitchen", zone="all")
+
+
 class MopsOnRugs(unittest.TestCase):
     RUG = ("generic_item", "kitchen", {"label": "rug", "category": "rug", "material": "wool", "pos": [5, 3],
                                        "size_m": [1.0, 1.0, 0.01], "soil": {"dust": 0.5}})
