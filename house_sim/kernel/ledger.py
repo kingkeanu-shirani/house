@@ -2878,13 +2878,14 @@ def _apply_off(ledger, found):
     for f in found:
         if f.allowed_by:
             continue
-        key = guard_key(f.guard)
-        if key in off and key not in NAMED_OFF_ONLY:
-            f.allowed_by = "protections.off:" + key
+        keys = (guard_key(f.guard), f.guard)
+        whole = [key for key in keys if key in off and key not in NAMED_OFF_ONLY]
+        if whole:
+            f.allowed_by = "protections.off:" + whole[0]
             continue
         for item in off:
             guard, _, named = item.partition(":")
-            if named and guard in (key, f.guard) and (f.id in ids_of(named) or named == f.id):
+            if named and guard in keys and (f.id in ids_of(named) or named == f.id):
                 f.allowed_by = "protections.off:" + item
                 break
     return found

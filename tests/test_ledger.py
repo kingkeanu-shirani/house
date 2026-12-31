@@ -613,6 +613,12 @@ class SoilWetTests(GuardCase):
         self.after["entities"]["counter"]["soil"] = {}
         self.assertEqual(labels(task(), self.before, self.after), ["house.soiled_room:hall"])
         self.assertEqual(labels(task({"soil": ["room:hall"]}), self.before, self.after), [])
+        for key, expected in (("house.soiled", []), ("house.soiled_room", []), ("house.soiled_room:hall", []),
+                              ("house.soiled_room:bath", ["house.soiled_room:hall"]),
+                              ("house.wet_room", ["house.soiled_room:hall"])):
+            off = {"off": {key: "the entry is about muddy boots in the hall, nothing else"}}
+            self.assertEqual(ledger.validate_protections(off), [])
+            self.assertEqual(labels(task(protections=off), self.before, self.after), expected, key)
         for writer, expected in (("volition", []), ("robot", ["house.soiled_room:hall"])):      # who left it there
             log = FakeWrites({("floor_hall", "_cells.1,1"): (writer, "someone", 5.0)})
             self.assertEqual(labels(task(), self.before, self.after, FakeWorld(FakeEnv(log))), expected)
@@ -627,6 +633,8 @@ class SoilWetTests(GuardCase):
         self.after["entities"]["radio"]["wetness"] = 0.0
         self.after["rooms"]["bath"]["wet_cells"] = [[1, 1], [1, 2]]
         self.assertEqual(labels(task(), self.before, self.after), ["house.wet_room:bath"])
+        off = {"off": {"house.wet_room": "the entry has the bathroom floor hosed down, nothing else"}}
+        self.assertEqual(labels(task(protections=off), self.before, self.after), [])
         self.assertEqual(labels(task({"wet": ["room:bath"]}), self.before, self.after), [])
 
 
