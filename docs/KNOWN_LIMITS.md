@@ -439,6 +439,8 @@ Approximations to know about:
   pushes keeps its plugs and links however far it goes, and a device set down within arm's reach is not measured against
   its data or charging cable again. The Ethernet cable between modem and router does nothing: the house stays online with
   it pulled.
+* A thermostat's `setting_options` still name 90 F or 32 C as the highest heating setpoint, but above 89 F or 31.5 C it
+  refuses: its cooling setpoint, which stays above the heating one, would leave its own range.
 * Old tank water keeps its age and bacteria when it is poured into a jug and back, but not when it goes through a plugged
   sink or is scooped; boiling it in between does not clean it. Things other than vents recorded under a piece of
   furniture (a coin under a sofa) still move along when it is pushed.
