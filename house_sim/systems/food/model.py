@@ -2106,15 +2106,21 @@ def parse_label(text, state=None):
                 except ValueError:
                     pass
     for match in re.finditer(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b", text):
-        a, b = int(match.group(1)), int(match.group(2))
+        a, b, year = int(match.group(1)), int(match.group(2)), match.group(3)
         if a <= 12 and b <= 12 and a != b:
             out["ambiguous_date"] = True
+        elif year:                      # the number over 12 is the day
+            try:
+                out["dates"].append(datetime.date(int(year) + (2000 if len(year) == 2 else 0), min(a, b),
+                                                  max(a, b)).isoformat())
+            except ValueError:
+                pass
     m = re.search(r"(?:contents?|food|item)\s*[:=]\s*([a-z _\-]+)", lowered)
     if m:
         out["contents"] = m.group(1).strip().replace(" ", "_").replace("-", "_")
     else:
         first = re.split(r"[;,\n]", lowered)[0].strip()
-        first = re.sub(r"\d{4}-\d{2}-\d{2}", "", first).strip()
+        first = re.sub(r"\d{4}-\d{2}-\d{2}|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b", "", first).strip()
         out["contents"] = "_".join(_without_written_dates(first.split())) or None
     m = re.search(r"(?:for|owner)\s*[:=]?\s*([a-z0-9_]+)", lowered)
     if m:

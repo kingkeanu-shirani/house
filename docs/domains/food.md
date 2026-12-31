@@ -802,7 +802,8 @@ food's side.
   10/09/26, Canada 2026 OC 09, UK and EU 09/10/2026, Japan 2026-10-09); what the household writes by hand follows its
   own style (`clock.format_date` "long": "milk; opened October 7, 2026" in the US, "7 October 2026" in the UK), and
   `model.parse_label` reads all three written-out orders (D Month YYYY, Month D, YYYY and YYYY Month D, full or
-  three-letter month words) besides ISO dates, keeping the date words out of the label's contents.
+  three-letter month words) besides ISO dates and numeric ones with a year whose day is certain (10/13/2026), keeping
+  the date out of the label's contents.
 * Idle probes (exact; `HOUSE_SIM_IDLE_PROBES=0` turns them off; `TierOneSweep.test_idle_probes_are_exact` and
   `test_a_settled_lunch_box_lets_food_thermal_idle` compare digests with them on and off): `food.thermal` is idle when
   no full pass is due, no item is new or fast, no food-owned air space would move (an ice bath, a stand-in fridge's
