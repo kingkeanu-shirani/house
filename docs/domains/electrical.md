@@ -139,8 +139,8 @@ Core actions extended by hooks: `switch_on`/`switch_off` (breaker trip semantics
 taps, device boot/shutdown with OS guards, remote-control use with battery and IR line-of-sight checks, watchers and
 sleepers), `set` (TV settings via remote, dimmer level, lamp level, smart bulb brightness only when the fixture is
 powered and paired, app-controlled settings such as a smart plug's `relay` (kernel v2.1 remote `set`, no walking) only
-when the device is powered and paired, volume-near-sleeper check), `install`/`uninstall` (bulbs need the fixture off and a cool bulb,
-cells/alarms re-evaluated), `open_cover` (opening a plugged-in appliance casing is a shock hazard), `pick_up`/`place`
+when the device is powered and paired, volume-near-sleeper check), `install`/`uninstall` (bulbs need the fixture off, a
+lamp with a plug unplugged, and a cool bulb, cells/alarms re-evaluated), `open_cover` (opening a plugged-in appliance casing is a shock hazard), `pick_up`/`place`
 (ESD), `move`/`approach`/`walk_to` (a held device's plug yanked once the straight line from
 its receptacle to the hand is longer than `cord_length_m`; static build-up), `inspect` (tracing, testers, grounding).
 
