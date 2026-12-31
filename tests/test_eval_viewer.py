@@ -483,6 +483,25 @@ class ViewerTests(unittest.TestCase):
         self.assertEqual(checked["meta"]["spec_status"]["seeds"], [0, 1, 2, 41, 97])
         self.assertNotIn("pframes", checked)
 
+    def test_a_command_log_re_runs_with_the_commands_own_step(self):
+        """"step" is an argument of climb, clean_biohazard and others; only a bare item's "step" is its number."""
+        chosen, spec, config, task = self.buildable_spec()
+        env = HouseEnv(config, task, 0, perception="realistic", trace=False, observe_on_step=True)
+        env.observe()
+        commands = [{"action": "wait", "seconds": 15}, {"action": "wait", "seconds": 15, "step": "wipe"}]
+        results = [{k: r[k] for k in ("ok", "message", "category")} for r in (env.step(**c) for c in commands)]
+        self.assertEqual([r["ok"] for r in results], [True, False])         # wait has no "step"
+        rows = list(enumerate(zip(commands, results), 1))
+        for name, items in (("sent", [{"i": i, "command": {"action": "raw"}, "sent": c, "result": r} for i, (c, r) in rows]),
+                            ("command", [{"step": i, "command": c, "result": r} for i, (c, r) in rows]),
+                            ("bare", [dict(commands[0], i=i, step=i, result=results[0]) for i in (1, 2)])):
+            path = self.tmp / ("own_step_" + name + ".json")
+            path.write_text(json.dumps({"catalog_id": chosen, "seed": 0, "perception": "realistic", "steps": items}),
+                            encoding="utf-8")
+            data = viewer.build_viewer_data(path, view="oracle")
+            self.assertEqual([s["ok"] for s in data["steps"][:2]], [True, name == "bare"], name)
+            self.assertEqual(data["meta"]["warnings"], [], name)
+
     def test_real_harness_episode(self):
         """End to end with the harness (house_sim/eval/run.py): its log and saved replay."""
         from house_sim.eval.agents import make_agent

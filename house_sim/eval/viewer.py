@@ -574,7 +574,8 @@ def _from_log(data, items, name, path, record, private=None):
         if item.get("discarded") or ("sent" in item and "result" not in item):
             skipped += 1      # never reached the environment (step budget used up) or crashed the simulator
             continue
-        command = {k: v for k, v in command.items() if k not in ("step", "result", "i")}
+        if command is item:         # a bare command carries the item's own keys; elsewhere "step" is an argument
+            command = {k: v for k, v in command.items() if k not in ("step", "result", "i")}
         result = item.get("result") if isinstance(item.get("result"), dict) else item
         wall = item.get("wall_s", item.get("seconds"))
         if wall is None and (item.get("t_agent_s") is not None or item.get("t_env_s") is not None):
