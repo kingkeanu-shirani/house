@@ -1626,6 +1626,20 @@ class DispenseTests(unittest.TestCase):
         self.assertEqual(doses, [2.4, 2.4, 2.4])
         self.assertIn("Only air", said[0])
 
+    def test_soap_pumped_into_a_cup_is_in_the_cup(self):
+        h = House()
+        h.add("soap", "pump_bottle", "counter", liquid_l=0.2)
+        h.add("cup", "mug", "counter", spos=[0.4, 0.2])
+        h.add("board", "generic_item", "counter", label="cutting board", spos=[0.8, 0.2], size_m=[0.3, 0.2, 0.02])
+        e = h.env(room="kitchen", pos=(1, 1))
+        self.assertIn("into the", ok(self, e.step("pump", "soap", destination="cup", strokes=5))["message"])
+        cup = ent(e, "cup")
+        self.assertEqual((cup["liquid_l"], cup["liquid"], cup.get("soil") or {}), (0.006, "hand_soap", {}))
+        self.assertAlmostEqual(0.194, ent(e, "soap")["liquid_l"])
+        ok(self, e.step("pump", "soap", destination="board", strokes=5))        # no vessel: it drips on it, as before
+        self.assertAlmostEqual(0.6, ent(e, "board")["soil"]["sticky"])
+        self.assertAlmostEqual(0.188, ent(e, "soap")["liquid_l"])
+
     def test_rinsing_and_wringing_take_the_pumped_soap_off(self):
         if "rinse" not in ACTIONS or "wring" not in ACTIONS:
             self.skipTest("the cleaning and plumbing domains, which rinse and wring, are not loaded")
