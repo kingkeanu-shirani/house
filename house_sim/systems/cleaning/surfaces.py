@@ -1392,6 +1392,8 @@ def disinfect(ctx):
     faces = E.parse_faces(ctx, rec, ctx.args.get("face"), "disinfect", held=target in w.held_items())
     classes = E.dispensed_classes(trec, product, strength)
     cloth = carried(trec)               # it wets face after face until it is dry
+    if cloth:
+        _tell_dry(ctx, trec, len(faces))
     ml = DISINFECT_ML if cloth else _use_disinfectant(ctx, tool, trec, len(faces))
     pinfo = M.PRODUCTS[product]
     t = S.now(w)
@@ -1449,12 +1451,20 @@ def _use_disinfectant(ctx, tool, trec, applications):
         return DISINFECT_ML
     if carried(trec):
         ready = sum(S.ready_ml(p, ml) for p, ml in sorted((trec.get("cl_chem") or {}).items()))
+        _tell_dry(ctx, trec, times)
         S.give_product(w, tool, DISINFECT_ML * times)
         return min(DISINFECT_ML, ready / times)
     ml = take_from_bottle(w, tool, DISINFECT_ML * times)[0] / times
     if ml < DISINFECT_ML:
         ctx.note("the bottle ran dry")
     return ml
+
+
+def _tell_dry(ctx, trec, times):
+    """A loaded cloth that is nearly dry before the last of `times` wettings leaves that one wet too briefly: the hand
+    feels it. By the millilitres put on it, whatever they are of."""
+    if sum(float(ml) for _, ml in sorted((trec.get("cl_chem") or {}).items())) < DISINFECT_ML * (times + 1):
+        ctx.note("the cloth is nearly dry")
 
 
 def carried(trec):

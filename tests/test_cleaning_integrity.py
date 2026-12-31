@@ -2213,6 +2213,27 @@ class ALoadedClothRunsDry(unittest.TestCase):
         self.assertAlmostEqual(spoon[3], spoon[0], delta=0.01)
         self.assertAlmostEqual(spoon[4], dry[4], delta=0.01)
 
+    def test_a_spoonful_spread_over_many_floor_cells_does_a_small_part_on_each(self):
+        cells = [[c, r] for c in range(2, 6) for r in range(2, 5)]
+
+        def greased(ml, count):
+            lab = Lab(props={"cloth": {"cl_chem": {"degreaser": ml} if ml else {}}},
+                      floor_cells={"kitchen": {S.ck(c): {"grease": 0.8} for c in cells}})
+            lab.hold("cloth")
+            lab.do("crouch")
+            lab.do("wipe", target="floor_kitchen", tool="cloth", cells=cells[:count])
+            return 0.8 - lab.ent("floor_kitchen")["_cells"]["2,2"].get("grease", 0.0)
+        dry, plenty = greased(0.0, 12), greased(24.0, 12)
+        self.assertAlmostEqual(greased(2.0, 1), plenty, delta=0.001)
+        self.assertLess(greased(2.0, 12), dry + 0.5 * (plenty - dry))
+
+    def test_the_robot_is_told_when_its_cloth_runs_dry(self):
+        lab = Lab(counter="quartz", props={"cloth": {"cl_chem": {"isopropyl_alcohol": 20.0}}})
+        lab.hold("cloth")
+        lab.go("counter")
+        said = [lab.do("disinfect", target="counter", tool="cloth")["message"] for _ in range(2)]
+        self.assertEqual(["nearly dry" in text for text in said], [False, True], said)
+
     def test_a_used_up_cloth_is_still_no_clean_one_until_it_is_rinsed(self):
         lab = Lab(props={"cloth": {"cl_chem": {"bleach": 0.02}}}, extra={"am": ("ammonia_cleaner", "kitchen", NEAR)})
         lab.hold("cloth", "am")

@@ -227,14 +227,16 @@ def wash_off_oil(w, floor_id, cells, sources_for):
         w.mut(floor_id)["slippery"] = False
 
 
-def floor_sources(w, floor_id, bucket=None, tool=None, contact=E.CONTACT_S):
+def floor_sources(w, floor_id, bucket=None, tool=None, contact=E.CONTACT_S, cells=1):
+    """cells: how many the tool's own load is spread over in this pass (a mop dips again)."""
     rec = w.ent(floor_id)
     t = S.now(w)
     tool_classes = []
     if tool:
         for product, ml in sorted((w.ent(tool).get("cl_chem") or {}).items()):
             if float(ml) > 0:
-                tool_classes += [(c, p * S.loaded(product, ml), contact) for c, p in M.product_classes(product).items()]
+                share = S.loaded(product, float(ml) / cells)
+                tool_classes += [(c, p * share, contact) for c, p in M.product_classes(product).items()]
     bucket_classes = []
     if bucket:
         bucket_classes = [(c, p, contact) for c, p in S.solution_classes(w.ent(bucket)).items()]
@@ -623,7 +625,7 @@ def clean_floor_cells(ctx, floor_id, verb, tool):
     mech = float(spec.get("mech", 0.3))
     if verb == "rinse":
         mech = 0.3
-    sources = floor_sources(w, floor_id, tool=tool)
+    sources = floor_sources(w, floor_id, tool=tool, cells=len(chosen))
     if is_carpet(rec) and wet >= 0.4 and verb in ("scrub", "wipe"):
         for key in chosen:
             mud = float(S.cell_soil(w.ent(floor_id), key).get("mud", 0.0))
@@ -803,7 +805,7 @@ def treat_carpet_cells(ctx, floor_id, tool):
         for cls, power in M.product_classes(product).items():
             classes[cls] = max(classes.get(cls, 0.0), power)
     E.check_chemicals(w, floor_id, classes, "spot cleaner")
-    sources = floor_sources(w, floor_id, tool=tool, contact=60.0)
+    sources = floor_sources(w, floor_id, tool=tool, contact=60.0, cells=len(chosen))
     kinds = tuple(M.STAINS) + ("urine", "biohazard", "mud", "food", "sticky", "grease", "protein")
     removed = work_cells(ctx, floor_id, chosen, "wipe", sources, 0.3 if method == "blot" else 0.45, 0.5, kinds=kinds, tool=tool)
     if method == "rub":
