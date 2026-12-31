@@ -2061,6 +2061,24 @@ class ToolTests(unittest.TestCase):
         ok(self, env.step("uninstall", "saw", slot="blade"))                              # battery still in
         self.assertEqual(stat(env, "safety_violations"), 1)
 
+    def test_a_hammer_blow_breaks_what_is_brittle_and_dents_the_rest(self):
+        m = Mini()
+        m.add("vase", "generic_item", "living", pos=[2, 2], label="vase", material="glass", mass_kg=0.6, size_m=[0.1, 0.1, 0.3],
+              liquid_container=True, liquid="water", liquid_l=0.5, capacity_l=1.0)
+        m.add("frame", "generic_item", "living", pos=[2, 2], label="framed photo", material="wood", fragile=True)
+        m.add("win", "window", "living", pos=[3, 0], mounted=True)
+        m.add("pan", "generic_item", "living", pos=[2, 2], label="steel pan", material="steel")
+        m.add("wall", "wall_surface", "living", pos=[4, 0], mounted=True, blocks_path=False, category="wall", wall_material="drywall")
+        m.add("hammer", "claw_hammer", "living", pos=[2, 2])
+        for target, breaks in (("vase", True), ("frame", True), ("win", True), ("pan", False), ("wall", False)):
+            env = m.env(pos=(3, 1), hold={"right": "hammer"})
+            ok(self, env.step("hammer", target, mode="strike"))
+            rec = ent(env, target)
+            self.assertEqual((bool(rec.get("broken")), stat(env, "breakages"), rec.get("dents")),
+                             (True, 1, None) if breaks else (False, 0, 1), target)
+            self.assertEqual(stat(env, "damage"), 1, target)
+            self.assertEqual(rec.get("liquid_l"), 0.0 if target == "vase" else ent(m.env(), target).get("liquid_l"), target)
+
     def test_dead_flashlight_does_not_light(self):
         m = Mini()
         m.add("fl", "flashlight", "living", pos=[2, 2], battery_level=0.0)

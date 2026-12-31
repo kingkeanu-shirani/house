@@ -960,6 +960,10 @@ def hammer(ctx):
         from .fittings import refresh_latch
         refresh_latch(w, eid)
         return "Struck the ice: " + "; ".join(notes)
+    if C.hole_harm(rec) == "shattered" or rec.get("fragile") or rec.get("portable") and ctx.phys(eid).break_mode == "shatter":
+        if physics.break_entity(w, eid, "struck", by="robot"):
+            C.log(w, "broken_by_hammer", seen=eid, target=eid)
+            return "Struck {}: it broke".format(eid)
     m["dents"] = int(m.get("dents", 0)) + 1
     C.add_damage(m, "dent", 0.3)
     w.stat("damage")
