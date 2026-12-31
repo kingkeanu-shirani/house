@@ -1482,6 +1482,28 @@ class GardenWorkTests(Case):
                 self.assertEqual(ent(env, "spreader")["hopper"]["kg"], 0.0)
             self.assertEqual(*said)
 
+    def shaken(self, tarp_pos, fruit=1):
+        y = Yard()
+        for eid in ("pile", "table", "bag"):
+            y.drop(eid)
+        y.c["entities"]["tarp"].update(pos=tarp_pos, size_m=[2.4, 3.0, 0.01], surface_size_m=[2.4, 3.0])
+        y.add("tree", "fruit_tree", "yard", pos=[7, 6], species="apple")
+        for i in range(fruit):
+            y.add("apple{}".format(i), "generic_item", "tree", label="apple", relation="attached", ripeness=1.0,
+                  produce={"crop": "apple"}, mass_kg=0.2, size_m=[0.08, 0.08, 0.08])
+        env = y.env()
+        do(self, env, "harvest", "tree", method="shake")
+        return env, [ent(env, "apple{}".format(i)) for i in range(fruit)]
+
+    def test_shaken_fruit_falls_under_the_tree(self):
+        env, (apple,) = self.shaken([15, 10])
+        self.assertEqual(apple["location"], "yard")
+        self.assertLessEqual(C.dist(C.center_m(env.world, "apple0"), C.center_m(env.world, "tree")), 1.5)
+        env, apples = self.shaken([9, 6], fruit=25)                 # a tarp under the crown catches all of it
+        self.assertEqual({rec["location"] for rec in apples}, {"tarp"})
+        wide, deep = ent(env, "tarp")["surface_size_m"]
+        self.assertTrue(all(rec["spos"][0] + 0.08 <= wide and rec["spos"][1] + 0.08 <= deep for rec in apples))
+
     def test_a_branch_cut_up_keeps_its_volume(self):
         y = Yard()
         y.add("limb", "branch", "yard", pos=[7, 7], diameter_cm=3.0, length_m=3.0, mass_kg=3.0, volume_l=6.0)

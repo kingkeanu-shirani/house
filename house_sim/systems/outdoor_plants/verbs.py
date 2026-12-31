@@ -1077,16 +1077,17 @@ def harvest(ctx):
         fruit = [c for c in w.children(target) if w.s["entities"][c].get("produce") and w.s["entities"][c].get("relation") == "attached"]
         require(fruit, "Nothing hanging on it", "precondition")
         rid = C.room_of(w, target)
-        tarp = next((t for t in C.find_types(w, ["tarp"], room=rid) if w.s["entities"][t].get("spread")), None)
+        tarp = next((t for t in C.find_types(w, ["tarp"], room=rid) if w.s["entities"][t].get("spread")
+                     and under_canopy(w, t, target)), None)
         dropped = []
         for fid in fruit:
             fm = w.mut(fid)
-            if tarp:
-                fm["location"], fm["relation"] = tarp, "on"
-                fm["spos"] = [0.2 * (len(dropped) % 10), 0.2 * (len(dropped) // 10)]
+            spot = geometry.surface_spot(w.s, tarp, fid) if tarp else None
+            if spot:
+                fm["location"], fm["relation"], fm["spos"] = tarp, "on", spot
             else:
                 fm["location"], fm["relation"] = rid, "on"
-                fm["pos"] = C.drop_cell(w, rid, ignore=(fid,))
+                fm["pos"] = C.drop_cell(w, rid, near=rec.get("pos"), ignore=(fid,))
                 fm.pop("spos", None)
             fm["bruised"] = True
             fm["fallen"] = True
@@ -1148,6 +1149,15 @@ def harvest(ctx):
     P.plant_status(w, target)
     ctx.spend(5.0 + take / 3.0)
     return json.dumps({"bunch": eid, "grams": C.approx(ctx, round(take, 1), 5.0)}, sort_keys=True)     # judged by eye, to ~5 g
+
+
+def under_canopy(w, eid, tree):
+    """Some of eid lies under the crown of tree (canopy_m across; a bush: its own width)."""
+    rec = w.s["entities"][tree]
+    (x, y), (tx, ty) = C.center_m(w, eid), C.center_m(w, tree)
+    width, depth = C.footprint_m(w.s["entities"][eid])
+    crown = float(rec.get("canopy_m") or max((rec.get("size_m") or [1.0, 1.0])[:2]))
+    return math.hypot(max(0.0, abs(x - tx) - width / 2.0), max(0.0, abs(y - ty) - depth / 2.0)) <= crown / 2.0
 
 
 def species_known(w, plant, species):
