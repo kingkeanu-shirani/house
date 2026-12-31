@@ -910,6 +910,8 @@ class HouseEnv:
         the last of the trail."""
         if ok:
             self._note_facts(action, args, seconds)
+            if ACTIONS[action].noise:
+                self.world.stat("noise", float(ACTIONS[action].noise))
         state = self.world.s
         trail = self.world.sec("action_log")
         own = bool(trail) and trail[-1].get("step") == state["steps"]

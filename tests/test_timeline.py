@@ -16,7 +16,7 @@ from house_sim.kernel import body, plugins, timeline
 from house_sim.kernel.phys import lawbook
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.phys import observe
-from house_sim.kernel.plugins import HOOKS, hook
+from house_sim.kernel.plugins import ACTIONS, HOOKS, hook
 from house_sim.kernel.predicates import digest
 from house_sim.kernel.util import command_records
 from house_sim.world import make_house, object_record
@@ -405,6 +405,20 @@ class AutoOrderTests(unittest.TestCase):
         result = env.step("watch", condition=condition, commands=commands, mode="auto", **kw)
         self.assertTrue(result["ok"], result["message"])
         return result
+
+    def test_the_noise_of_an_order_or_an_undo_counts_as_a_commands(self):
+        said, commanded, ordered = {"action": "announce", "text": "Dinner"}, env_of(), env_of()
+        commanded.step(**said)
+        self.watch(ordered, {"path": "time_s", "op": "gte", "value": 0}, [said])
+        ordered.step("wait", seconds=5)
+        self.assertGreater(commanded.world.s["stats"]["noise"], 0)
+        self.assertEqual(ordered.world.s["stats"]["noise"], commanded.world.s["stats"]["noise"])
+        env = env_of()
+        env.step("approach", "box")
+        env.step("open", "box")
+        with mock.patch.object(ACTIONS["close"], "noise", 0.2):
+            self.assertTrue(env.step("undo")["ok"])                     # it closes the box
+        self.assertEqual(env.world.s["stats"]["noise"], 0.2)
 
     def test_a_refused_command_rolls_back_alone_and_other_orders_go_on(self):
         env = env_of()
