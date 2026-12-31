@@ -173,7 +173,7 @@ class Medication(unittest.TestCase):
         self.assertFalse(ent(env, "bowl").get("med_in_food"))
 
     def _watered(self, liquid_l, deficit):
-        h = self._house(water_ok=True)
+        h = self._house(water_ok=True, held_grip="normal")
         h.c["pets"]["dog_1"]["water_deficit_ml"] = deficit
         h.add("wb", "dog_water_bowl", "living", pos=[5, 4], liquid_l=liquid_l, _last_l=liquid_l, owner="dog_1")
         env = self._env(h)
@@ -196,6 +196,17 @@ class Medication(unittest.TestCase):
         self.assertGreater(len(doses), 1)
         self.assertAlmostEqual(pet(env, "dog_1")["med_received"], (1.5 - ent(env, "wb")["liquid_l"]) / 1.5, delta=0.02)
         self.assertEqual(pet(env, "dog_1")["med_errors"], 0)
+
+    def test_dosed_water_that_is_poured_away_takes_its_share_of_the_dose_along(self):
+        env = self._watered(1.0, 0.0)
+        ok(self, step(env, "crouch"))
+        ok(self, step(env, "pick_up", "wb", grip="normal"))
+        for action, target in (("stand", ""), ("go_to", "kitchen"), ("approach", "sink")):
+            ok(self, step(env, action, target))
+        ok(self, step(env, "pour", "wb", "sink", amount_l=0.5))
+        left = ent(env, "wb")["liquid_l"]
+        self.assertLess(left, 0.7)
+        self.assertAlmostEqual(ent(env, "wb")["medicated"]["dose_total"], left, delta=0.02)
 
     def test_a_dog_that_finds_the_cats_spat_pill_swallows_it(self):
         h = House()

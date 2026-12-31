@@ -31,6 +31,12 @@ def fill_fraction(rec):
     return C.num(rec.get("liquid_l")) / max(0.01, cap)
 
 
+def _dose_left(m, share):
+    """Water left the source m otherwise than by drinking or drying up, share of it is left: so is the medicine in it."""
+    if m.get("medicated"):
+        m["medicated"] = dict(m["medicated"], dose_total=round(C.num(m["medicated"].get("dose_total")) * share, 4))
+
+
 def reconcile(w, eid):
     """Interpret a change of liquid level since the last look as emptying / topping up."""
     state = w.s
@@ -59,10 +65,6 @@ def reconcile(w, eid):
         if rec.get("liquid") not in ("water", "medicated_water", None):
             m["contaminated"] = rec.get("liquid")
         m["refilled_s"] = C.now(state)
-        if rec.get("medicated"):
-            med = dict(rec["medicated"])
-            med["per_l"] = C.num(med.get("per_l")) * (1.0 - frac)
-            m["medicated"] = med
         cap = C.num(rec.get("capacity_l"), 1.0)
         if level > cap + 1e-6:
             spill = level - cap
@@ -71,6 +73,9 @@ def reconcile(w, eid):
             wet_floor(w, room, [cell] if cell else [], spill)
             # the robot's spill when it filled the bowl (inside its action, or the settle's _robot_moved marker)
             C.harm(w, "water_overflow", stat="spills", robot=C.robot_arranged(w, eid), item=eid, litres=round(spill, 2))
+            _dose_left(m, cap / level)
+    else:
+        _dose_left(m, level / last)
     m["_last_l"] = C.num(m.get("liquid_l"))
     m["water_level"] = round(fill_fraction(m), 2)
 
@@ -436,8 +441,10 @@ def _carry_spill(ctx, eid, lost):
     w = ctx.w
     rec = w.s["entities"][eid]
     m = w.mut(eid)
-    m["_last_l"] = C.num(rec.get("liquid_l"))
+    level = C.num(rec.get("liquid_l"))
+    m["_last_l"] = level
     m["water_level"] = round(fill_fraction(m), 2)
+    _dose_left(m, level / (level + lost))
     C.harm(w, "carry_spill", item=eid, litres=round(lost, 3))
     if ctx is None:
         return
