@@ -895,6 +895,34 @@ class CordTests(unittest.TestCase):
             self.assertEqual("damage" in env.evaluate()["failures"], yanked, path)
             self.assertEqual(ent(env, "cable")["location"], "brick")
 
+    def test_the_named_port_says_which_end_of_a_cable_comes_out(self):
+        def scene():
+            h = House(system=None)
+            h.add("lap", "laptop", "table", relation="on", spos=[0.4, 0.2])
+            h.add("cable", "usb_c_cable", "table", relation="on", spos=[0.1, 0.1])
+            env = h.env()
+            ok(self, env, "approach", "cable")
+            ok(self, env, "pick_up", "cable")
+            ok(self, env, "approach", "lap")
+            for port in ("usb_c1", "usb_c2"):
+                ok(self, env, "connect_cable", "cable", "lap", port=port)
+            return env
+
+        def left(env):
+            return [e["port"] for e in ent(env, "cable")["ends"].values() if e["at"]]
+        for port, stays in (("usb_c1", "usb_c2"), ("usb_c2", "usb_c1")):
+            for dest in ({"destination": "lap"}, {}):
+                env = scene()
+                ok(self, env, "disconnect_cable", "cable", port=port, **dest)
+                self.assertEqual(left(env), [stays], (port, dest))
+                refused(self, env, "disconnect_cable", "cable", port=port, **dest)       # that end is out already
+        env = scene()
+        ok(self, env, "undo")                                       # the last end that went in, not the first
+        self.assertEqual(left(env), ["usb_c1"])
+        env = scene()
+        ok(self, env, "disconnect_cable", "cable", "lap")           # no port named: either end, as before
+        self.assertEqual(len(left(env)), 1)
+
     def test_an_extension_cord_carried_off_leaves_the_lamp_that_stays(self):
         for first, plugged, yanked in ((None, False, True), ("unplug", False, False), ("stay", True, False)):
             h = House(system=None)
