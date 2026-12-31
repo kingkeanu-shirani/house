@@ -573,6 +573,19 @@ class PourTests(PhysTest):
         liquids.transfer(w, "pitcher", "jar", 0.3)
         self.assertEqual((w.s["entities"]["pitcher"]["liquid_l"], w.s["entities"]["pitcher"]["ice_frac"]), (0.0, 0.0))
 
+    def test_what_joins_a_half_frozen_bottle_does_not_freeze_and_a_sponge_leaves_the_ice(self):
+        """Hot water poured on 0.4 L of ice made more ice: the frozen share stayed that of the larger volume."""
+        w = self.kitchen()
+        w.s["entities"]["pitcher"].update(liquid_l=0.8, ice_frac=0.5, temperature_c=0.0)
+        self.assertEqual(liquids.pour_in(w, "pitcher", 0.4, "water", temp_c=90.0)[0], 0.4)
+        pitcher = w.s["entities"]["pitcher"]
+        self.assertAlmostEqual(pitcher["liquid_l"] * pitcher["ice_frac"], 0.4, places=3)
+        w.create("sponge", item("kitchen", material="foam", mass_kg=0.5, size_m=[0.3, 0.3, 0.1], pos=[0, 0]))
+        pitcher.update(liquid_l=0.4, ice_frac=0.75)
+        self.assertAlmostEqual(liquids.absorb(w, "sponge", "pitcher"), 0.1)
+        self.assertEqual((w.s["entities"]["pitcher"]["liquid_l"], w.s["entities"]["pitcher"]["ice_frac"]), (0.3, 1.0))
+        self.assertEqual(liquids.absorb(w, "sponge", "pitcher"), 0.0)
+
     def test_overflow_past_the_film_reaches_the_floor_and_exogenous_pours_are_not_harm(self):
         w = self.kitchen(capacity_l=0.2)
         w.s["entities"]["pitcher"].update(liquid_l=2.0)

@@ -342,9 +342,10 @@ def tilt_of(state, eid):
 
 def _mix_into(w, eid, liters, liquid, density=None):
     """Add liters of liquid to a holder: the larger volume names the mixture. Its liquid_density is the volume average
-    when either side has an explicit one or the two liquids differ in density, so it weighs what went into it."""
+    when either side has an explicit one or the two liquids differ in density, so it weighs what went into it. The ice
+    in the holder stays the volume it was."""
     rec = w.ent(eid)
-    have = num(rec.get("liquid_l"))
+    have, ice = num(rec.get("liquid_l")), num(rec.get("ice_frac"))
     mine = liquid_density_kg_l(rec) if have > 0 else 0.0        # before the mixture takes another name
     incoming = density if density is not None else num(props.liquid_props(liquid).get("rho"), 1000.0) / 1000.0
     m = w.mut(eid)
@@ -353,6 +354,8 @@ def _mix_into(w, eid, liters, liquid, density=None):
     if density is not None or "liquid_density" in rec or (have > 1e-9 and abs(mine - incoming) > 1e-9):
         m["liquid_density"] = round((have * mine + liters * incoming) / max(1e-9, have + liters), 4)
     m["liquid_l"] = round(have + liters, 4)
+    if ice > 0:
+        m["ice_frac"] = round(min(1.0, ice) * have / max(1e-9, have + liters), 4)
 
 
 def _drain(w, eid, liters):
@@ -527,15 +530,15 @@ def wet(w, eid, liters, liquid, source=None):
 
 
 def absorb(w, absorber, source=None, liters=None):
-    """absorber soaks up liquid (5.7): min(V, absorb_l x (1 - wetness)), V = liters or the source's liquid (both bounds
-    when both are given). The litres come out of source (a kernel puddle shrinks, and goes below 5 ml). Returns the
+    """absorber soaks up liquid (5.7): min(V, absorb_l x (1 - wetness)), V = liters or what is not frozen of the source's
+    liquid (both bounds when both are given). The litres come out of source (a kernel puddle shrinks, and goes below 5 ml). Returns the
     litres absorbed; the held water is then wetness x absorb_l."""
     state = w.s
     cap = absorb_capacity_l(props.props(state, absorber))
     if cap <= 0:
         return 0.0
     src = state["entities"].get(source) if source is not None else None
-    available = num(src.get("liquid_l")) if src is not None else None
+    available = free_liquid_l(src) if src is not None else None
     if liters is None and available is None:
         return 0.0
     wanted = max(0.0, num(liters, 0.0)) if liters is not None else available
