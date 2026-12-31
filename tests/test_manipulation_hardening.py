@@ -624,6 +624,14 @@ class LabelClaimTests(unittest.TestCase):
             self.assertFalse(names_contents(state, "jar", text), text)
         state["entities"]["food"]["location"] = "bin"
         self.assertFalse(names_contents(state, "jar", "Rice"))          # an empty jar is no rice jar
+        food = state["entities"]["food"]
+        for name, others in (("beef stew", ("beef", "chicken stew", "beef stew and rice", "not beef stew")),
+                             ("strawberry jam", ("strawberry", "cherry jam", "jam, sugar"))):
+            food.update(label=name, food={}, location="jar")
+            for text in (name, name.split()[-1], name.title() + " 2026-10-09"):
+                self.assertTrue(names_contents(state, "jar", text), text)
+            for text in others:                                         # its qualifier alone does not name it
+                self.assertFalse(names_contents(state, "jar", text), text)
 
     def test_a_label_gives_the_day_it_was_written(self):
         from house_sim.systems.manipulation.verify import names_today
