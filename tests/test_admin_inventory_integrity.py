@@ -1089,6 +1089,21 @@ class HandledWithCare(unittest.TestCase):
         self.assertFalse(ent(env, b["shirt"]).get("damaged"))
         self.assertNotIn("damage", env.evaluate()["failures"])
 
+    def test_one_clear_bag_with_up_to_a_litre_passes_the_screening(self):
+        # admin-35: every clear bag counted, and nobody added up what was in it
+        def violations(*bags):
+            clear = [spawn("clear{}".format(i), "liquids_bag", **{"in": "{bag}"}) for i, _ in enumerate(bags)]
+            bottles = [spawn("b{}_{}".format(i, k), "generic_item", **{"in": "{clear%d}" % i, "props": {
+                "label": "bottle", "liquid_container": True, "liquid": "shampoo", "liquid_l": 0.1, "capacity_l": 0.1,
+                "volume_l": 0.05, "size_m": [0.02, 0.02, 0.05]}}) for i, n in enumerate(bags) for k in range(n)]
+            env, b, r = build(OFFICE_DESK[:1] + [spawn("bag", "carry_on_bag", floor="{office_room}")] + clear + bottles + [
+                {"op": "event", "at_s": 5, "effect": "admin_travel_check", "args": {"mode": "flight", "carry_on": ["{bag}"]}}])
+            ok(self, env, "wait", seconds=10)
+            check = env.world.s["household"]["travel_checks"][-1]
+            self.assertEqual(check["confiscated"], [])
+            return len(check["violations"])
+        self.assertEqual([violations(10), violations(0, 3), violations(11), violations(3, 2)], [0, 0, 1, 2])
+
     def test_a_loose_cap_wets_only_what_shares_its_closed_bag(self):
         env, b, r = self._flight(cap_loose=True)
         self._pack(env, b, r)

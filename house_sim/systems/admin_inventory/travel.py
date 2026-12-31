@@ -174,6 +174,8 @@ def _travel_check(w, args, env):
             if bag not in w.s["entities"]:
                 continue
             liquids_bags = [b for b in w.descendants(bag) if w.ent(b).get("luggage_class") == "liquids_bag"]
+            clear_bag = max(liquids_bags, key=lambda b: len(w.descendants(b)), default=None)     # one is allowed
+            clear_l = 0.0
             for item in w.descendants(bag):
                 if item not in w.s["entities"]:
                     continue                # it was in something just confiscated
@@ -183,14 +185,17 @@ def _travel_check(w, args, env):
                 if rec.get("medication") or rec.get("exempt_liquid"):
                     continue
                 size = float(rec.get("capacity_l", rec.get("liquid_l", 0.0)) or 0.0)
-                inside_clear_bag = any(w.within(item, lb) for lb in liquids_bags)
                 if size > 0.1:
                     result["confiscated"].append(item)
                     for sub in w.descendants(item):
                         w.destroy(sub)
                     w.destroy(item)
-                elif not inside_clear_bag:
+                elif clear_bag is None or not w.within(item, clear_bag):
                     result["violations"].append("{} not in the clear liquids bag".format(item))
+                else:
+                    clear_l += size
+            if clear_l > 1.0 + 1e-6:
+                result["violations"].append("more than 1 l in {}".format(clear_bag))
         for bag in args.get("checked", []):
             if bag not in w.s["entities"]:
                 continue
