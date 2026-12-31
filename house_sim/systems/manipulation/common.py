@@ -1092,6 +1092,7 @@ def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
     from .handling import lift_origin, lifted, require_unoccupied
     w = ctx.w
     rec = w.ent(eid)
+    require(not ctx.holding(eid), "It is in your hand already")
     require(rec.get("portable") or liftable_furniture(w, rec, eid), "It is fixed in place or too large to lift")
     require_unoccupied(ctx, eid)
     owner = require_offered(ctx, eid)

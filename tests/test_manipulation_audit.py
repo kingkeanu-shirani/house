@@ -1646,6 +1646,18 @@ class LiftConsequencesTests(unittest.TestCase):
 class BareHandTests(unittest.TestCase):
     """What pick_up does not take into the bare hand comes off its place by no other verb either."""
 
+    def test_a_tag_in_the_hand_is_not_taken_with_the_other_hand_too(self):
+        m = table_house()
+        m.add("tag", "price_tag", "table", spos=[0.1, 0.1])
+        m.add("gift", "generic_item", "table", label="gift", spos=[0.5, 0.1])
+        m.add("on", "price_tag", "gift", relation="attached")
+        e = m.env()
+        ok(self, e.step("pick_up", "tag"))
+        refused(self, e.step("remove_label", "tag"), "in your hand already")
+        self.assertEqual(sorted(filter(None, e.world.s["robot"]["hands"].values())), ["tag"])
+        ok(self, e.step("remove_label", "on"))                          # one that is on something comes off
+        self.assertEqual(sorted(e.world.s["robot"]["hands"].values()), ["on", "tag"])
+
     def test_the_grip_ends_when_the_knife_leaves_the_hand(self):
         ways = (("place", "tub"), ("throw", "tub"), ("pack", "tub"), ("stack", "board"), ("attach", "rack"))
         for verb, dest in ways:
