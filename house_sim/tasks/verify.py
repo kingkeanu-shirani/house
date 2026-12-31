@@ -112,7 +112,7 @@ from ..kernel.plugins import enabled_domains, load_domains
 from ..kernel.predicates import digest
 from ..kernel.predicates import check
 from .runner import PlanError, Runner, build, make_env, run_plan, runner_made
-from .spec import VAR, expand, labelled_items, schema_of, substitute
+from .spec import DESTINATION, VAR, expand, labelled_items, schema_of, substitute
 
 SEEDS = (0, 1, 2, 41, 97)
 WRONG_LABELS_MAX = 40       # failure labels kept per wrong plan (sorted; a longer list notes how many were cut)
@@ -3161,7 +3161,6 @@ def _close(record, spec, analysis, mode_outs, expected, triggered, cpu, started,
 # ----- --draft-hardening (5.4 item 4) ----------------------------------------------------------------------------
 
 DRAWING_OPS = ("choose", "randint", "uniform", "sample", "shuffle", "time")
-DESTINATION_WORDS = ("in", "into", "on", "onto", "to", "under", "inside", "back in")
 
 
 def _drawn_bindings(full):
@@ -3200,14 +3199,11 @@ def default_roles(full):
     """The heuristic instruction roles of 13.7: a placeholder after a destination preposition -> destination; one in
     a success or failure predicate -> target; a person placeholder -> recipient; else context."""
     texts = [full.get("instruction") or ""] + list(full.get("phrasings") or [])
-    words = "|".join(re.escape(w) for w in sorted(DESTINATION_WORDS, key=len, reverse=True))
     after = set()
     every = set()
     for text in texts:
         every.update(VAR.findall(text or ""))
-        for m in re.finditer(r"\b(?:{})\s+(?:the\s+|a\s+|an\s+|its\s+|their\s+)?\{{([A-Za-z_][A-Za-z0-9_]*)\}}".format(
-                words), text or "", flags=re.IGNORECASE):
-            after.add(m.group(1))
+        after.update(DESTINATION.findall(text or ""))
     scored = set(VAR.findall(json.dumps([full.get("success"), full.get("failure")] + [
         [v.get("success"), v.get("failure")] for v in full.get("variants") or () if isinstance(v, dict)])))
     roles = {}

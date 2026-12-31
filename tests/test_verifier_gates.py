@@ -23,7 +23,7 @@ from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import load_domains
 from house_sim.kernel.predicates import check, validate_predicate
 from house_sim.tasks import battery as battery_pkg
-from house_sim.tasks import escapes, private, runner, seeds, strength, verify
+from house_sim.tasks import escapes, lint, private, runner, seeds, strength, verify
 from house_sim.tasks import spec as spec_mod
 from house_sim.tasks.battery import accept, hidden, policies
 from tests.test_verify_hardening import SETUP, THROWAWAY_KEY, book_spec, gate_record, legacy_spec
@@ -286,6 +286,17 @@ class EscapeScopeTests(unittest.TestCase):
                          [("held_at_end", "{cup}")])
         self.assertEqual(self.keys(instruction_roles={"box": "context"}, variants=[{"instruction": "Fill {box}."}, {
             "instruction": "Put {cup} into {box}."}]), [("roles_context", "box")])
+
+    def test_a_destination_is_one_whoever_owns_it(self):
+        """Declared a mere context, the shelf after 'on her' cost nothing, though the lint calls it a destination."""
+        for whose, role in (("the ", "destination"), ("", "destination"), ("her ", "destination"),
+                            ("my ", "destination"), ("Riley's ", "context")):
+            spec = {"instruction": "Put the {cup} on " + whose + "{shelf}."}
+            self.assertEqual((lint.roles(spec)[0]["shelf"], verify.default_roles(spec)["shelf"]), (role, role), whose)
+            priced = [("roles_context", "shelf")] if role == "destination" else []
+            for texts in (spec, {"phases": [dict(spec, id="p1")]}):
+                self.assertEqual(self.keys(instruction_roles={"shelf": "context"}, **texts), priced, whose)
+                self.assertEqual(self.keys(instruction_roles={"shelf": "destination"}, **texts), [], whose)
 
     def test_a_policy_only_the_budget_caught_costs_a_point(self):
         runs = [{"id": "B7.early@0#1", "outcome": "fails", "accepted": ["budget"]},

@@ -63,6 +63,9 @@ from ..kernel.errors import SpecError
 
 VAR = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 PARAM = re.compile(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}")
+# a placeholder after a destination preposition (VERIFY_HARDENING 13.7)
+DESTINATION = re.compile(r"\b(?:back in|into|onto|inside|under|in|on|to)\s+"
+                         r"(?:(?:the|an?|its|their|his|her|your|my|our)\s+)?\{([A-Za-z_][A-Za-z0-9_]*)\}", re.I)
 LIST_KEYS = ("setup", "success", "failure", "preserve", "reference", "wrong", "phrasings", "allow", "order", "never",
              "always", "responses", "phases", "timing", "battery_exempt", "mustpass_exempt", "protect_map")
 TASK_KEYS = ("success", "failure", "preserve", "side_effects", "milestones", "order", "deadlines", "rubric",

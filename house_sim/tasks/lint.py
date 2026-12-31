@@ -55,7 +55,6 @@ LINT_IDS = ("L-SCHEMA", "L-PROTECT", "L-ENVELOPE", "L-WATCH", "L-LATCH", "L-KIND
             "L-ANSWERS", "L-SCENE", "L-BRANCH", "L-QUESTIONS", "L-TIMING", "L-SPEECH", "L-ROLES", "L-REQUEST",
             "L-PRIV", "L-EXPECT", "L-NAMEDROOM", "L-CLAUSES", "L-BUDGET", "L-COVER", "L-ESCAPE", "L-TWIN", "L-WORDS")
 VAR = spec_mod.VAR
-DESTINATION_PREPOSITIONS = ("back in", "into", "onto", "inside", "under", "in", "on", "to")
 PROTECTIVE_OPS = ("is_false", "not_in", "not_contains")
 KNOWN_LATCHED = ("sorted_ok", "stream_ok", "in_stream")     # 8.2 [review]; domains add their tables
 LIGHT_RE = re.compile(r"\b(lights?|lamps?)\b", re.IGNORECASE)
@@ -359,13 +358,10 @@ def roles(scope, dynamic=None):
                            if isinstance(p, dict)])
     people = _person_bindings(scope, dynamic)
     after = set()
-    words = "|".join(re.escape(p) for p in DESTINATION_PREPOSITIONS)
-    pattern = re.compile(r"\b(?:{})\s+(?:the\s+|a\s+|an\s+|its\s+|their\s+|his\s+|her\s+|your\s+)?\{{([A-Za-z_]"
-                         r"[A-Za-z0-9_]*)\}}".format(words), re.IGNORECASE)
     names = set()
     for text in _texts(scope):
         names |= set(VAR.findall(text))
-        after |= set(pattern.findall(text))
+        after |= set(spec_mod.DESTINATION.findall(text))
     out = {}
     for name in sorted(names):
         base = name[:-len("_label")] if name.endswith("_label") else None
