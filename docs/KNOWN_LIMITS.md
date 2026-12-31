@@ -407,6 +407,7 @@ Not modeled:
 * Wind is a scalar speed and direction at the item's height and shelter; there are no gusts unless scheduled (or in
   the weather process) and no sheltering geometry beyond flags and hooks. Sound is a loudness word per consequence
   event (faint / noticeable / loud), not acoustics.
+* A thing that drops off its hook falls from the hook's height, not from its own lower end: a long one lands too hard.
 
 Approximations to know about:
 

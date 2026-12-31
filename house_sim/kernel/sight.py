@@ -799,7 +799,7 @@ def _container_info(state, cid, cbox):
     front = _axis_front(front_deg(state, cid))
     w, d = cbox.x1 - cbox.x0, cbox.y1 - cbox.y0
     lat_w, dep_d = (w, d) if front in (90, 270) else (d, w)
-    base = geometry.height_m(state, cid)
+    base = cbox.z0 if rec.get("relation") == "hung" else geometry.height_m(state, cid)
     shelves = tuple(sorted(base + _num(z) for z in (rec.get("shelf_heights") or ())))
     opened = bool(rec.get("open")) or not rec.get("openable") or props["porosity"] >= 0.5
     opening = props["opening"]

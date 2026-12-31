@@ -387,7 +387,7 @@ def anchor(state, eid):
 
 
 def height_m(state, eid, _depth=0):
-    """Height of an entity's base above its floor, in meters."""
+    """Height of an entity's base above its floor, in meters; of a hung thing the hook, where a hand takes it."""
     entities = state["entities"]
     entity = entities.get(eid)
     if entity is None or _depth > 30:
@@ -405,6 +405,9 @@ def height_m(state, eid, _depth=0):
     if parent is None:
         return 0.0
     base = height_m(state, location, _depth + 1)
+    if parent.get("relation") == "hung" and parent.get("location") in entities:
+        from .phys.support import resting_size          # it imports this module
+        base = max(0.0, base - resting_size(state, location)[2])        # a bag starts its own height below its hook
     relation = entity.get("relation", "on")
     if relation in ("under", "behind"):
         return base

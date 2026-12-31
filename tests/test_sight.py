@@ -279,6 +279,10 @@ class PlacementTests(unittest.TestCase):
         b = sight.entity_box(self.st, "coat")
         self.assertAlmostEqual(geometry.height_m(self.st, "coat"), 1.65)
         self.assertEqual((b.z0, b.z1), (0.75, 1.65))                         # hangs below the hook line
+        self.s.add("bag", "bag", "hooks", relation="hung", size_m=[0.4, 0.2, 0.3], open=True)
+        self.s.add("purse", "generic_item", "bag", relation="in", size_m=[0.1, 0.1, 0.02])
+        self.assertAlmostEqual(geometry.height_m(self.st, "purse"), 1.65 - 0.3 + 0.05)      # in the bag, not over it
+        self.assertAlmostEqual(sight.entity_box(self.st, "purse").z0, 1.4)
         self.s.add("panel", "cabinet", pos=[10, 0], size_m=[0.4, 0.2, 0.6], mounted=True, mount_height_m=1.2)
         self.s.add("knob", "generic_item", "panel", relation="part", size_m=[0.05, 0.05, 0.05])
         b = sight.entity_box(self.st, "knob")
