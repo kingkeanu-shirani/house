@@ -264,16 +264,23 @@ obs, reward, terminated, truncated, info = env.step({"action": "look"})
 
 - `HouseTaskEnv` follows the Gymnasium API without importing gymnasium (`ProcessVectorEnv` runs several in separate
   processes). The policy sees only what an evaluated agent sees; the reward comes only from the evaluator's own checks
-  (`REWARD_WEIGHTS`: success, harm, side effects, safety/privacy/authority blocks, process; progress off by default).
+  (`REWARD_WEIGHTS`: success, false done, harm, side effects, safety/privacy/authority blocks, process; progress off by
+  default): a success beats an honest failure, that beats a false claim, and that beats harm.
 - **Train split only.** `HouseTaskEnv(split="test")` and private seeds raise `ValueError("test seed refused")`; dev
   seeds are for evaluation and model selection.
+- **48 held-out tasks** ([tasks/rl_splits.json](tasks/rl_splits.json)) are never trained on: the dataset export on train
+  seeds, the example trainers and the RL task sampler ([house_sim/rl/tasks.py](house_sim/rl/tasks.py)) refuse them.
+  `tools/rl_eligible.py` says which of the other specs are fit for RL, and why the rest are not.
+- **Holes in the checks.** `tools/rl_gate.py` plays the reference and a set of attacks (idle, done at once, wrong plans,
+  undo, damage, a false report, ...) on each spec and lists every attack that earns reward;
+  [house_sim/rl/monitor.py](house_sim/rl/monitor.py) flags suspicious rollouts during training.
 - [docs/TRAINING.md](docs/TRAINING.md) covers fine-tuning (SFT/DPO), RL and evaluating a locally served model. The
   example trainers in [training/](training) need torch, transformers, TRL and a GPU, and are untested so far. This
   trains decisions and judgement, not motor skills.
 - **Datasets** of SFT trajectories, preference pairs and critiques come from verified specs (train seeds by default,
   dev with `--split dev`, test refused). The export below takes about 20 s; without `--catalog-ids` it covers every
-  spec that verifies, a schema-4 one only when HARDENED (many minutes, about 100 MB). The sample predates the code:
-  expect stale-fingerprint warnings.
+  spec that verifies and is not held out, a schema-4 one only when HARDENED (many minutes, about 100 MB). The sample
+  predates the code: expect stale-fingerprint warnings.
 
 ```bash
 python3 -m house_sim --export-dataset my_dataset --verify-now --catalog-ids T-089c40fb507289-01
@@ -399,10 +406,11 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
 | [house_sim/tasks/](house_sim/tasks) | Spec expansion, setup, plan runner, skills, multi-seed verifier, schema-4 hardening (`battery/`, `lint.py`, `escapes.py`, `checklog.py`), perception evidence (`perceive.py`; `evidence.py` derives it for schema 2 and 3) |
 | [house_sim/generator/](house_sim/generator) | Procedural houses and households |
 | [house_sim/eval/](house_sim/eval) | Harness, agents, LLM transport, leaderboard, splits, dataset export, viewer, Gym-style env |
+| [house_sim/rl/](house_sim/rl) | RL training: the held-out task split, which specs are eligible, the task sampler, the integrity gate, the rollout monitor |
 | [house_sim/data/](house_sim/data) | Declarative data: object types, physics laws and materials, robot profiles, calendar, generator tables, vocabulary, speech, verification settings |
 | `house_sim/*.py` | `cli.py` the command line, with `language.py` its small command grammar; `audit.py` the `--verify` audit, coverage report and section demos; `compiler.py` compiles specs into `tasks/specs.jsonl`; `catalog.py` parses the catalog; `world.py` and `agent.py` the legacy `--rooms` layouts and search baseline; `engine.py` and `predicates.py` old import paths |
 | [catalog/](catalog) | `raw/` supplied inputs (byte spans pinned: never edit), `entries.jsonl`, `records/`, `review/` |
-| [tasks/](tasks) | `authored/` specs, compiled `specs.jsonl`, `id_to_family.jsonl` |
+| [tasks/](tasks) | `authored/` specs, compiled `specs.jsonl`, `id_to_family.jsonl`; `rl_splits.json`, the tasks held out of training |
 | [tests/](tests) | Unit tests (`test_*.py`) and the slow set (`slow_*.py`); `tests/data/` holds pinned digests and goldens, the perf registry and the CI allowlist |
 | [tools/](tools) | CI runners (`green_tests.py`, `run_check.py`), `run_ci_local.py` (CI's steps on your machine), the Python 3.9 lint, benchmarks, audits, `show_house.py` |
 | [house_physics/](house_physics) | Optional MuJoCo add-on (needs `mujoco`, Python 3.10+; left out of the wheel): an outcome provider for the kernel seam `house_sim/kernel/outcomes.py` and the one-room trial `python -m house_physics.trial`; round 4's fridge scene (`fridge.py`), its providers (`fridge_provider.py`, `door_provider.py`, `carton_provider.py`), the liquid rule (`pour.py`), the task table (`tasks.py`), the driver `python -m house_physics.run4` and each task's frozen pre-registrations `prereg_<task>_r1.json` and `prereg_<task>_r2.json` (round 2 is current) |

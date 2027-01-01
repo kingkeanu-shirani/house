@@ -680,7 +680,8 @@ explicit `private_dir`, or one `--run-id` with two `--out` folders, is not check
   but `["realistic"]`: such a run must be labelled and ranked apart from normal runs, like a privileged agent),
   `camera` (the `--camera` value, null: each spec's own) and `camera_modes` (the camera modes the episodes ran in),
   `code_fingerprint` (`house_sim.audit.fingerprint()`: simulation code and data, which
-  deliberately excludes `house_sim/eval` so harness edits do not invalidate verification evidence),
+  deliberately excludes `house_sim/eval` and `house_sim/rl` so harness and training edits do not invalidate
+  verification evidence),
   `harness_fingerprint` (`house_sim.audit.harness_fingerprint()`: every `.py`, `.json` and `.html` file of
   `house_sim/eval`, i.e. the done protocol, `normalize_command`, the LLM prompt, prices.json and the viewer
   template), `actions_hash`, `spec_hashes` (`house_sim.tasks.verify.spec_hash`), `commitment_root`

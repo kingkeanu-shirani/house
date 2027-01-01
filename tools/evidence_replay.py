@@ -15,8 +15,8 @@ Evidence is reused while the behaviour it was measured on is unchanged. Every ch
               the domains' hardening.py: derived fields, mess measures, hazard zones; manipulation's records and verify,
               people's harms) a replay cannot see a change of judgment: nothing is carried; the records that used the changed component
               are `stale` without a replay.
-  harness     (house_sim/eval, the viewer, the leaderboard, tools, docs, tests) nothing: the code fingerprint leaves it
-              out.
+  harness     (house_sim/eval, house_sim/rl, the viewer, the leaderboard, tools, docs, tests) nothing: the code
+              fingerprint leaves it out.
 
 The list is `git diff` against --since plus the untracked files, so --since names the revision the records' code was at.
 A record whose fingerprint differs while the list holds no simulation or evaluator file is `stale`: nothing explains the

@@ -32,6 +32,8 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--agent-opt", action="append", default=[], help="KEY=VALUE, as passed to --run-agent")
     args = parser.parse_args(argv)
+    for cid in args.specs:
+        ht.refuse_as_training_data(cid)
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
     torch.manual_seed(args.seed)
