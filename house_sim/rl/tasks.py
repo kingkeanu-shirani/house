@@ -127,11 +127,11 @@ def near_twins(records):
 
 
 # ----- eligibility --------------------------------------------------------------------------------------------------
-def open_cheats(path=None):
+def open_cheats():
     """{catalog_id: [cheat (state)]} of the independent review's cheats that are not shown caught. "pending" still
     passes; "unrealised", "raised" and "no_scene" never ran, which counts against the spec
     (tests/test_review_cheats.py)."""
-    table = json.loads(Path(path or CHEATS_FILE).read_text(encoding="utf-8"))["specs"]
+    table = json.loads(CHEATS_FILE.read_text(encoding="utf-8"))["specs"]
     found = {}
     for cid, cheats in table.items():
         for name, row in sorted(cheats.items()):

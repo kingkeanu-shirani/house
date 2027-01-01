@@ -332,13 +332,14 @@ file again.
 prompts it is evaluated on. One step can take several prompts (a show request, the second try after an unreadable
 reply); each one and its reply is a turn of its own. `poll(wait_s)` waits up to `wait_s`, and only while a worker still
 computes, so a short wait collects a batch. With `max_steps` the prompt states the limit that holds, as the harness's
-does under `--max-steps`. A worker plays one episode at a time: the largest batch is the number of
-workers.
+does under `--max-steps`. One difference is left: after an unreadable reply that was cut off at the token limit, the
+harness's second try says `max_tokens` and the pool's `invalid_json`, as `reply` is not told of the cut. A worker plays
+one episode at a time: the largest batch is the number of workers.
 
 **Jobs.** `house_seed` is a train house. A `dev_seed` is played only by `RolloutPool(evaluation=True)`, and every rollout
 of such a pool has `"evaluation": True`: never train on one. Test houses are refused. The `nonce_key` (hex) decides the
-handles; take new random bytes for every rollout, or the policy can learn handles by heart. A held-out task is played only by an
-evaluation pool, on any house.
+handles; take new random bytes for every rollout, or the policy can learn handles by heart. A held-out task or a near
+twin of one is played only by an evaluation pool, on any house.
 
 **Rollouts.** `{"id", "tag", "catalog_id", "house_seed", "nonce_key", "profile", "turns": [{"messages", "completion",
 "ok"}], "reward", "reward_terms", "success", "vacuous", "goal_fraction", "end_reason", "steps", "evaluation",
@@ -367,8 +368,8 @@ one is slower.
 **One build per group.** Building a house does not depend on the nonce, so the first member of a group builds it and the
 others start from a copy; a member waits while another worker builds its house. This changes no episode: for all 243
 authored specs on their first train house, the reference plan played from another process's build gave the same
-observations, results, rewards and end state, byte for byte, as from a fresh build (5,051 commands; the copy in normal
-and in strict mode). `share_builds=False` turns it off.
+observations, results, rewards and end state, byte for byte, as from a fresh build (2027-01-01, 5,315 commands,
+done included; the copy in normal and in strict mode). `share_builds=False` turns it off.
 
 **The log and the replay.** `RolloutLog(path)` appends one gzip member per rollout, so `zcat` reads the file and a crash
 can cut only the last rollout short; opening the log again drops that one. `RolloutLog(path, keep=N)` goes on after the
@@ -388,8 +389,10 @@ minute, mean of two runs, on six legacy tasks (48 episodes) and two schema-4 tas
 | 3 | no | 125 | 67 |
 | 3 | yes | 137 | 101 |
 
-One worker gains nothing from sharing: a process keeps the houses it generated anyway. A worker uses about 220 MB.
-A model's own time comes on top.
+One worker gains nothing from sharing: a process keeps the houses it generated anyway. A worker uses about 280 MB at
+first and 570 MB after 80 houses, where it stays (200 houses tried). On disk every new house leaves about 0.12 MB in
+`reports/cache/houses`, which nothing prunes while the code stays the same: delete that folder after a long run. A
+model's own time comes on top.
 
 ## The integrity gate: `house_sim/rl/gate.py`
 
@@ -561,9 +564,10 @@ example refuse held-out tasks and dev houses.
 really runs or says why not; a stopped run goes on; and the monitor flags cheats but not honest work.
 
 `py -m unittest tests.test_rl_profile`: the full prompt is unchanged; the compact one stays within its limit, names what
-it leaves out, does not depend on the hash seed and answers show requests without a step; the reference check on four
-specs, and that it notices a hidden value; what the schema accepts the kernel takes.
+it leaves out, does not depend on the hash seed and answers show requests without a step; the reference check on two
+specs (two longer ones in `tests/slow_rl_profile.py`), and that it notices a hidden value; what the schema accepts the kernel takes.
 
 `py -m unittest tests.test_rl_pool`: a pool's rollout is the harness agent's episode in the training env; shared and fresh
-builds, one worker or two, give the same rollouts; a worker that is killed or hangs costs no rollout, one that fails in a reset costs one
-and is replaced; which tasks and houses may be played; the log after a crash; the replay in another process.
+builds, one worker or two, give the same rollouts; a worker that is killed or hangs costs no rollout, one that fails in a
+reset costs one; replies that break two workers cost the worst harm; which tasks and houses may be played; the log after
+a crash; the replay in another process.
