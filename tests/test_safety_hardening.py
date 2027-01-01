@@ -601,7 +601,7 @@ class HeldOutReferences(unittest.TestCase):
         config, task, oracle = build(spec, 41, perception="realistic")
         self.assertEqual(oracle["variant"], 2)
         bindings = oracle["bindings"]
-        all_clear, window = spec["variants"][2]["wrong"]
+        all_clear, window = spec["variants"][2]["wrong"][1:]
         env = make_env(config, task, 41, perception="realistic")
         record = verify.wrong_plan_record(env, all_clear, bindings)
         self.assertTrue(record["ran"] and record["acted"], record)
