@@ -165,6 +165,9 @@ def _gate_problem(record, rows, versions):
     current = [r for r in mine if all(r.get(key) == value for key, value in now.items())]
     if not current:
         return "stale report" if mine else "not in the report"
+    current = [r for r in current if not r["vacuous"]]
+    if not current:
+        return "doing nothing is the success in every house played"
     if any(r.get("pass") is not True for r in current):
         return "failed"
     never = set.intersection(*(set(r.get("unrealised") or ()) for r in current))

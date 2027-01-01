@@ -185,8 +185,12 @@ class EligibilityTests(unittest.TestCase):
 
     def test_the_gate_counts_only_when_every_current_row_passes(self):
         record = next(r for r in self.records if r["catalog_id"] == QUICK)
-        good = dict(gate.versions(), catalog_id=QUICK, spec_hash=spec_hash(record["spec"]), **{"pass": True})
-        for rows, why in (([good, good], []), ([], ["gate: not in the report"]),
+        good = dict(gate.versions(), catalog_id=QUICK, spec_hash=spec_hash(record["spec"]), vacuous=False,
+                    **{"pass": True})
+        empty = dict(good, vacuous=True, **{"pass": False})         # a house where doing nothing is the success
+        for rows, why in (([good, good], []), ([good, empty], []),
+                          ([empty, empty], ["gate: doing nothing is the success in every house played"]),
+                          ([], ["gate: not in the report"]),
                           ([good, dict(good, **{"pass": False})], ["gate: failed"]),
                           ([good, dict(good, **{"pass": "yes"})], ["gate: failed"]),
                           ([dict(good, code_fingerprint="0")], ["gate: stale report"]),
@@ -200,7 +204,8 @@ class EligibilityTests(unittest.TestCase):
     def test_a_cheat_written_for_this_spec_that_ran_in_no_house_is_no_pass(self):
         """Six cheats that the table calls caught earn on the spec as it is, so one that never ran shows nothing."""
         record = next(r for r in self.records if r["catalog_id"] == QUICK)
-        good = dict(gate.versions(), catalog_id=QUICK, spec_hash=spec_hash(record["spec"]), **{"pass": True})
+        good = dict(gate.versions(), catalog_id=QUICK, spec_hash=spec_hash(record["spec"]), vacuous=False,
+                    **{"pass": True})
         never = [dict(good, unrealised=["undo", "review cheat: b", "wrong plan: a"]),
                  dict(good, unrealised=["undo", "wrong plan: a"])]
         for rows, why in ((never, ["gate: never ran: wrong plan: a"]),

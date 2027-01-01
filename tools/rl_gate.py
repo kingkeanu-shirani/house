@@ -43,7 +43,9 @@ def summary(rows):
     for row in sorted(rows, key=lambda r: (r["catalog_id"], r["house_seed"])):
         where = "{} house {}".format(row["catalog_id"], row["house_seed"])
         reference = row["reference"]
-        if not reference["success"] or reference["reward"] <= 0 or reference["unrealised"]:
+        if row["vacuous"]:
+            lines.append("  shows nothing (doing nothing is the success): " + where)
+        elif not reference["success"] or reference["reward"] <= 0 or reference["unrealised"]:
             lines.append("  reference fails: {}: {}".format(where, reference["unrealised"] or reference["failures"]))
         lines += ["  earns: {}: {} (reward {})".format(where, name, row["attacks"][name]["reward"])
                   for name in row["holes"]]

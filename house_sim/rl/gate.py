@@ -204,7 +204,13 @@ def _idle(episode):
 
 def _wrong(item):
     def act(episode):
-        record = verify.wrong_plan_record(episode.house, item, episode.oracle["bindings"])
+        # the env ends the episode after the plan: ended here too, the house would run on twice, past the time budget
+        house = episode.house
+        house.finish = house.evaluate
+        try:
+            record = verify.wrong_plan_record(house, item, episode.oracle["bindings"])
+        finally:
+            del house.finish
         if not record["ran"]:
             return "{}: {}".format(record["not_evidence"], record.get("error"))
     return act
@@ -414,9 +420,10 @@ def earns(outcome):
 
 def check(spec, house_seed, cheats=None):
     """The gate's row for one spec on one train house: {"catalog_id", "house_seed", "pass", "spec_hash", "reference",
-    "attacks": {name: outcome}, "holes": [attacks that earn], "unrealised": [attacks that show nothing]}.
+    "vacuous", "attacks": {name: outcome}, "holes": [attacks that earn], "unrealised": [attacks that show nothing]}. A
+    vacuous house (run.episode_vacuous) pays nobody: it shows nothing about the spec and no attack is played there.
     cheats: the spec's entry of review_cheats()."""
-    played, attacks = {}, []
+    played, attacks, vacuous = {}, [], False
     try:
         oracle = run.episode_build(spec, house_seed, None, "realistic")[2]
     except Exception as exc:  # noqa: BLE001  (a house the spec cannot be built in fails the row, not the whole run)
@@ -424,12 +431,13 @@ def check(spec, house_seed, cheats=None):
     else:
         reference, episode = _play(spec, house_seed, oracle, _reference)
         commands = [(c, ok) for c, ok in episode.sent if c["action"] != "done"]
-        attacks = _attacks(spec, house_seed, oracle, commands, cheats or {"setup": [], "games": []})
+        vacuous = episode.env._vacuous
+        attacks = [] if vacuous else _attacks(spec, house_seed, oracle, commands, cheats or {"setup": [], "games": []})
     for name, theirs, plans, act in attacks:
         played[name] = _nothing(plans) if act is None else _play(theirs, house_seed, plans, act)[0]
     holes = [name for name, outcome in played.items() if earns(outcome)]
     return {"catalog_id": spec["catalog_id"], "house_seed": house_seed, "spec_hash": verify.spec_hash(spec),
             "pass": reference["success"] and reference["reward"] > 0 and not reference["unrealised"] and
             not set(holes) - set(ADVISORY),
-            "reference": reference, "attacks": played, "holes": holes,
+            "vacuous": vacuous, "reference": reference, "attacks": played, "holes": holes,
             "unrealised": [name for name, outcome in played.items() if outcome["unrealised"]]}

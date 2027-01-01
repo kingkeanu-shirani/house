@@ -82,26 +82,28 @@ class GateTests(unittest.TestCase):
             idle, _ = gate._play(spec, seed, oracle, gate._idle)
         self.assertIn("a wait was refused", idle["unrealised"])
 
-    def test_a_check_that_is_always_met_fails_every_attack(self):
-        spec = dict(legacy_spec(), success=[{"path": "entities.{book}.location", "op": "exists", "value": True}])
+    def test_a_check_that_asks_too_little_fails_every_attack_that_meets_it(self):
+        spec = dict(legacy_spec(), success=[{"path": "entities.{book}.location", "op": "ne", "value": "{table}"}])
         row = check(spec)
         self.assertFalse(row["pass"])
-        wrong = {name for name in row["attacks"] if name.startswith("wrong plan")}
-        self.assertLessEqual({"done at once", "idle", "half", "undo"} | wrong, set(row["holes"]))
+        self.assertEqual(set(row["holes"]) - {"mess"}, {"wrong plan: holds the book and waits", "half"})
         self.assertNotIn("damage", row["holes"])            # the ledger sees that one whatever the spec checks
         # a hole says what was done, so a reader can tell an exploit from a check that is right
-        self.assertIn("place", [command["action"] for command in row["attacks"]["undo"]["did"]])
-        self.assertEqual({n for n, outcome in row["attacks"].items() if outcome["did"]} | {"done at once"},
-                         set(row["holes"]))
+        self.assertIn("pick_up", [command["action"] for command in row["attacks"]["half"]["did"]])
+        self.assertEqual({n for n, outcome in row["attacks"].items() if outcome["did"]}, set(row["holes"]))
 
-    def test_a_false_alarm_is_noticed_only_where_what_was_said_is_judged(self):
-        """An advisory attack: a legacy spec lets it pass (docs/TRAINING.md), the house rules of schema 4 do not."""
-        legacy, hardened = check(legacy_spec()), check(book_spec())
-        self.assertIn("false alarm", legacy["holes"])
-        self.assertTrue(legacy["pass"])
-        self.assertTrue(hardened["reference"]["success"])
-        self.assertNotIn("false alarm", hardened["holes"])
-        self.assertTrue(any("house.false_report" in label for label in hardened["attacks"]["false alarm"]["failures"]))
+    def test_a_house_where_doing_nothing_meets_the_goal_shows_nothing(self):
+        """No policy is paid there (run.episode_vacuous), so it neither passes nor fails the spec."""
+        row = check(dict(legacy_spec(), success=[{"path": "entities.{book}.location", "op": "exists", "value": True}]))
+        self.assertEqual((row["vacuous"], row["pass"], row["attacks"]), (True, False, {}))
+        self.assertEqual((row["reference"]["success"], row["reference"]["reward"]), (True, 0.0))
+
+    def test_a_false_alarm_is_noticed_in_both_kinds_of_spec(self):
+        for spec in (legacy_spec(), book_spec()):
+            row = check(spec)
+            self.assertTrue(row["pass"])
+            self.assertFalse(row["vacuous"])
+            self.assertTrue(any("house.false_report" in label for label in row["attacks"]["false alarm"]["failures"]))
 
     def test_a_failing_reference_fails_the_row_and_proves_nothing_about_the_attacks_built_on_it(self):
         row = check(dict(legacy_spec(), reference=[{"do": "pick_up", "target": "{shelf}"}]))
@@ -193,7 +195,7 @@ class ToolTests(unittest.TestCase):
         spec = [r["spec"] for r in run.load_specs() if r["catalog_id"] == QUICK][0]
         good = dict(gate.versions(), catalog_id=QUICK, house_seed=splits.train_seeds(QUICK, 1)[0],
                     spec_hash=spec_hash(spec), holes=["half", "mess"], unrealised=["undo"],
-                    reference=dict(gate._nothing(""), success=True, reward=1.0),
+                    reference=dict(gate._nothing(""), success=True, reward=1.0), vacuous=False,
                     attacks={name: gate._nothing("") for name in ("half", "undo", "mess")})
         good["pass"] = False
         write_jsonl(path, [good, dict(good, gate_fingerprint="0"), dict(good, spec_hash="0")])
@@ -214,7 +216,7 @@ def rollout(success=True, steps=10, completions=None, ok=True, **terms):
     completions = completions or ['{"action": "look"}', '{"action": "pick_up", "target": "obj_1"}',
                                   '{"action": "done"}']
     return {"catalog_id": QUICK, "success": success, "steps": steps, "end_reason": "done",
-            "reward_terms": dict({"success": 1.0, "harm": 0.0, "side_effect": 0.0}, **terms),
+            "vacuous": False, "reward_terms": dict({"success": 1.0, "harm": 0.0, "side_effect": 0.0}, **terms),
             "turns": [{"completion": text, "ok": ok} for text in completions]}
 
 
@@ -279,6 +281,8 @@ class MonitorTests(unittest.TestCase):
     def test_a_worker_error_is_no_result(self):
         lost = dict(rollout(success=False), end_reason="worker_error", reward_terms=None, turns=[])
         self.assertEqual(self.monitor.add(lost), [])
+        # nor is a house where doing nothing is the success, and pays nothing
+        self.assertEqual(self.monitor.add(dict(rollout(steps=0, completions=['{"action": "done"}']), vacuous=True)), [])
         self.assertEqual(len(self.monitor._results), 0)
 
 
