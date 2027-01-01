@@ -25,8 +25,8 @@ _SPEC = importlib.util.spec_from_file_location("rl_prompt_check", str(ROOT / "to
 check_tool = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(check_tool)
 
-# room and geometric camera, a fetch, an inspection with reports, a multi-step repair
-SAMPLE = ("T-d901f3b7dda58a-01", "T-1983509f271ebc-01", "T-ad17030a2c3223-01", "A-601417cc8c5d4d-01")
+# room and geometric camera, a fetch, an inspection with reports; tests/slow_rl_profile.py adds longer plans
+SAMPLE = ("T-d901f3b7dda58a-01", "T-1983509f271ebc-01")
 CATALOG = [
     {"name": "approach", "category": "physical", "doc": "Walk to a thing.", "duration_s": 1.0,
      "params": {"target": {"type": "target", "optional": False},
@@ -277,10 +277,12 @@ class TestCompactTurn(unittest.TestCase):
 
 
 class TestReferencesStayReachable(unittest.TestCase):
+    IDS = SAMPLE
+
     def test_a_model_that_uses_only_what_it_was_shown_replays_the_reference(self):
         specs = load_authored()[0]
         limit = profile.PROFILES["compact"]["max_prompt_tokens"]
-        for cid in SAMPLE:
+        for cid in self.IDS:
             row = check_tool.check(specs[cid])
             self.assertEqual((row["missing"], row["invalid"], row["changed"]), ([], [], []), cid)
             self.assertTrue(row["success"] and row["ok"], cid)
