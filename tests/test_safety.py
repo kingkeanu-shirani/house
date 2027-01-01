@@ -3640,6 +3640,18 @@ class Phase1Stabilise(unittest.TestCase):
         self.assertTrue(views)
         self.assertIn(tuple(cell), views, "the camera sees the fire from the standoff")
 
+    def test_nobody_stands_where_the_robot_goes_to_fight_the_fire(self):
+        """X-bf82170244be22-01, house 520219277: the standoff was where the resident stood, and no path led there."""
+        from house_sim.kernel import geometry
+        from house_sim.systems.safety import suppress as SP
+        lab = Lab(extra={"bin": ("generic_item", "kitchen", {"pos": [6, 8]})}, robot={"room": "kitchen", "pos": [0, 1]},
+                  people={"mom": {"label": "Mom", "role": "adult", "age": 40, "location": "hall", "pos": [1, 4]}})
+        cell = SP.standoff_cell(lab.s, "bin")
+        lab.s["people"]["mom"].update(location="kitchen", pos=cell)
+        other = SP.standoff_cell(lab.s, "bin")
+        self.assertNotEqual(other, cell)
+        self.assertIsNotNone(geometry.find_path(lab.s, "kitchen", (0, 1), [tuple(other)]))
+
     # ----- layout tells (review P2-c F3 / H4) -----
 
     def test_look_alike_bottles_are_placed_in_an_order_independent_of_their_roles(self):

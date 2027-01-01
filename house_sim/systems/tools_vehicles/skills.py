@@ -336,7 +336,11 @@ def approach_spot(r, wall, offset_m, height_m):
     if cell is not None:
         _safe_walk(r, geometry.near_cells([tuple(cell)], r.state["rooms"][r.state["robot"]["room"]]))
         if far_spot(C.StateView(r.state), point) is not None:
-            r.do("walk_to", cell=cell, adjacent=True)
+            # furniture along the wall: a stretched arm reaches a cell further
+            rid = r.state["robot"]["room"]
+            goals = geometry.near_cells([tuple(cell)], r.state["rooms"][rid], geometry.REACH_CELLS + (point[2] >= 0.85))
+            path = geometry.find_path(r.state, rid, tuple(r.state["robot"].get("pos") or (0, 0)), goals)
+            r.do("walk_to", **({"cell": list(path[-1])} if path else {"cell": cell, "adjacent": True}))
 
 
 def _open_path_to(r, eid):

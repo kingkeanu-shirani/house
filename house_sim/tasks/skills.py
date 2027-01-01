@@ -274,7 +274,7 @@ def _shut_behind(r, door_id):
     if not door.get("exterior"):
         return
     shut = door.get("open") and _by_the_walk(r, door_id, "open", "close")
-    lock = _by_the_walk(r, door_id, "unlock", "lock") and _can_lock(r, door_id)
+    lock = _by_the_walk(r, door_id, "unlock", "lock") and _can_lock(r, door_id) and not _someone_out(r)
     if not shut and not lock:
         return
     approach(r, door_id)
@@ -284,6 +284,14 @@ def _shut_behind(r, door_id):
     if lock and _free_hands(r) and not r.state["entities"][door_id].get("open"):
         r.do("lock", target=door_id)
     _take_up(r, load, door_id)
+
+
+def _someone_out(r):
+    """Whether somebody who lives here is out in the yard: the door the robot locked behind it would shut them out."""
+    from ..systems.people import common
+    rooms = r.state["rooms"]
+    return any(common.is_resident(p) and common.present(p) and (rooms.get(p["location"]) or {}).get("outdoor")
+               for p in r.state["people"].values())
 
 
 def _run_down(r, door_id):

@@ -476,6 +476,14 @@ class OutsideDoorTests(unittest.TestCase):
         self.walk(env, "yard", {"skill": "lock_up"})                 # found unlocked and shut again: nothing left to do
         self.assertEqual((self.door(env), env.world.s["robot"]["room"]), ((False, False), "yard"))
 
+    def test_it_locks_nobody_out_who_is_in_the_yard(self):
+        home = self.home()
+        home.c["people"]["ann"] = {"role": "adult", "location": "yard", "pos": [5, 2], "awake": True}
+        env = home.env()
+        self.walk(env, "lane", {"skill": "lock_up"})
+        self.assertEqual(self.door(env), (False, False))
+        self.assertNotIn("locked_out", env.world.s.get("people_log") or {})
+
     def test_the_key_in_hand_locks_it_from_outside(self):
         env = self.home().env(hold={"left": "key_house"})
         self.walk(env, "yard")

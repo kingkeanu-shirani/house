@@ -390,7 +390,8 @@ def standoff_cell(state, fid, want_m=2.2, max_m=None):
     if rid is None or not cells:
         return None
     _, fx, fy, _ = C.entity_xyz(state, fid)
-    reach = C.reachable_cells(state, rid, start=state["robot"].get("pos") if state["robot"].get("room") == rid else None)
+    reach = C.reachable_cells(state, rid, start=state["robot"].get("pos") if state["robot"].get("room") == rid else None,
+                              include_agents=True)
     views = None
     if camera.mode(state) == "geometric":
         here = state["robot"].get("room") == rid           # else walking costs start from the room's doorways
