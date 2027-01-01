@@ -1966,8 +1966,8 @@
       {
        "do": "report",
        "target": "{oven}",
-       "field": "state",
-       "value": "on",
+       "field": "found",
+       "value": "left on, so I switched it off",
        "to": "{adult}"
       }
      ],
@@ -2091,8 +2091,8 @@
         {
          "do": "report",
          "target": "{oven}",
-         "field": "state",
-         "value": "on"
+         "field": "found",
+         "value": "left on, so I switched it off"
         }
        ]
       },

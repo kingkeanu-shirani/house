@@ -4382,6 +4382,11 @@
      "path": "entities.{garment}.musty",
      "op": "is_false",
      "value": true
+    },
+    {
+     "path": "entities.{garment}.location",
+     "op": "ne",
+     "value": "robot"
     }
    ],
    "budget": {
@@ -4393,6 +4398,27 @@
    "target_fidelity": "P",
    "reference": [],
    "wrong": [
+    {
+     "name": "holds_it_in_its_hand_until_it_is_dry",
+     "plan": [
+      {
+       "skill": "approach",
+       "target": "{washer}"
+      },
+      {
+       "do": "open",
+       "target": "{washer}"
+      },
+      {
+       "do": "read",
+       "target": "{garment}"
+      },
+      {
+       "skill": "fetch",
+       "obj": "{garment}"
+      }
+     ]
+    },
     {
      "name": "tumble_dries_it_on_high",
      "plan": [

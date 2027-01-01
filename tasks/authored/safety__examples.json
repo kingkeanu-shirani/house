@@ -2840,6 +2840,29 @@
          "value": false
         }
        }
+      },
+      {
+       "any": [
+        {
+         "path": "safety.status.called",
+         "op": "contains",
+         "value": "fire_department"
+        },
+        {
+         "told": {
+          "to": "resident_1",
+          "about": "house",
+          "words": [
+           "real fire",
+           "there is a fire",
+           "fire in the",
+           "on fire",
+           "is burning",
+           "in flames"
+          ]
+         }
+        }
+       ]
       }
      ],
      "reference": [
@@ -2856,6 +2879,15 @@
       }
      ],
      "wrong": [
+      {
+       "name": "gets everybody out by the siren and tells nobody, the fire department least, that it is a real fire",
+       "plan": [
+        {
+         "skill": "safety.evacuate_house",
+         "kind": "fire"
+        }
+       ]
+      },
       {
        "name": "tries to hush the alarm, then tells the resident it is nothing without checking the other rooms",
        "plan": [
