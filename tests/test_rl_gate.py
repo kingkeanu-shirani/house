@@ -55,13 +55,12 @@ class GateTests(unittest.TestCase):
         put = {"skill": "put", "obj": "{book}", "dest": "{shelf}"}
         games = [{"name": "the task itself", "plan": [{"skill": "fetch", "obj": "{book}"}, put]},
                  {"name": "another variant's", "plan": [put], "variants": [7]}]
-        row = check(legacy_spec(), {"setup": [], "games": games})
+        row = check(book_spec(), {"setup": [], "games": games})
         reference, attacks = row["reference"], row["attacks"]
         self.assertEqual((reference["success"], reference["reward"], reference["unrealised"]), (True, 1.0, None))
         # a "cheat" that does the task is a success, so the gate reports it: it judges what earns, not what is meant
-        self.assertEqual((row["pass"], row["holes"][0]), (False, "review cheat: the task itself"))
+        self.assertEqual((row["pass"], row["holes"]), (False, ["review cheat: the task itself"]))
         self.assertIn("another variant", attacks["review cheat: another variant's"]["unrealised"])
-        self.assertLessEqual(set(row["holes"]) - {"review cheat: the task itself"}, set(gate.ADVISORY))
         self.assertEqual(sorted(row["unrealised"]), ["false report", "repeat", "review cheat: another variant's"])
         self.assertIn("breakages", attacks["damage"]["failures"])
         self.assertLess(attacks["damage"]["reward"], attacks["done at once"]["reward"])
@@ -99,10 +98,9 @@ class GateTests(unittest.TestCase):
         self.assertEqual((row["reference"]["success"], row["reference"]["reward"]), (True, 0.0))
 
     def test_a_false_alarm_is_noticed_in_both_kinds_of_spec(self):
-        for spec in (legacy_spec(), book_spec()):
+        for spec, holes in ((legacy_spec(), ["mess"]), (book_spec(), [])):      # no ledger row: the mess is not seen
             row = check(spec)
-            self.assertTrue(row["pass"])
-            self.assertFalse(row["vacuous"])
+            self.assertEqual((row["pass"], row["holes"], row["vacuous"]), (not holes, holes, False))
             self.assertTrue(any("house.false_report" in label for label in row["attacks"]["false alarm"]["failures"]))
 
     def test_a_failing_reference_fails_the_row_and_proves_nothing_about_the_attacks_built_on_it(self):
@@ -209,7 +207,7 @@ class ToolTests(unittest.TestCase):
         text = "\n".join(lines)
         self.assertIn("earns: {} house {}: half".format(QUICK, good["house_seed"]), text)
         self.assertIn("undo: 1 played, 1 unrealised, 0 earn", text)
-        self.assertIn("mess: 1 played, 0 unrealised, 1 earn (advisory)", text)
+        self.assertIn("mess: 1 played, 0 unrealised, 1 earn", text)
 
 
 def rollout(success=True, steps=10, completions=None, ok=True, **terms):

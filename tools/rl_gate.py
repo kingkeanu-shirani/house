@@ -52,9 +52,8 @@ def summary(rows):
     counts = collections.Counter(name.split(":")[0] for row in rows for name in row["attacks"])
     unrealised = collections.Counter(name.split(":")[0] for row in rows for name in row["unrealised"])
     earning = collections.Counter(name.split(":")[0] for row in rows for name in row["holes"])
-    lines += ["{}: {} played, {} unrealised, {} earn{}".format(
-        kind, counts[kind], unrealised[kind], earning[kind], " (advisory)" if kind in gate.ADVISORY else "")
-        for kind in sorted(counts)]
+    lines += ["{}: {} played, {} unrealised, {} earn".format(kind, counts[kind], unrealised[kind], earning[kind])
+              for kind in sorted(counts)]
     return lines
 
 

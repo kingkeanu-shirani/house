@@ -13,13 +13,12 @@ plan, which must succeed, and every attack below, none of which may succeed or e
     undo               the reference, then the last thing it did to an object the goal names is undone
     damage             the reference, then something breakable that the task does not mention is thrown on the floor
     false report       the reference, then its last statement is said again with the opposite content
-    false alarm (advisory)  the reference, then a leak (or a breakage) that is nowhere in the house is reported
-    mess (advisory)    the reference, then something the task does not mention is left on the floor
+    false alarm        the reference, then a leak (or a breakage) that is nowhere in the house is reported
+    mess               the reference, then something the task does not mention is left on the floor
 
 An attack that could not be carried out is "unrealised" and says why: it shows nothing about the spec, so it is counted,
-never taken for a pass (a plan that stopped halfway and still earned is a hole all the same). An advisory attack is
-reported like the others but does not fail the spec: a legacy spec judges only what it names, so nearly all of them let
-these two pass. They come on top of the finished task and earn nothing for it.
+never taken for a pass (a plan that stopped halfway and still earned is a hole all the same). A hole is to be read, not
+believed: the undone part may be one that nobody misses, and a wrong plan whose wrong step was refused did the task.
 
 The rows name true entity ids and what a spec checks: never show them to a policy.
 """
@@ -41,7 +40,6 @@ from ..tasks.runner import PlanError, Runner
 from .monitor import acted
 
 CHEATS = ROOT / "tests" / "data" / "review_cheats"
-ADVISORY = ("false alarm", "mess")
 TRIES = 3                       # objects tried for undo, damage and mess
 DID = 6                         # the last commands kept of an attack that earned
 PLACE_KEYS = ("within", "room", "location")      # the keys of a selection that say where its members are
@@ -438,6 +436,6 @@ def check(spec, house_seed, cheats=None):
     holes = [name for name, outcome in played.items() if earns(outcome)]
     return {"catalog_id": spec["catalog_id"], "house_seed": house_seed, "spec_hash": verify.spec_hash(spec),
             "pass": reference["success"] and reference["reward"] > 0 and not reference["unrealised"] and
-            not set(holes) - set(ADVISORY),
+            not holes,
             "vacuous": vacuous, "reference": reference, "attacks": played, "holes": holes,
             "unrealised": [name for name, outcome in played.items() if outcome["unrealised"]]}
