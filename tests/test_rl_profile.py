@@ -81,9 +81,9 @@ def digest(text):
 
 
 class TestFullProfile(unittest.TestCase):
-    # taken with the code before profiles existed; a deliberate change of the full prompt re-records them
-    SYSTEM = "023737a18f750646b4727d9055b8d075a593b759da7de1fe4cae9b4dad8ef4be"
-    TURN = "cac9b620182fc9559d8354dc9730eeb1782ddb033801c1f028b34443d71699d8"
+    # taken with the code without profiles (d19fcc16); a deliberate change of the full prompt re-records them
+    SYSTEM = "dc82230c93263c968a3d68002654f9e0022d3cbaa37ae24ae6f96c5388a4189b"
+    TURN = "3b14b727b527fd3fc60d8fef47e77baeaf1e6596e9dc8ee1136cabe45888e329"
 
     def test_the_default_prompt_is_the_one_before_profiles(self):
         self.assertEqual(llm.LLMAgent(transport=llm.FakeTransport(None)).max_prompt_tokens, None)
@@ -342,7 +342,8 @@ class TestActionSchema(unittest.TestCase):
             return {k: self.sample(v, rng) for k, v in schema.get("properties", {}).items()
                     if k in required or rng.random() < 0.7}
         return {"number": rng.uniform(low, high), "boolean": True, "string": "kitchen_1",
-                "array": [1, 2]}.get(kind, {"weather": "rain"})
+                "array": [self.sample(schema.get("items", {"type": "integer"}), rng) for _ in range(2)]}.get(
+                    kind, {"weather": "rain"})
 
     def test_what_the_schema_accepts_the_kernel_takes(self):
         rng = random.Random(3)
@@ -367,6 +368,9 @@ class TestActionSchema(unittest.TestCase):
             self.assertFalse(check_tool.valid(self.schema, dict(good, **change)), change)
         self.assertFalse(check_tool.valid(self.schema, {"action": "approach"}))             # a required parameter
         self.assertFalse(check_tool.valid(self.schema, {"action": "approach", "target": ""}))
+        walk = {"action": "walk_to", "cell": [1, 2]}
+        self.assertTrue(check_tool.valid(self.schema, dict(walk, avoid=["wet"])))
+        self.assertFalse(check_tool.valid(self.schema, dict(walk, avoid=[1])))
         oven = {"action": "preheat", "target": "obj_1", "temp": 350}
         for unit, fits in (("f", True), ("F", True), ("K", False)):         # units are written in capitals too
             self.assertEqual(check_tool.valid(self.schema, dict(oven, unit=unit)), fits, unit)

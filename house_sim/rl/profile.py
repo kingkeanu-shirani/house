@@ -74,8 +74,8 @@ exactly. Repeated questions and ones nobody can answer count against you.
 critical); measurement needs value and unit (C, F, kg, cm ...), may give quantity (length, temperature, humidity \
 ...); status needs state (open, closed, done, running ...); count needs of and value; none_found needs issue (or of) \
 and scope. subject is what the report is about, of the part, dimension or kind meant. corrects=<n> corrects your \
-report n. to=<person> with channel in_person (your room), phone, text, app, intercom or note; to="household", or no to, only \
-logs it: nobody is told. The older form, target, field, value, to, takes no kind or channel.
+report n. to=<person> with channel in_person (your room), phone, text, app, intercom or note; to="household", or no to, \
+only logs it: nobody is told. The older form, target, field, value, to, takes no kind or channel.
 - wait: until "rain", "dry", {{"weather": "clear|cloudy|rain|storm|snow|fog|wind"}}, {{"person_enters": <id>}}, \
 {{"person_leaves": <id>}} or {{"path": "entities.<handle>.<field>", "op": "eq", "value": ...}}; interrupt_on \
 ["urgent", "doorbell", "addressed"], with "urgent" for every long wait. watch(condition, commands, mode="auto") runs \
@@ -502,11 +502,13 @@ def unlisted(messages, command):
 _JSON_TYPES = {"number": {"type": "number"}, "float": {"type": "number"}, "int": {"type": "integer"},
                "bool": {"type": "boolean"}, "list": {"type": "array"}, "dict": {"type": "object"}, "any": {},
                "cell": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2}}
+_LISTS = {"avoid": {"type": "array", "items": {"type": "string"}},      # the lists whose entries the kernel checks
+          "spos": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}}
 
 
-def _param_schema(spec):
+def _param_schema(name, spec):
     """The JSON schema of the values the kernel accepts for a parameter (kernel/actions.py ActionSpec._coerce)."""
-    schema = dict(_JSON_TYPES.get(spec.get("type"), {"type": "string", "minLength": 1}))
+    schema = dict(_LISTS.get(name) or _JSON_TYPES.get(spec.get("type"), {"type": "string", "minLength": 1}))
     if spec.get("choices"):
         letters = [c.upper() for c in spec["choices"] if isinstance(c, str) and len(c) == 1 and c.isalpha()]
         schema["enum"] = list(spec["choices"]) + letters        # the kernel ignores case, and units are written F, C
@@ -521,7 +523,7 @@ def _reply_schema(name, params):
     props, inner, required, inner_required = {"action": {"const": name}}, {}, ["action"], []
     for param, spec in params.items():
         nested = param in RESERVED_COMMAND_KEYS and param not in ("target", "destination")
-        (inner if nested else props)[param] = _param_schema(spec)
+        (inner if nested else props)[param] = _param_schema(param, spec)
         if not spec.get("optional"):
             (inner_required if nested else required).append(param)
     if inner:
