@@ -120,7 +120,7 @@ next easiest new task, 5 % go to a task the policy already solves (so forgetting
 weight p(1-p), p the task's recent success rate: a group that all succeeds or all fails teaches nothing. Houses are
 drawn at random beyond the first 10,000 train seeds of the entry, so RL never plays a house an export demonstrates,
 and every episode has its own nonce key, so handles cannot be memorised. `state_dict()` is JSON and resumes a run
-exactly. Leave out of `update` the episodes that a worker error ended or whose rollout is `vacuous`.
+exactly. Leave out of `update` the episodes without a reward and the `vacuous` ones.
 
 ## The environment: `house_sim/eval/gym_env.py`
 
@@ -347,14 +347,17 @@ out of success rates. The reward is the sum of its terms, the progress term of e
 house carried the command out (or it was a done), False when it refused it or nobody could read the reply, and None when
 nothing reached the house (a show request, a command after the step limit).
 
-**Broken workers.** A worker that dies, raises or does not answer in time is killed and replaced. Its rollout comes back
-with `end_reason` `"worker_error"`, `reward`, `reward_terms`, `vacuous`, `goal_fraction` and `steps` None, and an `"error"` that may
-name true entity ids: it is for people, never for a prompt. Leave such a rollout out of its group, and look into it when
-they are common: an error is not a penalty, so a policy must not find a way to cause one. Two ways to end an
-episode with an error were found and closed while building this: a reply nested hundreds of levels deep is an unreadable
-reply, and the house refuses a number with 400 digits.
+**Broken workers.** A worker that dies, raises or does not answer in time is killed and replaced. The new one plays the
+replies the episode had so far again, so a fault of the machine changes nothing in the rollout. Replies that break the
+second worker too are at fault themselves, and a policy must not gain from that: a watch with 2,000 conditions makes a
+wait of 6 hours take 46 s instead of 1.3 s, so a longer wait outlasts any timeout, and the harm done before it would go
+unjudged. Such a rollout has `end_reason` `"worker_error"`, `success` False and the reward of a false done with five
+harm flags (-5.5), the worst that any attack of the integrity gate drew. Train on it like on any other. When the reset
+itself fails (a house that cannot hold the scene, for example), no reply is to blame: `reward` and `reward_terms` are
+None, and the rollout is to be left out of its group. Both kinds have `vacuous`, `goal_fraction` and `steps` None and an
+`"error"` that may name true entity ids: it is for people, never for a prompt.
 
-`timeout_s` is long for the same reason: a slow answer is not a hung one. Most resets and steps take a few tenths of a
+`timeout_s` is long because a slow answer is not a hung one. Most resets and steps take a few tenths of a
 second, a house nobody built before 2 to 3 s. The very first reset of a schema-4 spec on a machine also runs its
 references on the verification seeds (18 to 91 s, T-ba18cc4b56e89d-01 the slowest; `reports/cache/` keeps the result),
 and one `wait` of a week, the longest the house accepts, takes about a minute. An episode that ends without a success is
@@ -562,5 +565,5 @@ it leaves out, does not depend on the hash seed and answers show requests withou
 specs, and that it notices a hidden value; what the schema accepts the kernel takes.
 
 `py -m unittest tests.test_rl_pool`: a pool's rollout is the harness agent's episode in the training env; shared and fresh
-builds, one worker or two, give the same rollouts; a worker that is killed, hangs or fails in a reset costs one rollout
+builds, one worker or two, give the same rollouts; a worker that is killed or hangs costs no rollout, one that fails in a reset costs one
 and is replaced; which tasks and houses may be played; the log after a crash; the replay in another process.

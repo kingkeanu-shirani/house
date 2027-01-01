@@ -266,7 +266,7 @@ class TaskSampler(object):
                 "nonce_keys": ["{:064x}".format(self._rng.getrandbits(256)) for _ in range(size)]}
 
     def update(self, catalog_id, successes, n):
-        """The result of a group: `successes` of `n` episodes (leave out episodes a worker error ended)."""
+        """The result of a group: `successes` of `n` episodes (leave out the ones without a reward)."""
         if catalog_id not in self._order or not 0 <= successes <= n:
             raise ValueError("no such result: {} of {} on {}".format(successes, n, catalog_id))
         old = self._stats.get(catalog_id, (0.0, 0.0))

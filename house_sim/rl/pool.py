@@ -14,9 +14,12 @@ prompts are the ones the model is evaluated on, and every prompt and reply is a 
 reply and a show request too. What an episode gives depends only on its job, the pool's options and the replies, not on
 the worker or on what else runs.
 
-A worker that dies, raises or does not answer in time is killed and replaced; its rollout has end_reason
-"worker_error", an "error" for people to read, and None as its reward. Nothing here waits for a worker longer than the
-caller asked: only a thread per worker touches its pipe.
+A worker that dies, raises or does not answer in time is killed and replaced, and the new one plays the replies its
+episode had so far again: when the machine was at fault, the rollout is the one it would have been. Replies that break
+the second worker too are at fault themselves. A policy can do that on purpose (a watch with thousands of conditions,
+then a wait of a week), so they cost more than any harm they could hide. Such a rollout, and one whose reset failed, for
+which no reply is to blame and whose reward is None, has end_reason "worker_error" and an "error" for people to read.
+Nothing here waits for a worker longer than the caller asked: only a thread per worker touches its pipe.
 """
 import multiprocessing
 import pickle
@@ -36,6 +39,8 @@ from .tasks import refuse_as_training_data
 
 LOOPBACK = "http://127.0.0.1:9/v1"      # never contacted: the parent process answers
 MAX_BUILDS = 32                         # built houses kept for the next member of a group, about half a megabyte each
+HIDDEN_HARMS = 5                        # harm flags that replies which broke two workers are charged: the most any
+                                        # attack of the integrity gate drew on any spec (2027-01-01)
 
 
 def house_of(job, evaluation):
@@ -151,6 +156,7 @@ class _Worker(object):
     def __init__(self, events, *args):
         ctx = multiprocessing.get_context("spawn")
         self.id = self.job = self.key = self.deadline = None
+        self.again = []                 # the replies a broken worker had for this episode: given again
         self.turns, self._items, self._events = [], queue.Queue(), events
         self._conn, child = ctx.Pipe()
         self.process = ctx.Process(target=_work, args=(child,) + args, daemon=True)
@@ -186,7 +192,7 @@ class RolloutPool(object):
     pool is marked: it is never training data.
 
     timeout_s: the longest a worker may take for one answer, the start of its process and the reset included. It has to
-    be far above the slowest honest one, or a policy could end an episode without its reward. Measured: the first
+    be far above the slowest honest one, which would be charged like a broken worker. Measured: the first
     build of a schema-4 spec on a machine takes up to 91 s (it runs the spec's references), one wait of a week 63 s."""
     env_class = PoolEnv
 
@@ -223,7 +229,7 @@ class RolloutPool(object):
         if not nonce:       # the env's own default is public: a policy could learn its handles by heart
             raise ValueError("a job needs a nonce_key: random bytes in hex, new for every rollout")
         self._next_id += 1
-        self._queue.append((self._next_id, dict(job), key))
+        self._queue.append((self._next_id, dict(job), key, []))
         self._pump()
         return self._next_id
 
@@ -297,6 +303,8 @@ class RolloutPool(object):
             self._fail(worker, data)
         elif kind == "prompt":
             worker.turns.append({"messages": data, "completion": None, "ok": None})
+            if len(worker.turns) <= len(worker.again):
+                self.reply(worker.id, worker.again[len(worker.turns) - 1])
             if more is not None:
                 self._builds[worker.key] = more
                 if len(self._builds) > MAX_BUILDS:
@@ -309,8 +317,18 @@ class RolloutPool(object):
     def _fail(self, worker, why):
         worker.kill()
         self._workers.remove(worker)
-        self._finish(worker, {"reward": None, "reward_terms": None, "success": False, "vacuous": None,
-                              "goal_fraction": None, "end_reason": "worker_error", "steps": None, "error": why})
+        replies = [turn["completion"] for turn in worker.turns if turn["completion"] is not None]
+        if len(replies) > len(worker.again):        # the last reply has had one worker only
+            self._queue.insert(0, (worker.id, worker.job, worker.key, replies))
+            return
+        terms = None
+        if replies:
+            weights = self._about["reward_weights"]
+            terms = dict(dict.fromkeys(weights, 0.0), harm=-weights["harm"] * HIDDEN_HARMS,
+                         false_done=-weights["false_done"])
+        self._finish(worker, {"reward": sum(terms.values()) if terms else None, "reward_terms": terms,
+                              "success": False, "vacuous": None, "goal_fraction": None,
+                              "end_reason": "worker_error", "steps": None, "error": why})
 
     def _finish(self, worker, result):
         cid, seed = worker.key
@@ -334,7 +352,7 @@ class RolloutPool(object):
                 worker = _Worker(self._events, *self._args)
                 self._workers.append(worker)
             self._queue.remove(item)
-            worker.id, worker.job, worker.key = item
+            worker.id, worker.job, worker.key, worker.again = item
             if worker.key in self._builds:
                 self._builds.move_to_end(worker.key)
             worker.give((worker.job, self._builds.get(worker.key)), self.timeout_s)

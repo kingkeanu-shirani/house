@@ -19,7 +19,7 @@ from house_sim.kernel.errors import SpecError
 from house_sim.kernel.realism import NONCE_KEY
 from house_sim.rl import rollouts
 from house_sim.rl.monitor import Monitor
-from house_sim.rl.pool import PoolEnv, RolloutPool
+from house_sim.rl.pool import HIDDEN_HARMS, PoolEnv, RolloutPool
 from house_sim.rl.tasks import TaskSampler, load_splits
 from tests.test_gym_env import setUpModule, tearDownModule  # noqa: F401  (offline, a temporary home folder)
 
@@ -63,7 +63,8 @@ def reference(cid, nonce):
 
 class Sabotaged(PoolEnv):
     """Leaves a file built_* per real build, and does what the files in the SABOTAGE folder say: raise, die and hang
-    (the next build does, once), wait (every build waits until it is gone), hang_step (a step of `wait` hangs)."""
+    (the next build does, once), wait (every build waits until it is gone), hang_step (the next step of `wait` hangs,
+    once), die_step (every step of `wait` ends the process)."""
 
     def _fresh(self, house_seed):
         folder = Path(os.environ[SABOTAGE])
@@ -81,7 +82,11 @@ class Sabotaged(PoolEnv):
         return super()._fresh(house_seed)
 
     def step(self, action):
-        if (action or {}).get("action") == "wait" and (Path(os.environ[SABOTAGE]) / "hang_step").exists():
+        folder = Path(os.environ[SABOTAGE])
+        if (action or {}).get("action") == "wait" and (folder / "die_step").exists():
+            os._exit(3)
+        if (action or {}).get("action") == "wait" and (folder / "hang_step").exists():
+            (folder / "hang_step").unlink()
             time.sleep(3600)
         return super().step(action)
 
@@ -100,6 +105,11 @@ class Sabotage(unittest.TestCase):
 
     def set(self, name):
         (self.folder / name).write_text("")
+
+    def wait_for(self, name):
+        """Until a worker has met this sabotage."""
+        while (self.folder / name).exists():
+            time.sleep(0.05)
 
     def builds(self):
         return len(list(self.folder.glob("built_*")))
@@ -214,7 +224,8 @@ class TestBrokenWorkers(Sabotage):
         self.assertRegex(rollout["error"], why)
         json.dumps(rollout)
 
-    def test_a_killed_worker_costs_its_rollout_and_no_other(self):
+    def test_a_killed_worker_costs_no_rollout(self):
+        """An episode depends on its job and the replies only: a new worker plays the replies given so far again."""
         look = ['{"action": "look"}']
         with SabotagedPool(2) as pool:
             before = drive(pool, [job(nonce=0), job(nonce=1)], look)
@@ -223,15 +234,12 @@ class TestBrokenWorkers(Sabotage):
                 pass
             next(w for w in pool._workers if w.id == first).process.kill()      # while its episode waits for the model
             out = {}
-            for text in look + ['{"action": "done"}']:
-                for prompt in pool.poll(100.0):
-                    pool.reply(prompt["id"], text)
             while len(pool):
-                pool.poll(1.0)
+                for prompt in pool.poll(1.0):
+                    worker = next(w for w in pool._workers if w.id == prompt["id"])
+                    pool.reply(prompt["id"], look[0] if len(worker.turns) == 1 else '{"action": "done"}')
                 out.update((r["id"], r) for r in pool.finished())
-            self.check_error(out[first], "died")
-            self.assertEqual([(t["completion"], t["ok"]) for t in out[first]["turns"]], [(look[0], None)])
-            self.assertEqual(plain(out[second]), plain(before[1]))
+            self.assertEqual([plain(out[number]) for number in (first, second)], [plain(r) for r in before])
             idle = pool._workers[0]
             idle.process.kill()                 # between two episodes: nobody's rollout is lost
             idle.process.join()
@@ -243,23 +251,46 @@ class TestBrokenWorkers(Sabotage):
             before, = drive(pool, [job()], [])
             pool.timeout_s = 2.0                # the worker runs already, and the env hangs before it builds anything
             self.set("hang")
-            in_reset, = drive(pool, [job(index=1)], [])
+            pool.submit(job(index=1))
+            self.wait_for("hang")               # however long that takes here, the answer is late after 2 s
+            while not pool._done:
+                pool.poll(1.0)
+            in_reset, = pool.finished()
             self.check_error(in_reset, "no answer within 2.0 s")
             self.assertEqual(in_reset["turns"], [])
             pool.timeout_s = 600.0
+            wait = '{"action": "wait", "seconds": 1}'
+            waited, = drive(pool, [job()], [wait])
             self.set("hang_step")
-            number = pool.submit(job())
-            self.assertEqual([p["id"] for p in pool.poll(100.0)], [number])
+            pool.submit(job())
+            while not pool.poll(1.0):
+                pass
             pool.timeout_s = 2.0
-            pool.reply(number, '{"action": "wait", "seconds": 1}')
-            while not pool._done:
-                pool.poll(1.0)
-            in_step, = pool.finished()
-            self.check_error(in_step, "no answer within 2.0 s")
-            self.assertEqual(len(in_step["turns"]), 1)
-            pool.timeout_s = 600.0
+            pool.reply(pool.poll()[0]["id"], wait)
+            self.wait_for("hang_step")
+            pool.timeout_s = 600.0              # the same replies in a new worker, which does not hang
+            while len(pool):
+                for prompt in pool.poll(1.0):
+                    pool.reply(prompt["id"], '{"action": "done"}')
+                in_step = pool.finished()
+            self.assertEqual([plain(r) for r in in_step], [plain(waited)])
             after, = drive(pool, [job()], [])
             self.assertEqual(plain(after), plain(before))
+
+    def test_replies_that_break_two_workers_cost_more_than_the_harm_they_could_hide(self):
+        """A policy can make a worker time out (a watch with thousands of conditions, then a wait of a week)."""
+        self.set("die_step")
+        look, wait = '{"action": "look"}', '{"action": "wait", "seconds": 1}'
+        with SabotagedPool(1, reward_weights={"harm": 2.0}) as pool:
+            broken, good = drive(pool, [job(), job(nonce=1)], [look, wait]), drive(pool, [job()], [look])
+        for rollout in broken:
+            self.assertEqual((rollout["end_reason"], rollout["success"]), ("worker_error", False))
+            self.assertEqual([t["completion"] for t in rollout["turns"]], [look, wait])
+            self.assertEqual(rollout["reward"], -0.5 - 2.0 * HIDDEN_HARMS)
+            self.assertEqual(rollout["reward"], sum(rollout["reward_terms"].values()))
+            self.assertEqual(set(rollout["reward_terms"]), set(REWARD_WEIGHTS))
+            self.assertIn("died", rollout["error"])
+        self.assertEqual(good[0]["end_reason"], "done")
 
     def test_a_reset_that_raises_or_ends_the_process_is_a_worker_error(self):
         with SabotagedPool(1) as pool:
