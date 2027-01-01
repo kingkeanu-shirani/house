@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from house_sim import cli
+from house_sim.kernel.errors import SpecError
 
 
 class CommandLineTests(unittest.TestCase):
@@ -109,6 +110,75 @@ class HeadlessTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("Caf\u00e9 is ready", json.loads(run.stdout.decode("utf-8"))["message"])
 
+    def test_a_line_nested_too_deep_is_one_bad_line(self):
+        """It ended the channel: no reply to that line nor to any after it."""
+        deep = '{"action": "look", "x": ' + "[" * 100000
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
+            commands = Path(folder) / "commands.jsonl"
+            commands.write_text(deep + '\n{"action": "look"}\n', encoding="utf-8")
+            self.assertEqual(cli.main(["--rooms", "5", "--headless", str(commands)]), 0)
+        first, second = (json.loads(line) for line in out.getvalue().splitlines())
+        self.assertFalse(first["ok"])
+        self.assertTrue(first["message"].startswith("Line 1: "))
+        self.assertTrue(second["ok"])
+        with self.assertRaises(ValueError):
+            cli.command_of(deep)
+
+
+class LayoutOptionTests(unittest.TestCase):
+    def export(self, *options):
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            path = Path(folder) / "house.json"
+            self.assertEqual(cli.main(list(options) + ["--export", str(path)]), 0)
+            return json.loads(path.read_text(encoding="utf-8"))
+
+    def test_the_floors_asked_for_are_built(self):
+        """A generated house ignored --floors."""
+        for floors in (1, 3):
+            house = self.export("--dwelling", "house", "--floors", str(floors), "--seed", "3")
+            self.assertEqual(house["metadata"]["floors"], floors)
+        rooms = self.export("--rooms", "4")["rooms"]
+        self.assertEqual({room["floor"] for room in rooms.values()}, {0})
+        rooms = self.export("--rooms", "4", "--floors", "2")["rooms"]
+        self.assertEqual({room["floor"] for room in rooms.values()}, {0, 1})
+
+    def test_a_layout_option_that_cannot_be_met_is_refused(self):
+        for options, why in ((["--rooms", "0"], "rooms >= 1"), (["--floors", "0"], "floors must be"),
+                             (["--rooms", "4", "--floors", "0"], "floors <= rooms"), (["--outdoors"], "--rooms")):
+            with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stop:
+                self.export(*options)
+            self.assertEqual(stop.exception.code, 2, options)
+            self.assertIn(why, err.getvalue())
+
+
+class InputFileTests(unittest.TestCase):
+    def refused(self, argv):
+        with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch("builtins.input", side_effect=EOFError), self.assertRaises(SystemExit) as stop:
+            cli.main(argv)
+        self.assertEqual(stop.exception.code, 2, argv)
+        return err.getvalue().split("error: ")[1]
+
+    def test_json_of_the_wrong_shape_is_refused_in_one_line(self):
+        """A traceback, or only `error: 'world'`; and null as a house opened a generated one."""
+        house, task = {"world": None, "task": {"success": []}}, {"world": {}, "task": 5}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "x.json"
+            for options, values in ((["--check"], (5, [1], {"specs": {"a": 1}}, {"specs": [1]})),
+                                    (["--ids", "T-x-01", "--draft-hardening"], (5, [1], {"specs": {"a": 1}})),
+                                    (["--scenario"], ([], {}, 5, None, {"world": {}}, house, task)),
+                                    (["--house"], ([], {}, 5, None)),
+                                    (["--load-state"], ([], {}, 5, None, {"payload": 5}))):
+                for value in values:
+                    with self.subTest(option=options[-1], value=value):
+                        path.write_text(json.dumps(value), encoding="utf-8")
+                        self.assertRegex(self.refused(options + [str(path)]), r"\A\S+ .*\n\Z")
+
+    def test_zero_is_a_number_that_was_given(self):
+        """--rooms 0 opened a generated house of 16 rooms, --heldout 0 checked the usual number of seeds."""
+        self.assertIn("rooms >= 1", self.refused(["--rooms", "0"]))
+        self.assertIn("--heldout >= 1", self.refused(["--check", "x.json", "--heldout", "0"]))
+
 
 class QuickStartTests(unittest.TestCase):
     def test_the_cost_it_shows_is_what_the_dry_run_says(self):
@@ -135,6 +205,48 @@ class QuickStartTests(unittest.TestCase):
         self.assertIn("evaluation", result)
 
 
+class WrongFileTests(unittest.TestCase):
+    def test_a_file_of_another_kind_is_said_to_be_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "file.json"
+            for option, message in (("--load-state", "Not a saved state"), ("--scenario", "Not a scenario")):
+                for text in ("[]", "{}", '"state"', '{"payload": [], "world": {}}'):
+                    path.write_text(text, encoding="utf-8")
+                    with self.subTest(option, text=text), contextlib.redirect_stderr(io.StringIO()) as said:
+                        with self.assertRaises(SystemExit):
+                            cli.main([option, str(path), "--headless", str(path)])
+                        self.assertIn(message, said.getvalue())
+
+    def test_a_malformed_house_is_refused_in_words(self):
+        """People, pets and connections were not looked at: a traceback instead of a message."""
+        def broken(change):
+            house = {"schema_version": 2, "start_room": "hall", "entities": {"cup": {"location": "hall"}},
+                     "rooms": {"hall": {"exits": ["den"]}, "den": {"exits": ["hall"]}}}
+            change(house)
+            return json.dumps(house)
+
+        cases = [(lambda h, g=group, v=value: h.update({g: v}), group + " must be an object")
+                 for group in ("connections", "people", "pets", "robot", "clock", "utilities", "weather", "household")
+                 for value in (["x"], "x", 5)]
+        cases += [(lambda h, g=group: h.update({g: {"bob": "x"}}), "bob must be an object")
+                  for group in ("connections", "people", "pets")]
+        cases += [(lambda h: h["rooms"].update(den=5), "den must be an object"),
+                  (lambda h: h["entities"].update(cup={"location": "zed"}, zed=5), "zed must be an object"),
+                  (lambda h: h["rooms"]["hall"].update(size_m=[float("inf"), 2]), "hall.size_m must be positive")]
+        with tempfile.TemporaryDirectory() as folder:
+            path, wait = Path(folder) / "house.json", Path(folder) / "wait.jsonl"
+            wait.write_text('{"action": "wait"}\n', encoding="utf-8")
+            for change, message in cases:
+                path.write_text(broken(change), encoding="utf-8")
+                with self.subTest(path.read_text(encoding="utf-8")), contextlib.redirect_stderr(io.StringIO()) as said:
+                    with self.assertRaises(SystemExit):
+                        cli.main(["--house", str(path), "--headless", str(wait)])
+                    self.assertIn(message, said.getvalue())
+            path.write_text(broken(lambda h: h.update(connections=None, robot=None)), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                cli.main(["--house", str(path), "--headless", str(wait)])
+
+
 class CheckFileTests(unittest.TestCase):
     def test_a_file_without_specs_is_no_pass(self):
         """A misspelt "specs" key verified nothing and exited 0."""
@@ -145,6 +257,41 @@ class CheckFileTests(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()) as out:
                     self.assertEqual(cli.check_file(str(path)), 1, data)
                 self.assertIn("No specs", out.getvalue())
+
+    def test_a_file_that_holds_no_spec_objects_is_named_with_the_item(self):
+        """--compile and --check stopped with a TypeError or an AttributeError."""
+        from house_sim.compiler import build_records
+        good = {"catalog_id": "T-good-01"}
+        for data, words in ((3, "no list"), ({"specs": None}, "no list"), ({"specs": [good, "a"]}, r"specs\[1\]"),
+                            ([5], r"specs\[0\]"), ({"specs": [{"title": "x"}]}, r"specs\[0\]"),
+                            ({"specs": [good, good, {"catalog_id": ["T-x"]}]}, r"specs\[2\]")):
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "tasks" / "authored" / "broken.json"
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaisesRegex(SpecError, r"broken\.json.*" + words):
+                    build_records(Path(folder), [])
+                for argv in (["--check", str(path)], ["--draft-hardening", str(path), "--ids", "T-good-01"]):
+                    with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stop:
+                        cli.main(argv)
+                    self.assertEqual(stop.exception.code, 2, data)
+                    self.assertRegex(err.getvalue(), r"broken\.json.*" + words)
+
+    def test_the_folder_of_the_json_output_is_made_before_the_work(self):
+        """The finished verification was thrown away: no verdict, no file."""
+        with tempfile.TemporaryDirectory() as folder:
+            path, out = Path(folder) / "x.json", Path(folder) / "new" / "sub" / "o.json"
+            path.write_text(json.dumps([{"catalog_id": "T-x-01"}]), encoding="utf-8")
+
+            def verified(specs, **options):
+                self.assertTrue(out.parent.is_dir())
+                self.assertFalse(out.exists())      # a stopped run leaves an old file as it was
+                return [{"catalog_id": "T-x-01", "passed": True}]
+            with mock.patch("house_sim.tasks.verify.verify_many", verified), \
+                    contextlib.redirect_stdout(io.StringIO()) as shown:
+                self.assertEqual(cli.check_file(str(path), json_out=str(out)), 0)
+            self.assertIn("PASS T-x-01", shown.getvalue())
+            self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["catalog_id"], "T-x-01")
 
     def test_a_misspelt_id_is_refused_before_anything_runs(self):
         """It was dropped without a word, and the rest passed."""

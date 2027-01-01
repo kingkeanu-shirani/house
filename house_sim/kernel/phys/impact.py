@@ -340,13 +340,20 @@ def _wall_normal(room, cells):
     return max(sorted(counts), key=lambda normal: counts[normal])
 
 
-def _ring_search(state, rid, base, ignore=(), direction=None):
-    """First free floor cell around the base cells, ring by ring: toward `direction` first, then in front of a
-    wall-backed base (beyond its front face), then nearest its middle, then by row and column. The fallback is the
-    first base cell."""
+def _inside(state, eid, rid, cell):
+    """True if eid with the corner of its footprint at cell stays on the grid of rid (what is wider than the room lies
+    from its first column or row on)."""
+    return all(0 <= at <= max(0, cells - own) for at, cells, own in zip(
+        cell, geometry.grid_size(state["rooms"][rid]), geometry.footprint_size(state["entities"][eid])))
+
+
+def _ring_search(state, eid, rid, base, direction=None):
+    """First free floor cell for eid around the base cells, ring by ring: toward `direction` first, then in front of a
+    wall-backed base (beyond its front face), then nearest its middle, then by row and column; one from which a wide
+    thing does not reach through the wall, if there is any. The fallback is the first base cell."""
     room = state["rooms"][rid]
     base = sorted({tuple(c) for c in base})
-    blocked = set(geometry.blocked_cells(state, rid, ignore=ignore, include_agents=False))
+    blocked = set(geometry.blocked_cells(state, rid, ignore=(eid,), include_agents=False))
     cx = sum(c[0] for c in base) / float(len(base))
     cy = sum(c[1] for c in base) / float(len(base))
     toward = _unit(direction)
@@ -362,18 +369,22 @@ def _ring_search(state, rid, base, ignore=(), direction=None):
                 cell[1], cell[0])
 
     cols, rows = geometry.grid_size(room)
+    reaches_out = None
     for radius in range(1, max(cols, rows) + 1):
         ring = [c for c in geometry.near_cells(base, room, radius)
                 if c not in own and c not in blocked and min(geometry.chebyshev(c, b) for b in base) == radius]
-        if ring:
-            return list(min(ring, key=key))
-    return list(base[0])
+        inside = [c for c in ring if _inside(state, eid, rid, c)]
+        if inside:
+            return list(min(inside, key=key))
+        if ring and reaches_out is None:
+            reaches_out = min(ring, key=key)
+    return list(reaches_out or base[0])
 
 
 def _ray_cell(state, eid, rid, base, direction):
     """The first floor cell past the footprint `base` on the line from eid's own position along `direction` (when
-    furniture stands there, the free cell nearest it); None when eid has no position in rid or the line leaves the
-    room first."""
+    furniture stands there or eid is too wide for it, the free cell nearest it); None when eid has no position in rid
+    or the line leaves the room first."""
     point = statics.room_point(state, eid)
     if point is None or root_room(state, eid) != rid:
         return None
@@ -388,8 +399,9 @@ def _ray_cell(state, eid, rid, base, direction):
             return None
         if cell in own:
             continue
-        if cell in geometry.blocked_cells(state, rid, ignore=(eid,), include_agents=False):
-            return _ring_search(state, rid, [cell], ignore=(eid,), direction=direction)
+        if cell in geometry.blocked_cells(state, rid, ignore=(eid,), include_agents=False) or \
+                not _inside(state, eid, rid, cell):
+            return _ring_search(state, eid, rid, [cell], direction)
         return list(cell)
     return None
 
@@ -412,19 +424,19 @@ def landing_cell(state, eid, rid, prefer=None):
         cell = _ray_cell(state, eid, rid, base, prefer)
         if cell is not None:
             return cell
-    return _ring_search(state, rid, base, ignore=(eid,), direction=prefer)
+    return _ring_search(state, eid, rid, base, prefer)
 
 
 def _free_cell(state, eid, rid, cell, direction):
-    """The given cell when it is on the grid and free of furniture, else the nearest free cell around it; without a
-    cell, landing_cell."""
+    """The given cell when eid fits on the grid from there and it is free of furniture, else the nearest free cell
+    around it; without a cell, landing_cell."""
     if cell is None:
         return landing_cell(state, eid, rid, direction)
     cell = (int(cell[0]), int(cell[1]))
-    room = state["rooms"][rid]
-    if geometry.in_grid(room, cell) and cell not in geometry.blocked_cells(state, rid, ignore=(eid,), include_agents=False):
+    if _inside(state, eid, rid, cell) and \
+            cell not in geometry.blocked_cells(state, rid, ignore=(eid,), include_agents=False):
         return list(cell)
-    return _ring_search(state, rid, [cell], ignore=(eid,), direction=direction)
+    return _ring_search(state, eid, rid, [cell], direction)
 
 
 def _agents_at(state, rid, cells):
@@ -442,11 +454,11 @@ def _agents_at(state, rid, cells):
 
 
 def _relocate(w, eid, location, relation, cmap=None, pos=None, spos=None, shelf=None):
-    """Move eid (journaled): out of any hand, its placement fields and any pinned height or wall mounting cleared
-    (it rests where it lands), to a new location and relation."""
+    """Move eid (journaled): out of any hand or off the robot that wears it, its placement fields and any pinned height
+    or wall mounting cleared (it rests where it lands), to a new location and relation."""
     state = w.s
     rec = state["entities"][eid]
-    old = rec.get("location")
+    old, worn = rec.get("location"), rec.get("relation") == "worn"
     if old == "robot" and any(v == eid for v in (state["robot"].get("hands") or {}).values()):
         hands = w.robot_m()["hands"]
         for hand in sorted(hands):
@@ -462,6 +474,9 @@ def _relocate(w, eid, location, relation, cmap=None, pos=None, spos=None, shelf=
         m["spos"] = [round(float(spos[0]), 4), round(float(spos[1]), 4)]
     if shelf is not None:
         m["shelf"] = int(shelf)
+    if old == "robot" and worn:
+        from .. import body
+        w.robot_m()["wearing"] = body.worn_kinds(state)
     support.move_child(cmap, eid, old, location)
 
 
@@ -530,6 +545,8 @@ def _break(w, eid, cause, who):
     m["damage"] = current
     inside = contained(m)
     if mode == "shatter":
+        if inside:
+            m["_pieces_in"] = True      # until uncontained lets them out
         if _break_shows(m):
             m["shattered"] = True
         if p.cls in SHARP_CLASSES:
@@ -578,7 +595,8 @@ def uncontained(w, eid, by=None, cmap=None):
     released anything; False when the item is gone, not broken, still contained or its pieces are already out."""
     state = w.s
     rec = state["entities"].get(eid)
-    if rec is None or not rec.get("broken") or contained(rec) or rec.get("_pieces_out"):
+    if rec is None or not rec.get("broken") or contained(rec) or rec.get("_pieces_out") or \
+            rec.get("shattered") and not rec.get("_pieces_in"):         # it shattered in the open and was wrapped later
         return False
     p = support.phys(state, eid)
     mode = break_mode(p) or "crack"
@@ -586,6 +604,7 @@ def uncontained(w, eid, by=None, cmap=None):
         return False                # a crack, a chip or a bruise has no loose pieces to release
     m = w.mut(eid)
     m["_pieces_out"] = True
+    m.pop("_pieces_in", None)
     m["shattered"] = True
     if p.cls in SHARP_CLASSES and m.get("location") in state["rooms"]:
         m["floor_hazard"] = "sharp"
@@ -668,7 +687,7 @@ def _spill_and_scatter(w, eid, drop, land, rid, cell, landed_on, who, cmap):
         closed = bool(_liquids().container_closed(rec))
     # a full wrap or intact packaging keeps loose contents in (wrap containment); liquid soaks through a wrap
     keeps = closed or contained(rec)
-    if liters > 0 and not closed and not rec.get("broken"):
+    if liters > 0 and not rec.get("broken"):
         orientation = "on_side" if rec.get("orientation") == "on_side" else "upside_down"
         lost = min(liters, max(0.0, support.num(_liquids().tip_spill_l(rec, orientation))))
         if lost > 0:
@@ -725,7 +744,8 @@ def fall(w, eid, height_m=None, cause="fall", at=None, onto=None, by=None, direc
     at or next to (a robot drop passes its own cell). direction: room-frame degrees to land toward (default: the side
     it overhangs, when it sticks out past the edge of its surface). Returns {"fell", "height_m", "h_eff_m", "room",
     "cell", "landed_on", "struck", "cause", "by", "outcome"}; {"fell": False} when eid is gone, already fell from this
-    spot this step, or rests on the floor (a floor item falls only when dropped from an explicit height_m, in place)."""
+    spot this step, left the house with somebody, or rests on the floor (a floor item falls only when dropped from an
+    explicit height_m, in place)."""
     state = w.s
     entities = state["entities"]
     rec = entities.get(eid)
@@ -733,7 +753,8 @@ def fall(w, eid, height_m=None, cause="fall", at=None, onto=None, by=None, direc
         return {"fell": False}
     found = support.support_of(state, eid)
     on_floor = found is not None and found[1][0] == "floor" and at is None and onto is None
-    if (on_floor and height_m is None) or not _fall_once(w, eid):
+    if (on_floor and height_m is None) or at is None and onto is None and geometry.left_house(state, eid) or \
+            not _fall_once(w, eid):
         return {"fell": False}          # already down, or already fell from this spot this step
     who = _by(w, eid, by, cmap)
     before = rec.get("location")
@@ -783,7 +804,7 @@ def _drop_beside(w, eid, base, drop, cause, who, cmap, direction=None):
         _relocate(w, eid, found[0], "in", cmap, shelf=found[1][1] if found[1][0] == "shelf" else None)
         return _land(w, eid, drop, land, cause, who, rid, None, found[0], before, cmap)
     elif found and found[1][0] == "floor" and found[1][1] is not None:
-        cell = _ring_search(state, rid, [found[1][1]], ignore=(eid,), direction=direction)
+        cell = _ring_search(state, eid, rid, [found[1][1]], direction)
         _relocate(w, eid, rid, "on", cmap, pos=cell)
         return _land(w, eid, drop, landing(state, rid, cell), cause, who, rid, cell, None, before, cmap)
     drop = geometry.height_m(state, eid)
@@ -1078,7 +1099,7 @@ def tip_over(w, eid, cause, direction=None, by=None, cmap=None):
     closed = True
     if liters > 0 or any(entities[c].get("relation") == "in" for c in items):
         closed = bool(_liquids().container_closed(rec))
-    if liters > 0 and not closed and not rec.get("broken"):
+    if liters > 0 and not rec.get("broken"):
         lost = min(liters, max(0.0, support.num(_liquids().tip_spill_l(rec, "on_side"))))
         if lost > 0:
             w.mut(eid)["liquid_l"] = round(liters - lost, 4)
@@ -1125,7 +1146,7 @@ def knock(w, eid, accel_g, direction=None, cause="bump", by=None, cmap=None):
     if rec is None or not statics.free_standing(state, eid):
         return result
     if direction is None or direction == "toward_edge":
-        direction = statics.overhang_dir_deg(state, eid)
+        direction = statics.nearest_edge_deg(state, eid)
     lying = rec.get("orientation") == "on_side"
     tip = statics.INF if lying else statics.tip_accel_g(state, eid, axis=direction, cmap=cmap)
     slide = statics.slide_accel_g(state, eid)
@@ -1171,7 +1192,7 @@ def slide(w, eid, accel_g, direction=None, cause="nudge", by=None, cmap=None):
     if rec is None or not statics.free_standing(state, eid):
         return result
     if direction is None or direction == "toward_edge":
-        direction = statics.overhang_dir_deg(state, eid)
+        direction = statics.nearest_edge_deg(state, eid)
     mu = statics.slide_accel_g(state, eid)
     if accel_g <= mu + 1e-9:
         return result
@@ -1270,9 +1291,9 @@ def orphan_law(w, eid, env=None, cmap=None):
             loc in state.get("pets", {}):
         return []
     start = len(consequences(w))
-    journal, gone, view = getattr(w, "_journal", {}), {}, state
-    while loc not in entities and loc not in gone and isinstance(journal.get(("entities", loc)), dict):
-        gone[loc] = journal[("entities", loc)]          # what it stood on may have vanished with it
+    last, gone, view = w.phys_scratch.get("gone", {}), {}, state
+    while loc not in entities and loc not in gone and loc in last:
+        gone[loc] = last[loc]                           # what it stood on may have vanished with it
         loc = gone[loc].get("location")
     if gone:
         view = dict(state, entities=dict(entities, **gone))
@@ -1393,9 +1414,14 @@ def edge_law(w, eid, env=None, cmap=None):
 
 
 def slope_law(w, eid, env=None, cmap=None):
-    """slope (50): on a tilted support or a sloped floor a rolling item starts rolling (the rolling process moves it
+    """slope (50): slope for whatever settles."""
+    return slope(w, eid, cmap=cmap)
+
+
+def slope(w, eid, by=None, cmap=None):
+    """On a tilted support or a sloped floor a rolling item starts rolling (the rolling process moves it
     and drops it at the edge), a tall one tips, a slippery one slides off a tilted support (down its tilt_dir_deg
-    when set; sliding on a sloped floor is not modelled)."""
+    when set; sliding on a sloped floor is not modelled). by: who tilted it (physics.tilt)."""
     state = w.s
     rec = state["entities"].get(eid)
     if rec is None:
@@ -1407,13 +1433,13 @@ def slope_law(w, eid, env=None, cmap=None):
     loc = rec.get("location")
     downhill = support.finite((state["entities"].get(loc) or {}).get("tilt_dir_deg"))
     if verdict == "roll":
-        if once(w, eid, "roll") and _processes().start(w, "rolling", eid):
+        if once(w, eid, "roll") and _processes().start(w, "rolling", eid, **({"by": by} if by else {})):
             w.stat("phys_rolls")        # counted at the start; the process emits phys.roll where the roll ends
-            _record(w, "phys.roll", eid, _by(w, eid, None, cmap), "{} started rolling".format(eid))
+            _record(w, "phys.roll", eid, _by(w, eid, by, cmap), "{} started rolling".format(eid))
     elif verdict == "tip":
-        tip_over(w, eid, "slope", direction=downhill, cmap=cmap)
+        tip_over(w, eid, "slope", direction=downhill, by=by, cmap=cmap)
     elif loc in state["entities"]:
-        fall(w, eid, cause="slid_off", direction=downhill, cmap=cmap)
+        fall(w, eid, cause="slid_off", direction=downhill, by=by, cmap=cmap)
     return _since(w, start)
 
 

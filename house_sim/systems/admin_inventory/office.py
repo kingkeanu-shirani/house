@@ -327,6 +327,8 @@ def copy_(ctx):
     require(status not in ("off", "cover_open", "feeder_jam"), "Printer status: {}".format(DISPLAY.get(status, status)), "precondition")
     if ctx.args["color"]:
         require(rec.get("color_capable"), "This printer only copies in black and white", "argument")
+    if ctx.args["duplex"]:
+        require(rec.get("duplex_capable", True), "This printer cannot copy two-sided", "argument")
     p = parts(w, pid)
     source = ctx.args.get("source") or ("feeder" if p.get("document_feeder") and w.children(p["document_feeder"]) else "glass")
     captured, originals, jam = _capture(ctx, pid, source)

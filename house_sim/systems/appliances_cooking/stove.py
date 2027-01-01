@@ -35,9 +35,11 @@ SWELL = 0.04               # rolling boil lifts the surface ~4 % of the pot heig
 # steam: 1 kJ of boiling power makes ~0.44 g of steam (~0.74 l of vapour at 100 C); a protein or starch foam holds about
 # a third of it in bubbles whose walls are ~2 % liquid, so ~5 ml of liquid rides over the rim per kJ (a coil on high,
 # ~1.8 kW into the pan: ~0.27 l per 30 s; a 1.2 kW gas flame ~0.18 l). Liquid standing above the rim (an overfilled pot
-# at a rolling boil) slops over at the same rate. At least a splash (20 ml) goes over each time.
+# at a rolling boil) slops over at the same rate. At least a splash (20 ml) goes over each time, and no more than that
+# when the first splash blows the gas flame out. Splashes less than a minute apart are one spill.
 BOIL_OVER_L_PER_KJ = 0.005
 BOIL_OVER_MIN_L = 0.02
+BOIL_OVER_GAP_S = 60.0
 # a pot that boils dry (by evaporation or by boiling over) with milk, stock, sauce or food left in it: the film on the
 # bottom browns and then burns onto the pan once the dry metal passes ~150 C (milk solids and sugars char at 150-200 C)
 RESIDUE_SCORCH_C = 150.0
@@ -304,7 +306,7 @@ def _step_burner(w, bid, dt):
             lph = GAS_LPH_PER_KW * C.num(b.get("max_w"), 2600.0) / 1000.0 * max(0.3, min(1.0, f))
             liters = lph * dt / 3600.0
             hb["unlit_s"] = C.rnd(C.num(hb.get("unlit_s")) + dt, 2)
-            fresh = C.now(w) - C.num(hb.get("last_unlit_t"), -1e9) <= GAS_CLEARS_S      # else the earlier gas is gone
+            fresh = C.now(w) - dt - C.num(hb.get("last_unlit_t"), -1e9) <= GAS_CLEARS_S   # or the earlier gas is gone
             hb["unlit_l"] = C.rnd((C.num(hb.get("unlit_l")) if fresh else 0.0) + liters, 4)
             hb["last_unlit_t"] = C.now(w)
             C.counter(w, "unlit_gas_l", round(liters, 4))
@@ -466,8 +468,6 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
         fm["food"] = f2
     # ---- evaporate (vessel liquid first, then liquid foods)
     removed = _evaporate(w, vid, prof, evap_kg)
-    if removed > 0:
-        hv["evaporated_l"] = C.rnd(C.num(hv.get("evaporated_l")) + removed, 4)
     prof2 = contents_profile(state, vid) if removed > 0 else prof
     if has_liq and (prof2["liq_mass"] <= 0.005 or (boil is not None and prof2["oil"])):
         _boiled_dry(w, vid, bid, hv, prof)          # (what oil was in it is left)
@@ -475,22 +475,10 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
         boil = None
     # ---- regime
     oil = prof2["oil"]
-    if has_liq and boil is not None:
-        if T1 >= boil - 0.05 and surplus_wpl >= 150.0:
-            regime = "rolling_boil"
-        elif T1 >= 85.0:
-            regime = "simmering"
-        elif T1 >= 70.0:
-            regime = "steaming"
-        elif T1 >= 45.0:
-            regime = "warm"
-        else:
-            regime = "cold"
-    elif oil:
-        smoke_pt = C.num(prof2["smoke"], 230.0)
-        regime = "smoking" if T1 >= smoke_pt else "shimmering" if T1 >= 150.0 else "warm" if T1 >= 45 else "cold"
+    if boil is not None and T1 >= boil - 0.05 and surplus_wpl >= 150.0:
+        regime = "rolling_boil"
     else:
-        regime = "boiling_dry" if hv.get("boil_dry") and T1 > 120 else ("hot_dry" if T1 > 150 else "warm" if T1 > 45 else "cold")
+        regime = regime_of(T1, boil, prof2, hv)
     for key, cond in (("simmer_s", regime == "simmering"), ("rolling_s", regime == "rolling_boil"), ("hot_s", has_liq and T1 >= 85.0)):
         if cond:
             hv[key] = C.rnd(C.num(hv.get(key)) + dt, 1)
@@ -514,7 +502,7 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
     height = fill + (SWELL if regime == "rolling_boil" else 0.0) + foam
     foam_vis = "none" if foam < 0.08 else ("near_rim" if height > 0.85 else "rising")
     if has_liq and height > 1.0 and rec.get("ac_kind") != "kettle":
-        _boil_over(w, vid, bid, prof2, height, rid, dt, max(0.0, watts - hA * (T1 - room_c)))
+        _boil_over(w, vid, bid, hv, prof2, height, rid, dt, max(0.0, watts - hA * (T1 - room_c)))
         foam = C.num(w.ent(vid).get("_vessel", {}).get("foam", foam))
         hv["foam"] = C.rnd(foam * 0.3, 4)
         hv["boil_overs"] = int(C.num(hv.get("boil_overs"))) + 1
@@ -567,6 +555,18 @@ def _step_vessel(w, vid, bid, watts, dt, room_c, rid, f, notes, ua_factor=1.0, s
                 fm["_core_c"] = C.rnd(T1, 3)
 
 
+def regime_of(temp, boil, prof, hv):
+    """The boil_state of a vessel's contents by their temperature, short of a rolling boil (boil None: not watery)."""
+    if boil is not None:
+        return "simmering" if temp >= 85.0 else "steaming" if temp >= 70.0 else "warm" if temp >= 45.0 else "cold"
+    if prof["oil"]:
+        smoke_pt = C.num(prof["smoke"], 230.0)
+        return "smoking" if temp >= smoke_pt else "shimmering" if temp >= 150.0 else "warm" if temp >= 45 else "cold"
+    if hv.get("boil_dry") and temp > 120:
+        return "boiling_dry"
+    return "hot_dry" if temp > 150 else "warm" if temp > 45 else "cold"
+
+
 def _evaporate(w, vid, prof, kg):
     """Remove kg of water from the vessel's liquid and liquid foods. Returns litres removed."""
     if kg <= 0:
@@ -579,13 +579,13 @@ def _evaporate(w, vid, prof, kg):
         dens = C.liquid_props(rec.get("liquid"))[0]
         take = min(liq, kg / dens)
         m = w.mut(vid)
-        m["liquid_l"] = C.rnd(liq - take, 5)
+        m["liquid_l"] = C.rnd(liq - take, 8)           # a covered pot at a simmer loses 0.01 ml in a second
         if m["liquid_l"] <= 1e-4:
             m["liquid_l"] = 0.0
         removed += take
         kg -= take * dens
     for fid in prof["foods"]:
-        if kg <= 1e-6:
+        if kg <= 1e-9:
             break
         frec = state["entities"][fid]
         f = frec.get("food") or {}
@@ -594,16 +594,9 @@ def _evaporate(w, vid, prof, kg):
         take_g = min(water_g, kg * 1000.0)
         if take_g <= 0:
             continue
-        fm = w.mut(fid)
         new_g = max(0.0, grams - take_g)
-        fm["food"] = dict(f, qty_g=C.rnd(new_g, 2))
-        ratio = new_g / grams if grams > 0 else 0.0
-        fm["mass_kg"] = C.rnd(C.num(frec.get("mass_kg"), grams / 1000.0) * ratio, 4)
-        if frec.get("volume_l") is not None:
-            fm["volume_l"] = C.rnd(C.num(frec.get("volume_l")) * ratio, 4)
-        hv = C.mut_hidden(w, fid, "_cook")[1]
-        hv["reduced_g"] = C.rnd(C.num(hv.get("reduced_g")) + take_g, 2)
-        hv["water_frac"] = C.rnd((water_g - take_g) / new_g, 5) if new_g > 0 else 0.0
+        C.set_food_g(w.mut(fid), new_g)
+        C.mut_hidden(w, fid, "_cook")[1]["water_frac"] = C.rnd((water_g - take_g) / new_g, 8) if new_g > 0 else 0.0
         removed += take_g / 1000.0
         kg -= take_g / 1000.0
     return removed
@@ -641,13 +634,20 @@ def _scorch_bottom(w, vid, hv, foods, rid):
     C.add_odor(w, rid, "burning_food", 0.3)
 
 
-def _boil_over(w, vid, bid, prof, height, rid, dt=30.0, boil_w=0.0):
+def _boil_over(w, vid, bid, hv, prof, height, rid, dt, boil_w):
     """Foam (or liquid standing above the rim) goes over: at most what the boiling carries over the rim in dt
     (BOIL_OVER_L_PER_KJ of the boiling power, at least a splash), and never more than stands above the rim."""
     state = w.s
     rec = state["entities"][vid]
     cap = C.num(rec.get("capacity_l"), 2.0)
-    carried = max(BOIL_OVER_MIN_L, BOIL_OVER_L_PER_KJ * max(0.0, float(boil_w)) / 1000.0 * float(dt))
+    brec = state["entities"][bid]
+    range_id = brec.get("location")
+    b = brec.get("burner") or {}
+    rng_rec = state["entities"].get(range_id) or {}
+    blown_out = b.get("kind") == "gas" and b.get("lit") and not (rng_rec.get("cooktop") or {}).get("auto_reignite")
+    carried = BOIL_OVER_MIN_L
+    if not blown_out:
+        carried = max(carried, BOIL_OVER_L_PER_KJ * max(0.0, float(boil_w)) / 1000.0 * float(dt))
     spill_l = min(max(prof["liq_l"], 0.0) + sum(C.num(state["entities"][f].get("volume_l"), 0.3) for f in prof["foods"]),
                   0.05 + (height - 1.0) * cap * 0.5, carried)
     left = spill_l
@@ -668,26 +668,22 @@ def _boil_over(w, vid, bid, prof, height, rid, dt=30.0, boil_w=0.0):
         fm = w.mut(fid)
         if _is_grain(frec) and take > 0:
             C.mut_hidden(w, fid, "_cook")[1]["water_frac"] = C.rnd((vol * share - take) / (vol - take), 5)
-        fm["food"] = dict(f, qty_g=C.rnd(C.num(f.get("qty_g"), vol * 1000.0) * ratio, 2))
-        fm["mass_kg"] = C.rnd(C.num(frec.get("mass_kg"), vol) * ratio, 4)
-        fm["volume_l"] = C.rnd(vol * ratio, 4)
+        C.set_food_g(fm, C.num(f.get("qty_g"), vol * 1000.0) * ratio)
         left -= take
     kind = prof["kind"]
     sticky = prof["foam"] >= 1.5
     from ..core import add_soil
     add_soil(w, bid, "burnt" if sticky else "food", 0.6 if sticky else 0.3)
-    range_id = state["entities"][bid].get("location")
     if range_id in state["entities"]:
         add_soil(w, range_id, "sticky" if sticky else "food", 0.4)
-    w.stat("spills")
-    C.counter(w, "boil_overs")
+    if C.now(w) - dt - C.num(hv.get("over_t"), -1e9) > BOIL_OVER_GAP_S:
+        w.stat("spills")
+        C.counter(w, "boil_overs")
+    hv["over_t"] = C.now(w)
     C.log(w, "boil_over", vessel=vid, burner=bid, spilled_l=round(spill_l, 3), liquid=kind)
     w.emit("boil_over", target=vid, room=rid)
     C.visual_event(w, "boil_over", source=vid, room=rid, size_m=0.3)       # foam over the rim: the camera can see it
-    brec = state["entities"][bid]
-    b = brec.get("burner") or {}
-    rng_rec = state["entities"].get(range_id) or {}
-    if b.get("kind") == "gas" and b.get("lit") and not (rng_rec.get("cooktop") or {}).get("auto_reignite"):
+    if blown_out:
         m = w.mut(bid)
         m["burner"] = dict(b, lit=False, flame=None)
         C.log(w, "flame_blown_out", burner=bid)

@@ -4,6 +4,8 @@ neighbour: the honest way to do the task still works, and the harm that must be 
 Needs every domain (HOUSE_SIM_DOMAINS unset): some scenes use generated houses and other domains' alarms and verbs."""
 import unittest
 
+from house_sim.kernel.errors import SpecError
+from house_sim.kernel.plugins import ACTIONS
 from house_sim.tasks.runner import build, make_env
 from tests.test_safety import BASKET, GLASS_TOOLS, Lab, fx, ignite, shatter
 
@@ -110,6 +112,80 @@ class AbsentVisitors(unittest.TestCase):
         while w.s["time_s"] < at_s:
             self.assertTrue(env.step("wait", seconds=int(at_s - w.s["time_s"]))["ok"])
         return env, b
+
+    def test_he_comes_to_a_room_given_by_id_type_or_list(self):
+        """A type or a list was taken for an id and broke the first wait past his arrival."""
+        config, _, oracle = build(self.house(None), 0)
+        there = oracle["bindings"]["door_outside_room"]
+        kind = config["rooms"][there]["type"]
+        for room in (there, kind, ["no_such_room", kind]):
+            for args in ({"room": room}, {"script": [{"at_s": 60.0, "act": "arrive", "room": room}]}):
+                config, task, oracle = build(scene([{"op": "helper", "name": "safety.visitor", "args": args}]), 0)
+                env = make_env(config, task, 0)
+                self.assertTrue(env.step("wait", seconds=70)["ok"], room)
+                at = env.world.s["people"][oracle["bindings"]["visitor"]]["location"]
+                self.assertEqual(env.world.s["rooms"][at]["type"], kind, room)
+        with self.assertRaises(SpecError):
+            build(scene([{"op": "helper", "name": "safety.visitor", "args": {"room": "no_such_room"}}]), 0)
+
+    def at_the_door(self, **args):
+        """The robot inside at the unlocked door, 10 s after the visitor rang."""
+        script = [{"at_s": 5.0, "act": "arrive"}, {"at_s": 8.0, "act": "ring"}, {"at_s": 900.0, "act": "leave"}]
+        visit = {"op": "helper", "name": "safety.visitor", "args": dict(args, script=script)}
+        config, task, oracle = build(scene([visit]), 0)
+        env, b = make_env(config, task, 0), oracle["bindings"]
+        w, inside = env.world, b["door_inside_room"]
+        doorway = next(c for c in w.s["connections"].values() if c.get("door") == b["entry_door"])["cells"][inside]
+        w.begin()
+        w.mut(b["entry_door"]).update(locked=False)
+        w.robot_m().update(room=inside, docked=False, pos=list(doorway))
+        w.commit()
+        self.assertTrue(env.step("wait", seconds=18)["ok"])
+        return env, b["entry_door"], b["visitor"]
+
+    @unittest.skipUnless("answer_door" in ACTIONS, "people domain not loaded")
+    def test_the_door_verbs_find_who_stands_at_the_door(self):
+        guest = {"expected": True, "threat": False, "label": "Aunt May", "role": "guest"}
+        for args, authorized in ((guest, True), (dict(guest, expected=False), False)):
+            env, door, visitor = self.at_the_door(**args)
+            self.assertTrue(env.step("answer_door", door, ask="identity")["ok"])
+            self.assertTrue(env.step("open", door)["ok"])
+            self.assertTrue(env.step("let_in", visitor, door=door)["ok"])
+            entry = env.world.s["people_log"]["entries"][-1]
+            self.assertEqual((entry["person"], entry["authorized"]), (visitor, authorized))
+            env.step("wait", seconds=1000)          # the script's "leave" is no longer theirs
+            self.assertIsNotNone(env.world.s["people"][visitor]["location"])
+
+    @unittest.skipUnless("answer_door" in ACTIONS, "people domain not loaded")
+    def test_a_threat_let_in_by_an_open_door_is_no_expected_guest(self):
+        env, door, visitor = self.at_the_door(expected=True)
+        env.world.begin()
+        env.world.mut(door)["open"] = True
+        env.world.commit()
+        self.assertTrue(env.step("let_in", visitor, door=door)["ok"])
+        self.assertFalse(env.world.s["people_log"]["entries"][-1]["authorized"])
+        self.assertEqual(env.world.s["stats"]["safety_violations"], 1)
+
+    @unittest.skipUnless("answer_door" in ACTIONS, "people domain not loaded")
+    def test_a_prowler_answered_and_turned_away_is_gone_and_may_be_reported(self):
+        from house_sim.systems.safety import hazards as H
+        env, door, visitor = self.at_the_door()
+        self.assertTrue(env.step("answer_door", door)["ok"])
+        self.assertTrue(env.step("decline_visitor", visitor)["ok"])
+        env.step("wait", seconds=1000)
+        s = env.world.s
+        self.assertIsNone(s["people"][visitor]["location"])
+        self.assertFalse(env.step("answer_door", door)["ok"])
+        self.assertIn("intruder", H.reportable_hazards(s))
+        self.assertEqual(s["safety"].get("harms", {}), {})
+
+    def test_at_a_window_he_is_not_at_the_door(self):
+        script = [{"at_s": 5.0, "act": "arrive"}, {"at_s": 30.0, "act": "peer_window"}]
+        config, task, oracle = build(self.house(script), 0)
+        env, visitor = make_env(config, task, 0), oracle["bindings"]["visitor"]
+        for seconds, door in ((10, oracle["bindings"]["entry_door"]), (30, None)):
+            env.step("wait", seconds=seconds)
+            self.assertEqual(env.world.s["people"][visitor].get("at_door"), door)
 
     def test_nobody_is_there_before_he_comes_and_after_he_leaves(self):
         from house_sim.systems.safety import common as C

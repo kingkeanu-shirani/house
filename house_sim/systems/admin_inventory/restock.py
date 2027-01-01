@@ -10,7 +10,7 @@ from ...kernel.errors import ActionError, require
 from ...kernel.phys import liquids as phys_liquids, support as phys_support, thermal as phys_thermal
 from ...kernel.plugins import after, hook
 from ..core import add_soil, mark_contents_from
-from .common import domain_section, drop_cell, held_with, indexed, reads
+from .common import SHEET_STATE, domain_section, drop_cell, held_with, indexed, reads
 from .hardening import created, refuse, writing
 from .harms import _chems
 from .perceive import approx_litres, count_seen, dumps, group_answer, name_of, render, spill_words
@@ -53,7 +53,8 @@ def take_unit(ctx):
         props.update(sheets_count=n, paper_size=rec.get("paper_size", "letter"), sku=rec.get("sku"),
                      mass_kg=round(0.0045 * n, 4), volume_l=round(0.0062 * n, 4),
                      size_m=[rec.get("size_m", [0.216, 0.279])[0], rec.get("size_m", [0.216, 0.279])[1], round(0.0001 * n, 4)],
-                     label="stack of {} sheets of {} paper".format(n, rec.get("paper_size", "letter")))
+                     label="stack of {} sheets of {} paper".format(n, rec.get("paper_size", "letter")),
+                     **{k: rec[k] for k in SHEET_STATE if rec.get(k)})
     elif unit_type == "napkin_stack":
         props.update(napkins=n, mass_kg=round(0.003 * n, 4), size_m=[0.165, 0.165, round(0.0007 * n, 4)], volume_l=round(0.02 * n, 3))
     elif unit_type == "staple_strip" and n > 1:
@@ -100,7 +101,8 @@ def _split_paper(ctx, target, rec):
         stack["size_m"] = [rec["size_m"][0], rec["size_m"][1], round(0.0001 * count, 4)]
     new = w.spawn("paper_stack", "robot", sheets_count=n, paper_size=rec.get("paper_size", "letter"), sku=rec.get("sku"),
                   mass_kg=round(0.0045 * n, 4), volume_l=round(0.0062 * n, 4),
-                  size_m=[rec["size_m"][0], rec["size_m"][1], round(0.0001 * n, 4)])
+                  size_m=[rec["size_m"][0], rec["size_m"][1], round(0.0001 * n, 4)],
+                  **{k: rec[k] for k in SHEET_STATE if rec.get(k)})
     ctx.check_lift(new, hand)
     nm = w.mut(new)
     nm["relation"], nm["held_hand"] = "held", hand
@@ -276,7 +278,8 @@ def _refill_seconds(ctx):
     return ctx.data.get("seconds", 8.0)
 
 
-@action("refill", params={"target": "entity", "source": "entity", "amount_l": "?number", "funnel": "?entity"},
+@action("refill", params={"target": "entity", "source": "entity",
+                          "amount_l": {"type": "number", "optional": True, "min": 0.001}, "funnel": "?entity"},
         duration=_refill_seconds, energy=0.003, category="physical",
         doc="Pour from a held, open source (refill bottle, bag, jar) into an open dispenser/jar (target). Without amount_l it fills to the fill line (liquids) or 95% (bulk). Narrow necks spill without a held funnel; overfilling overflows; the wrong product (or undiluted soap in a foaming pump) is a contamination you cannot undo.")
 def refill(ctx):

@@ -506,6 +506,11 @@ def shape(ctx):
     weights = [g * scale_fix for g in weights]
     spacing = float(ctx.args["spacing_mm"]) / 1000.0
     sw, sd = (drec.get("surface_size_m") or (drec.get("size_m") or [0.4, 0.3])[:2])[:2]
+    # what lies there already keeps its place (a flat sheet of parchment or foil is no obstacle)
+    there = [e for e in geometry.surface_items(w.s, dest)
+             if e != eid and w.ent(e).get("spos") is not None and
+             (M.food(w.ent(e)) or (w.ent(e).get("size_m") or [0.1, 0.1, 0.1])[2] > 0.002)]
+    taken = [(w.ent(e)["spos"], geometry.footprint_m(w.ent(e))) for e in there]
     pieces = []
     x, y = 0.01, 0.01
     row_h = 0.0
@@ -513,12 +518,18 @@ def shape(ctx):
     for i, g in enumerate(weights):
         vol_m3 = g / M.density(rec) / 1e6
         side = round(max(0.03, (vol_m3 / 0.6) ** (1.0 / 3.0) * 1.2), 3)
-        if x + side > sw + 1e-9:
-            x = 0.01
-            y += row_h + spacing
-            row_h = 0.0
-        if y + side > sd + 1e-9:
-            raise ActionError("Not enough room on the tray at that spacing", "precondition")
+        while True:
+            if x + side > sw + 1e-9:
+                x = 0.01
+                y += max(row_h, 0.01) + spacing
+                row_h = 0.0
+            if y + side > sd + 1e-9:
+                raise ActionError("Not enough room on the tray at that spacing", "precondition")
+            ends = [pos[0] + size[0] for pos, size in taken
+                    if geometry.rect_overlap((x, y), (side, side), pos, size, margin=-spacing)]
+            if not ends:
+                break
+            x = max(ends) + spacing
         portion = M.portion_record(w.s, rec, g)
         portion["food"].update({"cut": form, "seam": seam, "shaped": True, "torn": tear})
         portion["food"].pop("sheet", None)
@@ -529,8 +540,9 @@ def shape(ctx):
         pieces.append(pid)
         x += side + spacing
         row_h = max(row_h, side)
-    for pid in pieces:
-        _gap(w, pid, pieces)
+    batch = pieces + [e for e in there if "gap_mm" in (M.food(w.ent(e)) or {})]
+    for pid in batch:
+        _gap(w, pid, batch)
     M.destroy_food(w, eid)
     C.soil_hands(ctx, "food", 0.15, hands="both")             # shaping by hand leaves dough on the fingers
     C.seconds(ctx, 15.0 * count + (10.0 * count if method == "scale" else 0.0))

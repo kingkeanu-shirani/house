@@ -256,17 +256,19 @@ def labelled(items, names=(), prefix="success_"):
     return out
 
 
-def _paths(rule, out):
+def paths_read(rule, out):
     """Every path and field string a predicate reads (for the derived overlay and the existence guard)."""
     if isinstance(rule, dict):
         for key, value in rule.items():
             if key in ("path", "ref", "field") and isinstance(value, str):
                 out.add(value)
             else:
-                _paths(value, out)
+                if key == "where" and isinstance(value, dict) or key == "of" and isinstance(value, list):
+                    out.update(value)       # the fields a selector compares, the paths an aggregate adds up
+                paths_read(value, out)
     elif isinstance(rule, list):
         for child in rule:
-            _paths(child, out)
+            paths_read(child, out)
     return out
 
 
@@ -277,7 +279,7 @@ def _derived_names(task):
         return cached[2]
     reads = set()
     for key in ("success", "failure", "phases", "milestones", "never", "always", "responses", "timing", "rubric"):
-        _paths(task.get(key), reads)
+        paths_read(task.get(key), reads)
     segments = set()
     explicit = {}
     for path in reads:
@@ -743,7 +745,8 @@ def evaluate(task, state, baseline, milestones, steps, world=None, temporal=None
             phase_records = phases.evaluate(view, state, baseline, temporal)
             successes = [record["success"] for record in phase_records if record.get("scored", True)]
             failures.extend("phase_failed:" + record["id"] for record in phase_records
-                            if record.get("ended") and record.get("scored", True) and not record["success"])
+                            if record.get("scored", True) and not record["success"] and
+                            (record.get("ended") or record.get("end_reason") is None and record["failures"]))
             failures.extend("phase_not_started:" + record["id"] for record in phase_records
                             if record.get("end_reason") == "not_started" and record.get("scored", True))
         elif hard:
@@ -783,7 +786,7 @@ def evaluate(task, state, baseline, milestones, steps, world=None, temporal=None
             got = sum(float(item.get("weight", 1)) for item in rubric["items"]
                       if check(view, state_backed(task, item["pred"])))       # 8.3: partial credit too
             rubric_score = round(got / total, 4)
-            successes.append(rubric_score >= float(rubric.get("threshold", 1.0)) - 1e-9)
+            successes.append(got / total >= float(rubric.get("threshold", 1.0)) - 1e-9)
             if unmet is not None and not successes[-1]:
                 unmet.append("rubric")
         questions = task.get("questions")

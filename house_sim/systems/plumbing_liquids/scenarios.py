@@ -62,12 +62,15 @@ def _floor_spot(ctx, rid, type_name, **props):
 
 
 def _reachable_cell(ctx, rid, eid):
-    """A free floor cell next to an entity that the robot can walk to from a doorway (where a leak's drips land)."""
+    """A free floor cell next to an entity that the robot can walk to from a doorway (where a leak's drips land), with
+    no vessel on it that would catch them before the robot comes."""
     state = ctx.state()
     _, cells = geometry.anchor(dict(state, robot={"room": rid, "hands": {}, "pos": None}), eid)
     if not cells:
         return None
     blocked = set(geometry.blocked_cells(state, rid))
+    blocked |= {tuple(r["pos"]) for r in state["entities"].values()
+                if r.get("location") == rid and r.get("portable") and r.get("pos") and L.lets_in(r)}
     reach = geometry.reachable_cells(state, rid)
     near = sorted(geometry.near_cells(cells, ctx.config["rooms"][rid]) - set(cells) - blocked)
     for cell in [c for c in near if c in reach] + near:
@@ -754,10 +757,11 @@ def irrigation(ctx, start_in_h=1.0, minutes=20, room=None, rain=False):
     ents[ctrl]["program"] = [{"zone": "zone_1", "start_h": round(hour % 24, 3), "minutes": int(minutes), "days": ["daily"]}]
     ents[ctrl]["settings"] = {"mode": "auto", "rain_delay_h": 24, "manual_zone": "none"}
     if rain:
-        op_weather(ctx, {"condition": "rain", "rain_mm_24h": round(ctx.rng.uniform(12, 30), 1), "temperature_c": 14.0})
+        op_weather(ctx, {"condition": "rain", "rain_mm_h": 2.5, "rain_24h_mm": round(ctx.rng.uniform(12, 30), 1),
+                         "temperature_c": 14.0})
         ctx.config.setdefault("plumbing", {})["wet_until_s"] = 86400.0      # the lawn stays saturated for a day
     else:
-        op_weather(ctx, {"condition": "clear", "rain_mm_24h": 0.0, "temperature_c": round(ctx.rng.uniform(24, 31), 1)})
+        op_weather(ctx, {"condition": "clear", "rain_24h_mm": 0.0, "temperature_c": round(ctx.rng.uniform(24, 31), 1)})
     return {"controller": ctrl, "zone": "zone_1", "heads": heads, "irrigation_yard": rid}
 
 

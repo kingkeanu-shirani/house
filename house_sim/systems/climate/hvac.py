@@ -243,20 +243,21 @@ def _thermostat_changed(ctx, eid, rec, setting, old, new):
     m = w.mut(eid)
     s = m["settings"]
     if setting == "units" and old != new:
-        for key in ("heat_setpoint", "cool_setpoint"):
-            s[key] = _convert(old, new, s.get(key))
-        for key in SCHEDULE_KEYS:
-            if isinstance(s.get(key), dict):
-                for part in ("heat", "cool"):
-                    if part in s[key]:
-                        s[key][part] = _convert(old, new, s[key][part])
         lim = LIMITS[new]
+        for part in ("heat", "cool"):
+            for held, key in [(s, part + "_setpoint")] + [(s.get(k), part) for k in SCHEDULE_KEYS]:
+                if isinstance(held, dict) and held.get(key) is not None:
+                    held[key] = C.clamp(_convert(old, new, held[key]), *lim[part])      # 92 F is 33.5 C, over its 33
         opts = m.setdefault("setting_options", {})
         opts["heat_setpoint"] = {"min": lim["heat"][0], "max": lim["heat"][1], "step": 1.0 if new == "F" else 0.5}
         opts["cool_setpoint"] = {"min": lim["cool"][0], "max": lim["cool"][1], "step": 1.0 if new == "F" else 0.5}
         return
+    units = s.get("units", "C")
+    gap, top = DEADBAND[units], LIMITS[units]["cool"][1]
+    heat = new if setting == "heat_setpoint" else new["heat"] if setting in SCHEDULE_KEYS else None
+    require(heat is None or heat + gap <= top, "Heating can be set to {} {} at most: the cooling setpoint stays {} above it "
+            "and ends at {}".format(top - gap, units, gap, top), "argument")
     if setting in ("heat_setpoint", "cool_setpoint"):
-        gap = DEADBAND[s.get("units", "C")]
         if setting == "heat_setpoint" and C.num(s.get("cool_setpoint")) - C.num(new) < gap:
             s["cool_setpoint"] = C.num(new) + gap
         if setting == "cool_setpoint" and C.num(new) - C.num(s.get("heat_setpoint")) < gap:

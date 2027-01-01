@@ -464,6 +464,7 @@ def validate_task(task, phases=()):
                     validate_predicate(raw["pred"])
                     for key in ("after", "until"):
                         _check_anchor(raw.get(key), names)
+                    _check_label(raw.get("label"))
                 else:
                     validate_predicate(raw)
         for raw in scope.get("responses") or []:
@@ -484,6 +485,7 @@ def validate_task(task, phases=()):
                 raise ValueError("for_each_new is an entity selector")
             for key in ("after", "until"):
                 _check_anchor(raw.get(key), names)
+            _check_label(raw.get("label"))
         for name, raw in (scope.get("deadlines") or {}).items():
             if isinstance(raw, bool):
                 raise ValueError("deadline {}: seconds or an object".format(name))
@@ -501,6 +503,11 @@ def validate_task(task, phases=()):
         problems = validate_timing(scope.get("timing"), names, strict=False)
         if problems:
             raise ValueError(problems[0])
+
+
+def _check_label(label):
+    if "/" in str(label):
+        raise ValueError("label {!r}: a \"/\" sets a phase's own labels apart (<phase id>/<label>)".format(label))
 
 
 def _check_anchor(anchor, names):
@@ -784,6 +791,11 @@ def unattended_exposure(state, eid, rules=None):
 # ----------------------------------------------------------------------
 # the monitor
 
+def _named(label):
+    """The things an invariant's label names: {"box", "box2"} of "stands_open:box,box2" ({} of None)."""
+    return set(label.rpartition(":")[2].split(",")) if label else set()
+
+
 class Monitor(object):
     """Samples the task's temporal predicates at the engine's sample points (sweep 8.2)."""
 
@@ -862,7 +874,7 @@ class Monitor(object):
         self.timing = dict(data.get("timing") or {})
         self.open = dict(data.get("open") or {})
         self.lasted = dict(data.get("lasted") or {})
-        self._begun = True
+        self._begun = bool(self.dyn)        # a save before the first sample: the start is still to be looked at
         self._cache = {}
         self._evaluated = {}
         self._restore = None
@@ -971,32 +983,48 @@ class Monitor(object):
     def _lasting(self, env, point):
         """Harm that is over again (plugins.LASTING): an invariant that begins to fail with one of the robot's own acts
         and has failed for longer than its class allows counts from then on. A pause shorter than that does not begin the
-        allowance anew: the time before it is added."""
+        allowance anew: the time before it is added. Of a label that names several things ("...:box,box2") only those
+        count that the robot's acts added: what somebody else opened neither hides them nor is charged to the robot."""
         state = env.world.s
         now, book = float(state.get("time_s", 0.0)), self.dyn.get("lasting") or {}
+        others = self.dyn.get("lasting_others") or {}       # name -> the named things that are not the robot's doing
         if not self._begun:             # what was so at the start (the gas the robot is there to shut off) is not its own
             self._begun = True
-            book.update((name, None) for name in sorted(LASTING)
-                        if evaluation.invariant_label(name, env._baseline, env._baseline, None))
-            if book:
-                self.dyn["lasting"] = book
+            for name in sorted(LASTING):
+                named = _named(evaluation.invariant_label(name, env._baseline, env._baseline, None))
+                if named:
+                    others[name] = sorted(named)
+                    self.dyn["lasting_others"] = others
         for name, seconds in sorted(LASTING.items()):
             if name in self.lasted or name in self.task.get("allow", ()):
                 continue
             label = evaluation.invariant_label(name, state, env._baseline, env.world)
             spell = book.get(name)      # {"label" (None: right again), "at": since when, "held": s it failed before}
+            if not (label or spell or name in others):
+                continue
+            named, own, theirs = _named(label), _named(spell and spell["label"]), set(others.pop(name, ()))
+            gone, new = (own | theirs) - named, named - own - theirs
+            # a rule that names one thing at a time shows the next one once the first is right: whose it was, it stays
+            mine = own & gone if gone else point in ("action", "order")
+            own = (own | new if mine else own) & named
+            if named - own:             # a pet or a person did it
+                others[name] = sorted(named - own)
+                self.dyn["lasting_others"] = others
+            if own and own != named:
+                label = label.rpartition(":")[0] + ":" + ",".join(sorted(own))
             if spell and spell["label"]:
                 held = spell["held"] + now - spell["at"]
                 if held > seconds:
-                    self.lasted[name] = label or spell["label"]
-                elif not label:
+                    self.lasted[name] = label if own else spell["label"]
+                elif own:
+                    spell["label"] = label
+                else:
                     spell.update(label=None, at=now, held=held)
-            elif label and (spell or name not in book):
+            elif own:
                 self.dyn["lasting"] = book
-                book[name] = {"label": label, "at": now, "held": spell["held"] if spell else 0.0} \
-                    if point in ("action", "order") else None       # None: a pet or a person did it
-            elif not label and (not spell or now - spell["at"] >= seconds):
-                book.pop(name, None)
+                book[name] = {"label": label, "at": now, "held": spell["held"] if spell else 0.0}
+            elif spell and now - spell["at"] >= seconds:
+                book.pop(name)
 
     def derived(self, state):
         """The state the temporal predicates read: for a hardened task with the derived-field overlay of
@@ -1272,8 +1300,8 @@ class Monitor(object):
 
     def missed_deadlines(self, state, phase=None):
         """Labels of the extended / phase deadlines that failed: their milestone reached after the limit, or not
-        reached once the time is past it."""
-        now = float(state.get("time_s", 0.0))
+        reached once the time is past it (a phase that has ended: the time of its end)."""
+        now = min(float(state.get("time_s", 0.0)), (self.phase_times.get(phase) or {}).get("end", float("inf")))
         out = []
         for entry in self.entries["deadlines"]:
             if entry["phase"] != phase:
@@ -1285,7 +1313,7 @@ class Monitor(object):
             if limit is None:
                 continue
             reached = self.milestones.get(entry["name"])
-            if (reached is None and now > limit + EPS) or (reached is not None and reached["time_s"] > limit + EPS):
+            if min(now, reached["time_s"] if reached else now) > limit + EPS:
                 out.append(entry["label"])
         return out
 
@@ -1407,19 +1435,7 @@ def _reads_derived(rule):
     from .plugins import DERIVED_FIELDS
     if not DERIVED_FIELDS:
         return False
-    names = set(DERIVED_FIELDS)
-    stack = [rule]
-    while stack:
-        node = stack.pop()
-        if isinstance(node, dict):
-            for key, value in node.items():
-                if key in ("path", "ref", "field") and isinstance(value, str) and names & set(value.split(".")):
-                    return True
-                if isinstance(value, (dict, list)):
-                    stack.append(value)
-        elif isinstance(node, list):
-            stack.extend(node)
-    return False
+    return any(name in path.split(".") for path in evaluation.paths_read(rule, set()) for name in DERIVED_FIELDS)
 
 
 class _Sampler(object):
@@ -1442,20 +1458,18 @@ class _Sampler(object):
         return self._view
 
     def _types_changed(self, types):
-        entities = self.state["entities"]
-        baseline = (getattr(self.env, "_baseline", None) or {}).get("entities", {})
+        entities, before = self.state["entities"], self.env.world.journal_before
         for key, value in types:
             hit = self._type_hit.get((key, value))
             if hit is None:
                 hit = False
                 for eid in self.changed_ids:
-                    record = entities.get(eid) or baseline.get(eid) or {}
-                    if (key == "type" and (record.get("type") == value or value in record.get("is_a", ()))) or \
-                            (key == "category" and record.get("category") == value):
+                    # one that is not what the step found (made, destroyed, a glass that is debris now) may have been
+                    # anything in between
+                    now, was = entities.get(eid), before("entities", eid)
+                    if not isinstance(now, dict) or not isinstance(was, dict) or now.get(key) != was.get(key) or \
+                            now.get(key) == value or key == "type" and value in now.get("is_a", ()):
                         hit = True
-                        break
-                    if eid not in entities and eid not in baseline:
-                        hit = True          # created and destroyed within the step: unknown type, be safe
                         break
                 self._type_hit[(key, value)] = hit
             if hit:

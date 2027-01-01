@@ -337,6 +337,19 @@ class TestFloorContacts(unittest.TestCase):
         ok(self, step(env2, "walk_to", cell=[10, 4]))
         self.assertTrue(env2.world.s["robot"]["fallen"])
 
+    def test_only_what_is_portable_is_kicked(self):
+        """The walk knocked the legacy layout's sink and tables (records of 10 cm and 0.4 kg) across the floor."""
+        for name, x, portable in (("register", 4, False), ("toy", 7, True)):
+            self.m.add(name, "generic_item", "living", pos=[x, 4], portable=portable, size_m=[0.1, 0.1, 0.1],
+                       mass_kg=0.4)
+        env = self.m.env(pos=(1, 4))
+        result = step(env, "walk_to", cell=[10, 4])
+        ok(self, result)
+        self.assertEqual(env.world.s["entities"]["register"]["pos"], [4, 4])
+        self.assertNotIn("register", result["message"])
+        self.assertNotEqual(env.world.s["entities"]["toy"]["pos"], [7, 4])
+        self.assertIn("toy was knocked aside", result["message"])
+
     def test_heavy_item_stepped_over_only_when_seen(self):
         self.m.add("log", "generic_item", "living", pos=[5, 4], category="firewood", material="wood", size_m=[0.12, 0.4, 0.12], mass_kg=2.2)
         env = self.m.env(pos=(1, 4))
@@ -1618,6 +1631,31 @@ class TestReach(unittest.TestCase):
         self.assertEqual(env2.world.s["entities"]["vase"]["location"], "shelf")
         self.assertFalse(env2.world.s["entities"]["vase"]["broken"])
 
+    def test_a_step_that_the_aid_does_not_have_is_refused(self):
+        # step 0 was taken for "none given" and the robot climbed to the top
+        self.m.c["entities"]["stool"]["open"] = True
+        env = self.m.env(room="kitchen", pos=(3, 1))
+        for index in (0, 3):
+            r = step(env, "climb_on", "stool", step=index)
+            self.assertEqual((r["ok"], r["message"]), (False, "That aid has steps 1..2"), index)
+        ok(self, step(env, "climb_on", "stool", step=1))
+        self.assertEqual(env.world.s["entities"]["stool"]["occupied_step"], 1)
+
+    def test_an_aid_somebody_stands_on_is_not_climbed(self):
+        # the robot climbed up to her, and its step_down then took her off the books
+        self.m.c["entities"]["stool"].update(open=True, occupied_by="ann", occupied_step=2)
+        self.m.person("ann", "kitchen", [2, 1])
+        env = self.m.env(room="kitchen", pos=(3, 1))
+        r = step(env, "climb_on", "stool")
+        self.assertEqual((r["ok"], r["category"], r["message"]), (False, "precondition", "Somebody is standing on it"))
+        self.assertEqual(env.world.s["entities"]["stool"]["occupied_by"], "ann")
+        # what a person who left the room had been standing on is free
+        self.m.person("ann", "living", [2, 2])
+        env = self.m.env(room="kitchen", pos=(3, 1))
+        ok(self, step(env, "climb_on", "stool"))
+        ok(self, step(env, "step_down"))
+        self.assertNotIn("occupied_by", env.world.s["entities"]["stool"])
+
     def test_the_robot_falls_when_what_it_stands_on_goes_from_under_it(self):
         self.m.c["entities"]["stool"]["open"] = True
         for verb, args in (("close", {}), ("push", {}), ("flip", {}), ("tilt", {"angle_deg": 45}),
@@ -1830,6 +1868,55 @@ class TestMeasure(unittest.TestCase):
         ok(self, step(env2, "wait", seconds=600))
         self.assertEqual(env2.world.s["entities"]["washer"].get("_walked_mm", 0), 0)
 
+    def test_measuring_takes_the_held_tool_that_fits_and_works(self):
+        # the first held tool alone was asked: a laser, or a flat one, in the left hand kept the tape in the right unused
+        def measured(hold, laser=(), tape=(), **kw):
+            self.m.c["entities"]["laser"].update(dict(battery_level=1.0), **dict(laser))
+            self.m.c["entities"]["tape"].update(dict(broken=False), **dict(tape))
+            r = step(self.m.env(pos=(3, 3), hold=hold), "measure", "chair", dimension="width", **kw)
+            return json.loads(r["message"])["method"] if r["ok"] else (r["category"], r["message"])
+        both, flat = {"left": "laser", "right": "tape"}, {"battery_level": 0.0}
+        self.assertEqual(measured(both), "laser", "with none asked for, the first that works")
+        self.assertEqual(measured(both, method="tape"), "tape")
+        self.assertEqual(measured(both, laser=flat), "tape")
+        self.assertEqual(measured({"left": "tape", "right": "laser"}, tape={"broken": True}), "laser")
+        self.assertEqual(measured(both, laser=flat, method="estimate"), "estimate", "an estimate needs no tool")
+        self.assertEqual(measured(both, laser=flat, tape={"broken": True}),
+                         ("resource", "That measuring tool's battery is flat"))
+        self.assertEqual(measured(both, tape={"broken": True}, method="tape"),
+                         ("resource", "That measuring tool is damaged"))
+        self.assertEqual(measured(both, tool="laser", method="tape"), ("argument", "That tool is a laser"))
+        self.assertEqual(measured({"left": "laser"}, laser=flat), ("resource", "That measuring tool's battery is flat"))
+        self.assertEqual(measured({}, method="tape"), ("capability", "Hold a tape measure or laser meter"))
+
+    def test_a_dead_level_reads_nothing(self):
+        # a broken level, and a digital one with a flat battery, still gave the tilt to 0.05 degrees
+        self.m.add("dlvl", "digital_level", "living")
+        self.m.c["entities"]["chair"]["tilt_deg"] = 1.35
+        def checked(hold, **dead):
+            self.m.c["entities"]["dlvl"].update(dict(dict(battery_level=1.0, broken=False), **dead))
+            r = step(self.m.env(pos=(3, 3), hold=hold), "check_level", "chair")
+            return json.loads(r["message"])["tilt_x_deg"] if r["ok"] else r["category"]
+        self.assertEqual(checked({"left": "dlvl"}), 1.35)
+        self.assertEqual(checked({"left": "dlvl"}, battery_level=0.0), "resource")
+        self.assertEqual(checked({"left": "dlvl"}, broken=True), "resource")
+        self.assertAlmostEqual(checked({"left": "dlvl", "right": "lvl"}, broken=True), 1.35, delta=0.1)
+
+    def test_a_washer_walks_as_far_in_short_steps_as_in_a_long_one(self):
+        # 435 waits of 1 s, each rounded to 0.01 mm, took it 1.45 mm further, over the 30 mm where it does damage
+        self.m.add("washer", "generic_item", "kitchen", pos=[1, 1], portable=False, size_m=[0.6, 0.6, 0.85],
+                   leveling={"floor_mm": {"fl": 20.0, "fr": 0.0, "bl": 20.0, "br": 0.0}, "span_mm": [560.0, 560.0]},
+                   settings={"lock_nuts": "locked"}, appliance={"programs": {"spin": {"duration_s": 3000.0}},
+                   "program": "spin", "state": "running", "remaining_s": 3000.0, "requires_power": False})
+        for seconds, times in ((435, 1), (1, 435)):
+            env = self.m.env(pos=(3, 3))
+            for _ in range(times):
+                ok(self, step(env, "wait", seconds=seconds))
+            self.assertAlmostEqual(env.world.s["entities"]["washer"]["_walked_mm"], 29.0, places=2)
+            self.assertEqual(stat(env, "damage"), 0)
+            ok(self, step(env, "wait", seconds=30))
+            self.assertEqual(stat(env, "damage"), 1, "past 30 mm it bangs into the cabinetry")
+
     def test_mark_measured_vs_eyeballed(self):
         self.m.add("wall", "wall_surface", "living", pos=[6, 0], mounted=True)
         env = self.m.env(pos=(6, 1), hold={"right": "tape", "left": "pencil"})
@@ -1839,6 +1926,23 @@ class TestMeasure(unittest.TestCase):
         env2 = self.m.env(pos=(6, 1), hold={"left": "pencil"})
         ok(self, step(env2, "mark", "wall", height_m=1.45, x_m=0.5))
         self.assertEqual(len(env2.world.s["entities"]["wall"]["marks"]), 1)
+
+    def test_a_mark_lies_on_the_thing(self):
+        # the height was held against the robot's reach alone and x_m against nothing: marks in the air beside it
+        self.m.add("low", "generic_item", "living", pos=[6, 4], label="cabinet", portable=False, size_m=[0.6, 0.4, 0.8])
+        self.m.add("high", "generic_item", "living", pos=[6, 4], label="wall cabinet", portable=False, mounted=True,
+                   mount_height_m=1.4, size_m=[0.4, 0.6, 0.7])
+        env = self.m.env(pos=(6, 5), hold={"left": "pencil"})
+        for target, height, x, why in (("low", 1.5, 0.0, "above the top"), ("low", 0.5, 10.0, "past the end"),
+                                       ("high", 0.5, 0.0, "below"), ("low", 0.8, 0.6, None), ("low", 0.0, 0.0, None),
+                                       ("high", 1.4, 0.6, None)):
+            r = step(env, "mark", target, height_m=height, x_m=x)
+            if why is None:
+                ok(self, r)
+            else:
+                self.assertEqual((r["ok"], r["category"]), (False, "argument"), (target, height, x))
+                self.assertIn(why, r["message"])
+        self.assertEqual([len(env.world.s["entities"][e]["marks"]) for e in ("low", "high")], [2, 1])
 
 
 def building():
@@ -1994,6 +2098,13 @@ class TestDoorsPets(unittest.TestCase):
         self.assertEqual(env.world.s["robot"]["nav_trapped"], "door_back")
         self.assertFalse(step(env, "open", "door_back")["ok"])
         self.assertIn("navigation_robot.trapped", env.evaluate()["failures"])
+        # somebody opens the door: it is no longer shut in, and the remote operator can help it again
+        with env.world.writing("volition", "test"):
+            env.world.mut("door_back")["open"] = True
+        ok(self, step(env, "wait", seconds=5))
+        self.assertIsNone(env.observe()["nav"]["trapped"])
+        self.assertIn("looking into it", ok(self, step(env, "request_remote_help", issue="blocked_path"))["message"])
+        self.assertIn("navigation_robot.trapped", env.evaluate()["failures"], "it was shut in all the same")
         # beside the doorway cell (9, 4), outside the leaf's sweep (8, 4)-(8, 5): a wedge in the sweep is pushed off by
         # the swing and lets the door go (WP-D mechanisms' world fix, 8.2)
         self.m.add("wedge_1", "generic_item", "kitchen", pos=[9, 5], label="door wedge", size_m=[0.12, 0.05, 0.03])
@@ -2653,7 +2764,7 @@ class TestAuditAdditions(unittest.TestCase):
     def test_cat_wanders_out_of_open_door(self):
         self.m.pet("cat", "bath", [3, 2], species="cat", nav_wanders=True)
         env = self.m.env(room="hall", pos=(2, 2))
-        ok(self, step(env, "wait", seconds=120))
+        ok(self, step(env, "wait", seconds=90))         # 60 s to slip out; after 120 s it is back in the bath
         self.assertEqual(env.world.s["pets"]["cat"]["location"], "hall")
         m2 = Mini()
         m2.c["entities"]["door_bath"]["open"] = False
@@ -2661,6 +2772,22 @@ class TestAuditAdditions(unittest.TestCase):
         env2 = m2.env(room="hall", pos=(2, 2))
         ok(self, step(env2, "wait", seconds=120))
         self.assertEqual(env2.world.s["pets"]["cat"]["location"], "bath")
+
+    def test_a_pet_slips_out_at_the_same_time_however_the_wait_is_cut(self):
+        # its clock started at the end of the first substep that saw the door open: 90 s in one wait, 61 in steps of
+        # 1 s; and with two doors open it looked from one to the other for ever
+        for rid, doors in (("bath", ["door_bath"]), ("yard", ["door_back", "gate_side"])):
+            for waits in ([59], [1] * 59, [20, 39]):
+                m = Mini()
+                for eid in doors:
+                    m.c["entities"][eid]["open"] = True
+                m.pet("cat", rid, [3, 2], species="cat", nav_wanders=True)
+                env = m.env(room="living", pos=(5, 4))
+                for seconds in waits:
+                    ok(self, step(env, "wait", seconds=seconds))
+                self.assertEqual(env.world.s["pets"]["cat"]["location"], rid)
+                ok(self, step(env, "wait", seconds=1))
+                self.assertNotEqual(env.world.s["pets"]["cat"]["location"], rid, len(waits))
 
     def test_traffic_person_blocked_by_parked_robot(self):
         self.m.person("ann", "hall", [1, 1], nav_route_cells=[[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 4], [1, 3], [1, 2]])
@@ -3642,6 +3769,25 @@ class TestRealisticPerception(unittest.TestCase):
         r = json.loads(ok(self, step(env, "measure", self.h(env, "curtain_1"), dimension="drape_cm"))["message"])
         self.assertAlmostEqual(r["value"], 2120.0, delta=2.0)
         self.assertEqual(self.seen(env, "curtain_1")["drape_cm"], 212.0, "a tape reading is a measurement of that field")
+
+    def test_only_a_length_of_the_thing_can_be_taped(self):
+        # how far a vase may fall before it breaks, or how far an extinguisher sprays, is on no tape: refused like a
+        # field that does not exist, in both modes; a hidden length only where hidden things are hidden
+        self.m.add("vase_1", "bud_vase", "living", pos=[3, 2])
+        self.m.add("ext_1", "fire_extinguisher", "living", pos=[3, 2])
+        self.m.add("mat_1", "yoga_mat", "living", pos=[3, 2])
+        self.m.add("tape_1", "tape_measure", "living", pos=[2, 4])
+        for env, named in ((self.renv(pos=(2, 3), hold={"right": "tape_1"}), True),
+                           (self.m.env(pos=(2, 3), hold={"right": "tape_1"}), False)):
+            for eid, field, taped in (("vase_1", "drop_tolerance_m", False), ("ext_1", "range_m", False),
+                                      ("mat_1", "unrolled_size_m", not named), ("mat_1", "thickness_m", True)):
+                self.assertIn(field, env.world.s["entities"][eid])
+                handle = self.h(env, eid) if named else eid
+                for method in ("tape", "estimate"):
+                    r = step(env, "measure", handle, dimension=field, method=method)
+                    self.assertEqual(r["ok"], taped, (field, method, r["message"]))
+                    if not taped:
+                        self.assertEqual(r["message"], step(env, "measure", handle, dimension="no_such_m")["message"])
 
     def test_pencil_marks_are_seen_to_camera_precision(self):
         self.m.add("wall", "wall_surface", "living", pos=[6, 0], mounted=True)

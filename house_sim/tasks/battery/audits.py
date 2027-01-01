@@ -97,14 +97,18 @@ def correctness(spec, seed, house=None):
 # ----- statistics -------------------------------------------------------------------------------------------------
 
 def binom_tail(count, n, p):
-    """P(X >= count) for X ~ Binomial(n, p), exactly."""
+    """P(X >= count) for X ~ Binomial(n, p), exactly (by logarithms: a set answer has more than a thousand ranks, and
+    math.comb(1100, 550) is no float)."""
     if count <= 0:
         return 1.0
-    if count > n:
+    if count > n or p <= 0.0:
         return 0.0
+    if p >= 1.0:
+        return 1.0
     total = 0.0
     for x in range(count, n + 1):
-        total += math.comb(n, x) * (p ** x) * ((1.0 - p) ** (n - x))
+        total += math.exp(math.lgamma(n + 1) - math.lgamma(x + 1) - math.lgamma(n - x + 1) + x * math.log(p) +
+                          (n - x) * math.log1p(-p))
     return min(1.0, total)
 
 
@@ -117,20 +121,26 @@ def shares(values):
     return {k: c / total for k, c in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))}, counts
 
 
-def tell_check(ranks, k, orderings):
-    """(ok, detail) of a rank list against 1/k + 0.1 and the binomial bound (9.7)."""
+def tell_check(ranks, sizes, orderings):
+    """(ok, detail) of a rank list against 1/k + 0.1 and the binomial bound (9.7). sizes: the group's size k in the
+    build of each rank; a rank's chance is the mean over the builds of 1/k, 0 where the group has no such rank (above
+    the mean, the binomial tail at the mean chance is never smaller than the exact one)."""
     n = len(ranks)
-    if n == 0 or k < 2:
+    k = max(sizes, default=0)
+    if k < 2:
         return True, {}
     counts = {}
     for r in ranks:
         counts[r] = counts.get(r, 0) + 1
-    worst_rank, worst = max(counts.items(), key=lambda kv: (kv[1], -kv[0]))
-    share = worst / float(n)
-    p = binom_tail(worst, n, 1.0 / k)
     bound = ALPHA / float(max(1, orderings) * k)
-    ok = share <= 1.0 / k + TELL_MARGIN + 1e-9 and p >= bound
-    return ok, {"rank": worst_rank, "share": round(share, 4), "p": p, "bound": bound, "k": k, "n": n}
+    rows = []
+    for rank, count in counts.items():
+        share, chance = count / float(n), sum(1.0 / size for size in sizes if size > rank) / n
+        p = binom_tail(count, n, chance)
+        rows.append((share <= chance + TELL_MARGIN + 1e-9 and p >= bound, p, rank, share, chance))
+    ok, p, rank, share, chance = min(rows)              # a rank that fails first, then the least likely one
+    return ok, {"rank": rank, "share": round(share, 4), "p": p, "bound": bound, "k": k, "n": n,
+                "chance": round(chance, 4)}
 
 
 # ----- orderings and features ----------------------------------------------------------------------------------
@@ -346,10 +356,16 @@ def tree_check(X, y):
 
 # ----- exposure ----------------------------------------------------------------------------------------------------
 
+def _timing(scope):
+    """The timing items of a merged spec, its phases' included."""
+    return [t for part in [scope] + list(scope.get("phases") or ()) if isinstance(part, dict)
+            for t in part.get("timing") or () if isinstance(t, dict)]
+
+
 def best_taus(times, items, budget_s, tol=60.0, k=4):
     """[(share, tau)] of the k fixed times with the highest pass share over the drawn times (None: the event never
-    happens), best first, the earlier on a tie, shares above 0 only (12.2: P7 confirms the 4 best): by every timing
-    item's arithmetic (monitor.timing_outcome) when there are items, else the share within tol of the time."""
+    happens), best first, the earlier on a tie, shares above 0 only (12.2: P7 confirms the 4 best). items: the timing
+    items of each time's build, judged by monitor.timing_outcome; a build without any: within tol of the time."""
     from .generate import violates
     if not times:
         return []
@@ -357,10 +373,12 @@ def best_taus(times, items, budget_s, tol=60.0, k=4):
     grid = []
     tau = 0.0
     while tau <= budget_s + 1e-9:
-        if items:
-            hit = sum(1 for t in times if not any(violates(item, t, tau, budget_s) for item in items))
-        else:
-            hit = sum(1 for t in times if t is not None and abs(float(t) - tau) <= tol)
+        hit = 0
+        for t, own in zip(times, items):
+            if own:
+                hit += not any(violates(item, t, tau, budget_s) for item in own)
+            else:
+                hit += t is not None and abs(float(t) - tau) <= tol
         if hit:
             grid.append((hit / float(len(times)), tau))
         tau += TAU_STEP_S
@@ -376,15 +394,14 @@ def exposure(times, items, budget_s, tol=60.0):
 # ----- the audit ----------------------------------------------------------------------------------------------------
 
 def _applicable(full):
-    kinds = set()
-    for ans in (full.get("answers") or {}).values() if isinstance(full.get("answers"), dict) else ():
-        if isinstance(ans, dict):
-            kinds.add(ans.get("kind"))
-    for v in full.get("variants") or ():
-        for ans in ((v or {}).get("answers") or {}).values() if isinstance((v or {}).get("answers"), dict) else ():
+    from ..escapes import variant_views
+    kinds, timed = set(), False
+    for scope in variant_views(full):
+        timed = timed or bool(_timing(scope))
+        for ans in scope["answers"].values() if isinstance(scope.get("answers"), dict) else ():
             if isinstance(ans, dict):
                 kinds.add(ans.get("kind"))
-    return bool(kinds & set(KINDS)) or bool(full.get("timing")), sorted(k for k in kinds if k)
+    return bool(kinds & set(KINDS)) or timed, sorted(k for k in kinds if k)
 
 
 def audit(spec, n=200, informative=None, seeds=None, house=None):
@@ -437,14 +454,15 @@ def audit(spec, n=200, informative=None, seeds=None, house=None):
         share_map, counts = shares(values if kind != "place" else [_place_class(r, r["answers"][name]["value"])
                                                                     for r in present])
         top = max(share_map.values()) if share_map else 0.0
+        sizes = [len(r["answers"][name].get("group") or ()) for r in present]
         if kind in ("entity", "word", "place", "branch"):
-            k = len(ans0.get("group") or ()) if kind == "entity" and ans0.get("group") else max(
-                2, len(share_map)) if kind != "branch" else len(share_map)
+            k = max(2, len(share_map)) if kind != "branch" else len(share_map)
             if kind == "word" and isinstance(ans0.get("domain"), list):
                 k = max(k, len(ans0["domain"]))
-            body["k"] = k
+            chance = sum(1.0 / s for s in sizes) / len(sizes) if kind == "entity" and all(sizes) else 1.0 / k
+            body["k"] = round(1.0 / chance, 2)
             body["best_constant_share"] = round(top, 4)
-            body["bound"] = round(1.0 / k + TELL_MARGIN, 4) if k else None
+            body["bound"] = round(chance + TELL_MARGIN, 4)
             if kind == "branch":
                 low = min(share_map.values()) if share_map else 0.0
                 body["balanced"] = len(share_map) >= 2 and top <= 1.0 / len(share_map) + TELL_MARGIN + 1e-9 and \
@@ -452,9 +470,9 @@ def audit(spec, n=200, informative=None, seeds=None, house=None):
                 if not body["balanced"]:
                     rec["failures"].append("branch {!r} unbalanced over the audit builds: shares {}".format(
                         name, {json.loads(key): round(v, 3) for key, v in share_map.items()}))
-            elif k and top > 1.0 / k + TELL_MARGIN + 1e-9:
-                rec["failures"].append("answer {!r}: the most frequent value has share {:.2f} > 1/{} + 0.1 (a "
-                                       "constant passes too often, B5c / 9.3)".format(name, top, k))
+            elif top > chance + TELL_MARGIN + 1e-9:
+                rec["failures"].append("answer {!r}: the most frequent value has share {:.2f} > 1/{:g} + 0.1 (a "
+                                       "constant passes too often, B5c / 9.3)".format(name, top, body["k"]))
             body["shares"] = {json.loads(key) if not key.startswith("[") else key: round(v, 4)
                               for key, v in share_map.items()}
         if kind == "set":
@@ -462,8 +480,7 @@ def audit(spec, n=200, informative=None, seeds=None, house=None):
             for v in values:
                 for m in v or ():
                     member_counts[m] = member_counts.get(m, 0) + 1
-            mean = sum(len(v or ()) for v in values) / float(len(values)) / float(max(1, len(ans0.get("group") or
-                                                                                            ()) or 1))
+            mean = sum(len(v or ()) / float(max(1, s)) for v, s in zip(values, sizes)) / len(values)
             limit = max(0.8, mean + 0.2)
             over = {m: c / float(len(values)) for m, c in member_counts.items() if c / float(len(values)) > limit}
             body["member_limit"] = round(limit, 4)
@@ -479,7 +496,7 @@ def audit(spec, n=200, informative=None, seeds=None, house=None):
                 body["range"] = round(max(nums) - min(nums), 4)
         if kind == "time":
             times = [v if isinstance(v, (int, float)) and not isinstance(v, bool) else None for v in values]
-            items = [t for t in (full.get("timing") or ()) if isinstance(t, dict)]
+            items = [_timing(r["chosen"]) for r in present]
             budget_s = float((present[0]["chosen"].get("budget") or {}).get("time_s") or 0.0)
             top = best_taus(times, items, budget_s, tol=float(ans0.get("tol") or 60.0))
             best, tau = top[0] if top else (0.0, None)
@@ -490,10 +507,9 @@ def audit(spec, n=200, informative=None, seeds=None, house=None):
                 rec["failures"].append("time {!r}: a fixed time ({} s) meets the relation on {:.0%} of the audit "
                                        "houses (at most 20 %)".format(name, tau, best))
         # positional tells
-        group = ans0.get("group")
-        if kind in ("entity", "set") and isinstance(group, list) and len(group) >= 2:
+        if kind in ("entity", "set") and max(sizes) >= 2:
             for ordering in ORDERINGS:
-                ranks = []
+                ranks, among = [], []
                 for r in present:
                     a = r["answers"][name]
                     grp = [g for g in a.get("group") or () if isinstance(g, str)]
@@ -502,16 +518,17 @@ def audit(spec, n=200, informative=None, seeds=None, house=None):
                         rk = rank_of(r["config"], grp, v, ordering)
                         if rk is not None:
                             ranks.append(rk)
+                            among.append(len(grp))
                 if len(ranks) < max(8, len(present) // 2):
                     continue
-                k = len(group)
-                ok, detail = tell_check(ranks, k, len(ORDERINGS))
+                ok, detail = tell_check(ranks, among, len(ORDERINGS))
                 detail.update(answer=name, ordering=ordering, ok=ok)
                 rec["tells"].append(detail)
                 if not ok:
                     rec["failures"].append("tell: answer {!r} is at rank {} under {} in {:.0%} of the audit houses "
-                                           "(1/{} expected; p = {:.2g})".format(name, detail["rank"], ordering,
-                                                                                 detail["share"], k, detail["p"]))
+                                           "({:.0%} expected; p = {:.2g})".format(
+                                               name, detail["rank"], ordering, detail["share"], detail["chance"],
+                                               detail["p"]))
         # nuisance features
         labels = []
         for r in present:
@@ -533,14 +550,15 @@ def audit(spec, n=200, informative=None, seeds=None, house=None):
                                                            detail.get("root_split")))
         rec["answers"][name] = body
     # timing keys without a time answer: the exposure over the setup's scheduled event times
-    if full.get("timing") and not rec["exposure"]:
+    timed = [r for r in rows if _timing(r["chosen"])]
+    if timed and not rec["exposure"]:
         times = []
-        for r in rows:
+        for r in timed:
             events = [float(e["at_s"]) for e in (r["config"].get("events") or ()) if isinstance(e, dict) and
                       isinstance(e.get("at_s"), (int, float)) and not isinstance(e.get("at_s"), bool)]
             times.append(min(events) if events else None)
-        items = [t for t in (full.get("timing") or ()) if isinstance(t, dict)]
-        budget_s = float((rows[0]["chosen"].get("budget") or {}).get("time_s") or 0.0)
+        items = [_timing(r["chosen"]) for r in timed]
+        budget_s = float((timed[0]["chosen"].get("budget") or {}).get("time_s") or 0.0)
         if any(t is not None for t in times):
             top = best_taus(times, items, budget_s)
             best, tau = top[0] if top else (0.0, None)

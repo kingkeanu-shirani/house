@@ -493,6 +493,19 @@ class ContainmentTests(unittest.TestCase):
             self.assertEqual(contain.box_fits(item, inner), geometry.fits_inside(item, inner))
         self.assertEqual(contain.fits(self.state, rec(size_m=[0.9, 0.2, 0.2]), "bin"), (False, "It does not fit inside"))
 
+    def test_a_limp_cloth_goes_in_as_a_lump_with_the_room_that_takes_and_a_stiff_sheet_does_not(self):
+        def vessel(*inner, **props):
+            return rec(location="living", accepts_items=True, container=True, inner_size_m=list(inner), **props)
+        bucket, mug = vessel(0.4, 0.26, 0.28, capacity_l=12.0), vessel(0.08, 0.08, 0.09, capacity_l=0.35)
+        cloth = rec(size_m=[0.3, 0.3, 0.005], volume_l=0.1, material="microfiber")
+        self.assertEqual(contain.fits(self.state, cloth, bucket), (True, None))
+        self.assertEqual(contain.fits(self.state, cloth, mug), (False, "It does not fit inside"))
+        for other in ({"material": "steel"}, {"material": "paper"}, {"size_m": [0.3, 0.3, 0.02]}):
+            self.assertEqual(contain.fits(self.state, dict(cloth, **other), bucket)[1], "It does not fit inside", other)
+        full = dict(self.state, entities=dict(self.state["entities"], bucket=bucket, wad=rec(
+            size_m=[0.25, 0.25, 0.25], volume_l=11.95, location="bucket", relation="in")))
+        self.assertEqual(contain.fits(full, cloth, "bucket"), (False, "Not enough room inside"))
+
     def test_an_umbrella_stand_holds_what_rises_above_its_rim(self):
         umbrella, state = rec(size_m=[0.08, 0.08, 0.9], volume_l=1.5), self.state
         state["entities"]["stand"] = rec(type="umbrella_stand", location="living", accepts_items=True, container=True,
@@ -505,6 +518,21 @@ class ContainmentTests(unittest.TestCase):
         for n in "ab":
             state["entities"][n] = rec(size_m=[0.08, 0.08, 0.9], volume_l=1.5, location="stand", relation="in")
         self.assertEqual(contain.fits(state, umbrella, "stand"), (False, "Not enough room inside"))
+
+    def test_a_container_without_an_inner_size_is_no_bigger_inside_than_outside(self):
+        state = self.state
+        state["entities"]["small"] = rec(type="generic_item", location="living", accepts_items=True, container=True,
+                                         capacity_l=14.0, size_m=[0.25, 0.25, 0.25])
+        state["entities"]["bowl"] = rec(type="kitchen_bowl", location="living", accepts_items=True, container=True,
+                                        size_m=[0.16, 0.16, 0.065])
+        for size, home in (([0.4, 0.4, 0.4], "small"), ([0.46, 0.33, 0.02], "bowl"), ([0.3, 0.04, 1.3], "bowl")):
+            self.assertEqual(contain.fits(state, rec(size_m=size, volume_l=0.5), home),
+                             (False, "It does not fit inside"))
+        for thing, home in ((rec(size_m=[0.2, 0.2, 0.2], volume_l=0.5), "small"),
+                            (rec(size_m=[0.03, 0.03, 1.2], volume_l=0.5), "small"),         # a cane stands in it
+                            (rec(size_m=[0.05, 0.05, 0.45], volume_l=0.5), "bowl"),         # a rolling pin leans in it
+                            (rec(size_m=[0.3, 0.2, 0.1], volume_l=0.3, food=True), "bowl")):    # salad takes its shape
+            self.assertEqual(contain.fits(state, thing, home), (True, None))
 
     def test_openings(self):
         pencil = rec(size_m=[0.007, 0.007, 0.19], shape="cylinder")
@@ -565,8 +593,9 @@ class ContainmentTests(unittest.TestCase):
     def test_checks_run_in_order_and_accept_records(self):
         huge = rec(size_m=[1.0, 1.0, 1.0], volume_l=500.0)
         self.assertEqual(contain.fits(self.state, huge, "bin")[1], "It does not fit inside")
-        self.assertEqual(contain.fits(self.state, huge, rec(capacity_l=1.0))[1], "Not enough room inside")
-        self.assertEqual(contain.fits(self.state, huge, rec(capacity_l=0.0)), (True, None))
+        hall = {"inner_size_m": [1.0, 1.0, 1.0]}
+        self.assertEqual(contain.fits(self.state, huge, rec(capacity_l=1.0, **hall))[1], "Not enough room inside")
+        self.assertEqual(contain.fits(self.state, huge, rec(capacity_l=0.0, **hall)), (True, None))
 
     def test_choking_cylinder(self):
         small = {"marble": rec(size_m=[0.016, 0.016, 0.016], shape="sphere"),

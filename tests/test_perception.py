@@ -132,6 +132,15 @@ class RealisticPerceptionTests(unittest.TestCase):
         good = env.step("approach", self.handle(env, "counter_1"))
         self.assertTrue(good["ok"], good["message"])
 
+    def test_white_space_around_a_handle_changes_nothing(self):
+        for text in ("{}", " {} ", "{}\n", "\t{}\r\n"):
+            env = self.env()
+            done = env.step("approach", text.format(self.handle(env, "counter_1")))
+            self.assertTrue(done["ok"], (text, done["message"]))
+            self.assertEqual(env.realism.acts[-1]["ids"], ["counter_1"], text)         # and the act is told by it
+            said = env.step("remember", "spot", value=text.format(self.handle(env, "counter_1")))
+            self.assertTrue(said["ok"], (text, said["message"]))
+
     def test_messages_use_handles(self):
         env = self.env()
         env.step("approach", self.handle(env, "counter_1"))
@@ -185,6 +194,23 @@ class RealisticPerceptionTests(unittest.TestCase):
         measured = env.observe()["visible_entities"][h]
         self.assertAlmostEqual(measured["temperature_c"], env.world.s["entities"]["pan_1"]["temperature_c"], delta=2.0)
         self.assertAlmostEqual(measured["mass_kg"], 1.4, places=2)
+
+    def test_a_touch_does_not_take_back_a_measurement_that_still_holds(self):
+        """A bath that had cooled by half a degree since it was measured was "warm" once a hand went in: a drift within
+        the instrument's precision (drift_slack) made the touch replace the measurement."""
+        for drift, measured in ((0.0, (True, True)), (0.6, (True, False)), (3.0, (False, False))):
+            env = self.env()
+            env.step("approach", self.handle(env, "counter_1"))
+            h = self.handle(env, "pan_1")
+            env.realism.knowledge.grant("pan_1", env.world.s["entities"]["pan_1"], 4, ["temperature_c"])
+            for still in measured:          # the slack is 0.9 C from the value measured: it does not follow the drift
+                env.world.begin()
+                env.world.mut("pan_1")["temperature_c"] -= drift
+                env.world.commit()
+                self.assertTrue(env.step("pick_up", h)["ok"])
+                shown = env.observe()["visible_entities"][h]["temperature_c"]
+                self.assertEqual(isinstance(shown, float), still, (drift, shown))
+                self.assertTrue(env.step("place", h, self.handle(env, "counter_1"))["ok"])
 
     def test_never_tier_fields_are_hidden(self):
         env = self.env()
@@ -261,6 +287,25 @@ class RealisticPerceptionTests(unittest.TestCase):
             env.save_replay(rpath)
             replayed = HouseEnv.replay(rpath)
             self.assertEqual(replayed.observe()["visible_entities"], env.observe()["visible_entities"])
+
+    def test_a_loaded_run_hides_the_id_of_a_thing_destroyed_unseen(self):
+        config = fixture()
+        config["entities"]["main_valve"] = object_record("valve", "room_2", size_m=[0.3, 0.3, 0.3])
+        env = HouseEnv(config, seed=0, perception="realistic")
+        env.world.begin()
+        env.world.destroy("main_valve")
+        env.world.commit()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "s.json")
+            env.save(path)
+            loaded = HouseEnv.load(path)
+            loaded.save(path)
+            loaded = HouseEnv.load(path)
+        for run in (env, loaded):
+            self.assertTrue(run.step("remember", "broken", value="main_valve")["ok"])
+            self.assertEqual(json.loads(run.step("recall", "broken")["message"])["broken"]["value"], "something")
+            self.assertEqual(run.realism.outbound_message("main_valve is gone"), "something is gone")
+        self.assertEqual(digest(loaded.world.s), digest(env.world.s))
 
     def test_generated_houses_leak_no_ids(self):
         for seed in (0, 3):
@@ -608,6 +653,27 @@ class KernelRound5RealismTests(unittest.TestCase):
         obs = env.observe()["visible_entities"]
         values = [obs[self.h(env, eid)][f] for eid in extra for f in ("remaining", "shine", "glossiness")]
         self.assertTrue(all(0.0 <= v <= 1.0 for v in values), values)
+
+    def test_r7_full_to_the_brim_is_full_and_only_what_is_past_it_overflows(self):
+        """A pitcher filled exactly to its capacity read "overflowing" at a glance, beside overflowing: False, and up
+        to 1.1 of its fill when inspected."""
+        def pitcher(litres):
+            return self.on_counter("generic_item", category="pitcher", material="glass", container=True, liquid="water",
+                                   size_m=[0.2, 0.2, 0.2], liquid_l=litres, fill_level=litres, capacity_l=1.0)
+        extra = {"pitcher_{}".format(i): pitcher(1.0) for i in range(8)}
+        env = self.env(dict(extra, over=pitcher(1.2), near=pitcher(0.98)))
+        env.step("approach", self.h(env, "counter_1"))
+        words = {eid: [self.seen(env, eid)[f] for f in ("fill_level", "liquid_l")]
+                 for eid in ["over", "near"] + sorted(extra)}
+        self.assertEqual(words.pop("over"), ["overflowing", "overflowing"])
+        self.assertEqual(set(map(tuple, words.values())), {("full", "full")})
+        numbers = []
+        for eid in ["over"] + sorted(extra):
+            env.realism.knowledge.grant(eid, env.world.s["entities"][eid], realism_module.INSPECT)
+            numbers.append([self.seen(env, eid)[f] for f in ("fill_level", "liquid_l")])
+        self.assertGreater(max(numbers.pop(0)), 1.0)
+        self.assertLessEqual(max(map(max, numbers)), 1.0)
+        self.assertLess(min(map(min, numbers)), 1.0)            # still a noisy reading
 
     # R8 ------------------------------------------------------------------------------------------------------
     def test_r8_every_thermometer_field_has_the_thermometer_error(self):
@@ -975,6 +1041,7 @@ class OwnWritingTests(unittest.TestCase):
         for hand, eid, tool in (("left", "maker_1", "label_maker"), ("right", "blank_1", "label")):
             c["entities"][eid] = {"type": tool, "location": "robot", "relation": "held", "held_hand": hand}
             c["robot"].setdefault("hands", {"left": None, "right": None})[hand] = eid
+        c["entities"]["blank_1"]["uses"] = 2                                        # a sheet of two labels
         for eid, rec in things.items():
             c["entities"][eid] = dict({"location": "counter_1", "relation": "on"}, **rec)
         env = HouseEnv(c, seed=0, perception="realistic")

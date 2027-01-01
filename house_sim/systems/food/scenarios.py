@@ -742,8 +742,10 @@ def dated_props(ctx, type_name, days, date_type=None, opened_days_ago=None, fmt=
     if fmt:
         state["metadata"]["region"] = {"MDY": "us", "DMY": "uk", "YMD": "jp"}.get(fmt, fmt)
     life = float(props.get("life_days") or D.CATS.get(props.get("food", {}).get("cat", "other"), D.CATS["other"]).get("life", 7))
-    spoil = max(0.0, min(0.9, 1.0 - (int(days) + 1.0) / max(1.0, life))) if props.get("perishable") else 0.05
-    out = {"_expires": day.isoformat(), "date_type": dtype, "date_label": M.label_for_date(state, dtype, day), "_spoil": round(spoil, 4)}
+    keeps = int(days) + (int(life) if dtype == "packed_on" else 0)         # it keeps from the day it was packed
+    spoil = max(0.0, min(0.9, 1.0 - (keeps + 1.0) / max(1.0, life))) if props.get("perishable") else 0.05
+    out = {"_expires": (start + datetime.timedelta(days=keeps)).isoformat(), "date_type": dtype,
+           "date_label": M.label_for_date(state, dtype, day), "_spoil": round(spoil, 4)}
     if opened_days_ago is not None:
         out["opened"] = True
         out["opened_on"] = (start - datetime.timedelta(days=int(opened_days_ago))).isoformat()
@@ -753,7 +755,8 @@ def dated_props(ctx, type_name, days, date_type=None, opened_days_ago=None, fmt=
 @scenario_helper("food.dated")
 def dated(ctx, type, days, var="item", into=None, on=None, shelf=None, date_type=None, opened_days_ago=None, fmt=None,
           spos=None, props=None, spoil=None, opened_label=False):
-    """Spawn a dated package: days from the start date (negative = past); returns {var: id}. opened_label: with
+    """Spawn a dated package: days from the start date (negative = past) to the printed date; returns {var: id}. A
+    packed_on date is no expiry: that is the food's life later. opened_label: with
     opened_days_ago, the household wrote the opening date on it in its own hand and date style ("milk; opened
     September 30, 2026" in the US, "30 September 2026" in the UK, clock.format_date "long": a handwritten food_label,
     read tier), the only way anyone can tell later when a pack was opened."""
@@ -834,12 +837,19 @@ def eaters(ctx, people):
     Creates or updates residents; returns {id: id}. A limit on what someone eats joins their diet, so that asking them
     tells it."""
     out = {}
+    allergens = {a for name in ctx.reg.names() for a in ctx.reg.resolve(name).get("allergens") or ()}
+    diets = {"low_sodium", "vulnerable"} | set(D.DIET_FORBIDDEN) | {"texture:" + t for t in D.TEXTURE_MAX_MM}
     for spec in people:
         unknown = sorted(set(spec) - EATER_KEYS)
         if unknown:
             raise SpecError("food.eaters: unknown key(s) " + ", ".join(unknown))
         if spec.get("texture") is not None and spec["texture"] not in D.TEXTURE_MAX_MM:
             raise SpecError("food.eaters: unknown texture {!r}".format(spec["texture"]))
+        for key, known in (("allergies", allergens), ("diet", diets)):      # an unknown name would restrict nothing
+            names = spec.get(key, [])
+            if not isinstance(names, list) or not set(names) <= known:
+                raise SpecError("food.eaters: {} is a list of {}, not {!r}".format(
+                    key, ", ".join(sorted(known)), names))
         pid = spec["id"]
         rec = ctx.config.setdefault("people", {}).setdefault(pid, {
             "label": spec.get("label", pid.replace("_", " ").title()), "role": spec.get("role", "adult"),

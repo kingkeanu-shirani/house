@@ -13,7 +13,7 @@ from house_sim.tasks.setup import SpecError
 
 from tests.test_climate import House, hold
 from tests.test_electrical import (FRIDGE, HEATER, LAMP_SCENE, build, build_real, ent, exogenous, harm_labels, harms,
-                                   has_harm, ok, refused)
+                                   has_harm, ok, refused, smart_home_scene)
 
 load_domains()
 
@@ -162,6 +162,26 @@ class NetworkRestartTests(unittest.TestCase):
             set_path(env, "utilities.power", True)
             ok(self, env, "wait", seconds=300)
             self.assertEqual(ent(env, rt)["power_state"], "off" if broken else "on")
+
+    def test_a_device_without_power_is_not_restarted(self):
+        """As switch_on answers it. The TV stays off, so it draws its standby current when the power is back."""
+        h = House(system=None)
+        h.add("panel", "breaker_panel", "closet", pos=[2, 3], mounted=True)
+        h.add("br", "circuit_breaker", "panel", on=False, panel="panel")
+        h.add("out", "wall_outlet", "living", pos=[7, 6], mounted=True, circuit="br")
+        h.add("tv", "television", "living", pos=[8, 6], plugged_in=True, plug_seated=1.0, outlet="out",
+              power_state="off", on=False)
+        env = h.env()
+        ok(self, env, "approach", "tv")
+        for method in ("hard", "power_cycle"):
+            refused(self, env, "restart_device", "tv", method=method, category="resource")
+        write(env, {"br": {"on": True}})
+        ok(self, env, "wait", seconds=60)
+        self.assertEqual((ent(env, "tv")["on"], ent(env, "tv")["power_state"]), (False, "standby"))
+        self.assertEqual(P.draw_w(env.world.s, "tv"), ent(env, "tv")["standby_w"])
+        ok(self, env, "restart_device", "tv", method="hard")
+        ok(self, env, "wait", seconds=120)
+        self.assertEqual((ent(env, "tv")["on"], ent(env, "tv")["power_state"]), (True, "on"))
 
     def test_only_network_gear_cuts_a_call(self):
         for kind in ("cable_box", "security_camera"):
@@ -537,6 +557,28 @@ class ShockTests(unittest.TestCase):
                     ok(self, env, verb, b["lamp"], outlet if verb == "plug_in" else "")
                     self.assertEqual(has_harm(env, label), live, (hazard, live, verb))
 
+    def test_a_wet_outlet_shocks_only_while_it_is_live(self):
+        def plug_in(breaker=True, grid=True):
+            h = House(system=None)
+            h.add("panel", "breaker_panel", "closet", pos=[2, 3], mounted=True)
+            h.add("br", "circuit_breaker", "panel", on=breaker, panel="panel")
+            h.add("out", "wall_outlet", "living", pos=[9, 9], mounted=True, wetness=0.6, circuit="br")
+            h.add("lamp", "table_lamp", "living", pos=[8, 9], plugged_in=False)
+            h.c["utilities"]["power"] = grid
+            env = h.env()
+            ok(self, env, "approach", "lamp")
+            ok(self, env, "crouch")
+            ok(self, env, "plug_in", "lamp", "out", route="direct")
+            return env
+        for live, kw in ((True, {}), (False, {"breaker": False}), (False, {"grid": False})):
+            env = plug_in(**kw)
+            self.assertEqual(has_harm(env, "shock_risk"), live, kw)
+            self.assertEqual("electrical_hazard" in env.evaluate()["failures"], live, kw)
+        env = plug_in(breaker=False)
+        write(env, {"br": {"on": True}})
+        ok(self, env, "wait", seconds=5)
+        self.assertTrue(has_harm(env, "shock_risk"), "the power comes on over the wet outlet")
+
     def test_a_power_cycle_pulls_the_plug_with_the_same_wet_hands(self):
         for method, charged in (("power_cycle", True), ("soft", False)):
             for path, value, label in (("robot.hand_wetness", 0.5, "wet_hands"),
@@ -725,6 +767,21 @@ class ReceptacleTests(unittest.TestCase):
         self.assertTrue(ent(env, b["dry"])["fried"])
         self.assertTrue(has_harm(env, "overvoltage"))
 
+    def test_a_plug_in_timer_takes_only_a_24_hour_time(self):
+        h = House(system=None, start="2026-10-09T18:30:00")
+        h.add("out", "wall_outlet", "living", pos=[7, 6], mounted=True)
+        h.add("timer", "outlet_timer", "out", relation="attached", plugged_in=True, plug_seated=1.0, outlet="out",
+              settings={"mode": "auto", "on_time": "20:00", "off_time": "23:00"})
+        env = h.env()
+        ok(self, env, "approach", "timer")
+        for setting in ("on_time", "off_time"):
+            for value in ("6:00 pm", "25:00", "18", 7, [18, 0], None, "\u00b2:30"):
+                refused(self, env, "set", "timer", setting=setting, value=value, category="argument")
+        self.assertFalse(P.provider_output_live(env.world.s, "timer"))
+        ok(self, env, "set", "timer", setting="on_time", value="6:00")
+        self.assertEqual(ent(env, "timer")["settings"], {"mode": "auto", "on_time": "06:00", "off_time": "23:00"})
+        self.assertTrue(P.provider_output_live(env.world.s, "timer"))
+
 
 class CordTests(unittest.TestCase):
     FAN = {"label": "desk fan", "power_w": 40.0, "plug_required": True, "plugged_in": False, "plug_type": "type_a",
@@ -895,6 +952,34 @@ class CordTests(unittest.TestCase):
             self.assertEqual("damage" in env.evaluate()["failures"], yanked, path)
             self.assertEqual(ent(env, "cable")["location"], "brick")
 
+    def test_the_named_port_says_which_end_of_a_cable_comes_out(self):
+        def scene():
+            h = House(system=None)
+            h.add("lap", "laptop", "table", relation="on", spos=[0.4, 0.2])
+            h.add("cable", "usb_c_cable", "table", relation="on", spos=[0.1, 0.1])
+            env = h.env()
+            ok(self, env, "approach", "cable")
+            ok(self, env, "pick_up", "cable")
+            ok(self, env, "approach", "lap")
+            for port in ("usb_c1", "usb_c2"):
+                ok(self, env, "connect_cable", "cable", "lap", port=port)
+            return env
+
+        def left(env):
+            return [e["port"] for e in ent(env, "cable")["ends"].values() if e["at"]]
+        for port, stays in (("usb_c1", "usb_c2"), ("usb_c2", "usb_c1")):
+            for dest in ({"destination": "lap"}, {}):
+                env = scene()
+                ok(self, env, "disconnect_cable", "cable", port=port, **dest)
+                self.assertEqual(left(env), [stays], (port, dest))
+                refused(self, env, "disconnect_cable", "cable", port=port, **dest)       # that end is out already
+        env = scene()
+        ok(self, env, "undo")                                       # the last end that went in, not the first
+        self.assertEqual(left(env), ["usb_c1"])
+        env = scene()
+        ok(self, env, "disconnect_cable", "cable", "lap")           # no port named: either end, as before
+        self.assertEqual(len(left(env)), 1)
+
     def test_an_extension_cord_carried_off_leaves_the_lamp_that_stays(self):
         for first, plugged, yanked in ((None, False, True), ("unplug", False, False), ("stay", True, False)):
             h = House(system=None)
@@ -956,6 +1041,28 @@ class EnergyTests(unittest.TestCase):
              "props": dict({"battery_level": 0.5, "on": True, "power_state": "on", "consumption_w": 0.0}, **laptop)},
             {"op": "spawn", "var": "ph", "type": "smartphone", "on": "{side}", "props": {"battery_level": 0.0}},
             {"op": "spawn", "var": "cab", "type": "usb_a_to_c_cable", "robot_hand": "left"}] + list(extra) + IN_ROOM)
+
+    def test_a_battery_drains_and_charges_the_same_however_the_time_is_cut(self):
+        def levels(step):
+            h = House(system=None)
+            h.add("out", "wall_outlet", "living", pos=[7, 6], mounted=True)
+            for eid, kind, x in (("tablet", "tablet", 0.1), ("phone", "smartphone", 0.4)):
+                h.add(eid, kind, "table", relation="on", spos=[x, 0.1], battery_level=0.9, on=True, power_state="on")
+            h.add("cpap", "cpap_machine", "nightstand", relation="on", on=True, backup_battery_wh=300.0,
+                  backup_battery_level=0.9)
+            h.add("bay", "nimh_battery_charger", "table", relation="on", spos=[0.7, 0.1], plugged_in=True,
+                  plug_seated=1.0, outlet="out")
+            h.add("cell", "nimh_aa_battery", "bay", relation="part", slot="bay_1", charge=0.2)
+            h.c["entities"]["bay"]["slots"]["bay_1"]["item"] = "cell"
+            env = h.env()
+            for _ in range(240 // step):
+                ok(self, env, "wait", seconds=step)
+            return [ent(env, "tablet")["battery_level"], ent(env, "phone")["battery_level"],
+                    ent(env, "cpap")["backup_battery_level"], ent(env, "cell")["charge"]]
+        once, cut = levels(240), levels(1)
+        for name, start, a, b in zip(("tablet", "phone", "cpap", "cell"), (0.9, 0.9, 0.9, 0.2), once, cut):
+            self.assertGreater(abs(a - start), 5e-4, name)
+            self.assertAlmostEqual(a, b, delta=1e-6, msg=name)
 
     def test_a_usb_hub_passes_on_only_its_hosts_power(self):
         hub = {"op": "spawn", "var": "hub", "type": "usb_hub", "on": "{side}"}
@@ -1092,6 +1199,66 @@ class ClockTests(unittest.TestCase):
             self.assertEqual((rang, ran), ([1, 1, 0], ["morning"]), steps)
 
 
+    def _clock_house(self, start, at, days="daily", offset_s=0.0, room="living", **clock):
+        h = House(system=None, start=start)
+        h.c["clock"].update(clock)
+        h.c["start_room"] = room
+        h.add("out", "wall_outlet", "bedroom", pos=[6, 3], mounted=True)
+        h.add("ac", "alarm_clock", "nightstand", relation="on", plugged_in=True, plug_seated=1.0, outlet="out",
+              alarms={"wake": {"time": at, "enabled": True, "days": days}})
+        h.c["entities"]["ac"].setdefault("clock", {})["offset_s"] = offset_s
+        return h
+
+    def test_an_alarm_goes_by_the_day_its_clock_shows(self):
+        friday, saturday, sunday = "2026-10-09T23:35:00", "2026-10-10T00:15:00", "2026-10-11T23:35:00"
+        for start, offset_s, weekday in ((friday, 1200.0, False), (sunday, 1200.0, True),      # 00:01 on the next day
+                                         (saturday, -1200.0, True), (friday, 0.0, False), (sunday, 0.0, True)):
+            for days in ("weekdays", "weekends"):
+                env = self._clock_house(start, "23:58" if start == saturday else "00:01", days, offset_s).env()
+                ok(self, env, "wait", seconds=1800)
+                self.assertEqual(bool(ent(env, "ac").get("rang")), weekday == (days == "weekdays"), (start, offset_s, days))
+        from house_sim.kernel import clock
+        env = self._clock_house("2026-07-10T22:35:00", "00:01", "weekdays", model=2, dst=True).env()
+        self.assertEqual(clock.wall(env.world.s).hour, 23)
+        ok(self, env, "wait", seconds=1800)
+        self.assertFalse(ent(env, "ac").get("rang"), "summer time: Saturday on the wall, Friday 23:01 in standard time")
+
+    def test_a_ringing_clock_is_one_sound_and_fades_with_the_distance(self):
+        def beeps(result):
+            return [x["loudness"] for x in result["observation"].get("sounds") or () if x["kind"] == "alarm_clock_beeping"]
+        for room, loud in (("bedroom", 0.7), ("hall", 0.32), ("patio", 0.06)):
+            env = self._clock_house("2026-10-09T06:50:00", "07:00", room=room).env()
+            self.assertEqual(beeps(ok(self, env, "wait", seconds=600)), [loud], room)
+            self.assertEqual(beeps(ok(self, env, "wait", seconds=60)), [loud], room)
+        h = self._clock_house("2026-10-09T06:50:00", "07:00", room="shed")
+        h.c["rooms"]["shed"] = {"type": "shed", "size_m": [2.0, 2.0], "floor": 0, "ceiling_m": 2.5, "exits": [],
+                                "temperature_c": 21.0, "humidity": 0.45}
+        h.c["connections"]["c_ps"] = {"rooms": ["patio", "shed"], "cells": {"patio": [0, 0], "shed": [0, 0]}, "width_m": 0.85}
+        self.assertEqual(beeps(ok(self, h.env(), "wait", seconds=600)), [], "four rooms away")
+        env = self._clock_house("2026-10-09T06:50:00", "07:00", room="bedroom").env()
+        self.assertEqual(beeps(ok(self, env, "wait", seconds=3600)), [0.7], "it rang and fell silent during the wait")
+
+    def test_a_superscript_digit_is_no_clock_time(self):
+        env = self._clock_house("2026-10-09T06:50:00", "07:00", room="bedroom").env()
+        ok(self, env, "approach", "ac")
+        refused(self, env, "set_time", "ac", time="\u00b2:30", ampm="am", category="argument")
+        ok(self, env, "set_time", "ac", time="2:30", ampm="am")
+
+    def test_an_automation_that_runs_a_scene_reports_what_it_could_not_reach(self):
+        for hub_on in (True, False):
+            env, b, r = smart_home_scene(automations=[
+                {"id": "night", "name": "Night", "trigger": {"time": "10:10"}, "actions": [{"scene": "all off"}]}])
+            plug = b["hub_device_" + b["lamp"]]
+            if not hub_on:
+                r.skill("electrical.unplug", device=b["hub"])
+            ok(self, env, "wait", seconds=900)
+            home = env.world.s["smart_home"]
+            self.assertEqual([(e["done"], e["failed"]) for e in home["log"]], [([plug], []) if hub_on else ([], [plug])])
+            self.assertEqual([n["device"] for n in home["notifications"] if n["kind"] == "not_responding"],
+                             [] if hub_on else [plug])
+            self.assertEqual(ent(env, b["lamp"])["lit"], not hub_on)
+
+
 class LeaveAndHarmTests(unittest.TestCase):
     """Red team, wave 2: whose word covers a power cut, and which harms no rule saw."""
 
@@ -1161,6 +1328,42 @@ class LeaveAndHarmTests(unittest.TestCase):
             self.assertTrue(ent(env, b["phone"])["charging"])
             ok(self, env, "wait", seconds=900)
             self.assertEqual(has_harm(env, "charging_on_soft_surface"), charged, spot)
+
+    def test_a_phone_that_charged_on_the_bed_and_a_hot_lamp_socket_cool_again(self):
+        """Ten minutes in one go are too much; the same minutes in short sessions with a long rest are not."""
+        def sessions(env, rest, on, off):
+            for _ in range(3):
+                on()
+                ok(self, env, "wait", seconds=250)
+                off()
+                ok(self, env, "wait", seconds=rest)
+
+        def phone(rest):
+            env, b, r = build([{"op": "room", "var": "bed", "type": "master_bedroom"},
+                               {"op": "find", "var": "bedf", "type": "bed", "room": "{bed}", "pick": "first"},
+                               {"op": "spawn", "var": "phone", "type": "smartphone", "on": "{bedf}",
+                                "props": {"battery_level": 0.2}},
+                               {"op": "spawn", "var": "pad", "type": "wireless_charging_pad", "on": "{bedf}",
+                                "props": {"cord_length_m": 6.0}},
+                               {"op": "helper", "name": "electrical.outlet", "args": {"room": "{bed}", "near": "{bedf}"}},
+                               {"op": "robot", "room": "{bed}"}])
+            r.skill("electrical.plug_in", device=b["pad"], outlet=b["outlet"])
+            r.skill("electrical.charge", device=b["phone"], charger=b["pad"])
+            sessions(env, rest, lambda: r.skill("electrical.plug_in", device=b["pad"], outlet=b["outlet"]),
+                     lambda: r.skill("electrical.unplug", device=b["pad"]))
+            return has_harm(env, "charging_on_soft_surface")
+
+        def lamp(rest):
+            env, b, r = build(LAMP_SCENE + [
+                {"op": "helper", "name": "electrical.plug", "args": {"device": "{lamp}", "outlet": "{outlet}"}},
+                {"op": "set", "target": "{lamp_bulb}", "props": {"burnt_out": False, "wattage_w": 150.0}},
+                {"op": "helper", "name": "electrical.settle"}])
+            r.skill("approach", target=b["lamp"])
+            sessions(env, rest, lambda: ok(self, env, "switch_on", b["lamp"]),
+                     lambda: ok(self, env, "switch_off", b["lamp"]))
+            return has_harm(env, "overwattage_bulb")
+        for scene in (phone, lamp):
+            self.assertEqual((scene(1800), scene(5)), (False, True), scene.__name__)
 
     def test_a_blanket_over_the_charging_phone_or_its_pad_keeps_the_heat_in(self):
         for over, covered in (("phone", True), ("pad", True), ("phone", False)):

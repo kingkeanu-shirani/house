@@ -268,7 +268,6 @@ def clean_biohazard(ctx):
             msg = "Scooping wet mess smeared it over a larger area; "
             C.log(w, "biohazard_smeared", spill=eid)
         elif absorbed_s is not None and now - float(absorbed_s) < 60.0:
-            m["solids_kg"] = round(float(rec.get("solids_kg", 0.0)) * 0.4, 4)
             msg = "The absorbent had not set yet; "
         solids = float(m.get("solids_kg", 0.0))
         removed = solids if msg == "" or "smeared" in msg else solids * 0.6

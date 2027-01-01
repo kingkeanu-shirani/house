@@ -2251,6 +2251,38 @@ class RealisticPerceptionTests(unittest.TestCase):
         ok(self, env_o.step("open", "hum_tank"))
         self.assertEqual(ok(self, env_o.step("empty_reservoir", "hum_tank", destination="bath_sink"))["message"], "Poured 0.60 L out of hum_tank")
 
+    def test_a_refill_tells_the_line_the_water_reached_not_the_one_asked_for(self):
+        def message(have, level, jug=None, times=1):
+            h = self.humid_house(rh=0.33, age=0.0, bacteria=0.0)
+            h.c["entities"]["hum_tank"]["liquid_l"] = have
+            h.add("jug_x", "generic_item", "dresser", relation="on", spos=[0.1, 0.1], label="plastic jug",
+                  category="jug", liquid="water", liquid_l=jug or 2.0, liquid_container=True, openable=True, open=True,
+                  size_m=[0.15, 0.15, 0.3], mass_kg=2.1)
+            env = self.renv(h)
+            self.go(env, "bedroom")
+            ok(self, self.step(env, "approach", "hum_unit"))
+            ok(self, self.step(env, "uninstall", "hum_unit", slot="tank"))
+            ok(self, self.step(env, "open", "hum_tank"))
+            if jug:
+                ok(self, self.step(env, "approach", "jug_x"))
+                ok(self, self.step(env, "pick_up", "jug_x"))
+            else:
+                self.go(env, "bathroom")
+                ok(self, self.step(env, "approach", "bath_sink"))
+            source = "jug_x" if jug else "bath_sink"
+            for _ in range(times):
+                said = ok(self, self.step(env, "refill_reservoir", "hum_tank", source=source, level=level))["message"]
+            return said
+        for have, level, times in ((3.0, "min", 1), (3.0, "half", 1), (1.0, "max", 2)):
+            said = message(have, level, times=times)
+            self.assertIn("already", said)
+            self.assertNotIn(str(have), said)
+        self.assertIn("just over the MIN line", message(0.0, "min"))
+        short = message(0.5, "max", jug=1.0)
+        self.assertIn("not filled to the MAX line", short)
+        self.assertNotIn("1.5", short)
+        self.assertIn("Filled", message(0.5, "half", jug=2.0))
+
     def _refill_seconds(self, have):
         """Seconds a realistic refill to the MAX line takes when the tank starts with `have` litres."""
         h = self.humid_house(rh=0.33, age=0.0, bacteria=0.0)

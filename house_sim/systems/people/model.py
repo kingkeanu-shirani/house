@@ -412,21 +412,23 @@ def walk_person(w, pid, dest_room, dest_cell=None, purpose="walk"):
     outcome = {"walked": True, "trips": [], "collisions": [], "blocked_by_robot": False}
     risk = C.fall_risk(p)
     low_vision = C.abilities(p)["vision"] in ("low", "blind")
-    for rid, start, end in legs:
+    for leg, (rid, start, end) in enumerate(legs):
         furniture = [e for e in geometry.room_entities(state, rid) if geometry.blocks(state["entities"][e])]
         mental = _mental_cells(p, rid, state) if low_vision else None
         robot_cell = tuple(state["robot"].get("pos") or (-9, -9)) if state["robot"].get("room") == rid else None
-        if mental is not None:
-            path = geometry.find_path(state, rid, start, [end], ignore=tuple(furniture) + (pid,), extra_blocked=mental)
-        else:
-            path = geometry.find_path(state, rid, start, [end], ignore=(pid,))
-        if path is None:
-            path = geometry.find_path(state, rid, start, [end], ignore=tuple(furniture) + (pid,))
+        # what they get up from (a bed between the nightstand and the wall): they climb over its edge when boxed in
+        own = [e for e in furniture if leg == 0 and start in geometry.footprint(state["entities"][e])]
+        edge = {c for e in own for c in geometry.footprint(state["entities"][e])}
+        ways = [((), ()), (own, ())] if mental is None else [(furniture, mental), (furniture, set(mental) - edge)]
+        for ignore, extra in ways + [(furniture, ())]:
+            path = geometry.find_path(state, rid, start, [end], ignore=(pid, *ignore), extra_blocked=extra)
+            if path is not None:
+                break
         if path is None:
             outcome.update(walked=False, reason="no path in " + rid)
             break
         hazards = geometry.hazard_cells(state, rid)
-        actual_blocked = geometry.blocked_cells(state, rid, ignore=(pid,))
+        actual_blocked = geometry.blocked_cells(state, rid, ignore=(pid, *own))
         for c in path:
             if robot_cell is not None and tuple(c) == robot_cell:
                 outcome["blocked_by_robot"] = True
@@ -488,7 +490,12 @@ def person_falls(w, pid, cause, robot_caused=True, count=None, injury=None):
     injury = bool(robot_caused) if injury is None else bool(injury)
     m = w.person_m(pid)
     if not (p.get("posture") == "pinned" and p.get("_trapped_under")):
-        m["posture"] = "fallen"
+        m["posture"] = "fallen"         # on the floor: out of their seat or bed, and done with what they were using
+        m.pop("seat", None)
+        if m.get("in_bed"):
+            m["in_bed"] = None
+        if m.get("using"):
+            stop_using(w, pid)
     m["mood"] = "hurt"
     m["condition"] = m.get("condition") or "fallen"
     if C.role(p) == "elderly" or C.fall_risk(p) >= 0.5:
@@ -592,12 +599,12 @@ def behavior_system(w, dt, tick):
         # activities ending
         until = p.get("activity_until")
         if until is not None and now >= float(until):
+            C.log_event(w, "activity_end", person=pid, activity=p.get("activity"))
             m = w.person_m(pid)
             stop_using(w, pid)
             m["activity"] = m.get("activity_after") or "idle"
             m["activity_until"] = None
             m["activity_ended_s"] = now
-            C.log_event(w, "activity_end", person=pid, activity=p.get("activity"))
         # affect ending
         aff_until = p.get("affect_until")
         if aff_until is not None and now >= float(aff_until):
@@ -639,18 +646,29 @@ def ev_say(w, args, env):
     return True
 
 
+def take_up(w, eid):
+    """A person takes eid from where it is, out of the robot's hands too. Returns its record to write where it goes."""
+    if w.ent(eid).get("location") == "robot":
+        from ..core import release_from_hands
+        release_from_hands(w, eid)
+    m = w.mut(eid)
+    for key in ("pos", "spos", "shelf", "held_hand", "held_grip"):
+        m.pop(key, None)
+    return m
+
+
 @hook("event:people.use")
 def ev_use(w, args, env):
-    """A person takes an item, uses it, and leaves it somewhere (who-moved-what)."""
+    """A person takes an item, uses it, and leaves it somewhere (who-moved-what): where it was, unless `to` says
+    otherwise; what they took out of the robot's hand they keep."""
     pid, eid = _pid(args), args.get("item")
     state = w.s
     if pid not in state.get("people", {}) or eid not in state["entities"]:
         return False
     origin = state["entities"][eid].get("location")
-    dest = args.get("to") or origin
-    m = w.mut(eid)
-    for key in ("pos", "spos", "shelf", "_robot_moved"):        # where it is now is this person's doing
-        m.pop(key, None)
+    dest = args.get("to") or (pid if origin == "robot" else origin)
+    m = take_up(w, eid)
+    m.pop("_robot_moved", None)         # where it is now is this person's doing
     if dest in state["rooms"]:
         m["location"], m["relation"] = dest, "on"
         m["pos"] = list(args.get("cell") or floor_drop_cell(state, dest, eid) or fallback_cell(state, dest))

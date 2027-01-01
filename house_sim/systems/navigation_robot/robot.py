@@ -522,6 +522,8 @@ def robot_system(w, dt, tick):
         powered = dock_id is not None and dock_powered(w, dock_id)
         if bool(robot.get("dock_powered")) != powered:
             w.robot_m()["dock_powered"] = powered
+        if dock_id is None:
+            w.robot_m()["docked"] = False       # its dock was moved away
     rid = robot.get("room")
     room = state["rooms"].get(rid or "", {})
     weather = (state.get("weather") or {}).get("condition", "clear")

@@ -76,9 +76,8 @@ def failing_count(record):
     gates = sum(1 for ok in (record.get("gates") or {}).values() if ok is False)
     battery = ((record.get("battery") or {}).get("summary") or {})
     mustpass = ((record.get("mustpass") or {}).get("summary") or {})
-    unmet = int(battery.get("counted", 0) or 0) - int(battery.get("met", 0) or 0)
     failed = int(mustpass.get("applicable", 0) or 0) - int(mustpass.get("passed", 0) or 0)
-    return gates + max(0, unmet) + max(0, failed)
+    return gates + len(battery.get("unmet") or ()) + max(0, failed)
 
 
 def entry_of(record, level=None, cpu_s=None):

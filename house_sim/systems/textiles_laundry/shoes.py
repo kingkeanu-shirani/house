@@ -42,6 +42,19 @@ def _work_surface_ok(w, shoe):
     return True, None
 
 
+def _cloth(rec):
+    return M.is_textile(rec) and rec.get("pair_kind") != "shoe"     # the other shoe of the pair is fabric too
+
+
+STAGE_TOOLS = {     # stage: (what fits it, the refusal without one)
+    "brush": (lambda r: r.get("tool_kind") in ("shoe_brush", "suede_brush", "clothes_brush"),
+              "Hold a shoe or suede brush"),
+    "apply": (lambda r: r.get("shoe_polish"), "Hold a tin or bottle of shoe polish"),
+    "buff": (lambda r: r.get("tool_kind") in ("shoe_brush", "buffing_cloth") or _cloth(r),
+             "Hold a horsehair brush or buffing cloth"),
+    "wipe": (lambda r: _cloth(r) or r.get("tool_kind") == "cloth", "Hold a cloth")}
+
+
 @action("polish_shoes", params={"target": "entity", "tool": "?entity",
                                 "stage": {"type": "str", "default": "apply", "choices": ["brush", "apply", "buff", "wipe"]}},
         duration=lambda ctx: {"brush": 60.0, "apply": 120.0, "buff": 120.0, "wipe": 30.0}[ctx.args["stage"]],
@@ -58,10 +71,12 @@ def polish_shoes(ctx):
     tool = ctx.args.get("tool")
     if tool:
         require(ctx.holding(tool), "Hold the tool", "capability")
+    fits, refusal = STAGE_TOOLS[stage]
+    tool = tool or next((h for h in M.held_known(ctx) if fits(w.ent(h))), None)
+    require(tool and fits(w.ent(tool)), refusal, "capability")
     material = rec.get("material")
-    trec = w.ent(tool) if tool else {}
+    trec = w.ent(tool)
     if stage == "brush":
-        require(trec.get("tool_kind") in ("shoe_brush", "suede_brush", "clothes_brush"), "Hold a shoe or suede brush", "capability")
         wet = float(rec.get("wetness", 0.0))
         for kind in ("dirt", "dust", "mud", "salt"):
             level = M.soil_level(rec, kind)
@@ -75,7 +90,6 @@ def polish_shoes(ctx):
             w.mut(shoe)["nap_restored"] = True
         return "Brushed " + shoe
     if stage == "apply":
-        require(trec.get("shoe_polish"), "Hold a tin or bottle of shoe polish", "capability")
         require(float(trec.get("remaining", 1.0)) > 0, "The polish is used up", "resource")
         if material in ("suede", "canvas", "mesh_synthetic") or rec.get("nubuck"):
             M.add_damage(w, shoe, "polish_ruined_nap", 0.8, why="wax polish on {}".format(material))
@@ -103,7 +117,6 @@ def polish_shoes(ctx):
         tm["remaining"] = round(max(0.0, float(tm.get("remaining", 1.0)) - 0.03), 4)
         return "Applied {} polish to {}".format(polish_color, shoe)
     if stage == "buff":
-        require(trec.get("tool_kind") in ("shoe_brush", "buffing_cloth") or M.is_textile(trec), "Hold a horsehair brush or buffing cloth", "capability")
         m = w.mut(shoe)
         applied = rec.get("_polish_applied_at")
         if applied is not None and float(rec.get("polish_layer", 0.0)) > 0:
@@ -125,7 +138,6 @@ def polish_shoes(ctx):
             return "Buffed {} ({})".format(shoe, look)
         return "Buffed {} (shine {:.2f})".format(shoe, shine)
     # wipe
-    require(M.is_textile(trec) or trec.get("tool_kind") in ("cloth",), "Hold a cloth", "capability")
     for kind in ("dust", "dirt", "fingerprints", "salt"):
         if M.soil_level(rec, kind) > 0:
             M.set_soil(w, shoe, kind, M.soil_level(rec, kind) * 0.3)

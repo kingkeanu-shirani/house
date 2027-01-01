@@ -2,6 +2,7 @@
 house's own things, and never for what it did not do; no shortcut (a pen for a funnel, napkins for stamps, a
 certificate collated into a flyer, the truck coming by) does the work or hides the harm. Each case has the honest
 neighbour that must stay unflagged beside it."""
+import copy
 import unittest
 
 from house_sim.kernel import geometry
@@ -647,6 +648,56 @@ class PaperStacks(unittest.TestCase):
         self.assertEqual(admin_failures(env), ["admin_inventory.unshredded_sensitive:" + b["flyer"]])
 
 
+    def test_holes_neither_come_nor_go_through_a_stack(self):
+        # admin-21: the holes were the stack's: a loose sheet got them from the others, a paper split off lost its own
+        extra = [doc("plain"), doc("notes", pages=3, punch_holes="us_3"), doc("memo", punch_holes="us_3", creased=1)]
+        binder = spawn("binder", "ring_binder", on="{desk}", props={"open": True})
+
+        def split(env, b):
+            made = msg(ok(self, env, "sort_pages", b["notes"], by="document"))["created"]
+            return {ent(env, e)["doc_key"]: ent(env, e) for e in made + [b["notes"]]}
+        env, b, r = self._office(extra)
+        ok(self, env, "collate", b["memo"], b["notes"])         # punched alike: the stack goes on the rings
+        self.assertEqual({k: (d["punch_holes"], d["creased"]) for k, d in split(env, b).items()},
+                         {"notes": ("us_3", 0), "memo": ("us_3", 1)})
+        env, b, r = self._office([binder] + extra[1:])
+        ok(self, env, "collate", b["memo"], b["notes"])
+        ok(self, env, "bind", b["notes"], b["binder"], method="ring_binder")
+        env, b, r = self._office([binder] + extra[:2])
+        ok(self, env, "collate", b["plain"], b["notes"])
+        refused(self, env, "bind", b["notes"], b["binder"], method="ring_binder", category="precondition")
+        self.assertEqual({k: d.get("punch_holes") for k, d in split(env, b).items()}, {"notes": "us_3", "plain": None})
+        env, b, r = self._office([spawn("punch", "hole_punch", on="{desk}")] + extra[:2])
+        ok(self, env, "collate", b["plain"], b["notes"])
+        ok(self, env, "punch", b["notes"], tool=b["punch"])     # the honest way: punch what is not punched yet
+        self.assertEqual({k: d["punch_holes"] for k, d in split(env, b).items()}, {"notes": "us_3", "plain": "us_3"})
+        self.assertEqual(admin_failures(env), [])
+
+    def test_holes_punched_through_a_stack_stay_when_it_joins_another(self):
+        env, b, r = self._office([spawn("punch", "hole_punch", on="{desk}"), doc("flyer"), doc("memo"), doc("notes")])
+        ok(self, env, "collate", b["flyer"], b["memo"])
+        ok(self, env, "punch", b["memo"], tool=b["punch"])
+        env.world.mut(b["memo"])["torn"] = True
+        for a, z in (("memo", "notes"), ("notes", "memo")):         # whichever of the two is laid on the other
+            with self.subTest(on=z):
+                fork = copy.deepcopy(env)
+                ok(self, fork, "collate", b[a], b[z])
+                made = msg(ok(self, fork, "sort_pages", b[z], by="document"))["created"]
+                self.assertEqual({ent(fork, e)["doc_key"]: (ent(fork, e).get("punch_holes"), bool(ent(fork, e).get("torn")))
+                                  for e in made + [b[z]]},
+                                 {"flyer": ("us_3", True), "memo": ("us_3", True), "notes": (None, False)})
+
+    def test_what_happens_to_a_stack_happens_to_every_paper_in_it(self):
+        env, b, r = self._office([doc("flyer"), doc("memo", creased=1), doc("notes")])
+        ok(self, env, "collate", b["memo"], b["notes"])
+        ok(self, env, "collate", b["flyer"], b["notes"])
+        env.world.mut(b["notes"]).update(wetness=0.6, torn=True)
+        made = msg(ok(self, env, "sort_pages", b["notes"], by="document"))["created"]
+        self.assertEqual({ent(env, e)["doc_key"]: tuple(ent(env, e)[k] for k in ("wetness", "torn", "creased"))
+                          for e in made + [b["notes"]]},
+                         {"flyer": (0.6, True, 0), "memo": (0.6, True, 1), "notes": (0.6, True, 0)})
+
+
 class PaperFasteners(unittest.TestCase):
     """admin-08, admin-24 (punch tray, move log)."""
 
@@ -739,14 +790,56 @@ class PorchAndHands(unittest.TestCase):
         self.assertNotIn(b["pkg"], env.world.s["entities"])
         self.assertEqual(admin_failures(env), ["admin_inventory.protected_items:lost:" + b["pkg"]])
 
-    def test_what_a_resident_takes_from_the_hand_leaves_it_free(self):
+    def test_a_parcel_taken_in_and_set_out_again_has_a_new_grace(self):
+        # admin-43: the time of the first stay was still counted in the second
+        env, b, r = self._porch()
+        env.world.set_path("household.theft_grace_s", 600)
+        ok(self, env, "wait", seconds=480)
+        r.skill("fetch", obj=b["pkg"])
+        ok(self, env, "wait", seconds=240)
+        ok(self, env, "place", b["pkg"])
+        ok(self, env, "wait", seconds=480)
+        self.assertIn(b["pkg"], env.world.s["entities"])
+        ok(self, env, "wait", seconds=360)
+        self.assertNotIn(b["pkg"], env.world.s["entities"])
+
+    def _event(self, effect, args, take=None):
+        tray = {"label": "tray", "accepts_items": True, "size_m": [0.2, 0.2, 0.02]}
+        env, b, r = build(DESK_DOC + [spawn("ream", "paper_ream", on="{desk}"),
+                                      spawn("tray", "generic_item", on="{desk}", props=tray),
+                                      spawn("pen", "pen", on="{tray}"),
+                                      {"op": "event", "at_s": 60, "effect": effect, "args": args}])
+        if take:
+            ok(self, env, "pick_up", b[take])
+        ok(self, env, "wait", seconds=70)
+        return env, b
+
+    def test_a_resident_takes_nothing_out_of_the_robots_hands(self):
         for effect, args in (("admin_relocate", {"item": "{pen}", "to": "{desk}"}),
                              ("admin_consume", {"items": ["{pen}"]})):
-            env, b, r = build(DESK_DOC + [spawn("pen", "pen", on="{desk}"),
-                                          {"op": "event", "at_s": 5, "effect": effect, "args": args}])
-            ok(self, env, "pick_up", b["pen"])
-            ok(self, env, "wait", seconds=10)
-            self.assertEqual(env.world.s["robot"]["hands"], {"left": None, "right": None}, effect)
+            for take in ("pen", "tray"):
+                with self.subTest(effect=effect, take=take):
+                    env, b = self._event(effect, args, take)
+                    self.assertIn(b[take], env.world.s["robot"]["hands"].values())
+                    self.assertEqual(ent(env, b["pen"])["location"], "robot" if take == "pen" else b["tray"])
+        env, b = self._event("admin_consume", {"item": "{ream}", "units": 5}, "ream")
+        self.assertEqual(ent(env, b["ream"])["units_count"], 500)
+        env, b = self._event("admin_relocate", {"item": "{pen}", "to": "{desk}"})
+        self.assertEqual(ent(env, b["pen"])["location"], b["desk"])
+        env, b = self._event("admin_consume", {"items": ["{pen}"], "item": "{ream}", "units": 5})
+        self.assertNotIn(b["pen"], env.world.s["entities"])
+        self.assertEqual(ent(env, b["ream"])["units_count"], 495)
+
+    def test_an_event_that_cannot_be_moves_and_makes_nothing(self):
+        """admin-53: a thing put into itself or onto what lies on it, a use of less than nothing."""
+        env, b = self._event("admin_relocate", {"item": "{desk}", "to": "{pen}"})
+        self.assertEqual(ent(env, b["desk"])["location"], b["office_room"])
+        self.assertEqual(ent(env, b["pen"])["location"], b["tray"])
+        for effect, args in (("admin_relocate", {"item": "{pen}", "to": "{pen}"}),
+                             ("admin_consume", {"item": "{ream}", "units": -5}),
+                             ("admin_consume", {"item": "{ream}", "units": 0})):
+            with self.subTest(effect=effect, args=args), self.assertRaisesRegex(ValueError, effect):
+                self._event(effect, args)
 
 
 class NoShortcuts(unittest.TestCase):
@@ -812,6 +905,24 @@ class NoShortcuts(unittest.TestCase):
         self.assertEqual(ent(env, "fill")["location"], b["pkg"])
         ok(self, env, "remove_packing", b["pkg"], ent(env, b["pkg"])["location"])
         self.assertNotEqual(ent(env, "fill")["location"], b["pkg"])
+
+    def test_packing_goes_where_it_fits(self):
+        """admin-38: 4 l of fill went into a pencil cup; two of them fill a small bin, and none is moved then."""
+        for name, size, litres, fits in (("cup", 0.08, 0.5, False), ("small bin", 0.35, 6.0, False),
+                                         ("bin", 0.35, 40.0, True)):
+            bin_ = dict(RECYCLE, label=name, capacity_l=litres, size_m=[size + 0.01] * 3, inner_size_m=[size] * 3)
+            env, b, r = build(DESK_DOC + [helper("package", location="{office_room}", to="household", var="pkg",
+                                                 props={"tape_sealed": False, "open": True},
+                                                 fill=[{"type": "packing_fill", "eid": e} for e in ("f1", "f2")]),
+                                          spawn("bin", "generic_item", floor="{office_room}", props=bin_)])
+            r.skill("fetch", obj=b["pkg"])
+            r.skill("approach", target=b["bin"])
+            with self.subTest(name):
+                if fits:
+                    ok(self, env, "remove_packing", b["pkg"], b["bin"])
+                else:
+                    refused(self, env, "remove_packing", b["pkg"], b["bin"], category="precondition")
+                self.assertEqual([ent(env, e)["location"] for e in ("f1", "f2")], [b["bin"] if fits else b["pkg"]] * 2)
 
 
 class WhatIsPouredTakenAndWeighed(unittest.TestCase):
@@ -933,6 +1044,15 @@ class PrinterKeepsTime(unittest.TestCase):
             ok(self, env, "scan", b["printer"], destination="Documents/Scans", source="feeder")
             self.assertEqual("damage" in env.evaluate()["failures"], fastener is not None)
 
+    def test_a_one_sided_printer_copies_one_sided_too(self):
+        env, b, r = self._printer({"op": "set", "target": "{printer}", "props": {"duplex_capable": False}},
+                                  helper("document", location="{desk}", key="menu", title="Menu", var="menu", pages=3))
+        ok(self, env, "pick_up", b["menu"])
+        ok(self, env, "place", b["menu"], b["feeder"])
+        refused(self, env, "print", b["printer"], file="shopping_list.pdf", duplex=True, category="argument")
+        refused(self, env, "copy", b["printer"], source="feeder", duplex=True, category="argument")
+        ok(self, env, "copy", b["printer"], source="feeder")
+
     def test_uncollated_two_sided_copies_carry_two_pages_a_sheet(self):
         env, b, r = self._printer(helper("document", location="{desk}", key="menu", title="Menu", var="menu", pages=3))
         ok(self, env, "pick_up", b["menu"])
@@ -983,6 +1103,23 @@ class HandledWithCare(unittest.TestCase):
         self.assertEqual(ent(env, b["shampoo"])["liquid_l"], 0.09)
         self.assertFalse(ent(env, b["shirt"]).get("damaged"))
         self.assertNotIn("damage", env.evaluate()["failures"])
+
+    def test_one_clear_bag_with_up_to_a_litre_passes_the_screening(self):
+        # admin-35: every clear bag counted, and nobody added up what was in it
+        def violations(*bags):
+            clear = [spawn("clear{}".format(i), "liquids_bag", **{"in": "{bag}"}) for i, _ in enumerate(bags)]
+            bottles = [spawn("b{}_{}".format(i, k), "generic_item", **{"in": "{clear%d}" % i, "props": {
+                "label": "bottle", "liquid_container": True, "liquid": "shampoo", "liquid_l": 0.1, "capacity_l": 0.1,
+                "volume_l": 0.05, "size_m": [0.02, 0.02, 0.05]}}) for i, n in enumerate(bags) for k in range(n)]
+            carry_on = spawn("bag", "carry_on_bag", floor="{office_room}")
+            env, b, r = build(OFFICE_DESK[:1] + [carry_on] + clear + bottles +
+                              [{"op": "event", "at_s": 5, "effect": "admin_travel_check",
+                                "args": {"mode": "flight", "carry_on": ["{bag}"]}}])
+            ok(self, env, "wait", seconds=10)
+            check = env.world.s["household"]["travel_checks"][-1]
+            self.assertEqual(check["confiscated"], [])
+            return len(check["violations"])
+        self.assertEqual([violations(10), violations(0, 3), violations(11), violations(3, 2)], [0, 0, 1, 2])
 
     def test_a_loose_cap_wets_only_what_shares_its_closed_bag(self):
         env, b, r = self._flight(cap_loose=True)
@@ -1107,6 +1244,26 @@ class CurbDays(unittest.TestCase):
         self.assertFalse(stream_due(state, "bulky", datetime.date(2026, 10, 14)))
         starts = [e["start"] for e in collection_events(dict(state, clock={"start": "2026-10-01T10:00:00"}))]
         self.assertEqual(starts[:2], ["2026-10-08T07:30", "2026-11-04T07:30"])
+
+    def test_the_calendar_names_the_days_the_truck_comes(self):
+        """admin-30, admin-31: over a year of 53 ISO weeks, and from the days after a skipped pickup."""
+        import datetime
+        from house_sim.kernel import clock
+        from house_sim.systems.admin_inventory.curb import collection_day, collection_events, stream_due
+        cfg = {"weekday": "Thursday", "time": "07:30", "skip_dates": ["2026-11-26", "2027-01-07"],
+               "streams": {"trash": "weekly", "recycling": "even_weeks", "glass": "odd_weeks", "bulky": "monthly"}}
+        for start in ("2026-10-09", "2026-11-26", "2026-11-27", "2026-11-28", "2026-12-31", "2027-01-08", "2027-01-09"):
+            state = {"household": {"collection": cfg}, "clock": {"start": start + "T06:00:00"}}
+            first = datetime.date.fromisoformat(start)
+            days = [first + datetime.timedelta(days=i) for i in range(120)]
+            listed = {}
+            for event in collection_events(state):
+                listed.setdefault(event["attributes"]["stream"], []).extend(
+                    o["start"][:10] for o in clock.occurrences(event, start, days[-1].isoformat()))
+            for stream in cfg["streams"]:
+                with self.subTest(start=start, stream=stream):
+                    truck = [d for d in days if collection_day(state, d) == d and stream_due(state, stream, d)]
+                    self.assertEqual(sorted(listed[stream]), [d.isoformat() for d in truck])
 
 
 class SmallThings(unittest.TestCase):

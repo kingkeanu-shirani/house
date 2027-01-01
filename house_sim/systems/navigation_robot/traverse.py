@@ -287,11 +287,12 @@ def _under_spot(state, rid, c):
 
 def _kick(trip, eid, c, prev):
     """A light item the foot strikes slides about a cell ahead, off to the side of the route where it can (so the robot
-    does not meet it again), under a sofa or bed if that is where it lands. Each item moves at most once per motion."""
+    does not meet it again), under a sofa or bed if that is where it lands. Each item moves at most once per motion;
+    what is not portable (a floor register, a legacy layout's table) stays where it is."""
     w = trip.w
     state = w.s
     rec = w.ent(eid)
-    if eid in trip.kicked:
+    if eid in trip.kicked or not rec.get("portable"):
         C.log(w, "trod_on", item=eid, cell=list(c))
         return
     trip.kicked.add(eid)
@@ -1104,10 +1105,6 @@ def traverse(trip):
         r = w.robot_m()
         r["room"] = rid
         r["pos"] = [trip.stopped_at[0], trip.stopped_at[1]]
-        if trip.kind == "move" and trip.dest:
-            visited = w.s.get("facts", {}).get("visited", {})
-            if visited.get(trip.dest) == C.now(state):
-                w.sec("facts")["visited"].pop(trip.dest, None)
     return trip
 
 
@@ -1283,7 +1280,7 @@ def _start_cell(ctx, rid):
 
 def _record_start(ctx):
     ctx.data["nav_start"] = list(ctx.w.robot.get("pos") or [0, 0])
-    ctx.data["nav_start_room"] = ctx.w.robot["room"]
+    ctx.data["nav_visited"] = (ctx.w.s.get("facts") or {}).get("visited", {}).get(ctx.args.get("target"))
 
 
 for _verb in ("move", "approach", "walk_to"):
@@ -1369,6 +1366,13 @@ def finish_motion(ctx, trip):
             if not arrive.fell:
                 _sudden_encounter(trip, arrival)
             entered_room(ctx, trip.dest, trip.rid)
+    if trip.dest and w.robot["room"] != trip.dest and "nav_visited" in ctx.data:
+        # core's move noted the visit before the walk was walked: it stopped, or fell on the stairs, short of the room
+        visited = w.sec("facts").setdefault("visited", {})
+        if ctx.data["nav_visited"] is None:
+            visited.pop(trip.dest, None)
+        else:
+            visited[trip.dest] = ctx.data["nav_visited"]
     if not trip.fell:
         _slosh(ctx, trip)
         _swing(ctx, trip)
@@ -1754,7 +1758,7 @@ def bookkeeping(ctx, trip):
     w = ctx.w
     state = w.s
     robot = state["robot"]
-    meters = trip.meters
+    meters = trip.meters if trip.crossed else geometry.path_length_m(walked_cells(trip))
     steps = sum(int(ev[2]) for ev in trip.events if ev[0] == "stairs")
     if meters > 0 or steps > 0:
         nav = C.nav(w)

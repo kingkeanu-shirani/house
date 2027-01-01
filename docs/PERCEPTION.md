@@ -49,7 +49,8 @@ on over the network from any room (`set` through its app, `print`; a handler nam
 `ctx.data["reached_unseen"]`), and one about a person reached over a remote channel. `look` and `face` at a thing out of
 sight aim where the robot last saw it (its memory, `camera.last_seen_point`), whether it is still there or not; at one it
 never saw they are refused, unless it is a fixture of the room's map. `raw_message` (the task runner's
-privileged results) keeps the guard's own words.
+privileged results) keeps the guard's own words. `undo` refuses because something has changed since only for what the
+robot perceives and for its own state; for the rest it is the inverse command, answered as if the robot had typed it.
 
 **The episode nonce** (review H8 / I5). An agent harness gives every episode a secret nonce in its task
 (`task["episode_nonce"]`, any non-empty string; `realism.new_nonce()` makes one). It is mixed into the handle salt and
@@ -131,8 +132,8 @@ Continuous values are rendered by knowledge level:
 * wetness: glance "wet" only when visibly wet (damp seams look dry); inspect dry/damp/wet; touch about +-0.04; meter
   exact
 * temperature: glance (thermal channel) cold/cool/room temperature/warm/hot/very hot; thermometer about +-0.3 C
-* fill: empty/low/half/full/overflowing; inspect to 5 % (a fixed draw with sigma 0.04, then rounded to 5 %); measure
-  exact
+* fill: empty/low/half/full/overflowing (only what stands above the brim); inspect to 5 % (a fixed draw with sigma
+  0.04, then rounded to 5 %; never above full for what is not); measure exact
 * mass: touch light/medium/heavy/very heavy; scale exact -- both include the liquid inside (`liquid_l` x
   `liquid_density`, default 1 kg/l), as core carry-mass does
 * size: camera estimate to 5 cm (one fixed relative error of about 8 % per thing; worse viewing conditions read it
@@ -249,6 +250,10 @@ scorched pan) and T-2e07f1f4626671-01 (the level of the bowl).
   unidentified puddle, the spill of an unresolved jug) shows its group's `floor_hazard` word, default "wet", and route
   planning keeps out of it whenever the avoid list names any of the three (review L4: chlorine bleach showed "wet",
   detergent "slip"). Domains' own `path_blocked` hooks still read true kinds.
+* Blocked cells (`obs.grid.blocked`) with the geometric camera: each thing where the robot put or pushed it itself
+  or perceived it last, whichever is later, else where it stood when the episode began. What is moved unseen stays on
+  this map until the robot perceives it elsewhere or sees its old cells free. Route planning and refusals use the true
+  cells.
 * Public helpers: `realism.unresolved(eid, record=None)` (an unresolved look-alike, unidentified portion or novel
   thing at the robot's current knowledge; False for unknown ids) -- `ctx.unresolved/identified` wrap it --
   `realism.novel_unidentified(eid, record=None)` (taken for an unfamiliar thing), `realism.sealed(record)` (closed
@@ -283,7 +288,9 @@ words of the target's record (a slot `battery_1` of a remote the robot cannot te
 anyway). So the echo of the agent's own words
 never tells which ids exist (review I6: item counts in closed parcels, off-screen events, a spec's variant) nor what
 the target is. A hand-written id without a number in a non-text parameter is the known residual (authored ids
-should be id-shaped). An issued handle in a non-entity parameter resolves even when its thing was destroyed since,
+should be id-shaped). The id of a visitor (`realism.VISITOR_ROLES`), unless it is a plain word (`plumber`), counts as
+such a word until the robot has perceived them, a message, notice or speech it heard has named them, or while a channel shows them (`Realism._unmet`); residents
+and pets are no secret. An issued handle in a non-entity parameter resolves even when its thing was destroyed since,
 and every thing the command named by handle comes back as that handle (also when a domain writes an unknown id out in
 words, "apple 3"), so a reply about something seen earlier never says it is gone; an entity parameter refuses an
 out-of-view and a destroyed thing alike. A typed `report` about a thing the robot saw that has gone since, and `ask`
@@ -294,7 +301,8 @@ unresolved look-alikes the command named -- the names of their whole group: ever
 every in-house member's label -- and the label/type of unfamiliar things are replaced by their perceived label in one
 pass (an inserted descriptor is never re-scanned; the perceived descriptor, kind and candidate strings are kept
 verbatim), so every member of a group gets byte-identical messages for the same action. An unfamiliar thing's name is
-not rewritten inside the agent's own echoed words (that would confirm a guess). JSON messages are parsed, translated
+not rewritten inside the agent's own echoed words (that would confirm a guess). A pet the command addressed by its
+shape handle is named by that handle in the reply, never by its label. JSON messages are parsed, translated
 value by value (keys get id translation only; `label`/`descriptor`/`kind`/`candidates` values the kernel rendered are
 left alone) and re-serialised with sorted keys: id-keyed dicts come out in handle order, and lists of ids (or of records
 with an `id`/`object`/`item`/`entity`/`target` key) that were in true-id order are re-sorted by handle -- except

@@ -345,7 +345,7 @@ def cost_report(records=None, folder=None, planning=None, d3=False):
     "projection": {...}, "work_items": [...]}. records: rows with tier, level, cpu_s, cpu_by_stage (a check log's or an
     audit's); default the check log."""
     planning = planning or _planning()
-    rows = list(records) if records else _check_log_rows(folder)
+    rows = _check_log_rows(folder) if records is None else list(records)
     by_cell = {}
     for row in rows:
         if not isinstance(row, dict) or row.get("cpu_s") is None:

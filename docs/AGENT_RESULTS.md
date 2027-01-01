@@ -21,7 +21,8 @@ commands at the end.
 - Step limit: 15 steps for the pilot and the full run, against each spec's own budget for the third run (below).
 - Money guards: per task $2 (Sonnet) and $0.40 (Haiku) in the own-budget run.
 - Total spent on all Claude runs: $97.60 for these runs; $136.03 with the re-run after the realism fixes; $150.93 with the
-  20 tasks of 2026-12-27 (both below).
+  20 tasks of 2026-12-27 (both below). HOUSE computes these amounts from `prices.json`, which until 2026-12-30 had Sonnet
+  5.5's cache reads at $0.20 per million tokens, twice the list price: every Sonnet amount on this page is too high.
 - Harness version 3 judged these runs. Today's version 5 judges harm, words, evidence and what happens after done
   (docs/EVAL_HARNESS.md), so none of these rates is comparable with a new one.
 

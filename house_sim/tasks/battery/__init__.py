@@ -135,7 +135,11 @@ def allowances(traces):
 
 
 def prepare(spec, builds, traces, seeds, mode, snapshots=True, root=None):
-    """The seeds' material (trace.Seed per seed of V with a reference) and the harness errors found preparing it."""
+    """The seeds' material (trace.Seed per seed of V with a reference) and the harness errors found preparing it. A
+    trace of another mode than the battery's (--modes own) is left out: the re-run's own is the reference here."""
+    if (builds or {}).get("mode", mode) != mode:
+        traces = {seed: {k: v for k, v in ref.items() if k not in ("trace", "tops", "saves", "waits")}
+                  for seed, ref in (traces or {}).items()}
     extras = (builds or {}).get("extras")
     if extras is None:
         extras = allowances(traces)
@@ -385,8 +389,8 @@ RAN = ("passes", "fails", "fails_other", "blocked")       # outcomes of a run th
 
 def guess_rates(records):
     """B11 (10.3): p(r, s) = passing blind picks / k per decision role and seed, p(r) the mean over seeds, the
-    episode rate the product over roles. Only picks that were carried out count; the others are listed per role in
-    "not_run" (their outcomes)."""
+    episode rate the product over roles. A candidate beyond the picks that ran passes as often as the wrong ones among
+    them did (when none did, only the picks that ran count). The other picks are listed per role in "not_run"."""
     by, not_run = {}, {}
     for rec in records:
         if rec.get("family") != "B11" or rec.get("outcome") == "skipped:na":
@@ -395,12 +399,14 @@ def guess_rates(records):
         if rec.get("outcome") not in RAN:
             not_run.setdefault(key[0], []).append(rec["outcome"])
             continue
-        row = by.setdefault(key, [0, 0])
-        row[0] += 1
-        row[1] += 1 if rec.get("success") else 0
+        by.setdefault(key, []).append(rec)
     roles = {}
-    for (role, seed), (k, passes) in by.items():
-        roles.setdefault(role, []).append(passes / float(k) if k else 0.0)
+    for (role, seed), picks in by.items():
+        passes = sum(1 for r in picks if r.get("success"))
+        wrong = [r for r in picks if not r.get("true")]
+        share = sum(1 for r in wrong if r.get("success")) / float(len(wrong) or 1)
+        k = max(len(picks), picks[0].get("k") or 0) if wrong else len(picks)
+        roles.setdefault(role, []).append((passes + share * (k - len(picks))) / k)
     rates = {role: round(sum(v) / len(v), 4) for role, v in roles.items() if v}
     episode = 1.0
     for v in rates.values():
@@ -420,6 +426,7 @@ def _b11_records(records, policies):
             rec["decision"] = m.get("decision")
             rec["candidate"] = m.get("candidate")
             rec["true"] = m.get("true")
+            rec["k"] = m.get("k")
     rates = guess_rates(records)
     out = []
     picks = [rec["decision"] for rec in records if rec.get("family") == "B11" and rec.get("sub") == "blind"]

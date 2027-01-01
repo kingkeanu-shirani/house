@@ -845,6 +845,13 @@ def spill_liquid(w, eid, liters, rid=None, cell=None, onto_surface=None, by=None
     return liters
 
 
+def undo_by(verb, was_done, **args):
+    """The inverse of a closing verb: the opposite verb, or none when the thing was closed before (was_done of its
+    record then): that would open what the act did not close."""
+    return lambda ctx, before: \
+        None if was_done(before["entity"]) else dict(args, action=verb, target=ctx.args["target"])
+
+
 def landing_cell(w, rid, near=None):
     near = tuple(near) if near else tuple(w.robot.get("pos") or (0, 0)) if rid == w.robot["room"] else None
     cell = geometry.free_floor_cell(w.s, rid, near=near)
@@ -1092,6 +1099,7 @@ def take_into_hand(ctx, eid, hand=None, both=False, grip=None):
     from .handling import lift_origin, lifted, require_unoccupied
     w = ctx.w
     rec = w.ent(eid)
+    require(not ctx.holding(eid), "It is in your hand already")
     require(rec.get("portable") or liftable_furniture(w, rec, eid), "It is fixed in place or too large to lift")
     require_unoccupied(ctx, eid)
     owner = require_offered(ctx, eid)

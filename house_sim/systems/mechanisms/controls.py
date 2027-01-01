@@ -155,7 +155,8 @@ def rotary_turn(ctx, eid, turns, direction, force):
 
 
 @action("turn", params={"target": "entity", "setting": "?str", "value": "?any", "direction": "?str:cw|ccw",
-                        "turns": "?number", "degrees": "?number", "push": {"type": "bool", "default": False},
+                        "turns": {"type": "number", "optional": True, "min": 0.01}, "degrees": "?number",
+                        "push": {"type": "bool", "default": False},
                         "squeeze": {"type": "bool", "default": False}, "hold_s": {"type": "number", "default": 0.0, "min": 0.0, "max": 60.0},
                         "code": "?str", "part": "?str", "force": {"type": "str", "default": "normal", "choices": list(C.FORCES)},
                         "grip_force_n": {"type": "number", "default": L.GRIP_N, "min": 5.0, "max": 600.0},

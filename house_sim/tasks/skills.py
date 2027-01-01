@@ -634,6 +634,11 @@ def held_items(r):
 
 @skill("fetch")
 def fetch(r, obj, hand=None, grip=None, auto_grip=True, avoid=None):
+    return _fetch(r, obj, [], hand, grip, auto_grip, avoid)
+
+
+def _fetch(r, obj, opened, hand=None, grip=None, auto_grip=True, avoid=None):
+    """fetch's work; appends what it opened to opened (_reveal)."""
     _named(r, "fetch", "obj", obj, (THING,))
     state = r.state
     if obj in [v for v in state["robot"]["hands"].values() if v]:
@@ -641,7 +646,7 @@ def fetch(r, obj, hand=None, grip=None, auto_grip=True, avoid=None):
     entity = state["entities"][obj]
     if entity.get("location") in state.get("people", {}):
         raise _plan_error("{} is held by a person; use receive".format(obj))
-    lowered = reveal(r, obj)
+    lowered = _reveal(r, obj, opened)[0]
     approach(r, obj, avoid=avoid)
     crouched = _crouch_if_low(r, obj)
     args = {"target": obj}
@@ -668,10 +673,14 @@ def put(r, obj, dest, relation=None, spos=None, shelf=None, cell=None, orientati
     before."""
     _named(r, "put", "obj", obj, (THING,))
     _named(r, "put", "dest", dest, (THING, ROOM, PERSON))
-    fetch(r, obj, grip=grip, avoid=avoid)
+    opened = []
+    _fetch(r, obj, opened, grip=grip, avoid=avoid)
     state = r.state
     if dest in state.get("people", {}):
-        return give(r, obj, dest)
+        give(r, obj, dest)
+        if close:
+            _shut(r, opened)
+        return dest
     args = {"target": obj}
     if dest in state["rooms"]:
         if state["robot"]["room"] != dest:
@@ -680,8 +689,10 @@ def put(r, obj, dest, relation=None, spos=None, shelf=None, cell=None, orientati
             args["cell"] = cell
         args["destination"] = dest
         r.do("place", **args)
+        if close:
+            _shut(r, opened)
         return dest
-    lowered, opened = _reveal(r, dest, free_hand=True)
+    lowered, _ = _reveal(r, dest, opened, free_hand=True)
     approach(r, dest, avoid=avoid)
     record = r.state["entities"][dest]
     wants_in = relation == "in" or (relation is None and record.get("container"))

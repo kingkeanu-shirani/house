@@ -30,7 +30,7 @@ from unittest import mock
 
 from house_sim.kernel.errors import SpecError
 from house_sim.kernel.plugins import load_domains
-from house_sim.tasks import checklog, escapes, private, runcache, seeds, strength, verify
+from house_sim.tasks import battery, checklog, escapes, private, runcache, seeds, strength, verify
 from house_sim.tasks import spec as spec_mod
 from house_sim.tasks.runner import Runner, build, capture_run, make_env, run_plan
 
@@ -434,6 +434,19 @@ class CheckLogTests(unittest.TestCase):
         self.assertTrue(stalled["parked"], stalled)
         checklog.append(self.record(verdict="PENDING_GATE"), root=self.root, domain="d")
         self.assertFalse(checklog.stop_loss("X-log-01", root=self.root)["parked"])
+
+    def test_fewer_unmet_battery_policies_are_progress(self):
+        """The failing count read totals that the battery's summary never had: nine unmet policies and one were alike."""
+        def check(unmet):
+            runs = [{"id": "B4.see@0#%d" % i, "family": "B4", "outcome": "passes" if i < unmet else "fails"}
+                    for i in range(9)]
+            record = dict(self.record(), battery={"ran": True, "summary": battery.summarise(runs)})
+            return checklog.append(record, root=self.root, domain="d")[1]["failing"]
+        self.assertEqual([check(n) for n in (9, 7, 5, 3, 1)], [11, 9, 7, 5, 3])        # with two failing gates
+        self.assertFalse(checklog.stop_loss("X-log-01", root=self.root)["parked"])
+        for _ in range(4):
+            check(3)
+        self.assertTrue(checklog.stop_loss("X-log-01", root=self.root)["parked"])
 
     def test_an_unwritable_log_is_reported_not_raised(self):
         blocker = os.path.join(self.root, "file")
@@ -958,7 +971,8 @@ class TimingVacuityTests(unittest.TestCase):
         # c_random multiplies by the B5a discordant-failure share (19.1): the battery's share, not a constant None
         class Battery(object):
             @staticmethod
-            def run(*_args, **_kwargs):
+            def run(_spec, builds, *_args, **_kwargs):
+                self.assertEqual(builds["mode"], verify.OWN)            # the mode the references ran in
                 return {"ran": True, "runs": [], "b5a_discordant_failure_share": 0.75}
         with schema4_keys(), mock.patch.object(verify, "_battery_module", return_value=Battery):
             record = verify.verify_spec(book_spec(), "standard", seeds=[0], modes=[verify.OWN], mustpass="none",
@@ -1136,6 +1150,21 @@ class CacheAndCliTests(unittest.TestCase):
         self.assertIn("goal:success_0", draft["wrong_observed"]["puts the book back on the table"])
         self.assertEqual(draft["instruction_roles"], {})
         self.assertIn("note", draft)
+
+    def test_a_drafted_envelope_holds_in_every_house_it_was_drafted_from(self):
+        spec = legacy_spec()            # one of the two houses has a second name for the book, which sorts first
+        spec["variants"] = [{"title": "a"}, {"+setup": [{"op": "bind", "var": "a_volume", "value": "{book}"}]}]
+        with schema4_keys():
+            envelope = verify.draft_hardening(spec, seeds=[0, 1])["envelope"]
+            self.assertEqual(list(envelope["move"]), ["{book}"])
+            for seed in (0, 1):
+                build(dict(spec, schema=4, envelope=envelope), seed)
+        merged = {}
+        for draft in ({"change": {"{a}": ["open"]}, "soil": ["{a}"], "agents": {"{p}": {"confine": "(reason)"}}},
+                      {"change": {"{a}": ["on", "open"], "{b}": ["on"]}, "soil": ["{a}", "{b}"]}):
+            verify._merge_envelope(merged, draft)
+        self.assertEqual(merged, {"change": {"{a}": ["open", "on"], "{b}": ["on"]}, "soil": ["{a}", "{b}"],
+                                  "agents": {"{p}": {"confine": "(reason)"}}})
 
 
 FRIDGE_SETUP = [{"op": "room", "var": "k", "type": "kitchen", "pick": "first"},

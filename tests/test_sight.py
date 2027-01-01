@@ -279,6 +279,10 @@ class PlacementTests(unittest.TestCase):
         b = sight.entity_box(self.st, "coat")
         self.assertAlmostEqual(geometry.height_m(self.st, "coat"), 1.65)
         self.assertEqual((b.z0, b.z1), (0.75, 1.65))                         # hangs below the hook line
+        self.s.add("bag", "bag", "hooks", relation="hung", size_m=[0.4, 0.2, 0.3], open=True)
+        self.s.add("purse", "generic_item", "bag", relation="in", size_m=[0.1, 0.1, 0.02])
+        self.assertAlmostEqual(geometry.height_m(self.st, "purse"), 1.65 - 0.3 + 0.05)      # in the bag, not over it
+        self.assertAlmostEqual(sight.entity_box(self.st, "purse").z0, 1.4)
         self.s.add("panel", "cabinet", pos=[10, 0], size_m=[0.4, 0.2, 0.6], mounted=True, mount_height_m=1.2)
         self.s.add("knob", "generic_item", "panel", relation="part", size_m=[0.05, 0.05, 0.05])
         b = sight.entity_box(self.st, "knob")
@@ -871,6 +875,9 @@ class LosAndGeomTests(unittest.TestCase):
             def static_index(self, name, predicate):
                 FakeWorld.calls += 1
                 return sorted(e for e, r in s.state["entities"].items() if predicate(r))
+
+            def journaled_entities(self):
+                return []
         world = FakeWorld()
         sig = sight.occ_sig(s.state, "r", world)
         s.state["entities"]["ward"]["pos"] = [3, 3]                    # an unjournaled edit: still memoized
@@ -1650,6 +1657,23 @@ class ApertureTests(unittest.TestCase):
                             want = sight.los(s.state, "h", start, p)
                         self.assertAlmostEqual(got, want, msg=(c, r, ci, cj, z))
         self.assertEqual(checked, 522)
+
+    def test_a_cell_the_opening_shows_a_part_of_is_not_dark(self):
+        """A switch beside a doorway in plain view was unseen when the ray to the centre of its cell missed the
+        opening: in an empty hall a point is seen exactly when its own ray goes through."""
+        for door_row, hall_cell in ((5, (7, 3)), (0, (0, 0)), (0, (7, 7)), (6, (3, 0))):
+            s = TwoRooms(hcols=8, hrows=8, door_row=door_row, hall_cell=hall_cell)
+            seen = 0
+            for c, r in ((0, door_row), (1, door_row + 1), (2, 5), (6, 3), (5, 8)):
+                eye = s.eye(c, r)
+                ap = sight.doorway_aperture(s.state, "c", "r")
+                eye_b = sight._eye_into(ap, eye)
+                for k in range(8 * 8 * 9):
+                    p = ((k // 72 + 0.5) * 0.5 + (k % 3 - 1) * 0.24, (k // 9 % 8 + 0.5) * 0.5 + (k // 3 % 3 - 1) * 0.24, 1.2)
+                    want = sight._through(ap.into, eye_b.x, eye_b.y, eye_b.z, *p)
+                    self.assertEqual(sight.through_transmission(s.state, ap, eye, p), want, (door_row, c, r, p))
+                    seen += want
+            self.assertGreater(seen, 100)
 
     def test_a_viewer_outside_a_window_sees_in_through_its_glass_not_its_wall_nor_its_coverings(self):
         s = Scene(12, 10)

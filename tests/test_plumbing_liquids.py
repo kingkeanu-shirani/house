@@ -8,6 +8,7 @@ domain is loaded.
 """
 import copy
 import json
+import math
 import re
 import unittest
 
@@ -697,6 +698,27 @@ class Transfers(unittest.TestCase):
         self.assertFalse(lost(10, through="funnel"))
         self.assertFalse(lost(4, wait=700))         # dry before the next one
 
+    def test_a_pour_onto_the_floor_or_a_counter_arrives_however_it_is_cut(self):
+        """Poured by the millilitre nothing arrived: no puddle, no spill."""
+        m = self.kitchen()
+        jug(m, "src", "counter", liters=0.6, spos=[0.0, 0.0], open=True)
+
+        def poured(dest, pours, amount):
+            e = m.env(room="kitchen", pos=[5, 1])
+            ok(self, e.step("pick_up", "src"))
+            for _ in range(pours):
+                ok(self, e.step("pour", "src", dest, amount_l=amount))
+            return sum(ent(e, s)["liquid_l"] for s in spills(e)), e.world.s["stats"].get("spills", 0)
+        for dest in ("kitchen", "counter"):
+            whole = poured(dest, 1, 0.06)[0]
+            cut, counted = poured(dest, 60, 0.001)
+            self.assertAlmostEqual(cut, whole, delta=0.012, msg=dest)
+            self.assertGreaterEqual(counted, 1, dest)
+            self.assertEqual(poured(dest, 1, 0.001), (0, 0), dest)          # a drop is none
+        m.add("cup", "generic_item", "counter", spos=[0.5, 0.0], liquid_container=True, liquid="broth", liquid_l=0.2,
+              capacity_l=0.2, size_m=[0.07, 0.07, 0.1], portable=True, label="cup")
+        self.assertAlmostEqual(poured("cup", 60, 0.001)[0], poured("cup", 1, 0.06)[0], delta=0.012)     # it is full
+
     def test_narrow_neck_needs_a_funnel(self):
         m = self.kitchen()
         jug(m, "src", "counter", liquid="laundry_detergent", liters=0.6, spos=[0.0, 0.0], open=True)
@@ -1064,6 +1086,34 @@ class Outdoor(unittest.TestCase):
         ok(self, e3.step("spray", "car", face="sides", seconds=60))
         self.assertTrue(ent(e3, "car")["interior_water_damage"])
 
+    def test_a_rain_sensor_sees_the_rain_of_the_last_day(self):
+        for sensor, fallen_mm, ran, in_rain in ((True, 28.0, False, False), (False, 28.0, True, True), (True, 2.0, True, False)):
+            with self.subTest(sensor=sensor, fallen_mm=fallen_mm):
+                m = Mini()
+                m.add("head", "sprinkler_head", "yard", pos=[5, 5])
+                m.add("ctrl", "irrigation_controller", "garage", pos=[0, 2], mounted=True, mount_height_m=1.4,
+                      zones={"zone_1": ["head"]}, rain_sensor=sensor,
+                      program=[{"zone": "zone_1", "start_h": 13.0, "minutes": 20, "days": ["daily"]}])
+                m.c["weather"].update(condition="cloudy", rain_24h_mm=fallen_mm)        # it has stopped raining
+                e = m.env(room="garage", pos=[1, 2])
+                wait(self, e, 7200)
+                self.assertEqual(psec(e).get("irrigated_min", 0) > 10, ran)
+                self.assertEqual(psec(e).get("irrigated_in_rain_min", 0) > 10, in_rain)
+
+    def test_a_program_that_starts_before_midnight_runs_on_after_it(self):
+        for driver in ("plumbing_liquids", "outdoor_plants"):
+            for days, minutes in (([], 40.0), (["Friday"], 40.0), (["Saturday"], 0.0)):
+                with self.subTest(driver=driver, days=days):
+                    m = Mini()
+                    m.c["clock"] = {"start": "2026-05-15T22:00:00"}          # a Friday
+                    m.add("head", "sprinkler_head", "yard", pos=[5, 5])
+                    m.add("ctrl", "irrigation_controller", "garage", pos=[0, 2], mounted=True, mount_height_m=1.4,
+                          zones={"zone_1": ["head"]}, driver=driver,
+                          program=[{"zone": "zone_1", "start_h": 23.75, "minutes": 40, "days": days}])
+                    e = m.env(room="garage", pos=[1, 2])
+                    wait(self, e, 4 * 3600)
+                    self.assertAlmostEqual(ent(e, "head").get("run_s", 0.0) / 60.0, minutes, delta=1.0)
+
     def test_irrigation_rain_delay_resumes_but_off_does_not(self):
         def house(rain):
             m = Mini()
@@ -1071,7 +1121,7 @@ class Outdoor(unittest.TestCase):
             m.add("ctrl", "irrigation_controller", "garage", pos=[0, 2], mounted=True, mount_height_m=1.4, zones={"zone_1": ["head"]},
                   program=[{"zone": "zone_1", "start_h": 13.0, "minutes": 20, "days": ["daily"]}])
             if rain:
-                m.c["weather"].update(condition="rain", rain_mm_24h=18.0)
+                m.c["weather"].update(condition="rain", rain_24h_mm=18.0)
             return m
         e = house(True).env(room="garage", pos=[1, 2])
         wait(self, e, 7200)
@@ -1432,6 +1482,20 @@ class Leaks(unittest.TestCase):
         e2 = m2.env(room="living", pos=[1, 2])
         wait(self, e2, 3600)
         self.assertFalse(ent(e2, "table").get("water_ring"))
+
+    def test_a_thing_as_cold_as_its_room_leaves_no_ring(self):
+        """A soap dispenser of 14 C in a room of 14 C ringed the wood it stood on, dry as it was."""
+        for room_c, drink_c, ring in ((14.0, 14.0, False), (16.0, 14.0, False), (16.0, 4.0, True), (21.0, 4.0, True)):
+            m = Mini()
+            m.c["weather"]["temperature_c"] = room_c
+            for room in m.c["rooms"].values():
+                room["temperature_c"] = room_c
+            m.add("table", "table", "living", pos=[2, 2], material="wood")
+            glass(m, "g", "table", spos=[0.0, 0.0], liquid="water", liquid_l=0.3, _mix={"water": 0.3},
+                  temperature_c=drink_c, ice_g=60.0 if drink_c < 5 else 0.0)
+            e = m.env(room="living", pos=[1, 2])
+            wait(self, e, 3600)
+            self.assertEqual(bool(ent(e, "table").get("water_ring")), ring, (room_c, drink_c))
 
     def test_wet_items_closed_in_a_drawer_mildew(self):
         m = Mini()
@@ -1889,6 +1953,24 @@ class Service(unittest.TestCase):
         ok(self, e2.step("open", "soda"))
         self.assertEqual(spills(e2), [])
 
+    def test_a_shaken_soda_settles_in_90_seconds_however_the_wait_is_cut(self):
+        for waits, sprays in (([90], False), ([1] * 90, False), ([60], True), ([1] * 60, True)):
+            with self.subTest(waits=len(waits), seconds=sum(waits)):
+                m = self.counter_house()
+                jug(m, "soda", "counter", liquid="soda", liters=0.5, spos=[0.0, 0.0], open=False, package="bottle",
+                    fizz=1.0)
+                glass(m, "beer", "counter", spos=[0.4, 0.0], liquid="beer", liquid_l=0.2, _mix={"beer": 0.2},
+                      foam_l=0.05)
+                e = m.env(room="kitchen", pos=[5, 1])
+                ok(self, e.step("pick_up", "soda"))
+                before, foam = e.world.s["time_s"], ent(e, "beer")["foam_l"]
+                for seconds in waits:
+                    wait(self, e, seconds)
+                passed = e.world.s["time_s"] - before
+                self.assertAlmostEqual(ent(e, "beer")["foam_l"], foam * math.exp(-passed / 40.0), delta=0.0005)
+                ok(self, e.step("open", "soda"))
+                self.assertEqual(bool(spills(e)), sprays)
+
     def test_hot_coffee_is_a_hot_hazard_children_are_not_handed(self):
         m = self.counter_house()
         m.person("kid", "kitchen", [6, 2], role="child", age=6)
@@ -2087,6 +2169,14 @@ class HelpersAndSkills(unittest.TestCase):
         self.assertEqual(env.world.s["weather"]["condition"], "clear")
         self.assertFalse(env.world.s["weather"].get("rain_mm_h"))
 
+    def test_a_rainy_irrigation_day_rains_on_the_yard(self):
+        env, b = self.build([{"op": "weather", "condition": "clear", "rain_mm_h": 0.0},
+                             {"op": "helper", "name": "plumbing_liquids.irrigation", "args": {"rain": True}}],
+                            seed=1, house={"dwelling": "house", "residents": "minimal", "pets": "none"})
+        fallen = env.world.s["weather"]["rain_24h_mm"]
+        wait(self, env, 3600)
+        self.assertGreater(env.world.s["weather"]["rain_24h_mm"], fallen)
+
     def test_a_weeping_relief_valve_stops_when_the_heater_is_not_fed(self):
         env, b = self.build([{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"seized": False}},
                              {"op": "helper", "name": "plumbing_liquids.hidden_leak", "args": {"source": "heater_relief"}}], seed=2)
@@ -2107,6 +2197,23 @@ class HelpersAndSkills(unittest.TestCase):
                                  {"op": "helper", "name": "plumbing_liquids.hidden_leak", "args": {"source": source}}], seed=1)
             cab = env.world.ent(b["leak_source"])["_leak"]["to"]["entity"]
             self.assertIsNone(leaks._catcher_at(env.world, None, None, inside=cab), source)
+
+    def test_nothing_standing_beside_a_hidden_leak_catches_it_by_luck(self):
+        for source in ("toilet_supply", "heater_relief"):
+            leak = [{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"seized": False}},
+                    {"op": "helper", "name": "plumbing_liquids.hidden_leak", "args": {"source": source}}]
+            env, b = self.build(leak, seed=2)
+            to = env.world.ent(b["leak_source"])["_leak"]["to"]
+            env, b = self.build([{"op": "spawn", "var": "bucket", "type": "mop_bucket", "floor": to["room"]},
+                                 {"op": "set", "target": "{bucket}", "props": {"pos": to["cell"]}}] + leak, seed=2)
+            self.assertEqual(env.world.ent(b["bucket"])["pos"], to["cell"])
+            wait(self, env, 60)
+            self.assertEqual(env.world.ent(b["leak_source"])["_leak"]["_where"], "floor", source)
+
+    def test_a_laundry_basket_holds_no_water(self):
+        """A plastic basket full of holes under a leak counted as its bucket."""
+        for kind, holds in (("laundry_basket", False), ("mop_bucket", True)):
+            self.assertEqual(L.holds_liquid(dict(default_registry().resolve(kind), type=kind)), holds, kind)
 
     def test_water_service_and_close_valve_skill(self):
         env, b = self.build([{"op": "helper", "name": "plumbing_liquids.water_service", "args": {"valve_kind": "ball", "seized": False}}], seed=0)
@@ -2720,6 +2827,29 @@ class PerceptionHardening(unittest.TestCase):
             d = json.loads(ok(self, e.step("inspect", h("ksink"), where="closely"))["message"])
             readings.add(d["measured"]["outlet_temp_c"])
         self.assertEqual(len(readings), 1)                               # stepping around does not redraw the error
+
+    def test_a_dip_of_the_thermometer_gives_one_number(self):
+        # the reading, the rest of the message, the observations after it and the robot's own readings are one number,
+        # whatever the tool: two thermometers gave two errors to average
+        seen = set()
+        for tool in ("probe_1", "probe_2"):
+            m = Mini()
+            m.kitchen_sink()
+            m.add(tool, "generic_item", "kitchen", label="instant-read thermometer", tool_kind="thermometer",
+                  accuracy_c=0.5, size_m=[0.15, 0.03, 0.02], portable=True)
+            m.add("tumbler_1", "generic_item", "kitchen", pos=[3, 2], label="tumbler", liquid="water", liquid_l=0.3,
+                  capacity_l=0.4, liquid_container=True, container=True, open=True, temperature_c=38.0,
+                  size_m=[0.08, 0.08, 0.12])
+            e = m.env(room="kitchen", pos=[3, 1], hold={"left": tool}, perception="realistic")
+            h = e.realism.handles.handle("tumbler_1")
+            step = e.step("inspect", h, where="closely")
+            d = json.loads(ok(self, step)["message"])
+            value = d["measured"]["temperature_c"]
+            self.assertAlmostEqual(value, 38.0, delta=1.2)
+            self.assertEqual([value] * 3, [d["readings"][0]["value"], d["temperature_c"],
+                                           step["observation"]["visible_entities"][h]["temperature_c"]])
+            seen.add(value)
+        self.assertEqual(len(seen), 1)
 
     def test_plungers_share_neutral_labels(self):
         # red-team: cleaning's rinse routed a "toilet plunger" label to a flush, telling the flange plunger apart

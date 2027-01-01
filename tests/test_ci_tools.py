@@ -827,6 +827,21 @@ class RunCheckTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("digest does not match", text)
 
+    def test_a_log_that_is_missing_or_holds_no_entries_is_not_intact(self):
+        for command in ("verify", "show"):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(self.run_tool(command, "--log", str(self.log)), (2, ""))
+            self.assertIn(str(self.log), err.getvalue())
+        with mock.patch.object(run_check, "DEFAULT_LOG", str(self.log)):       # a fresh clone: nothing recorded yet
+            code, text = self.run_tool("verify")
+        self.assertEqual(code, 0, text)
+        self.log.write_text('[]\nnull\n"_unreadable"\n', encoding="utf-8")
+        code, text = self.run_tool("verify", "--log", str(self.log))
+        self.assertEqual(code, 1, text)
+        self.assertEqual(re.findall(r"line (\d): not an entry", text), ["1", "2", "3"])
+        self.assertEqual(self.run_tool("show", "--log", str(self.log))[0], 0)
+
 
 class ProcessToolTests(unittest.TestCase):
     def test_green_tests_exits_non_zero_on_a_failure(self):
@@ -846,6 +861,77 @@ class ProcessToolTests(unittest.TestCase):
         proc = subprocess.run([sys.executable, script, "1", "--tests-dir", str(tmp / "tests"), "--json",
                                str(tmp / "out.json")], capture_output=True, text=True, timeout=300)
         self.assertEqual(proc.returncode, 0, proc.stdout)
+
+    def test_a_test_process_that_ends_early_with_status_0_is_a_failure(self):
+        """Its outcomes never came back, or say that a test failed: such a file was ok with 0 or 1 tests."""
+        case = "import {}\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        {}\n"
+        files = {"test_exit.py": case.format("os, unittest", "os._exit(0)"),
+                 "test_module.py": "import sys\nsys.exit(0)\n",
+                 "test_atexit.py": case.format("atexit, os, unittest\natexit.register(os._exit, 0)", "self.fail('x')"),
+                 "test_none.py": "import atexit, os\natexit.register(os._exit, 0)\n",
+                 "test_fine.py": case.format("unittest", "pass")}
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in files.items():
+                (Path(folder) / name).write_text(text, encoding="utf-8")
+            rows = {name: green.run(os.path.join(folder, name), False, folder, work=folder) for name in files}
+        self.assertEqual({name for name, row in rows.items() if row["rc"] == 0}, {"test_fine.py"})
+        self.assertIn("exit status 0", rows["test_exit.py"]["tail"])
+
+    def test_a_mistyped_argument_is_one_line_not_a_traceback(self):
+        for line, named in (("show_house.py x", "'x'"), ("show_house.py 0 --require zoo", "zoo"),
+                            ("show_house.py 0 --gen 5", "5"), ("show_entries.py ids T-nope-01", "T-nope-01"),
+                            ("show_entries.py batch x", "batch x"), ("show_entries.py section Zoo", "Zoo"),
+                            ("wrong_plans.py T-1 --file nosuch.json", "nosuch.json"),
+                            ("body_audit.py --spec-files cleaning__examples.json --against nosuch.json", "nosuch.json")):
+            tool, *args = line.split()
+            proc = subprocess.run([sys.executable, str(ROOT / "tools" / tool)] + args, cwd=str(ROOT),
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+            self.assertIn(proc.returncode, (1, 2), line)
+            self.assertEqual(proc.stdout, "", line)
+            self.assertIn(named, proc.stderr, line)
+            self.assertNotIn("Traceback", proc.stderr, line)
+
+    def test_show_house_takes_its_options_before_and_after_the_rooms(self):
+        tool = _load("show_house_under_test", "tools/show_house.py")
+        texts = []
+        for line in ("1 hallway_1 --gen 1", "--gen 1 1 hallway_1", "1 --gen 1 hallway_1"):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                tool.main(line.split())
+            texts.append(out.getvalue())
+        self.assertIn("[hallway_1]", texts[0])
+        self.assertEqual(texts, texts[:1] * 3)
+
+    def test_a_misspelt_option_is_refused_not_ignored(self):
+        """Another check than the one asked for ran, and exited 0."""
+        for line in ("fuzz.py 1 5 --camra geometric", "fuzz.py 1 5 --explore 3",
+                     "fuzz.py --coverage --camera geometric",
+                     "perception_audit.py 1 3 --batery 5 --no-probes", "layout_audit.py 1 --gne 2", "vocab.py --chek",
+                     "sweep_bench.py --repeat_s 1", "verify.py --privileged-waits --jsn"):
+            tool, *args = line.split()
+            proc = subprocess.run([sys.executable, str(ROOT / "tools" / tool)] + args, cwd=str(ROOT),
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+            self.assertEqual((proc.returncode, proc.stdout), (2, ""), line)
+            self.assertIn("unrecognized arguments: ", proc.stderr, line)
+
+    def test_a_misspelt_glob_or_domain_is_refused_not_passed(self):
+        """It selected nothing, found nothing and exited 0."""
+        for line in ("fuzz.py --coverage --specs nosuch*", "body_audit.py --seeds 0 --spec-files nosuch*",
+                     "physics_audit.py --data --seeds 0 --spec-files nosuch*", "layout_audit.py 1 --domain nosuch"):
+            tool, *args = line.split()
+            proc = subprocess.run([sys.executable, str(ROOT / "tools" / tool)] + args, cwd=str(ROOT),
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+            self.assertEqual((proc.returncode, proc.stdout), (2, ""), line)
+            self.assertIn(args[-1], proc.stderr.splitlines()[-1], line)
+
+    def test_the_sweep_bench_measures_a_report_on_a_thing_and_one_on_the_house(self):
+        """No bound here (micro-benchmarks belong to a quiet machine): only that each row is measured."""
+        proc = subprocess.run([sys.executable, str(ROOT / "tools" / "sweep_bench.py"), "--repeats", "1", "--json"],
+                              cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=300)
+        measured = {row["name"]: row["ms"] for row in json.loads(proc.stdout)["results"]}
+        for name in ("monitor_idle", "monitor_lasting", "report", "report_house"):
+            self.assertIsNotNone(measured.get(name), name)
 
     def test_the_py39_lint_bites(self):
         """The project targets Python 3.9 (setup.py) and is developed on 3.14: tools/py39_lint.py (K-GATE3; it replaced
@@ -1009,6 +1095,14 @@ class ProcessToolTests(unittest.TestCase):
             self.assertEqual(set(planted) & set(env), set())
             self.assertEqual({k: env[k] for k in local.ENV}, local.ENV)
         self.assertEqual([kw["env"].get("HOUSE_SIM_PERF_HEADROOM") for _, kw in steps], [None, "2"])
+
+    def test_run_ci_local_with_no_step_left_is_an_error(self):
+        local = _load("run_ci_local_none_under_test", "tools/run_ci_local.py")
+        with mock.patch.object(local.subprocess, "run", side_effect=AssertionError), \
+                contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stop:
+            local.main(["--only", "lint", "--skip", "lint"])
+        self.assertEqual(stop.exception.code, 2)
+        self.assertIn("no step", err.getvalue())
 
     def test_run_ci_local_runs_every_shard_of_the_spec_sample(self):
         """The spec-sample step runs ci.yml's specs command once per shard (I = 1..N), each in its own results folder,
@@ -1264,6 +1358,28 @@ class Gen1DigestsTests(unittest.TestCase):
         entry = next(e for e in tool.pinned_entries(pinned) if e["seed"] == 0 and not e["house"])
         self.assertEqual(tool.house_digest(0, {}), entry["digest"])
         self.assertEqual(len(tool.pinned_entries(pinned)), len(pinned["defaults"]) + len(pinned["spec_houses"]))
+
+    def test_a_re_record_adds_a_history_row_only_when_a_house_changed(self):
+        """--write --by without a changed digest added a row for a change that never was, and said (unchanged)."""
+        tool = _load("gen1_digests_write_under_test", "tools/gen1_digests.py")
+        entry = {"house": {}, "seed": 0, "specs": []}
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ), \
+                mock.patch.object(sys, "path", list(sys.path)), \
+                mock.patch.object(tool, "entries_from_specs", lambda root: [dict(entry)]), \
+                mock.patch.object(tool, "house_digest", lambda seed, house: "d1"), \
+                mock.patch.object(tool, "ROOT", Path(folder)), contextlib.redirect_stdout(io.StringIO()):
+            path = Path(folder) / tool.GEN1_FILE
+            argv = ["--write", "--by", "X", "--reason", "why"]
+            self.assertEqual(tool.main(argv), 0)
+            first = path.read_bytes()
+            self.assertEqual(len(json.loads(first)["history"]), 1)
+            self.assertEqual(tool.main(argv), 0)
+            self.assertEqual(path.read_bytes(), first)
+            with mock.patch.object(tool, "house_digest", lambda seed, house: "d2"):
+                self.assertEqual(tool.main(["--write"]), 1)             # a change names itself
+                self.assertEqual(path.read_bytes(), first)
+                self.assertEqual(tool.main(argv), 0)
+            self.assertEqual(len(json.loads(path.read_bytes())["history"]), 2)
 
 
 if __name__ == "__main__":

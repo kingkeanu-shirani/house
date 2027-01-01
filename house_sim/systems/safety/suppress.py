@@ -305,15 +305,11 @@ def smother(ctx):
         # slide the cover on from the side: the hand is next to the fire for a moment
         if float(rec.get("hrr_kw", 0.0)) > 150.0 and kind != "fire_blanket":
             C.harm(w, "robot_singed", stat="damage")
-        from ..core import release_from_hands
-        release_from_hands(w, tool_id)
     before = float(rec.get("hrr_kw", 0.0))
     outcome = F.smother_effect(w, fid, tool_id, kind)
-    if kind in F.COVERS and w.ent(tool_id).get("location") == "robot":
-        # cover did not stay on (too small / too big a fire): it is still in hand
-        hand = ctx.free_hand()
-        if hand is not None:
-            w.robot_m()["hands"][hand] = tool_id
+    if w.ent(tool_id).get("location") != "robot":       # a cover that does not fit stays held as it was
+        from ..core import release_from_hands
+        release_from_hands(w, tool_id)
     C.log(w, "smother", fire=fid, tool=tool_id, kind=kind, outcome=outcome)
     if ctx.realistic:
         return _seen_smother(ctx, outcome, fid, before)

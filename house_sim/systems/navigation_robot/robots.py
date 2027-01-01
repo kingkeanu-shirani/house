@@ -30,9 +30,10 @@ from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import liquids
-from ...kernel.plugins import after, hook, system
+from ...kernel.plugins import after, hook, run_hooks, system
 from . import common as C
 from . import hazards as H
+from .hardening import seated_on_dock
 
 FORBIDDEN_TANK = ("bleach", "vinegar", "ammonia", "disinfectant", "soapy_water", "detergent", "oil", "alcohol", "chlorine")
 PLAIN_WATER = ("water", "tap_water", "filtered_water", "distilled_water", "ice_water")
@@ -432,6 +433,9 @@ def _tick_robot(w, eid, dt, tick, hour, prev_hour):
     st = data.get("state")
     battery = C.num(rec.get("battery_level"), 1.0)
     dock = dock_entity(state, eid)
+    if data.get("docked") and not seated_on_dock(state, eid):
+        _set(w, eid, state="idle" if st == "docked" else st, docked=False, charging=False)  # moved off its dock
+        return
     if st == "docked":
         drec = state["entities"].get(dock or "", {})
         powered = drec.get("plugged_in", True) is not False and (state.get("utilities") or {}).get("power", True)
@@ -507,6 +511,13 @@ def _rv_target(ctx, eid):
     return rec
 
 
+def _tip_debris(w, source, dest, grams):
+    """Loose debris of a bin or a dock bag goes into the trash can: the mess ledger's flow (6.5), and the can fills."""
+    C.mess_flow(w, "debris", grams, ["entity", source], ["entity", dest])
+    if grams > 0:
+        run_hooks("loose_waste", w, dest, {"dust": grams}, source)
+
+
 @action("empty_robot_vacuum", params={"target": "entity", "destination": "entity"}, duration=20.0, energy=0.0, category="physical",
         doc="Pull the robot vacuum's bin (or an auto-empty dock's bag) and tip it into a trash can. Whatever it swallowed goes "
             "with it: take out small valuables first.", operates=True)
@@ -528,7 +539,7 @@ def empty_robot_vacuum(ctx):
         m = w.mut(target)
         m["bag_fill"] = 0.0
         m["_bag_g"] = 0.0
-        C.mess_flow(w, "debris", grams, ["entity", target], ["entity", dest])       # 6.5: the bag into the trash
+        _tip_debris(w, target, dest, grams)
         C.log(w, "rv_dock_bag_emptied", dock=target, into=dest)
         return "Emptied the dock bag into {}".format(dest)
     data = rv(trec)
@@ -540,9 +551,7 @@ def empty_robot_vacuum(ctx):
         m["location"], m["relation"] = dest, "in"
         w.log_move(item, target, dest)
         C.log_mess_move(w, item, target, dest, "in")
-    if "fill_l" in drec:
-        w.mut(dest)["fill_l"] = round(C.num(drec.get("fill_l")) + C.num(data.get("bin_fill")) * C.num(data.get("bin_capacity_l"), 0.45), 3)
-    C.mess_flow(w, "debris", bin_grams(trec), ["entity", target], ["entity", dest])      # 6.5: the bin into the trash
+    _tip_debris(w, target, dest, bin_grams(trec))
     _set(w, target, bin_fill=0.0, _bin_g=0.0, ingested=[], error=None if data.get("error") == "bin_full" else data.get("error"),
          state="idle" if data.get("error") == "bin_full" else data.get("state"))
     if lost:
@@ -585,7 +594,9 @@ def clean_robot_brushes(ctx):
     return "Brushes cleaned: " + note
 
 
-@action("refill_robot_tank", params={"target": "entity", "tool": "entity", "amount_l": "?number"}, duration=30.0, energy=0.0, category="physical",
+@action("refill_robot_tank", params={"target": "entity", "tool": "entity",
+                                     "amount_l": {"type": "number", "optional": True, "min": 0.001}},
+        duration=30.0, energy=0.0, category="physical",
         doc="Fill the vacuum-mop's water tank from a held container. Water or the manufacturer's floor solution only; bleach, "
             "vinegar, ammonia or disinfectants ruin the seals and pump. Hot water (> 60 C) warps the tank.", operates=True)
 def refill_robot_tank(ctx):
@@ -605,8 +616,8 @@ def refill_robot_tank(ctx):
     require(data.get("mop"), "That robot has no mop tank", "argument")
     liquid = str(srec.get("liquid", "water"))
     space = max(0.0, C.num(data.get("mop_tank_capacity_l"), 0.3) - C.num(data.get("mop_tank_l")))
-    amount = min(liters, C.num(ctx.args.get("amount_l"), space) if ctx.args.get("amount_l") is not None else space)
-    require(amount > 0, "The tank is already full")
+    require(space > 0, "The tank is already full")
+    amount = min(liters, C.num(ctx.args.get("amount_l"), space))
     w.mut(src)["liquid_l"] = round(liters - amount, 4)
     over = max(0.0, amount - space)
     filled = "water" if liquid in PLAIN_WATER else liquid
@@ -631,8 +642,8 @@ def refill_robot_tank(ctx):
     named = C.known_value(ctx, src, "liquid", liquid)
     if not named:
         # realistic perception: a clear liquid the robot has not identified (read the label) stays unnamed
-        return "Filled the mop tank with {:.2f} L of liquid from {}".format(amount, src)
-    return "Filled the mop tank with {:.2f} L of {}".format(amount, named)
+        return "Filled the mop tank with {:.2f} L of liquid from {}".format(amount - over, src)
+    return "Filled the mop tank with {:.2f} L of {}".format(amount - over, named)
 
 
 @action("free_stuck_robot", params={"target": "entity", "method": {"type": "str", "default": "lift", "choices": ["lift", "drag"]},

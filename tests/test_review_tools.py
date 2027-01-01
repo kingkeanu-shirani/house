@@ -13,6 +13,7 @@ import copy
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -975,6 +976,13 @@ class AuditTests(unittest.TestCase):
         self.assertIsNone(out["projection"]["within_contingency"])
         self.assertIn("no tier measured", audit.render_cost(out))
 
+    def test_an_empty_audit_is_not_replaced_by_the_check_log(self):
+        with tempfile.TemporaryDirectory() as log:
+            (Path(log) / "a.jsonl").write_text(json.dumps({"tier": "H0", "cpu_s": 9999.0}) + "\n", encoding="utf-8")
+            self.assertEqual(len(audit.cost_report(folder=log)["alarms"]), 1)
+            out = audit.cost_report(records=[], folder=log)
+        self.assertEqual((out["rows"], out["alarms"], out["entries"]), ([], [], 0))
+
 
 class SplitsTests(unittest.TestCase):
     def test_a_schema_4_spec_needs_a_hardened_record(self):
@@ -1535,6 +1543,18 @@ class LeaderboardTests(unittest.TestCase):
             out = lb.spec_status(["T-b-01"], verify=True, specs={"T-b-01": weak})
         self.assertEqual(out["T-b-01"]["status"], "failed_on_the_fly")
         self.assertIn("PENDING_GATE", out["T-b-01"]["reason"])
+
+
+class UsageTextTests(unittest.TestCase):
+    def test_battery_review_takes_every_option_its_usage_lists(self):
+        calls = review.__doc__.split("common options, before")[0].split("python tools/battery_review.py ")[1:]
+        self.assertEqual(len(calls), 7)
+        for call in calls:
+            command = re.sub(r"\[.*?\]", "", call).split()[0]
+            with contextlib.redirect_stdout(io.StringIO()) as shown, self.assertRaises(SystemExit):
+                review.main([command, "--help"])
+            for option in re.findall(r"--[a-z-]+", call):
+                self.assertIn(option, shown.getvalue(), command)
 
 
 class DataFileTests(unittest.TestCase):

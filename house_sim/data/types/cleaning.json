@@ -1031,7 +1031,12 @@
     "plug_required": true,
     "plugged_in": true,
     "power_w": 1500,
-    "water_l": 0.35,
+    "liquid_container": true,
+    "liquid": "water",
+    "liquid_l": 0.35,
+    "capacity_l": 0.35,
+    "openable": true,
+    "open": false,
     "distilled_only": true,
     "mass_kg": 2.5,
     "size_m": [
@@ -1060,6 +1065,8 @@
    "props": {
     "label": "steam mop pad",
     "part_type": "steam_mop_pad",
+    "launderable": true,
+    "material": "microfiber",
     "mass_kg": 0.05,
     "size_m": [
      0.3,

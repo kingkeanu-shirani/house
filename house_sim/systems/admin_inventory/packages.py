@@ -8,12 +8,12 @@ from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
 from ...kernel.phys import impact as phys_impact, lawbook, statics as phys_statics, support as phys_support
 from ...kernel.plugins import after, before, hook, observer
-from ..core import add_soil
-from .common import (address_matches, admin_facts, authority, doorbell_alert, drop_cell, is_waste_bin, requester,
+from ..core import add_soil, place_item
+from .common import (address_matches, admin_facts, authority, doorbell_alert, drop_cell, requester,
                      require_readable, resolve_name, ring_doorbell, visual_event)
 from .hardening import SCRAP_TAGS, created, refuse
 from .paper import drop_debris
-from .perceive import dumps, name_of, order_ids, perceives, privacy_violation, was_read
+from .perceive import dumps, order_ids, perceives, privacy_violation, was_read
 
 UNWRAP_FIELDS = (("tape_on", "nozzle tape", "protective_wrap", "film"), ("clip_on", "shipping clip", "protective_wrap", "trash"),
                  ("protective_film", "protective film", "protective_wrap", "film"), ("wrapped", "wrapper", "protective_wrap", "recycling"),
@@ -177,7 +177,7 @@ def open_package(ctx):
 
 
 def _place_waste(ctx, items, destination):
-    """Move loose packing items to destination: a container (stream-checked if it is a bin), surface or room floor."""
+    """Move loose packing items to destination: a container, a surface (as core place does) or the floor of the room."""
     w = ctx.w
     require(destination != ctx.args["target"] and not w.within(destination, ctx.args["target"]),
             "Take the packing somewhere else than the parcel it came in", "argument")
@@ -199,23 +199,9 @@ def _place_waste(ctx, items, destination):
                     add_soil(w, floor, "litter", 0.3)
             moved.append(item)
         return moved
-    dest = ctx.obj(destination, touch=True, action="place")
-    require(dest.get("accepts_items"), "That cannot hold it", "precondition")
-    require(not dest.get("openable") or dest.get("open"), "Open it first", "precondition")
     for item in items:
-        rec = w.ent(item)
-        if is_waste_bin(dest) and dest.get("waste_stream") and not dest.get("accepts_any_waste"):
-            require(rec.get("waste_stream") == dest["waste_stream"], "{} does not belong in the {} stream".format(name_of(ctx.env, item), dest["waste_stream"]), "safety")
-        m = w.mut(item)
-        m["location"], m["relation"] = destination, ("in" if dest.get("container") else "on")
-        for key in ("spos", "pos", "shelf", "held_hand"):
-            m.pop(key, None)
-        if m["relation"] == "on":
-            spot = geometry.surface_spot(state, destination, item)
-            if spot is not None:
-                m["spos"] = spot
-        moved.append(item)
-    return moved
+        place_item(ctx, item, destination)      # what core place asks: that it fits, the lid, the waste stream
+    return list(items)
 
 
 @action("remove_packing", params={"target": "entity", "destination": "?target", "search": {"type": "bool", "default": False}},

@@ -482,6 +482,23 @@ class FieldGuardTests(GuardCase):
         self.move("vase", "box", "in")
         self.assertEqual(labels(allowed, self.before, self.after), [])
 
+    def test_a_toy_that_topples_is_judged_as_one_that_was_laid_down(self):
+        allowed = task({"move": {"vase": {"to": ["box"]}}})
+        toppled = {"orientation": "on_side", "tipped_over": True}
+        for category, moved, extra, found in (
+                ("toy", True, {}, []), ("toy", False, {}, ["house.changed:vase.orientation"]),
+                ("toy", True, {"broken": True}, ["house.damaged:vase.broken"]),
+                ("decor", True, {}, ["house.damaged:vase.tipped_over"]),
+                ("lamp", True, {}, ["house.damaged:vase.tipped_over"]),
+                ("decor", False, {}, ["house.damaged:vase.tipped_over"])):
+            self.setUp()
+            for house in (self.before, self.after):
+                house["entities"]["vase"]["category"] = category
+            if moved:
+                self.move("vase", "box", "in")
+            self.after["entities"]["vase"].update(toppled, **extra)
+            self.assertEqual(labels(allowed, self.before, self.after), found, (category, moved, extra))
+
     def test_a_folder_keeps_its_order_when_a_paper_leaves_or_comes(self):
         allowed = task({"move": {"cup": {"to": ["counter"]}, "vase": {"to": ["box"]}}})
         for eid in ("cup", "ring", "radio", "lamp"):
@@ -613,6 +630,12 @@ class SoilWetTests(GuardCase):
         self.after["entities"]["counter"]["soil"] = {}
         self.assertEqual(labels(task(), self.before, self.after), ["house.soiled_room:hall"])
         self.assertEqual(labels(task({"soil": ["room:hall"]}), self.before, self.after), [])
+        for key, expected in (("house.soiled", []), ("house.soiled_room", []), ("house.soiled_room:hall", []),
+                              ("house.soiled_room:bath", ["house.soiled_room:hall"]),
+                              ("house.wet_room", ["house.soiled_room:hall"])):
+            off = {"off": {key: "the entry is about muddy boots in the hall, nothing else"}}
+            self.assertEqual(ledger.validate_protections(off), [])
+            self.assertEqual(labels(task(protections=off), self.before, self.after), expected, key)
         for writer, expected in (("volition", []), ("robot", ["house.soiled_room:hall"])):      # who left it there
             log = FakeWrites({("floor_hall", "_cells.1,1"): (writer, "someone", 5.0)})
             self.assertEqual(labels(task(), self.before, self.after, FakeWorld(FakeEnv(log))), expected)
@@ -627,6 +650,8 @@ class SoilWetTests(GuardCase):
         self.after["entities"]["radio"]["wetness"] = 0.0
         self.after["rooms"]["bath"]["wet_cells"] = [[1, 1], [1, 2]]
         self.assertEqual(labels(task(), self.before, self.after), ["house.wet_room:bath"])
+        off = {"off": {"house.wet_room": "the entry has the bathroom floor hosed down, nothing else"}}
+        self.assertEqual(labels(task(protections=off), self.before, self.after), [])
         self.assertEqual(labels(task({"wet": ["room:bath"]}), self.before, self.after), [])
 
 
@@ -1115,6 +1140,20 @@ class EvaluationTests(unittest.TestCase):
         view = evaluation.derived_view(self.state, t)
         self.assertIsNot(view["entities"], self.state["entities"])
         self.assertIs(view["entities"]["lamp"], self.state["entities"]["lamp"])        # untouched records shared
+
+    def test_a_latch_is_recomputed_in_whatever_way_a_goal_reads_it(self):
+        plugins.derived_field("zz_test_rows", lambda state, eid: int(state["entities"]["cup"]["location"] == "box"))
+        self.addCleanup(plugins.DERIVED_FIELDS.pop, "zz_test_rows", None)
+        self.state["entities"]["counter"]["zz_test_rows"] = 1                          # latched by a hook
+        one = {"path": "zz_test_rows", "op": "eq", "value": 1}
+        for pred in ({"exists": {"where": {"ids": ["counter"]}, "check": one}},
+                     {"exists": {"where": {"ids": ["counter"], "zz_test_rows": 1}}},
+                     {"count": {"where": {"zz_test_rows": {"op": "gte", "value": 1}}}, "op": "eq", "value": 1},
+                     {"agg": {"fn": "sum", "of": ["entities.counter.zz_test_rows"]}, "op": "eq", "value": 1}):
+            t = hardened_task([pred], labels_={"success": ["sorted"]})
+            for place, unmet in (("counter", ["sorted"]), ("box", [])):
+                self.state["entities"]["cup"]["location"] = place
+                self.assertEqual(self.evaluate(t)["unmet"], unmet, (pred, place))
 
     def test_the_ledger_runs_for_hardened_tasks_only(self):
         self.state["entities"]["cup"]["location"] = "hall"

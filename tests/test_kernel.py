@@ -1,3 +1,4 @@
+import copy
 import io
 import json
 import os
@@ -11,9 +12,9 @@ from house_sim import cli
 from house_sim.generator import generate_house
 from house_sim.kernel import geometry
 from house_sim.kernel.engine import HouseEnv
-from house_sim.kernel.plugins import AFTER
+from house_sim.kernel.plugins import AFTER, DOMAINS, domain_modules
 from house_sim.kernel.predicates import check, digest, pred
-from house_sim.kernel.registry import default_registry
+from house_sim.kernel.registry import TypeRegistry, default_registry
 from house_sim.world import make_house, object_record
 
 
@@ -32,6 +33,11 @@ def near(env, eid):
 
 
 class KernelTests(unittest.TestCase):
+    def test_each_domain_loads_with_core_alone(self):
+        for name in DOMAINS:
+            with self.subTest(domain=name), mock.patch.dict(os.environ, HOUSE_SIM_DOMAINS=name):
+                TypeRegistry()      # raises on a type whose parent lives in another domain
+
     def test_hidden_and_remote_objects_cannot_be_manipulated(self):
         e = HouseEnv(fixture())
         self.assertNotIn("toy", e.observe()["visible_entities"])
@@ -65,6 +71,16 @@ class KernelTests(unittest.TestCase):
             e = self.holding((0.2, 0.2, 0.1), table=table)
             self.assertTrue(e.step("place", "thing", "table", spos=spos)["ok"])
             self.assertEqual(e.world.s["entities"]["thing"]["spos"], spos[:2])
+
+    def test_a_thing_goes_where_it_fits_exactly(self):
+        """Only multiples of 5 cm were tried: a 0.33 m box was refused the free half of a 0.66 m top."""
+        table = object_record("table", "room_1", pos=[3, 2], size_m=[0.66, 0.5, 0.7], surface=True, accepts_items=True)
+        for at, spot in (([0.0, 0.0], [0.33, 0.0]), ([0.33, 0.0], [0.0, 0.0]), ([0.1, 0.0], None),
+                         ([0.1, 0.23], [0.0, 0.0])):
+            box = object_record("box", "table", relation="on", spos=at, size_m=[0.33, 0.27, 0.1])
+            e = self.holding((0.33, 0.23, 0.1) if at[1] else (0.33, 0.27, 0.1), table=table, box_2=box)
+            result = e.step("place", "thing", "table")
+            self.assertEqual((result["ok"], e.world.s["entities"]["thing"].get("spos")), (spot is not None, spot), at)
 
     def test_a_wide_thing_is_not_set_down_half_outside_the_room(self):
         cols, rows = geometry.grid_size(fixture()["rooms"]["room_1"])
@@ -106,6 +122,23 @@ class KernelTests(unittest.TestCase):
         obs["room"]["exits"].clear()
         self.assertEqual(e.privileged_state()["entities"]["box"]["location"], "room_1")
         self.assertTrue(e.observe()["room"]["exits"])
+
+    def test_an_endless_text_is_refused(self):
+        for perception in ("oracle", "realistic"):
+            e = HouseEnv(fixture(), perception=perception)
+            for length, taken in ((10000, True), (10001, False), (1000000, False)):
+                text = ("The hall is tidy. " * (length // 18 + 1))[:length - 1] + "."
+                said = e.step("speak", text=text)
+                self.assertTrue(e.step("watch", condition={"path": "time_s", "op": "gte", "value": 0}, mode="auto",
+                                       commands=[{"action": "speak", "text": text}])["ok"])
+                e.step("wait", seconds=1)
+                order = e.world.s["order_log"][-1]
+                with self.subTest(perception, length=length):
+                    self.assertEqual((said["ok"], order["ok"]), (taken, taken))
+                    if not taken:
+                        for refused in (said, order):
+                            self.assertEqual((refused["category"], refused["message"]),
+                                             ("argument", "text must be at most 10000 characters long"))
 
     def test_failed_actions_are_atomic_and_strict_mode_clean(self):
         saved = os.environ.get("HOUSE_SIM_STRICT")
@@ -218,6 +251,95 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(digest([e._history[:history], e._undo[:undo]]), recorded)
         self.assertIn("State changed since that action", e.step("undo")["message"])
 
+    def test_bookkeeping_that_goes_on_by_itself_does_not_stop_an_undo(self):
+        """A refrigerator's system counts the seconds its door is open under _fridge, which opening it had begun."""
+        def note(ctx, result):
+            ctx.w.mut("box")["_fridge"] = {"openings": 1}
+        for touched, undone in ((False, True), (True, False)):
+            e = HouseEnv(fixture())
+            near(e, "box")
+            with mock.patch.dict(AFTER, {"open": AFTER.get("open", []) + [(99, "test", note)]}):
+                self.assertTrue(e.step("open", "box")["ok"])
+            e.world.begin()
+            e.world.mut("box")["_fridge"] = {"openings": 1, "open_s": 3.0}
+            if touched:
+                e.world.mut("box")["open"] = "half"
+            e.world.commit()
+            with self.subTest(touched=touched):
+                self.assertEqual(e.step("undo")["ok"], undone)
+                self.assertEqual(e.world.s["entities"]["box"]["open"], False if undone else "half")
+
+    def test_undo_puts_worn_gear_back_on(self):
+        """The undo placed it with the relation "worn", which place refuses as malformed; and gear taken off by a
+        pick_up still counted as worn."""
+        c = fixture()
+        c["entities"]["gloves"] = object_record("gloves", "robot", portable=True, relation="worn", wearable=True,
+                                                wear_slot="hands", gear_kind="rubber_gloves", mass_kg=0.1,
+                                                size_m=[0.1, 0.1, 0.05])
+        c["robot"] = {"wearing": ["rubber_gloves"]}
+        e = HouseEnv(c)
+        self.assertTrue(e.step("pick_up", "gloves")["ok"])
+        self.assertEqual(e.world.s["robot"]["wearing"], [])
+        self.assertTrue(e.step("undo")["ok"])
+        self.assertEqual(e.world.s["entities"]["gloves"]["relation"], "worn")
+        self.assertEqual(e.world.s["robot"]["wearing"], ["rubber_gloves"])
+
+    def test_a_pick_up_that_place_cannot_reverse_leaves_no_undo(self):
+        """What a person held out: the undo was a place with the relation "held", refused as malformed."""
+        c = fixture()
+        c["people"]["resident_1"].update(location="room_1")
+        c["entities"]["ring"] = object_record("ring", "resident_1", portable=True, relation="held", offered=True,
+                                              mass_kg=0.01, size_m=[0.02, 0.02, 0.01])
+        e = HouseEnv(c)
+        near(e, "resident_1")
+        count = len(e._undo)
+        self.assertTrue(e.step("pick_up", "ring")["ok"])
+        self.assertEqual(len(e._undo), count)
+        near(e, "box")
+        for command in (("open", "box"), ("crouch",), ("place", "ring", "box"), ("pick_up", "ring"), ("undo",)):
+            result = e.step(*command)
+            self.assertTrue(result["ok"], result["message"])
+        self.assertEqual(e.world.s["entities"]["ring"]["location"], "box")
+
+    def test_undo_from_another_room_tells_nothing_about_the_thing(self):
+        """The refusal said whether somebody had closed the box since."""
+        said = {}
+        for closed in (False, True):
+            for away in (False, True):
+                e = HouseEnv(fixture(), perception="realistic")
+                e.observe()
+                box = e.realism.handles.handle("box")
+                near(e, box)
+                self.assertTrue(e.step("open", box)["ok"])
+                if away:
+                    self.assertTrue(e.step("go_to", "room_3")["ok"])
+                if closed:
+                    e.world.begin()
+                    e.world.mut("box")["open"] = False
+                    e.world.commit()
+                result = e.step("undo")
+                said[closed, away] = (result["ok"], result["category"], result["message"])
+                self.assertEqual(e.world.s["entities"]["box"]["open"], away and not closed)
+        self.assertEqual(said[False, True], said[True, True])
+        self.assertEqual((said[False, True][:2], said[True, False][0]), ((False, "perception"), False))
+        self.assertTrue(said[False, False][0])
+
+    def test_a_refused_undo_overwrites_nothing_on_the_last_of_the_pack_either(self):
+        """The inverse ran the pack flat, and what a robot did before it powers down is kept: the box was closed."""
+        e = HouseEnv(fixture())
+        near(e, "box")
+        self.assertTrue(e.step("open", "box")["ok"])
+        e.world.begin()
+        e.world.mut("box")["open"] = "half"
+        e.world.robot_m()["battery"] = 0.002
+        e.world.commit()
+        result = e.step("undo")
+        self.assertEqual((result["ok"], result["message"]),
+                         (False, "State changed since that action; undo would overwrite newer changes"))
+        self.assertEqual((e.world.s["entities"]["box"]["open"], e.world.s["robot"]["power_state"]), ("half", "on"))
+        self.assertTrue(e.step("close", "box")["ok"])
+        self.assertEqual(e.world.s["robot"]["power_state"], "off")      # the same command does run it flat
+
     def test_what_an_undo_does_is_on_the_robots_record(self):
         e = HouseEnv(fixture())
         near(e, "box")
@@ -239,6 +361,25 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(e.world.s["entities"]["box"]["label"], "old box")
         self.assertEqual([x.get("gone") for x in e.world.s["event_log"] if x["kind"] == "event"],
                          [["entities.toy.label"]])
+
+    def test_an_event_changes_one_element_of_a_list(self):
+        """The whole list became {"0": 1}, and the next approach raised KeyError."""
+        c = fixture()
+        c["events"] = [{"at_s": 30, "changes": {"entities.box.pos.0": 1, "entities.box.marks.new.deep": 7}}]
+        e = HouseEnv(c)
+        x, y = e.world.s["entities"]["box"]["pos"]
+        self.assertNotEqual(x, 1)
+        e.step("wait", seconds=60)
+        self.assertEqual(e.world.s["entities"]["box"]["pos"], [1, y])
+        self.assertEqual(e.world.s["entities"]["box"]["marks"], {"new": {"deep": 7}})
+        self.assertTrue(e.step("approach", "box")["ok"])
+        for path in ("entities.box.pos.9", "entities.box.pos.x", "entities.box.label.x", "entities.box.label.x.y"):
+            before = json.dumps(e.world.s["entities"]["box"], sort_keys=True)
+            e.world.begin()
+            with self.subTest(path), self.assertRaises(ValueError):
+                e.world.set_path(path, 1)
+            e.world.commit()
+            self.assertEqual(json.dumps(e.world.s["entities"]["box"], sort_keys=True), before)
 
     def test_stop_resume_and_world_keeps_running(self):
         c = fixture(); c["events"] = [{"at_step": 2, "changes": {"weather.condition": "rain"}}]
@@ -371,6 +512,18 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(e.world.s["entities"]["washer"]["appliance"]["state"], "done")
         self.assertTrue(e.step("run_pending")["ok"])
         self.assertEqual(e.world.s["facts"]["last_speech"]["text"], "Laundry is done.")
+
+    def test_a_probe_answers_as_the_step_would_and_changes_nothing(self):
+        e = HouseEnv(fixture()); near(e, "box")
+        before = digest(e.world.s)
+        self.assertIn("open", [a["action"] for a in e.affordances("box") if a["available"]])
+        self.assertEqual(digest(e.world.s), before)
+        self.assertTrue(e.step("stop")["ok"])
+        self.assertEqual([a["action"] for a in e.affordances("box") if a["available"]], [])
+        self.assertIn({"action": "open", "available": False, "reason": e.step("open", "box")["message"]},
+                      e.affordances("box"))
+        self.assertTrue(e.step("resume")["ok"])
+        self.assertIn("open", [a["action"] for a in e.affordances("box") if a["available"]])
 
     def test_a_deeply_nested_argument_is_refused_like_any_malformed_command(self):
         """It raised RecursionError out of step() once the step was counted, and left no history record."""
@@ -537,6 +690,44 @@ class KernelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DomainAloneTests(unittest.TestCase):
+    def test_the_types_of_every_domain_load_without_the_other_domains(self):
+        """admin_inventory alone (HOUSE_SIM_DOMAINS, the documented run) died of the cleaning domain's trash_liner."""
+        full = default_registry()
+        for domain in domain_modules():
+            with mock.patch("house_sim.kernel.plugins.enabled_domains", return_value={"core", domain}):
+                alone = TypeRegistry()
+            for name in alone.types:
+                self.assertEqual(alone.sources[name], full.sources[name], domain)
+                self.assertEqual(alone.resolve(name), full.resolve(name), domain)
+            borrowed = [n for n in alone.types if alone.sources[n] not in ("core.json", domain + ".json")]
+            self.assertEqual(borrowed, ["trash_liner"] if domain == "admin_inventory" else [], domain)
+
+
+class BrokenHouseFileTests(unittest.TestCase):
+    def test_a_room_named_by_a_list_or_an_object_is_refused_like_any_wrong_name(self):
+        """It ended in TypeError: unhashable type."""
+        import house_env
+        good = make_house(3)
+        other = good["rooms"]["room_1"]["exits"][0]
+        good["entities"]["door_1"] = {"label": "door", "location": "room_1", "connects": ["room_1", other]}
+        house_env.validate(good)
+        HouseEnv(good)
+        for wrong in ([1], {}, None, 3, "attic"):
+            broken = copy.deepcopy(good)
+            broken["entities"]["door_1"]["connects"] = [wrong, other]
+            for check in (house_env.validate, HouseEnv):
+                with self.assertRaisesRegex(ValueError, "Door must join two adjacent rooms: door_1"):
+                    check(broken)
+            with self.assertRaisesRegex(ValueError, "start_room"):
+                HouseEnv(dict(good, start_room=wrong))
+            with self.assertRaisesRegex(ValueError, "Connection c1 must join two rooms"):
+                HouseEnv(dict(good, connections={"c1": {"rooms": [wrong, other]}}))
+        for wrong in ([1], {"c1": 1}, 3):
+            with self.assertRaisesRegex(ValueError, "(connections|c1) must be an object"):
+                HouseEnv(dict(good, connections=wrong))
 
 
 class BaselineTests(unittest.TestCase):

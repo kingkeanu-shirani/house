@@ -826,6 +826,31 @@ class ActGateTests(unittest.TestCase):
             self.assertEqual(log, [("place", True)])
             self.assertEqual(env.realism.unresolved("pills", env.world.s["entities"]["pills"]), lost)
 
+    def test_taking_what_was_moved_unseen_does_not_bring_back_what_was_known_of_it(self):
+        """Somebody moved the bottle the robot had read (it may be another one now): it is unread again, in the hand
+        too, whether a step or a standing order takes it. A bottle nobody touched is still the one it read."""
+        for camera in ("room", "geometric"):
+            for by_order in (False, True):
+                for moved in (False, True):
+                    env = self.scene(camera)
+                    self.assertTrue(env.step("read", h(env, "b_1"))["ok"])
+                    if moved:
+                        env.world.begin()
+                        env.world.mut("b_1")["spos"] = [0.3, 0.2]
+                        env.world.commit()
+                    commands = [{"action": "pick_up", "target": h(env, "b_1")},
+                                {"action": "place", "target": h(env, "b_1"), "destination": h(env, "table_1")}]
+                    if by_order:
+                        commands = [{"action": "watch", "condition": {"path": "time_s", "op": "gte", "value": 0},
+                                     "commands": commands, "mode": "auto"}, {"action": "wait", "seconds": 60}]
+                    self.assertTrue(all([env.step(**command)["ok"] for command in commands]))
+                    case = (camera, by_order, moved)
+                    self.assertEqual([a["ok"] for a in env.realism.acts if a["action"] in ("pick_up", "place")],
+                                     [True, True], case)
+                    self.assertEqual(env.realism.unresolved("b_1"), moved, case)
+                    self.assertTrue(env.step("read", h(env, "b_1"))["ok"])
+                    self.assertFalse(env.realism.unresolved("b_1"), case)
+
     def test_elimination_founds_an_entity_answer(self):
         env = self.play(["b_1"])
         self.assertEqual(self.kinds(env), [])

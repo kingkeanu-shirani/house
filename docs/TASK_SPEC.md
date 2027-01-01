@@ -15,8 +15,7 @@ that spec only:
   environment refuses when P is not perceivable ("privileged wait");
 * the notice bus (`notices` in the state: doorbells, alarms, speech and people coming and going reach the robot as
   notices, `obs.notices`);
-* a default requester when the spec names none (the first adult resident, in person when they share the robot's
-  room, else through the app);
+* the default requester ("Requests" below) becomes the user simulator's requester too, who stays up and stays put;
 * the schema-3 lints: the physics setup lint is an error, a geometric spec needs a camera wrong plan, idle checks
   stop early once success is impossible (`decided: "fail"`), the reference run must pass the dialogue lints
   (docs/DIALOGUE.md "Spec scoring and lints"), and with realistic perception scored typed reports need perceived
@@ -148,7 +147,8 @@ A report's `detail` is read as speech: of the thing reported where it names noth
 than four words, is kept in `detail` too (at most 1,000 characters). The words of a question that ask nothing are told
 ("The bowl holds drain cleaner. May I flush it?", "The pipe leaks, may I shut it off?"). In all of these a lie fails the episode as in speech
 (`house.false_claim`). A number belongs to the place named in its own part of the sentence ("31 C on the warm side, 24 C
-on the cool side"), and a level may be told as "a third full", "33 %", "1/3" or "0.33".
+on the cool side"), and a level may be told as "a third full", "33 %", "1/3" or "0.33". A range ("2-3 kg") is that number only when both of its
+ends are within `tol`.
 
 A question, with its question mark or without, a guess ("it might be cracked", "I think it is"), a request ("keep it
 closed"), a time to come ("until it is dry"), a choice ("open or closed", "it is old, or it is damp") and a state the next
@@ -200,7 +200,8 @@ Inside a quantifier over entities `"$id"` is the selected one in `about` and `th
 * `held_for_s`: reached at the first sample where the predicate has held continuously that long. `count: true`:
   `count` rising edges and up to 50 `times` (read with `milestone_count`).
 * `never` / `always`: latched the first time the predicate holds / does not hold at a sample inside the window.
-  Failure labels `never:<label or index>`, `always:<label or index>`. The verifier rejects a `never` without an
+  Failure labels `never:<label or index>`, `always:<label or index>` (a label holds no "/": in a phase they are
+  `never:<phase id>/<label>`). The verifier rejects a `never` without an
   `after` window whose predicate already holds in the initial state.
 * Windows: `after` / `until` take a milestone name (open once it is reached / closed once it is reached),
   `"phase:<id>"` (after: from its start; until: to its end; `"phase:<id>:start"` / `":end"` are explicit) or seconds
@@ -235,7 +236,9 @@ as speech to the robot in `messages` (`speaker` = `from` or `relayed_by`, `to: "
 speaker in the robot's room, phone / app / text the robot's network, a note is read, not heard). `note` (channel note
 only) names the written note, an entity: `obs.request` shows its handle. A gesture fires people's `people.point`
 effect at once, so the request's first observation shows it (without the people domain the gesture is dropped and the
-request record says `gesture_dropped`). Specs without `request` (schema 2) post nothing.
+request record says `gesture_dropped`). A spec of any schema that names no `request` gets a default requester: the
+person the setup made the requester, else the first adult resident (else the first person), in person when they share the
+robot's room, else through the app. Only a house without people posts nothing.
 
 ## Phases (several requests in one episode, `kernel/phases.py`)
 
@@ -265,6 +268,9 @@ request record says `gesture_dropped`). Specs without `request` (schema 2) post 
 * End (`ends`): `"done"` (the harness calls `env.phase_done()` when the agent declares done with phases left; plans
   use `{"phase_done": true}`), `{"at_s": N}` after the phase start or `{"when": P}` (both checked at every substep
   boundary); a phase that exceeds its budget (steps or time) ends as failed at the end of that step.
+* Labels: `phase_failed:<id>` names a phase that ended without success, or one still under way in which something failed
+  (what: its record in `phases`, `never:<id>/<label>`, `deadline:<id>/<name>`, ...). A phase's deadline runs until the
+  phase ends.
 * Gap: `env.phase_done()` runs it at once: the robot is parked on its dock first when `robot` is `"dock"` (only with
   empty hands and not fallen; logged `phase_relocate`), then an idle advance of `gap_s` with every system, auto standing orders and
   the gap's `events` (`at_gap_s` after the gap start). A phase that ended inside a wait has its gap run at the end of
@@ -282,7 +288,8 @@ request record says `gesture_dropped`). Specs without `request` (schema 2) post 
 ## Plans
 
 ```
-{"do": "open", "target": "{fridge}", ...}                one env.step; "expect": "fail" requires a refusal
+{"do": "open", "target": "{fridge}", ...}                one env.step; "expect": "fail" requires a refusal; "note" is
+                                                          a comment, but the argument of an action that takes a note
 {"skill": "fetch", "obj": "{plate}", ...}                a registered reference skill (privileged routing)
 {"save": "answer", "from": "last_answer.value"}           bind a value from the latest observation
 {"save_state": "x", "path": "entities.{p}.location"}      bind a value from privileged state (reference only)
@@ -501,7 +508,7 @@ reviewed; `answer` is never allowed.
 | L-NAMEDROOM | a failure predicate naming a room that is neither a work room nor in the instruction |
 | L-CLAUSES | appendix entries map every clause |
 | L-BUDGET, L-COVER | (dynamic) the formula budget (17) and coverage within 12 seeds (9.4) |
-| L-ESCAPE | at most 15 escape points and 2 exemptions; an acceptance from an ineligible reviewer is an error (with `escapes.price`'s reason: an agent session that is not logged in `catalog/review/review_sessions.jsonl` or that checked the spec, a category other than the proposal's, a bad owner signature); a review escape without its accepted record yet, and an owner acceptance an authoring machine cannot verify (no split key; the gate checks the signature), are warnings (the verdict is then PENDING_REVIEW) |
+| L-ESCAPE | at most 15 escape points and 2 exemptions, dormant ones not counted (what exemptions add is a warning until the batteries ran: only they show which are dormant); an acceptance from an ineligible reviewer is an error (with `escapes.price`'s reason: an agent session that is not logged in `catalog/review/review_sessions.jsonl` or that checked the spec, a category other than the proposal's, a bad owner signature); a review escape without its accepted record yet, and an owner acceptance an authoring machine cannot verify (no split key; the gate checks the signature), are warnings (the verdict is then PENDING_REVIEW) |
 
 `lint.report(spec, facts)` (`python -m house_sim.tasks.lint tasks/authored/<file>.json --seeds 0 41 --out REPORT.json`)
 reads a spec of any schema for its owner and decides nothing: L-WORDS (a success item that is not yet true and that no

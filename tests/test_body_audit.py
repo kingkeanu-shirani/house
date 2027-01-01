@@ -70,6 +70,27 @@ class PickFactsTests(unittest.TestCase):
         self.assertEqual(facts["over_capacity"], facts["mass_kg"] > facts["cap_kg"] + 1e-9)
 
 
+class UndockedWaitTests(unittest.TestCase):
+    def test_a_wait_counts_the_seconds_that_passed(self):
+        """Not the seconds asked for: a wait may end early, and a refused one is none."""
+        env = HouseEnv(generate_house(0), seed=0)
+        env.world.set_path("robot.docked", False)
+        trial = {"waits_undocked_s": 0.0, "longest_wait_undocked_s": 0.0, "min_battery": 100.0, "careful_steps": [],
+                 "picks": []}
+        body_audit._trace_steps(env, trial)
+        self.assertTrue(env.step("wait", seconds=60)["ok"])
+        self.assertEqual((trial["waits_undocked_s"], trial["longest_wait_undocked_s"]), (60.0, 60.0))
+        start = env.world.s["time_s"]
+        early = {"path": "time_s", "op": "gte", "value": start + 30}
+        self.assertTrue(env.step("wait", seconds=5000, until=early)["ok"])
+        passed = env.world.s["time_s"] - start
+        self.assertLess(passed, 5000)
+        self.assertEqual(trial["waits_undocked_s"], 60.0 + passed)
+        self.assertFalse(env.step("wait", seconds=-5)["ok"])
+        self.assertFalse(env.step("wait", seconds=10 ** 9)["ok"])
+        self.assertEqual(trial["waits_undocked_s"], 60.0 + passed)
+
+
 class BodyReportTests(unittest.TestCase):
     def test_a_trial_records_overloads_drops_and_energy(self):
         warnings.simplefilter("ignore")

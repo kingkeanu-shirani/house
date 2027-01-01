@@ -91,7 +91,7 @@ def reportable_hazards(state):
     or the household may still be told."""
     hz = active_hazards(state)
     people = (state.get("people") or {}).values()
-    if any(p.get("_threat") and p.get("gone") and p.get("_visit_i") for p in people):
+    if any(p.get("_threat") and (p.get("gone") or p.get("away")) and p.get("_visit_i") for p in people):
         hz.setdefault("intruder", [None])
     return hz
 

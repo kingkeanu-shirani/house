@@ -166,6 +166,8 @@ def tick_idle(w):
         if any(e in ents and not ents[e].get("burnt") and C.room_of(state, e) in rooms
                for e in set(C.ids(w, "curtains")) | set(C.ids(w, "heat_watch"))):
             return False
+    if any(_warm(ents.get(e)) for ids in ("curtains", "heat_watch") for e in C.ids(w, ids)):
+        return False                # it still cools down
     return not _pets_possible(w)
 
 
@@ -268,20 +270,26 @@ def mechanisms_tick(w, dt, tick):
     _pets(w, dt, tick)
 
 
+def _warm(rec):
+    """Seconds of heat a fabric that has not caught fire still holds."""
+    return 0.0 if rec is None or rec.get("burnt") else C.num(C.mget(rec, "heat_s"))
+
+
 def _heat_near_fabric(w, dt):
-    """Curtains (and mech.heat_watch fabrics) near a lit flame or a running heater: only when one burns/runs."""
+    """Curtains (and mech.heat_watch fabrics) near a lit flame or a running heater warm up, and cool down as fast when
+    they are not (or no longer)."""
     ents = w.s["entities"]
     hot = [h for h in C.ids(w, "heat") if h in ents and ((ents[h].get("open_flame") or ents[h].get("flame")) and ents[h].get("lit")
                                                           or (ents[h].get("heat_source") and ents[h].get("on")))]
-    if not hot:
-        return
     rooms = {C.room_of(w.s, h) for h in hot}
     for eid in sorted(set(C.ids(w, "curtains")) | set(C.ids(w, "heat_watch"))):
         rec = ents.get(eid)
-        if rec is None or rec.get("burnt") or C.room_of(w.s, eid) not in rooms:
+        warm = _warm(rec)
+        if rec is None or rec.get("burnt") or not warm and C.room_of(w.s, eid) not in rooms:
             continue
         with C.caused(w, eid, *hot):
-            _fabric_heat(w, eid, rec, dt, hot)
+            if not _fabric_heat(w, eid, rec, dt, hot) and warm:
+                C.mut_mech(w, eid)[1]["heat_s"] = round(max(0.0, warm - dt), 1)
 
 
 @system("mechanisms.slow", order=96, max_dt=600.0, period=300.0, idle=slow_idle, writer="physical")
@@ -700,9 +708,10 @@ def _alarm(w, eid, rec, dt):
 
 def _fabric_heat(w, eid, rec, dt, hot_sources):
     """Fabric over a flame/heater: a closed curtain over a lit flame on its window's sill ignites in ~1 s, over a
-    running heater on the sill in ~60 s, and fabric hanging within one cell of a flame/heater in ~120 s."""
+    running heater on the sill in ~60 s, and fabric hanging within one cell of a flame/heater in ~120 s. Returns
+    whether one heats it."""
     if C.kind_of(rec) == "curtain" and C.num(C.mget(rec, "coverage")) < 0.4:
-        return
+        return False
     wid = V.window_of(rec)
     state = w.s
     ents = state["entities"]
@@ -723,7 +732,7 @@ def _fabric_heat(w, eid, rec, dt, hot_sources):
                 hot = item
                 break
     if hot is None:
-        return
+        return False
     rm, mech = C.mut_mech(w, eid)
     mech["heat_s"] = round(C.num(mech.get("heat_s")) + dt, 1)
     if mech["heat_s"] >= threshold and not rm.get("burnt"):
@@ -740,6 +749,7 @@ def _fabric_heat(w, eid, rec, dt, hot_sources):
         else:
             C.harm(w, "fire", robot=robot, source=hot, fabric=eid, cause="curtain fabric against a flame or heater")
             C.notice(w, "smoke", source=eid, visual=True)        # without the fire owner: the burning fabric's smoke
+    return True
 
 
 # robot actions that light or switch on a heat source (any domain's verb naming it as its target)

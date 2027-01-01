@@ -253,7 +253,8 @@ def drain_system(w, dt, tick):
 # =============================================================================================
 # running toilet
 
-def tank_leak_lpm(rec):
+def tank_leak_lpm(w, eid):
+    rec = w.ent(eid)
     tank = rec.get("_tank")
     if not isinstance(tank, dict):
         return 0.0
@@ -262,7 +263,7 @@ def tank_leak_lpm(rec):
     leak = 0.0
     flapper = (rec.get("slots") or {}).get("flapper")
     if flapper is not None and not flapper.get("item"):
-        return 7.0
+        leak = 7.0
     if float(tank.get("chain_slack_mm", 10.0)) < 3.0:
         leak = max(leak, 6.0)
     if float(tank.get("chain_slack_mm", 10.0)) > 25.0:
@@ -273,14 +274,14 @@ def tank_leak_lpm(rec):
         leak = max(leak, 0.25)
     if not tank.get("fill_valve_ok", True):
         leak = max(leak, 2.0)
-    return leak
+    return leak if leak and physics.water_available(w, eid) else 0.0
 
 
 def refresh_toilet(w, eid):
     rec = w.ent(eid)
     if not isinstance(rec.get("_tank"), dict):
         return
-    leak = tank_leak_lpm(rec)
+    leak = tank_leak_lpm(w, eid)
     running = leak > 0.0
     if rec.get("running") != running or rec.get("_leak_lpm") != leak:
         m = w.mut(eid)
@@ -375,7 +376,7 @@ def toilets_idle(w):
         rec = ents.get(eid)
         if rec is None:
             continue
-        if tank_leak_lpm(rec) != 0.0 or rec.get("running") is not False or rec.get("_leak_lpm") != 0.0:
+        if tank_leak_lpm(w, eid) != 0.0 or rec.get("running") is not False or rec.get("_leak_lpm") != 0.0:
             return False
     return True
 

@@ -350,7 +350,7 @@
   "sheet_load": "process",
   "shine": {
    "class": "condition",
-   "worse": "up",
+   "worse": "down",
    "tol": 0.02
   },
   "shoe_polish": "identity",
@@ -497,11 +497,6 @@
     "worse": "up",
     "tol": 0.01
    },
-   "shine": {
-    "class": "condition",
-    "worse": "up",
-    "tol": 0.02
-   },
    "set_stains": {
     "class": "condition",
     "worse": "change"
@@ -574,11 +569,6 @@
     "worse": "up",
     "tol": 0.01
    },
-   "shine": {
-    "class": "condition",
-    "worse": "up",
-    "tol": 0.02
-   },
    "set_stains": {
     "class": "condition",
     "worse": "change"
@@ -641,11 +631,6 @@
     "class": "condition",
     "worse": "up",
     "tol": 0.01
-   },
-   "shine": {
-    "class": "condition",
-    "worse": "up",
-    "tol": 0.02
    },
    "set_stains": {
     "class": "condition",

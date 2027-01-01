@@ -133,6 +133,24 @@ class FaultRecordTests(FaultTestCase):
         self.assertEqual(records(env)["gripper_slip_left"]["source"], "gripper_cut")
         self.assertTrue(records(env)["gripper_cut_left"]["detected"])
 
+    def test_a_setup_fault_brings_what_the_same_fault_brings_as_an_event(self):
+        def after(*faults):
+            env = make(events=[{"at_s": 0.0, "effect": "robot.fault", "args": f} for f in faults])
+            env.step("wait", seconds=30)
+            return env
+        keys = ("kind", "part", "severity", "detected", "source", "cleared_s")
+        event = after({"kind": "water_ingress"}, {"kind": "gripper_cut", "part": "left"})
+        setup = make({"fault_state": {"water_ingress": {"source": "event"}, "gripper_cut_left": {"source": "event"}}})
+        self.assertEqual({fid: [r[k] for k in keys] for fid, r in records(setup).items()},
+                         {fid: [r[k] for k in keys] for fid, r in records(event).items()})
+        self.assertEqual(sorted(records(setup)), ["actuator_failed", "camera_failed", "gripper_cut_left",
+                                                  "gripper_slip_left", "water_ingress"])
+        for env in (setup, event):
+            self.assertEqual((robot(env)["actuator_ok"], robot(env)["sensors"]["camera"]), (False, False))
+        # what the setup says of a brought fault stands: this camera was replaced since
+        mended = make({"fault_state": {"water_ingress": {}, "camera_failed": {"cleared_s": 0.0}}})
+        self.assertEqual((robot(mended)["sensors"]["camera"], robot(mended)["actuator_ok"]), (True, False))
+
     def test_a_milder_repeat_does_not_strengthen_a_weak_part(self):
         env = make()
         w = env.world
@@ -191,6 +209,25 @@ class FaultRecordTests(FaultTestCase):
         for kind in ("fault_onset", "fault_detected", "fault_cleared"):
             self.assertIn(kind, kinds)
 
+    def test_a_fault_ends_at_its_until_s_whatever_its_kind(self):
+        fault = {"kind": "arm_failed", "part": "left"}
+        events = [{"at_s": 0.0, "effect": "robot.fault", "args": dict(fault, until_s=60.0)},
+                  {"at_s": 0.0, "effect": "robot.fault", "args": {"kind": "camera_failed", "until_s": 60.0}},
+                  {"at_s": 0.0, "effect": "robot.fault", "args": {"kind": "mic_failed"}},
+                  {"at_s": 200.0, "effect": "robot.fault", "args": fault}]
+        env = make({"fault_state": {"legs_weak": {"until_s": 60.0}}}, events=events)
+        env.step("wait", seconds=30)
+        self.assertEqual((robot(env)["arms_ok"]["left"], robot(env)["sensors"]["camera"], robot(env)["legs_health"]),
+                         (False, False, 0.5))
+        env.step("wait", seconds=60)
+        self.assertEqual((robot(env)["arms_ok"]["left"], robot(env)["sensors"]["camera"], robot(env)["legs_health"]),
+                         (True, True, 1.0))
+        env.step("wait", seconds=600)                       # a new one without an end is not ended by the old until_s
+        self.assertFalse(robot(env)["arms_ok"]["left"])
+        self.assertFalse(robot(env)["sensors"]["mics"])
+        self.assertEqual([e["event"] for e in robot(env)["faults"] if e["kind"] == "camera_failed"],
+                         ["onset", "detected", "cleared"])
+
     def test_log_fault_and_diagnostics_through_actions(self):
         self.register("_t_log", lambda ctx: str(body_faults.log_fault(ctx.w, ctx.args["kind"], "test")["status"]),
                       params={"kind": "str"})
@@ -205,6 +242,13 @@ class FaultRecordTests(FaultTestCase):
         self.assertTrue(records(env)["arm_weak_left"]["detected"])
         self.assertEqual(env.step("_t_log", kind="arm_weak")["message"], "logged")
         self.assertIsNotNone(records(env)["arm_weak_left"]["logged_s"])
+        # "actuator" names a weak arm or leg too, as the refusals do, once the robot knows of it
+        weak = make(latent, perception="realistic")
+        self.assertEqual(weak.step("_t_log", kind="actuator")["message"], "undetected")
+        weak.step("_t_diagnose")
+        self.assertEqual(weak.step("_t_log", kind="actuator")["message"], "logged")
+        self.assertIsNotNone(records(weak)["arm_weak_left"]["logged_s"])
+        self.assertEqual(weak.step("_t_log", kind="sensor")["message"], "unfounded")
         own = env.observe()["robot"]
         self.assertEqual(own["arms"]["left"], "weak")
         # the robot's own log entries (what it wrote, founded or not) and then the detected record, now logged
@@ -312,6 +356,13 @@ class ArmFailureTests(FaultTestCase):
         heavy.step("wait", seconds=30)
         self.assertEqual(robot(heavy)["hands"], {"left": None, "right": None})   # too heavy for one arm
         self.assertEqual(heavy.world.s["stats"]["robot_drops"], 1)
+        # a nearly empty battery limits new lifts, not the grip on what is up already
+        limp = make(dict(hands(left="box_1", right="box_1"), battery=4.0), events=self.FAIL_LEFT,
+                    entities=held("box_1", "both", mass_kg=6.0, size=(0.5, 0.4, 0.3)))
+        self.assertLess(body.capacity_kg(limp.world.s, "right"), 6.0)
+        limp.step("wait", seconds=30)
+        self.assertEqual(robot(limp)["hands"], {"left": None, "right": "box_1"})
+        self.assertEqual(limp.world.s["stats"].get("robot_drops", 0), 0)
 
 
 class FallTests(FaultTestCase):

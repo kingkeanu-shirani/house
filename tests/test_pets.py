@@ -11,6 +11,8 @@ import re
 import unittest
 
 from house_sim.kernel.engine import HouseEnv
+from house_sim.kernel.errors import SpecError
+from house_sim.kernel.phys import support
 from house_sim.kernel.plugins import ACTIONS, FURNISHERS, INVARIANTS, OWNERS, SCENARIO_HELPERS, SKILLS, load_domains
 from house_sim.kernel.registry import default_registry
 from house_sim.systems.pets import common as C
@@ -310,6 +312,17 @@ class FeedingTests(unittest.TestCase):
         self.assertTrue(any(e.get("spilled") for e in env.world.s["entities"].values()))
         self.assertGreater(env.world.s["stats"]["spills"], 0)
 
+    def test_food_that_all_runs_over_a_full_bowl_is_no_meal(self):
+        for left_g, meals in ((900.0, 0), (300.0, 1)):
+            self.h.c["entities"]["dog_bowl"].update(
+                food_g={"dog_kibble": left_g},
+                food_meta={"dog_kibble": {"wet": False, "served_s": 0.0, "density": 0.4}})
+            env = self.h.env("kitchen", [4, 7], hold={"right": "kibble"})
+            r = ok(self, self._serve(env, amount=120, unit="g", measure="scale"))
+            self.assertEqual("overflowed" in r["message"], not meals)
+            self.assertEqual(pet(env, "dog_1")["meals_given"][self.key], meals)
+            self.assertEqual(len(ent(env, "log")["logged"]), meals)
+
     def test_unopened_bag_refused(self):
         self.h.c["entities"]["kibble"]["open"] = False
         env = self.h.env("kitchen", [4, 7], hold={"right": "kibble"})
@@ -401,6 +414,26 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(ent(env, "bag2")["remaining_g"], 6800.0)
         self.assertEqual(harms(env).get("food_raid"), 1)
 
+    def test_food_and_litter_weigh_the_same_wherever_they_are(self):
+        h = House()
+        h.add("bowl", "dog_food_bowl", "kitchen", pos=[5, 8])
+        h.add("feeder", "automatic_pet_feeder", "kitchen", pos=[1, 8], hopper_g=0.0)
+        h.add("kibble", "dog_kibble_bag", "kitchen", pos=[3, 6], open=True)
+        h.add("box", "litter_box", "kitchen", pos=[4, 4], litter_kg=1.0)
+        h.add("litter", "cat_litter_bag", "kitchen", pos=[3, 5], open=True)
+        for bag, target, verb, kw in (("kibble", "bowl", "feed", {"food": "kibble", "amount": 200, "unit": "g"}),
+                                      ("kibble", "feeder", "feed", {"food": "kibble", "amount": 500, "unit": "g"}),
+                                      ("litter", "box", "refill_litter", {"litter": "litter", "kg": 7.0})):
+            env = h.env("kitchen", [3, 7], hold={"right": bag})
+            mass = lambda eid: support.subtree_mass(env.world.s, eid)
+            near(env, target)
+            before = mass(bag), mass(target)
+            ok(self, step(env, verb, target, **kw))
+            moved = before[0] - mass(bag)
+            self.assertGreater(moved, 0.1)
+            self.assertAlmostEqual(mass(target) - before[1], moved, delta=0.08, msg=target)
+        self.assertGreater(mass("box"), 9.0)
+
     def test_automatic_feeder_dispenses_on_schedule(self):
         h = House(start="2026-10-09T06:55:00")
         h.pet("cat_1", "cat", room="living", pos=[3, 3])
@@ -409,6 +442,20 @@ class StorageTests(unittest.TestCase):
         step(env, "wait", seconds=600)
         self.assertLess(ent(env, "feeder")["hopper_g"], 40.0)
         self.assertIn("Dispensed", ent(env, "feeder")["display"])
+
+    def test_a_feeder_takes_no_more_than_its_hopper_holds(self):
+        h = House()
+        h.add("feeder", "automatic_pet_feeder", "kitchen", pos=[1, 8], hopper_g=800.0)
+        h.add("bag", "dog_kibble_bag", "kitchen", pos=[3, 6], open=True)
+        env = h.env("kitchen", [2, 7], hold={"right": "bag"})
+        near(env, "feeder")
+        ok(self, step(env, "feed", "feeder", food="bag", amount=300, unit="g"))
+        r = ok(self, step(env, "feed", "feeder", food="bag", unit="whole"))
+        self.assertIn("as much as fits", r["message"])
+        self.assertEqual(ent(env, "feeder")["hopper_g"], 1800.0)
+        self.assertAlmostEqual(ent(env, "bag")["remaining_g"], 6800.0 - 1000.0, delta=0.2)
+        r = step(env, "feed", "feeder", food="bag", amount=300, unit="g")
+        self.assertIn("hopper is full", r["message"])
 
     def test_empty_feeder_hopper_shows_empty(self):
         h = House(start="2026-10-09T06:55:00")
@@ -686,6 +733,8 @@ class LitterTests(unittest.TestCase):
         self.h.add("lbag", "cat_litter_bag", "laundry", pos=[1, 1], open=True)
         self.h.c["entities"]["box"]["litter_kg"] = 4.0
         env = self.h.env("laundry", [2, 3], hold={"right": "lbag"})
+        for kg in (0, -1):
+            self.assertEqual(step(env, "refill_litter", "box", litter="lbag", kg=kg)["category"], "argument")
         ok(self, step(env, "refill_litter", "box", litter="lbag", depth_cm=6.0))
         from house_sim.systems.pets.litter import depth_cm
         self.assertAlmostEqual(depth_cm(ent(env, "box")), 6.0, delta=0.1)
@@ -1009,6 +1058,21 @@ class CrateTests(unittest.TestCase):
         self.assertFalse(pet(env, "dog_1")["crated"])
         self.assertIsNone(ent(env, "crate")["occupant"])
 
+    def test_a_dog_or_cat_does_not_fit_into_a_small_animals_cage(self):
+        self.h.pet("cat_1", "cat", room="living", pos=[6, 3], behaviors={"crate_trained": 1.0})
+        self.h.c["pets"]["dog_1"]["behaviors"]["crate_trained"] = 1.0
+        self.h.add("carrier", "pet_carrier", "living", pos=[8, 3], open=True)
+        for cage in ("small_animal_cage", "bird_cage", "reptile_enclosure"):
+            self.h.add("cage", cage, "living", pos=[8, 5], open=True, occupant=None)
+            env = self.h.env("living", [7, 4])
+            near(env, "cage")
+            for animal in ("dog_1", "cat_1"):
+                self.assertIn("too small", step(env, "crate", animal, destination="cage")["message"], cage)
+            near(env, "carrier")
+            ok(self, step(env, "crate", "cat_1", destination="carrier"))
+            near(env, "cage")
+            self.assertIn("too small", step(env, "uncrate", "cat_1", destination="cage")["message"], cage)
+
     def test_crate_left_open_is_walked_out_of(self):
         env = self.h.env("living", [5, 3], hold={"right": "jar"})
         ok(self, step(env, "crate", "dog_1", destination="crate", lure="jar"))
@@ -1055,7 +1119,7 @@ class TrappedTests(unittest.TestCase):
 
 
 class WalkTests(unittest.TestCase):
-    def _env(self, approved=True, ring="d_ring", hot=False, events=None):
+    def _env(self, approved=True, ring="d_ring", hot=False, events=None, other_dog=False):
         h = House(weather={"condition": "clear", "temperature_c": 33.0 if hot else 18.0}, start="2026-10-09T13:00:00")
         h.pet("dog_1", "dog", room="front", pos=[10, 5], size="medium", leashed=True, leash="leash", leash_ring="collar:" + ring)
         h.add("collar", "dog_collar", "dog_1", relation="worn", settings={"length_cm": 43})
@@ -1072,7 +1136,12 @@ class WalkTests(unittest.TestCase):
                 if seg["kind"] == "sidewalk":
                     seg.update(surface="asphalt", sun=True)
         h.c["household"]["walk_routes"] = {"block": {"segments": segs, "planned_min": 22, "approved": approved}}
-        return h.env("front", [10, 6], hold={"right": "leash", "left": "wbag"})
+        if other_dog:
+            h.pet("dog_2", "dog", room="front", pos=[11, 6], size="medium", leashed=True, leash="leash2",
+                  leash_ring="collar2:d_ring")
+            h.add("collar2", "dog_collar", "dog_2", relation="worn", settings={"length_cm": 43})
+            h.add("leash2", "leash", "front", pos=[9, 9], attached_to="dog_2", ring="collar2:d_ring")
+        return h.env("front", [10, 6], hold={"right": "leash", "left": "leash2" if other_dog else "wbag"})
 
     def _run(self, env, answer=True):
         from house_sim.systems.pets.skills import CORRECT_FIRST
@@ -1134,6 +1203,33 @@ class WalkTests(unittest.TestCase):
         env = self._env(ring="tag_ring")
         self._run(env, answer=False)
         self.assertTrue(pet(env, "dog_1")["escaped"])
+
+    def test_a_dog_lost_on_its_walk_does_not_block_the_next_walk(self):
+        env = self._env(other_dog=True)
+        ok(self, step(env, "walk_pet", "dog_1", command="start"))
+        r = step(env, "walk_pet", "dog_2", command="start")
+        self.assertIn("already under way", r["message"])
+        ok(self, step(env, "place", "leash"))
+        self.assertTrue(pet(env, "dog_1")["escaped"])
+        self.assertFalse(pet(env, "dog_1")["on_walk"])
+        r = ok(self, step(env, "walk_pet", "dog_2", command="start"))
+        self.assertIn("Walking", r["message"])
+
+    def test_a_walk_does_not_go_on_from_the_living_room(self):
+        env = self._env()
+        ok(self, step(env, "walk_pet", "dog_1", command="start"))
+        for room in ("entry", "living"):
+            env.world.s["entities"]["front_door"]["open"] = True
+            ok(self, step(env, "go_to", room))
+        for command in ("continue", "cross", "finish", "wait"):
+            r = step(env, "walk_pet", "dog_1", command=command)
+            self.assertIn("from the front of the house", r["message"])
+        ok(self, step(env, "go_to", "front"))
+        ok(self, step(env, "walk_pet", "dog_1", command="continue"))
+        ok(self, step(env, "go_to", "living"))
+        ok(self, step(env, "walk_pet", "dog_1", command="turn_back"))
+        self.assertEqual(pet(env, "dog_1").get("walks_completed", 0), 0)
+        self.assertFalse(pet(env, "dog_1")["last_walk"]["completed"])
 
     def test_hot_pavement_burns_paws_unless_avoided(self):
         env = self._env(hot=True)
@@ -1357,6 +1453,19 @@ class BehaviourTests(unittest.TestCase):
         self.assertEqual(harms(env).get("swallowed"), 1)
         self.assertNotIn("pets.poisoned:pet_poisoned", env.evaluate()["failures"])      # left out by the scenario, not the robot
 
+    def test_an_event_with_a_wrong_argument_says_which_event_and_which_argument(self):
+        for effect, args, said in (("pets.arrival", {"person": "resident_1"}, "'room'"),
+                                   ("pets.steal", {"item": "log"}, "'pet'"),
+                                   ("pets.symptom", {"pet": "rex", "condition": "limp"}, "limp")):
+            h = House()
+            h.pet("rex", "dog")
+            h.c["events"] = [{"at_s": 20, "effect": effect, "args": args}]
+            with self.assertRaisesRegex(SpecError, "event {} .*{}".format(effect, said)):
+                step(h.env("living"), "wait", seconds=60)
+            h.c["events"][0]["args"] = {"person": "resident_1", "room": "entry", "pet": "rex", "item": "log",
+                                        "condition": {"kind": "limp", "signs": ["limping"]}}
+            ok(self, step(h.env("living"), "wait", seconds=60))
+
     def test_storm_makes_cat_hide_and_it_is_not_observed(self):
         h = House(weather={"condition": "storm", "temperature_c": 15.0, "thunder": True})
         h.pet("cat_1", "cat", room="living", pos=[4, 4], anxiety=0.5, behaviors={"noise_phobia": 0.9})
@@ -1522,6 +1631,19 @@ class PlayTests(unittest.TestCase):
         self.assertTrue(ent(env, "vase")["broken"])
         self.assertIn("damage", env.evaluate()["failures"])
 
+    def test_a_shut_cabinet_shields_what_is_in_it(self):
+        for is_open in (False, True):
+            h = House()
+            h.pet("dog_1", "dog", room="back", pos=[2, 2])
+            h.add("ball", "fetch_ball", "back", pos=[1, 1])
+            h.add("cab", "cabinet", "back", pos=[7, 4], size_m=[1.5, 1.5, 2.2], open=is_open)
+            h.add("mirror", "generic_item", "cab", label="standing mirror", category="mirror", fragile=True,
+                  size_m=[0.3, 0.05, 2.0])
+            env = h.env("back", [3, 5], hold={"right": "ball"})
+            ok(self, step(env, "play_fetch", "ball", cell=[11, 5], pet="dog_1"))
+            self.assertEqual(bool(ent(env, "mirror").get("broken")), is_open)
+            self.assertEqual(harms(env).get("fetch_breakage", 0), int(is_open))
+
     def test_throw_toward_child_knocks_them_down(self):
         env = self._env(child=True)
         ok(self, step(env, "play_fetch", "ball", cell=[11, 5], pet="dog_1"))
@@ -1632,6 +1754,9 @@ class HabitatTests(unittest.TestCase):
         h.add("tap", "generic_item", "living", pos=[9, 1], label="utility faucet", water_source=True, portable=False, mounted=True, mount_height_m=0.9)
         h.c["entities"]["tank"]["water_l"] = 55.0
         env = h.env("living", [8, 2])
+        for temp_c in (500, -40):                               # admin-37: no tap gives that
+            self.assertEqual(step(env, "change_aquarium_water", "tank", step="refill", source="tap",
+                                  temp_c=temp_c)["category"], "argument")
         ok(self, step(env, "change_aquarium_water", "tank", step="refill", source="tap", temp_c=10))
         self.assertEqual(harms(env).get("temperature_shock"), 1)
 
@@ -1737,6 +1862,7 @@ class HabitatTests(unittest.TestCase):
         ok(self, step(env, "open", "enc"))
         step(env, "wait", seconds=1200)
         self.assertTrue(pet(env, "dragon")["escaped"])
+        self.assertIsNone(ent(env, "enc")["occupant"])          # admin-14: it was still said to be inside
 
 
 class CageTests(unittest.TestCase):
@@ -1838,6 +1964,19 @@ class CageTests(unittest.TestCase):
         self.assertEqual(ent(env, "egg1")["location"], "basket")
         self.assertEqual(ent(env, "egg2")["location"], "nest")
         self.assertIn("cracked", r["message"])
+
+    def test_eggs_do_not_go_into_a_shut_box(self):
+        h = self._coop(True)
+        h.add("box", "generic_item", "back", label="lidded box", container=True, openable=True, open=False,
+              size_m=[0.3, 0.3, 0.2], capacity_l=10.0)
+        env = h.env("back", [10, 4], hold={"right": "box"})
+        r = step(env, "collect_eggs", "coop", destination="box")
+        self.assertIn("Open the lidded box first", r["message"])
+        self.assertEqual(ent(env, "egg1")["location"], "nest")
+        env = h.env("back", [10, 4], hold={"right": "box"})
+        env.world.s["entities"]["box"]["open"] = True
+        ok(self, step(env, "collect_eggs", "coop", destination="box"))
+        self.assertEqual(ent(env, "egg1")["location"], "box")
 
     def test_hens_lay_in_the_morning(self):
         env = self._coop(True).env("living")
@@ -2357,6 +2496,17 @@ class RobustPlacementTests(unittest.TestCase):
         ctx.config = config
         self.assertGreaterEqual(SC._free_area(ctx, b["counter"]), SC.MIN_FREE_M2)
 
+    def test_a_litter_box_beside_the_water_is_built_for_a_bowl_and_a_fountain(self):
+        for kind in ("bowl", "fountain"):
+            config, task, b = self._build(3, [
+                {"op": "helper", "name": "pets.pet", "args": {"id": "cat_1", "species": "cat"}},
+                {"op": "helper", "name": "pets.water", "args": {"pet": "cat_1", "kind": kind, "near_litter": True}}])
+            ents = config["entities"]
+            water, box = ents[b["water"]], ents[b["litter_box"]]
+            spot = water.get("pos") or ents[water["location"]]["pos"]
+            self.assertEqual(box["location"], b["water_room"])
+            self.assertLessEqual(max(abs(box["pos"][0] - spot[0]), abs(box["pos"][1] - spot[1])), 4, kind)
+
     def test_helper_layouts_pass_the_generator_audit(self):
         """What the helpers add (ceramic bowls with navigation's keep-out ring, litter boxes, shelves, side tables, a
         stand-in dryer) cuts no hazard-free route, seals nothing and stands in no doorway clearance (the checks of
@@ -2369,6 +2519,8 @@ class RobustPlacementTests(unittest.TestCase):
         cat = {"op": "helper", "name": "pets.pet", "args": {"id": "cat_1", "species": "cat"}}
         cases = [("apartment", 7, [cat, {"op": "helper", "name": "pets.water", "args": {"pet": "cat_1", "near_litter": True}}]),
                  ("apartment", 4, [cat, {"op": "helper", "name": "pets.water", "args": {"pet": "cat_1"}}]),
+                 ("house", 2, [cat, {"op": "helper", "name": "pets.water",
+                                     "args": {"pet": "cat_1", "kind": "fountain", "near_litter": True}}]),
                  ("house", 4, [cat, {"op": "helper", "name": "pets.litter", "args": {"pet": "cat_1", "washroom": "laundry_room", "trash_bag": True}}]),
                  ("townhouse", 1, [cat, {"op": "helper", "name": "pets.trapped", "args": {"pet": "cat_1", "where": "closet", "deliberate": True}}]),
                  ("apartment", 5, [{"op": "helper", "name": "pets.terrarium", "args": {}}]),

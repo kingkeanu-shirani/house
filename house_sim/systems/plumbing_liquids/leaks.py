@@ -98,7 +98,7 @@ def _catcher_at(w, rid, cell, inside=None):
     if inside is not None:
         for child in w.children(inside):
             rec = w.ent(child)
-            if rec.get("relation") == "in" and L.catches(rec) and (rec.get("open", True) or not rec.get("openable")):
+            if rec.get("relation") == "in" and L.lets_in(rec):
                 if L.liters(rec) < L.cap_l(rec) - 1e-4:
                     return child
         return None
@@ -108,8 +108,8 @@ def _catcher_at(w, rid, cell, inside=None):
         # toilet bowl above a leaking stop does not catch what sprays out below it
         if not rec.get("portable") or L.is_basin(rec) or rec.get("toilet") or rec.get("mounted"):
             continue
-        if rec.get("pos") and list(rec.get("pos")) == list(cell) and L.catches(rec) and rec.get("category") != "spill":
-            if (rec.get("open", True) or not rec.get("openable")) and L.liters(rec) < L.cap_l(rec) - 1e-4:
+        if rec.get("pos") and list(rec.get("pos")) == list(cell) and L.lets_in(rec) and rec.get("category") != "spill":
+            if L.liters(rec) < L.cap_l(rec) - 1e-4:
                 return child
     return None
 
@@ -430,7 +430,7 @@ def drip_onto(w, eid, liters_, liquid, depth=0, cause=None):
         elif srec.get("food_safe") and rec.get("category") in ("plant", "pot", "planter", "houseplant") or srec.get("food_safe") and rec.get("medium"):
             C.contaminate(w, support, "soil", 0.3)
             sec["food_contact_contaminated"] = True
-        if L.catches(srec):
+        if L.lets_in(srec, rec.get("relation") == "in"):
             over = L.add(w, support, L.make_parcel(liquid, kept, source=eid))
             if over:
                 drip_onto(w, support, over["liters"], liquid, depth + 1, cause)
@@ -516,7 +516,9 @@ def _ring_or_mildew_one(w, eid, dt):
     parent = w.s["entities"].get(loc) if isinstance(loc, str) else None
     if parent is None:
         return
-    cold_drink = L.liters(rec) > 0.02 and C.num(rec.get("temperature_c"), 21.0) < 15.0
+    # it sweats: cold, and well below its room's air (15 C in one of 21), not merely as cold as an unheated room
+    cold_drink = L.liters(rec) > 0.02 and \
+        C.num(rec.get("temperature_c"), 21.0) < min(15.0, physics.room_temperature(w.s, C.room_of(w, eid)) - 6.0)
     wet_item = C.num(rec.get("wetness")) > 0.5 or rec.get("category") == "spill" or _dripping(rec)
     if (cold_drink or wet_item) and rec.get("relation") == "on" and parent.get("material") in RING_SURFACES \
             and not parent.get("sealed") and not parent.get("coaster") and parent.get("surface", True) \

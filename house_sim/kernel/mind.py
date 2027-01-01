@@ -4,8 +4,8 @@
     Mind = {"map":   {rid: {"label", "type", "exits", "connections", "seen_s"}},
             "seen":  {id: {"room", the BELIEF_FIELDS (location, relation, pos, spos, ...), "seen_s", "ident",
                            "label_seen", "kind_seen"}},
-            "snapshots": {name: {"room", "time_s", "entities": {eid: {location, relation, spos, pos, shelf,
-                                                                      orientation, open, on}}}},
+            "snapshots": {name: {"room", "time_s", "robot": the robot's record then (none in prior knowledge),
+                                 "entities": {eid: {location, relation, spos, pos, shelf, orientation, open, on}}}},
             "prior": {"from_s", "source"}}
 
 The engine owns one Mind per episode (env.mind): Mind.from_config(config, env) at reset, then mind.update(env,
@@ -92,16 +92,16 @@ def map_entry(state, rid, seen_s):
 
 
 def _ids_in(value, entities, out, depth=0):
-    """Entity ids appearing in a JSON value (strings equal to an id, or inside "a:b" keys and sentences)."""
+    """Entity ids appearing in a JSON value (strings equal to an id, or inside "a:b" keys and sentences: the words
+    recall translates)."""
+    from .realism import TOKEN_RE
     if depth > 6:
         return out
     if isinstance(value, str):
         if value in entities:
             out.add(value)
         else:
-            for token in value.replace(":", " ").replace(",", " ").split():
-                if token in entities:
-                    out.add(token)
+            out.update(token for token in TOKEN_RE.findall(value) if token in entities)
     elif isinstance(value, dict):
         for k, v in value.items():
             _ids_in(k, entities, out, depth + 1)
@@ -164,7 +164,7 @@ class Mind:
                 record = (prior.get("records") or {}).get(eid)
                 if eid in entities and isinstance(record, dict):
                     realism.grant_prior(eid, record, level)
-            for eid in sorted(mind.seen):
+            for eid in sorted(prior.get("seen") or {}):         # an imported belief keeps what it was known as
                 belief = mind.seen[eid]
                 record = (prior.get("records") or {}).get(eid) or entities.get(eid)
                 if not isinstance(belief, dict) or belief.get("agent") or not isinstance(record, dict):
@@ -352,25 +352,56 @@ class Mind:
     def snapshot(self, name, env):
         """Remember the perceived scene under `name` (sweep 7.1): what the observation shows now."""
         room, scene = self.perceived_scene(env)
-        self.snapshots[name] = {"room": room, "time_s": env.world.s.get("time_s", 0.0), "entities": scene}
+        self.snapshots[name] = {"room": room, "time_s": env.world.s.get("time_s", 0.0), "entities": scene,
+                                "robot": copy.deepcopy(env.world.s["robot"])}
         return self.snapshots[name]
 
     def diff(self, name, env):
-        """Compare the perceived scene with snapshot `name` (sweep 7.1): [{"entity", "before", "after"}] in id order;
-        things of the snapshot not in view are left out when the robot is in another room. An entry lists every field
-        known then and now (where a moved cup stood); a field unknown (None) on one side is no change by itself: whether
-        a thing is on may only have been learned since. KeyError for an unknown snapshot."""
+        """Compare the perceived scene with snapshot `name` (sweep 7.1): [{"entity", "before", "after"}] in id order.
+        A thing is gone (after None) only where the robot would make it out from here if it still stood there, and new
+        (before None) only where the snapshot would have shown it. An entry lists every field known then and now (where
+        a moved cup stood); a field unknown (None) on one side is no change by itself: whether a thing is on may only
+        have been learned since. KeyError for an unknown snapshot."""
+        from .realism import SIGNATURE_KEYS
         snap = self.snapshots[name]
-        room, now = self.perceived_scene(env)
+        then, now, state = snap.get("entities") or {}, self.perceived_scene(env)[1], env.world.s
         changes = []
-        for eid in sorted(set(snap.get("entities") or {}) | set(now)):
-            if room != snap.get("room") and eid not in now:
+        for eid in sorted(set(then) | set(now)):
+            record = state["entities"].get(eid)
+            if eid not in now:
+                place = {k: then[eid].get(k) for k in SIGNATURE_KEYS}
+                if record is not None and all(v in (None, record.get(k)) for k, v in place.items()):
+                    continue                    # it stands where it stood: only not in view
+                known = {k: v for k, v in (record or self.seen.get(eid) or {}).items()
+                         if v is not None and k not in ("xy_m", "rot", "z_m")}
+                replaced = (place["pos"] or place["spos"]) and any(
+                    all(other.get(k) == v for k, v in place.items()) for other in now.values())
+                if not replaced and not self._makes_out(env, state, eid, dict(known, **place)):
+                    continue
+            elif eid not in then and "robot" in snap and \
+                    not self._makes_out(env, dict(state, robot=snap["robot"]), eid, record):
                 continue
             before, after = ({k: v for k, v in scene[eid].items() if v is not None} if eid in scene else None
-                             for scene in (snap.get("entities") or {}, now))
+                             for scene in (then, now))
             if before is None or after is None or any(before[k] != after[k] for k in before.keys() & after.keys()):
                 changes.append({"entity": eid, "before": before, "after": after})
         return changes
+
+    @staticmethod
+    def _makes_out(env, state, eid, record):
+        """Whether the robot as it stands and looks in `state` would make eid out if it were as `record` has it."""
+        from . import camera
+        state = dict(state, entities=dict(state["entities"], **{eid: record}))
+        realism = getattr(env, "realism", None)
+        if isinstance(state["robot"].get("view"), dict):
+            info = (camera.acuity(state, eid) or {}).get("view")
+            if realism is None or info is None:
+                return bool(info and info["detected"])
+            return realism.geo_detected(state, eid, record, realism.apparent_view(state, eid, record, info))
+        if not env.perception.visible(state, eid):
+            return False
+        chain = [(at, state["entities"][at]) for at in realism._chain(state, eid)] if realism is not None else ()
+        return not any(realism.missed(state, at, rec, realism.context(state, at, rec)) for at, rec in chain)
 
     # ----- persistence -----------------------------------------------------------------------------------------
     def dump(self):

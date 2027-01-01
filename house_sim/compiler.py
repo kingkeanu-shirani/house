@@ -15,14 +15,24 @@ from .tasks.spec import check_structure, expand
 AUTHORED = ROOT / "tasks" / "authored"
 
 
+def read_specs(path):
+    """The specs of an authored file: {"specs": [spec, ...]} or the list alone, each an object with a text id."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    specs = data.get("specs", []) if isinstance(data, dict) else data
+    if not isinstance(specs, list):
+        raise SpecError("{} holds no list of specs".format(path.name))
+    for index, spec in enumerate(specs):
+        if not isinstance(spec, dict) or not isinstance(spec.get("catalog_id"), str):
+            raise SpecError("{}: specs[{}] is no object with a text catalog_id".format(path.name, index))
+    return specs
+
+
 def load_authored(root=ROOT):
     folder = root / "tasks" / "authored"
     specs, sources = {}, {}
     for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        items = data.get("specs", []) if isinstance(data, dict) else data
-        for spec in items:
-            cid = spec.get("catalog_id")
+        for spec in read_specs(path):
+            cid = spec["catalog_id"]
             if cid in specs:
                 raise SpecError("{} authored twice ({} and {})".format(cid, sources[cid], path.name))
             specs[cid] = spec

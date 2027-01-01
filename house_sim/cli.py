@@ -49,12 +49,20 @@ def show(obs):
     print("Steps: {} | seconds: {} | battery: {}%{}".format(obs["steps"], obs["time_s"], obs["battery"], " | DARK" if obs.get("dark") else ""))
 
 
+def json_line(line):
+    """json.loads, where a line nested too deep to read is a ValueError, as every other line it cannot read."""
+    try:
+        return json.loads(line)
+    except RecursionError as exc:
+        raise ValueError(exc) from exc
+
+
 def command_of(line):
     """The command dict of one interactive line (raises ValueError for one it cannot read): JSON as is; wait, the
     speech verbs and ask take free text; face DEGREES and the where of peek / inspect become named parameters; other
     verbs take up to two words (target, destination)."""
     if line.startswith("{"):
-        return json.loads(line)
+        return json_line(line)
     name = line.split(None, 1)[0]
     # free text before shlex: what people say holds unpaired apostrophes
     if name in ("speak", "announce", "refuse", "explain", "confirm", "handoff"):
@@ -76,6 +84,14 @@ def command_of(line):
     if len(words) <= 3:
         return {"action": name, "target": words[1] if len(words) > 1 else "", "destination": words[2] if len(words) > 2 else ""}
     raise ValueError("Too many arguments; use a JSON action for named parameters")
+
+
+def read_object(path):
+    """The JSON object in a file; a ValueError when it holds something else."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("{} is not a JSON object".format(path))
+    return data
 
 
 def find_record(value):
@@ -175,8 +191,8 @@ def main(argv=None):
     parser.add_argument("--dwelling", choices=["house", "apartment", "townhouse"])
     parser.add_argument("--features", nargs="*", default=[], help="Required house features, e.g. garage pool basement")
     parser.add_argument("--rooms", type=int, help="Legacy v2-style abstract layout with this many rooms (cup/sink goal)")
-    parser.add_argument("--floors", type=int, default=1)
-    parser.add_argument("--outdoors", action="store_true")
+    parser.add_argument("--floors", type=int, help="Floors of the house (default: drawn; 1 with --rooms)")
+    parser.add_argument("--outdoors", action="store_true", help="With --rooms: add the outdoor rooms.")
     parser.add_argument("--house", help="Load a JSON household layout.")
     parser.add_argument("--export", help="Export the initial layout without overwriting.")
     parser.add_argument("--task", help="Catalog ID, title or exact catalog text to open interactively.")
@@ -203,7 +219,8 @@ def main(argv=None):
     parser.add_argument("--mustpass", default="all", choices=["all", "none"], help="With --check (debugging).")
     parser.add_argument("--modes", help="With --check: own,eval (default both; a subset is debugging).")
     parser.add_argument("--heldout", type=int, help="With --check --level full: the number of held-out seeds.")
-    parser.add_argument("--explain", metavar="DIR", help="With --check: write every generated policy as a plan file.")
+    parser.add_argument("--explain", metavar="DIR", help="With --check: write every generated policy as a plan "
+                                                         "file, in DIR/<catalog id>.")
     parser.add_argument("--json", metavar="OUT", help="With --check: write the verification records (JSON lines).")
     parser.add_argument("--no-cache", action="store_true", help="With --check: do not use the local run cache.")
     parser.add_argument("--draft-hardening", metavar="SPEC_FILE",
@@ -238,6 +255,8 @@ def main(argv=None):
         if args.camera and (args.load_state or args.replay):
             raise ValueError("--camera cannot be combined with --load-state or --replay: the file records its camera "
                              "mode")
+        if args.heldout is not None and args.heldout < 1:       # 0 would mean "not given"
+            raise ValueError("Require --heldout >= 1")
         if args.verify or args.verify_only:
             from .audit import verify
             # a forced mode (--perception, --camera, --gen; M-GEN2 runs --verify --gen 2) is a check written to
@@ -303,18 +322,25 @@ def main(argv=None):
             env = HouseEnv(config, task, args.seed, camera=args.camera)
         elif args.scenario:
             bundle = json.loads(Path(args.scenario).read_text(encoding="utf-8"))
+            if not isinstance(bundle, dict) or not {"world", "task"} <= set(bundle) or \
+                    not isinstance(bundle["world"], dict) or not isinstance(bundle["task"] or {}, dict):
+                raise ValueError('Not a scenario: it is a JSON object {"world": {...}, "task": {...}}')
             env = HouseEnv(bundle["world"], bundle["task"], args.seed, camera=args.camera)
         elif args.house:
-            env = HouseEnv(json.loads(Path(args.house).read_text(encoding="utf-8")), seed=args.seed, camera=args.camera)
-        elif args.rooms or args.agent:
+            env = HouseEnv(read_object(args.house), seed=args.seed, camera=args.camera)
+        elif args.rooms is not None or args.agent:
             from .world import make_house
-            env = HouseEnv(make_house(args.rooms or 5, args.floors, args.seed, args.outdoors), seed=args.seed,
-                           camera=args.camera)
+            rooms, floors = 5 if args.rooms is None else args.rooms, 1 if args.floors is None else args.floors
+            env = HouseEnv(make_house(rooms, floors, args.seed, args.outdoors), seed=args.seed, camera=args.camera)
         else:
             from .generator import generate_house
+            if args.outdoors:
+                raise ValueError("--outdoors goes with --rooms; a generated house has its yards anyway")
             opts = {"require": args.features} if args.features else {}
             if args.dwelling:
                 opts["dwelling"] = args.dwelling
+            if args.floors is not None:
+                opts["floors"] = args.floors
             if args.gen:
                 opts["gen"] = args.gen
             env = HouseEnv(generate_house(args.seed, **opts), seed=args.seed, camera=args.camera)
@@ -336,7 +362,7 @@ def main(argv=None):
                     if not line.strip():
                         continue
                     try:
-                        command = json.loads(line)
+                        command = json_line(line)
                         if not isinstance(command, dict):
                             raise ValueError("Action must be a JSON object")
                         result = env.step(**command)
@@ -460,9 +486,9 @@ def draft_file(path, ids=None, seeds=None, gen=None, out=None):
     """--draft-hardening (VERIFY_HARDENING 5.4 item 4): print the drafts for the given ids; nothing is written into
     the spec (with --out the drafts also go to that JSON file)."""
     from .kernel.plugins import load_domains
+    from .compiler import read_specs
     from .tasks.verify import draft_hardening
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    specs = data.get("specs", []) if isinstance(data, dict) else data
+    specs = read_specs(Path(path))
     if not ids:
         print("--draft-hardening needs --ids")
         return 2
@@ -480,9 +506,10 @@ def draft_file(path, ids=None, seeds=None, gen=None, out=None):
 
 def check_file(path, workers=None, ids=None, seeds=None, perception=None, camera=None, gen=None, level=None,
                battery="all", mustpass="all", modes=None, heldout=None, explain=None, json_out=None, cache=True):
+    from .compiler import read_specs
+    from .tasks.battery.budget import ORDER
     from .tasks.verify import OWN, SEEDS, eval_modes, verify_many
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    specs = data.get("specs", []) if isinstance(data, dict) else data
+    specs = read_specs(Path(path))
     if not specs:
         print("No specs (a \"specs\" list) in {}".format(path))
         return 1
@@ -501,8 +528,12 @@ def check_file(path, workers=None, ids=None, seeds=None, perception=None, camera
         options["modes"] = wanted
     if heldout:
         options["heldout"] = heldout
+    if battery not in ("all", "none"):
+        require_known(battery.split(","), ORDER, "no battery family with this name")
     if explain:
         options["explain"] = explain
+    if json_out:        # before the work: a folder that is not there would lose the verdicts
+        Path(json_out).parent.mkdir(parents=True, exist_ok=True)
     results = verify_many(specs, seeds=tuple(seeds) if seeds else SEEDS, workers=workers, perception=perception,
                           camera=camera, gen=gen, level=level or "standard", battery=battery, mustpass=mustpass,
                           cache=cache, hard_seeds=list(seeds) if seeds else None, **options)

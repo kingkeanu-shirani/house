@@ -4,6 +4,7 @@ ends by time and budget, the verifier (idle fails, phase_done plan steps), the h
 records, schema-3 build defaults and the privileged-wait compilation; the stage-C merge's end-to-end two-phase spec (a
 question asked once and remembered across the gap)."""
 import copy
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -118,6 +119,53 @@ class TwoPhaseTests(unittest.TestCase):
         self.assertIn("phase_failed:p1", result["failures"])
         self.assertEqual(result["decided"], "fail")
 
+    def test_the_phase_under_way_says_why_it_fails(self):
+        spec = copy.deepcopy(SPEC)
+        spec["phases"][1].update(milestones={"early": said("two")}, deadlines={"early": 60},
+                                 never=[{"pred": said("three"), "label": "no_three"}])
+        for words, wait, own in (("two", 0, []), ("two", 100, ["deadline:p2/early"]),
+                                 ("three", 0, ["never:p2/no_three"])):
+            env, _, _ = episode_env(spec)
+            env.step("announce", text="one")
+            env.phase_done()
+            if wait:
+                env.step("wait", seconds=wait)
+            env.step("announce", text=words)
+            env.step("announce", text="two")
+            for result in (env.evaluate(), env.finish()):       # p2 was never declared done
+                self.assertEqual((result["success"], result["failures"]), (not own, ["phase_failed:p2"] * bool(own)))
+                self.assertEqual(result["phases"][1]["failures"], own)
+
+    def test_a_phases_deadline_that_passes_in_the_settle_window_is_not_missed(self):
+        """As one of the whole episode: the robot had declared done before it."""
+        spec = copy.deepcopy(SPEC)
+        spec["phases"][1].update(milestones={"early": said("early")}, deadlines={"early": 30})
+        for wait, success in ((0, True), (40, False)):
+            env, _, _ = episode_env(spec)
+            env.step("announce", text="one")
+            env.phase_done()
+            if wait:
+                env.step("wait", seconds=wait)
+            env.step("announce", text="two")
+            result = env.finish()
+            self.assertEqual((result["success"], result["failures"]), (success, ["phase_failed:p2"] * (not success)))
+            self.assertEqual(result["phases"][1]["failures"], ["deadline:p2/early"])
+
+    def test_a_phases_deadline_ends_with_the_phase(self):
+        """p1 ended well without its milestone: neither the hours after it nor the milestone reached then break it."""
+        spec = copy.deepcopy(SPEC)
+        spec["milestones"] = {"two": said("two")}
+        spec["phases"][0].update(milestones={"early": said("early")}, deadlines={"early": 600, "two": 600})
+        for wait, success in ((0, True), (700, False)):
+            env, _, _ = episode_env(spec)
+            if wait:
+                env.step("wait", seconds=wait)
+            for text in ("one", "two"):
+                env.step("announce", text=text)
+                env.phase_done()
+                self.assertEqual(env.evaluate()["decided"], None if success else "fail")
+            self.assertEqual(env.evaluate()["success"], success)
+
     def test_phase_questions_count_only_inside_their_window(self):
         env, _, _ = episode_env()
         env.world.begin()
@@ -147,6 +195,22 @@ class TwoPhaseTests(unittest.TestCase):
             env.save_replay(replay)
             again = HouseEnv.replay(replay)
             self.assertTrue(again.evaluate()["success"])
+
+    def test_a_loaded_episode_between_two_phases_still_shows_the_last_instruction(self):
+        def phase(pid, **more):
+            return dict({"id": pid, "success": [{"path": "time_s", "op": "gte", "value": 0}]}, **more)
+        task = {"phases": [phase("p1", instruction="Tidy the hall."), phase("p2", instruction="Water the plants."),
+                           phase("p3"), phase("p4", instruction="Later.", start={"at_s": 3000})]}
+        config, _, _ = build(copy.deepcopy(SPEC), 0)
+        for ended in range(4):
+            env = HouseEnv(copy.deepcopy(config), copy.deepcopy(task), 0)
+            for _ in range(ended):
+                env.phase_done()
+            with self.subTest(ended=ended), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "s.json"
+                env.save(path)
+                self.assertEqual(env.observe()["instruction"], "Water the plants." if ended else "Tidy the hall.")
+                self.assertEqual(HouseEnv.load(path).observe()["instruction"], env.observe()["instruction"])
 
 
 class ExogenousPhaseTests(unittest.TestCase):
@@ -352,6 +416,20 @@ class SpyAgent(A.Agent):
 
 
 class HarnessTests(unittest.TestCase):
+    def test_an_error_of_the_agent_outside_act_ends_the_episode_as_one_in_act_does(self):
+        """An on_request (or usage) that raised left run_episode: no record of the episode."""
+        def broken(*_):
+            raise RuntimeError("the agent's own bug")
+        for hook, steps in (("on_request", 1), ("usage", 0), ("act", 0)):
+            agent = SpyAgent([{"action": "announce", "text": "one"}, {"action": "done"}])
+            setattr(agent, hook, broken)
+            with tempfile.TemporaryDirectory() as folder:
+                record = R.run_episode(copy.deepcopy(SPEC), {"catalog_id": SPEC["catalog_id"], "split": "dev", "seed": 0},
+                                       agent, perception="oracle", out_dir=folder)
+                log = json.loads((Path(folder) / record["log"]).read_text(encoding="utf-8"))
+            self.assertEqual((record["end_reason"], record["steps"], record["success"]), ("agent_error", steps, False))
+            self.assertIn("the agent's own bug", log["error"])
+
     def test_done_advances_phases_and_records_them(self):
         episode = {"catalog_id": SPEC["catalog_id"], "split": "dev", "seed": 0}
         agent = SpyAgent([{"action": "announce", "text": "one"}, {"action": "done"},

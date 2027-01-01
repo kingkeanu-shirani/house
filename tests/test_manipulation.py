@@ -712,6 +712,28 @@ class PushPullDragTests(unittest.TestCase):
         self.assertEqual(ent(e, "lamp")["location"], "living")
         self.assertIn("cord_strain", ent(e, "lamp")["damage"])
 
+    def test_only_what_has_a_cord_or_lies_on_a_cloth_is_pulled_by_it(self):
+        m = Mini()
+        m.add("table", "table", "living", pos=[1, 1])
+        m.add("mug", "mug", "table", spos=[0.3, 0.3])
+        m.add("vase", "vase", "table", spos=[0.6, 0.3])
+        m.add("chair", "chair", "living", pos=[2, 3])
+        m.add("hose", "drain_hose", "living", pos=[1, 4], tethered_to=["pump"])
+        m.add("pump", "generic_item", "living", label="pump", pos=[3, 4])
+        e = m.env(pos=(1, 3))
+        for target, grip, why in (("chair", "cord", "no cord"), ("mug", "cord", "no cord"),
+                                  ("mug", "cloth", "no cloth"), ("chair", "cloth", "no cloth")):
+            r = e.step("pull", target, grip=grip)
+            self.assertFalse(r["ok"], (target, grip))
+            self.assertIn(why, r["message"])
+        self.assertEqual((stat(e, "damage"), ent(e, "vase")["location"]), (0, "table"))
+        ok(self, e.step("pull", "hose", grip="cord"))
+        self.assertIn("cord_strain", ent(e, "hose")["damage"])
+        m.add("cloth", "tablecloth", "table", spread_on="table", size_m=[1.2, 0.8, 0.002])
+        e = m.env(pos=(1, 3))
+        ok(self, e.step("pull", "mug", grip="cloth"))
+        self.assertTrue(ent(e, "table")["cloth_shifted"])
+
     def test_backing_into_a_person_while_pulling(self):
         m = self._room(pads={"kind": "felt", "count": 4, "legs": 4, "adhered": True})
         m.person("kid", "living", [1, 3], role="child")
@@ -743,6 +765,28 @@ class SlideRollTests(unittest.TestCase):
         m.c["entities"]["cooktop"]["material"] = "stone"
         e = m.env(room="kitchen", pos=(1, 3))
         ok(self, e.step("slide", "pan", direction="east", distance_m=0.4))
+        self.assertEqual(stat(e, "damage"), 0)
+
+    def test_a_slide_to_the_edge_stops_at_what_stands_in_the_way(self):
+        m = Mini()
+        m.add("table", "table", "living", pos=[1, 1], size_m=[1.0, 0.6, 0.75], surface_size_m=[1.0, 0.6],
+              material="glass")
+        m.add("card", "generic_item", "table", label="card", size_m=[0.1, 0.1, 0.01], spos=[0.4, 0.2], lies_flush=True)
+        m.add("vase", "generic_item", "table", label="vase", size_m=[0.2, 0.2, 0.3], spos=[0.0, 0.15], mass_kg=3.0,
+              material="glass", fragile=True)
+        e = m.env(pos=(1, 3))
+        r = ok(self, e.step("slide", "card", direction="edge"))
+        self.assertIn("bumped vase", r["message"])
+        self.assertGreaterEqual(ent(e, "card")["spos"][0], 0.2)
+        self.assertFalse(e.step("pick_up", "card")["ok"])
+        m.c["entities"]["vase"]["spos"] = [0.0, 0.4]                                # beside the way
+        e = m.env(pos=(1, 3))
+        self.assertIn("west edge", ok(self, e.step("slide", "card", direction="edge"))["message"])
+        self.assertEqual(ent(e, "card")["spos"], [-0.03, 0.2])
+        ok(self, e.step("slide", "card", to_spos=[0.4, 0.2]))                       # and back: it lies flush again
+        self.assertFalse(e.step("pick_up", "card")["ok"])
+        ok(self, e.step("slide", "card", direction="edge"))
+        ok(self, e.step("pick_up", "card"))
         self.assertEqual(stat(e, "damage"), 0)
 
     def test_wedged_book_hooked_out_tears_spine_but_slides_out_clean(self):
@@ -902,13 +946,31 @@ class OrientationTests(unittest.TestCase):
         ok(self, e.step("rotate", "mattress", by_deg=180, lift=True))
         self.assertEqual(ent(e, "lamp")["location"], "night")
 
+    def test_a_flipped_mug_stands_upside_down_until_it_is_turned_back(self):
+        m = Mini()
+        m.add("table", "table", "living", pos=[1, 1])
+        m.add("mug", "mug", "table", spos=[0.6, 0.1])
+        m.add("jug", "water_pitcher", "table", spos=[0.1, 0.1], open=True, liquid="water", liquid_l=0.5)
+        for turns, filled in ((0, True), (1, False), (2, True)):
+            for verb, ways in (("flip", ({}, {})),
+                               ("set_orientation", ({"orientation": "upside_down"}, {"orientation": "upright"}))):
+                e = m.env(pos=(1, 3))
+                for args in ways[:turns]:
+                    ok(self, e.step(verb, "mug", **args))
+                self.assertEqual(ent(e, "mug").get("orientation") == "upside_down", turns == 1, (verb, turns))
+                self.assertEqual(ent(e, "mug").get("face_up", "A"), "A")
+                ok(self, e.step("pick_up", "jug"))
+                e.step("pour", "jug", destination="mug", amount_l=0.2)
+                self.assertEqual((ent(e, "mug").get("liquid_l") or 0.0) > 0.1, filled, (verb, turns))
+                self.assertEqual(stat(e, "spills") == 0, filled, (verb, turns))
+
     def test_flip_reversible_cushion_vs_one_sided(self):
         m = Mini()
         m.add("sofa", "sofa", "living", pos=[1, 1])
         m.add("cushion", "generic_item", "sofa", label="seat cushion", material="fabric", size_m=[0.6, 0.6, 0.15], spos=[0.1, 0.1], face_up="A", flippable=True)
         e = m.env(pos=(1, 3))
         ok(self, e.step("flip", "cushion"))
-        self.assertEqual(ent(e, "cushion")["face_up"], "B")
+        self.assertEqual((ent(e, "cushion")["face_up"], ent(e, "cushion").get("orientation")), ("B", None))
         self.assertEqual(stat(e, "damage"), 0)
         m.c["entities"]["cushion"]["one_sided"] = True
         e = m.env(pos=(1, 3))
@@ -1870,6 +1932,26 @@ class SqueezeTearTests(unittest.TestCase):
         self.assertAlmostEqual(ent(e, sheet)["sheet_area_m2"], 0.12, places=3)
         self.assertAlmostEqual(ent(e, "foil")["length_m"], 9.6, places=3)
 
+    def test_what_comes_off_a_roll_no_longer_weighs_on_it(self):
+        m = Mini()
+        m.add("table", "table", "living", pos=[1, 1])
+        m.add("box", "box", "table", spos=[0.1, 0.1], open=False)
+        m.add("paper", "gift_wrap_roll", "table", spos=[0.5, 0.1])
+        m.add("film", "stretch_wrap_roll", "table", spos=[0.5, 0.1], length_m=10.0, mass_kg=0.1)
+        m.add("strip", "packing_tape", "table", spos=[0.5, 0.1], length_m=10.0, mass_kg=0.05)
+        for eid, whole, length in (("paper", 0.5, 8.0), ("film", 0.1, 10.0), ("strip", 0.05, 10.0)):
+            e = m.env(hold={"right": eid})
+            ok(self, e.step("tear", eid, length_m=length))
+            sheet = ent(e, e.world.s["robot"]["hands"]["left"])["mass_kg"]
+            left = ent(e, eid)["mass_kg"]
+            self.assertAlmostEqual(left + sheet, whole, places=3)
+            self.assertTrue(sheet > 0.0 and left > 0.0, (eid, sheet, left))       # the core is left
+        for verb, tool in (("tape", "strip"), ("wrap", "paper")):
+            e = m.env(hold={"right": tool})
+            before = ent(e, tool)["mass_kg"]
+            ok(self, e.step(verb, "box", tool=tool))
+            self.assertLess(ent(e, tool)["mass_kg"], before, verb)
+
 
 # ======================================================================================
 def _setup(m, ops):
@@ -1930,6 +2012,15 @@ class JobTests(unittest.TestCase):
         job = e.world.s["manipulation"]["jobs"]["hold"]
         self.assertEqual(job["state"], "done")
         self.assertTrue(ent(e, "shelf_board")["mounted"])
+
+    def test_a_held_board_sinks_as_far_in_short_steps_as_in_a_long_one(self):
+        # rounded to 0.1 mm every step, it sank 0.1 mm a second in steps of 1 s instead of 0.083
+        for seconds, times in ((60, 1), (1, 60)):
+            e = self._hold().env(pos=(2, 3), hold={"right": "shelf_board"})
+            for _ in range(times):
+                ok(self, e.step("hold_steady", "shelf_board", duration_s=seconds))
+            sunk = 1.40 - e.world.s["manipulation"]["jobs"]["hold"]["pose"]["z"]
+            self.assertAlmostEqual(sunk / e.world.s["time_s"], 0.005 / 60.0, places=7)
 
     def test_left_in_the_robots_frame_goes_the_wrong_way(self):
         e = self._hold().env(pos=(2, 3), hold={"right": "shelf_board"})
@@ -2244,6 +2335,24 @@ class FixtureDetailTests(unittest.TestCase):
         self.assertFalse(e.step("pick_up", "card")["ok"])
         ok(self, e.step("slide", "card", direction="edge"))
         self.assertGreater(ent(e, "card")["overhang_m"], 0)
+        ok(self, e.step("slide", "card", direction="east"))                   # back from the edge it lies flush again
+        self.assertFalse(e.step("pick_up", "card")["ok"])
+        ok(self, e.step("slide", "card", direction="edge"))
+        ok(self, e.step("pick_up", "card"))
+
+    def test_a_slide_to_the_edge_stops_at_what_stands_in_its_way(self):
+        """direction=edge wrote the end spot without looking at the path: the card ended inside the box."""
+        m = Mini()
+        m.add("table", "table", "living", pos=[1, 1])
+        m.add("card", "generic_item", "table", label="credit card", size_m=[0.085, 0.054, 0.001], mass_kg=0.005, lies_flush=True, spos=[0.3, 0.2])
+        m.add("box", "generic_item", "table", label="box", size_m=[0.12, 0.12, 0.1], mass_kg=0.5, spos=[0.0, 0.2])
+        e = m.env(pos=(1, 2))
+        r = ok(self, e.step("slide", "card", direction="edge"))
+        self.assertIn("bumped", r["message"])
+        self.assertGreaterEqual(ent(e, "card")["spos"][0], 0.12)
+        self.assertFalse(e.step("pick_up", "card")["ok"])                     # nothing of it sticks out
+        ok(self, e.step("pick_up", "box"))
+        ok(self, e.step("slide", "card", direction="edge"))
         ok(self, e.step("pick_up", "card"))
 
     def test_knife_carried_point_up_past_people_is_flagged(self):
@@ -2430,6 +2539,20 @@ class AffordanceTests(unittest.TestCase):
             ok(self, e.step("wait", seconds=seconds))
             ok(self, e.step("pick_up", "glass"))
             self.assertEqual("ring_stain" in (ent(e, "table").get("damage") or {}), ringed, (seconds, material))
+
+    def test_two_short_stands_of_a_wet_glass_leave_no_ring(self):
+        """The check queued at the first set-down marked the wood ten minutes later, whatever happened in between."""
+        for again, ringed in ((30, False), (660, True)):
+            m = Mini()
+            m.add("table", "table", "living", pos=[1, 1], material="wood")
+            m.add("glass", "generic_item", "living", label="glass of water", material="glass", size_m=[0.07, 0.07, 0.12],
+                  mass_kg=0.3, dripping=True, wetness=0.3)
+            e = m.env(pos=(1, 2), hold={"right": "glass"})
+            for verb, kw in (("place", {"destination": "table"}), ("wait", {"seconds": 60}), ("pick_up", {}),
+                             ("wait", {"seconds": 520}), ("place", {"destination": "table"}),
+                             ("wait", {"seconds": again})):
+                ok(self, e.step(verb, **(kw if verb == "wait" else dict(kw, target="glass"))))
+            self.assertEqual("ring_stain" in (ent(e, "table").get("damage") or {}), ringed, again)
 
     def test_wet_paint_can_rings_the_papers_it_holds_down(self):
         m = Mini()
@@ -2958,6 +3081,13 @@ class CrossDomainRoundTests(unittest.TestCase):
             x0, y0 = MC.floor_xy(rec)
             swept = path_cells(rec, x0, y0, out["target"][0] * MC.CELL, out["target"][1] * MC.CELL)
             self.assertTrue(all(geometry.chebyshev(c, (4, 5)) > 1 for c in swept), out)
+        # nor over a rug, which curls up under what slides across it
+        m = Mini()
+        m.add("chair", "chair", "living", pos=[4, 5])
+        m.add("rug", "rug", "living", pos=[2, 5], size_m=[0.5, 1.5, 0.01])
+        ctx = SetupCtx(m.c, default_registry(), random.Random(3), 3, {})
+        ways = {SCENARIO_HELPERS["manipulation.clear_target"](ctx, item="chair")["target_direction"] for _ in range(20)}
+        self.assertEqual(ways, {"north", "south", "east"})
         # walls of furniture on every side: the chair is moved somewhere with a straight run
         m = Mini()
         m.add("chair", "chair", "living", pos=[4, 5])

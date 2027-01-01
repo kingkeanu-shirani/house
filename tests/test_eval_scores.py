@@ -14,10 +14,13 @@ from pathlib import Path
 from house_sim.eval import leaderboard as lb
 from house_sim.eval import run as R
 from house_sim.eval import scores as S
+from house_sim.eval.agents import ScriptedOracle
 from house_sim.kernel import body, evaluation, ledger
 from house_sim.kernel.plugins import INVARIANTS, load_domains
 
 from tests.test_eval_harness import GLASSES, WET, record
+
+DECORATION = "T-9f83cbcee53083-01"       # two like decorations: the nonce draws which of them a glance shows first
 
 load_domains()
 body.register_plugins()                 # the kernel's own invariant (kernel/engine.py does it)
@@ -234,6 +237,17 @@ class RunTests(unittest.TestCase):
             self.assertEqual(row["reference"], {"steps": row["steps"], "time_s": row["sim_time_s"]})
         self.assertEqual(self.summary["scores"]["efficiency"]["steps"]["ratio"], 1.0)
 
+    def test_the_reference_is_measured_with_the_episodes_own_draws(self):
+        """Which of two like things comes first is drawn from the nonce: without it the reference plan scored 0.94."""
+        steps = []
+        for nonce in ("a", "b", "c", "d"):
+            episode = R.make_episodes("dev", [record(DECORATION)], seeds=[0])[0][0]
+            row = R.run_episode(record(DECORATION), dict(episode, episode_nonce=nonce), ScriptedOracle())
+            self.assertTrue(row["success"], row["failures"])
+            self.assertEqual(row["reference"], {"steps": row["steps"], "time_s": row["sim_time_s"]}, nonce)
+            steps.append(row["steps"])
+        self.assertGreater(len(set(steps)), 1, "the draws make no difference here any more: take another task")
+
     def test_a_forged_reference_is_found_by_the_replay(self):
         def forged(row):
             row["reference"] = {"steps": 1000, "time_s": 1e6}
@@ -247,7 +261,7 @@ class RunTests(unittest.TestCase):
 
     def test_a_hidden_seeds_reference_is_never_worked_out(self):
         with self.assertRaises(ValueError):
-            R.reference_cost({}, R.FALLBACK_PRIVATE_BASE + 1, "realistic", "room")
+            R.reference_cost({}, R.FALLBACK_PRIVATE_BASE + 1, "realistic", "room", "n")
 
     def board(self, change):
         path = self.tmp / "changed"

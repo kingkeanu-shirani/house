@@ -75,6 +75,22 @@ class DeterminismHashToolTests(unittest.TestCase):
             self.assertNotIn("cases", p.stdout)                # the summary line a run prints
         self.assertFalse(os.path.exists(os.path.join(ROOT, "--help")))
 
+    def test_a_call_that_hashes_nothing_is_an_error(self):
+        """A misspelt --paths hashed nothing and exited 0; two such files compared as equal."""
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out.json")
+            for args in ([out, "--paths", "wrld"], [out, "--path_s", "world"], [out, "--seeds", "0"],
+                         [out, "--workers", "0"],
+                         [out, "--compare", out, out], ["--compare", out], ["--compare", out, out]):
+                p = self.run_tool(args)
+                self.assertEqual((p.returncode, p.stdout), (2, ""), args)
+                self.assertNotIn("Traceback", p.stderr, args)
+                self.assertFalse(os.path.exists(out))
+            for cases, code in (({}, 2), ([1], 2), ({"a": {"error": "no such spec"}}, 1), ({"a": {"h": 1}}, 0)):
+                with open(out, "w", encoding="utf-8") as f:
+                    json.dump(cases, f)
+                self.assertEqual(self.run_tool(["--compare", out, out]).returncode, code, cases)
+
     def world_case(self, seed, hash_seed="0"):
         p = self.run_tool(["--one", "world", seed, "1"], hash_seed)
         lines = [x for x in p.stdout.splitlines() if x.startswith("@@")]

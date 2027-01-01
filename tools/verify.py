@@ -10,6 +10,7 @@ usage: python tools/verify.py [OPTIONS]               python -m house_sim --veri
               wait_until compiles to an agent wait(until=...) that the environment refuses when the condition is not
               perceivable. The verifier also records the reference steps executed per trial ("privileged_waits").
 """
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -76,8 +77,12 @@ def privileged_waits():
 
 def main(argv):
     if "--privileged-waits" in argv:
+        parser = argparse.ArgumentParser(description="List the schema-2 plans that wait on hidden state.")
+        parser.add_argument("--privileged-waits", action="store_true")
+        parser.add_argument("--json", action="store_true")
+        args = parser.parse_args(argv)
         rows = privileged_waits()
-        if "--json" in argv:
+        if args.json:
             print(json.dumps(rows, indent=1))
             return 0
         print("{} schema-2 spec(s) whose plans wait on hidden state (migration M-WAITS, by domain):".format(

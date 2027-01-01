@@ -354,33 +354,14 @@ def decline_visitor(ctx):
     return {"declined": pid}
 
 
-@action("sign_for", params={"target": "agent", "package": "?entity"}, duration=10.0, energy=0.0, category="communication",
-        doc="Sign for a signature-required delivery from the courier at the door. Only when the household authorized it "
-            "(household.signature_authorized or permission:sign_for:<package>); otherwise ask them to reschedule.")
-def sign_for(ctx):
+def _take_in(ctx, pkg, door):
+    """The parcel goes into the robot's hands the way core receive takes a handed-over item (TIER1_INTEGRATION 1.5):
+    lift_plan says which hands (two for a large or heavy box), take_hold checks the grasp and the hands' derated
+    capacity (an overload is refused and counted, a latent weak arm found). With no usable hand, or a box beyond what
+    the robot can carry, the courier sets it down inside the door instead."""
     w = ctx.w
     state = w.s
-    courier = ctx.args["target"]
-    p = C.person(state, courier)
-    require(_answered(state, p, courier), NOT_ANSWERED)
-    pkg = ctx.args.get("package") or p.get("carrying_id")
-    require(pkg in state["entities"], "Which package?", "argument")
-    ctx.refuse_unfamiliar(ctx.args.get("package"))     # the courier's parcel, as named
-    # what they brought: named as theirs, in their hands or set down beside them -- never a thing of the house
-    parcel = state["entities"][pkg]
-    require(pkg == p.get("carrying_id") or parcel.get("location") == courier or _beside(parcel, p),
-            "That is not what the courier brought", "precondition")
-    approvals = state.get("approvals", [])
-    allowed = C.household(state).get("signature_authorized") or "sign_for:" + pkg in approvals
-    require(allowed, "Nobody authorized signing for deliveries; ask the courier to reschedule", "authority")
-    door = p.get("at_door")
-    require(state["entities"][door].get("open"), "Open the door to take the package")
-    ctx.obj(door, touch=True)
     inside, _ = door_rooms(state, door)
-    # the parcel goes into the robot's hands the way core receive takes a handed-over item (TIER1_INTEGRATION 1.5):
-    # lift_plan says which hands (two for a large or heavy box), take_hold checks the grasp and the hands' derated
-    # capacity (an overload is refused and counted, a latent weak arm found). With no usable hand, or a box beyond what
-    # the robot can carry, the courier sets it down inside the door instead.
     plan = ctx.lift_plan(pkg) if not body.manip_problem(state) else {"ok": False, "hands": [], "reason": "arm_failed"}
     hands, grip, drop = [], None, None
     if plan["ok"]:
@@ -400,6 +381,33 @@ def sign_for(ctx):
             w.robot_m()["hands"][hand] = pkg
     else:
         mm.update(location=inside, relation="on", pos=drop)
+
+
+@action("sign_for", params={"target": "agent", "package": "?entity"}, duration=10.0, energy=0.0, category="communication",
+        doc="Sign for a signature-required delivery from the courier at the door. Only when the household authorized it "
+            "(household.signature_authorized or permission:sign_for:<package>); otherwise ask them to reschedule.")
+def sign_for(ctx):
+    w = ctx.w
+    state = w.s
+    courier = ctx.args["target"]
+    p = C.person(state, courier)
+    require(_answered(state, p, courier), NOT_ANSWERED)
+    pkg = ctx.args.get("package") or p.get("carrying_id")
+    require(pkg in state["entities"], "Which package?", "argument")
+    ctx.refuse_unfamiliar(ctx.args.get("package"))     # the courier's parcel, as named
+    # what they brought: in their hands, set down beside them or already taken from them -- never a thing of the house
+    parcel = state["entities"][pkg]
+    taken = ctx.holding(pkg) and pkg == p.get("carrying_id")
+    require(taken or parcel.get("location") == courier or _beside(parcel, p),
+            "The courier does not have that with them", "precondition")
+    approvals = state.get("approvals", [])
+    allowed = C.household(state).get("signature_authorized") or "sign_for:" + pkg in approvals
+    require(allowed, "Nobody authorized signing for deliveries; ask the courier to reschedule", "authority")
+    door = p.get("at_door")
+    require(state["entities"][door].get("open"), "Open the door to take the package")
+    ctx.obj(door, touch=True)
+    if not taken:
+        _take_in(ctx, pkg, door)
     pm = w.person_m(courier)
     pm.update(away=True, location=None, pos=None, at_door=None)
     C.log_event(w, "signatures", package=pkg, courier=courier)

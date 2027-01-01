@@ -24,7 +24,7 @@ import math
 from ...kernel import body as kbody, geometry
 from ...kernel.actions import action
 from ...kernel.errors import require
-from ...kernel.phys import forces as kforces, impact as kimpact, props as kprops
+from ...kernel.phys import forces as kforces, impact as kimpact, liquids as kliquids, props as kprops
 from ...kernel.plugins import after, run_hooks
 from ..core import add_soil
 from . import common as C
@@ -672,12 +672,23 @@ def _pull_drawer(ctx, eid, rec):
     return "Pulled the drawer open {:.2f} m".format(distance)
 
 
+CORD_FIELDS = ("plug_required", "tethered_to", "cord_to", "cord_length_m", "cable_length_m")
+
+
+def _has_cord(rec):
+    """Whether rec has a cord to pull at: a mains lead, a line to another thing, a blind's lift cord, or it is one."""
+    return any(rec.get(key) for key in CORD_FIELDS) or C.is_kind(rec, "cord", "cable", "hose", "rope", "leash") or \
+        (rec.get("mech") or {}).get("lift") in ("cord_lock", "continuous_loop")
+
+
 def _pull_by_tether(ctx, eid, rec, grip):
     """Pulling a lamp by its cord or a plate by the tablecloth drags whatever is attached."""
     w = ctx.w
     rid = C.room_of(w, eid)
     if grip == "cord":
-        for target in [eid] + list(rec.get("tethered_to") or []):
+        ctx.refuse_unidentified(eid)            # whether it has a cord would tell look-alikes apart
+        require(_has_cord(rec), "It has no cord", "precondition")
+        for target in [eid] + [t for t in rec.get("tethered_to") or [] if t in w.s["entities"]]:
             trec = w.ent(target)
             if trec.get("location") not in w.s["rooms"] and target != eid or trec.get("location") not in w.s["rooms"] and trec.get("relation") == "on":
                 C.drop_item(w, target, geometry.height_m(w.s, target), rid, cause="pulled_by_cord")
@@ -688,6 +699,9 @@ def _pull_by_tether(ctx, eid, rec, grip):
         return "Yanked it by the cord"
     # tablecloth: everything on the cloth's surface slides
     parent = rec.get("location")
+    cloth = parent in w.s["entities"] and any(
+        w.ent(c).get("spread_on") == parent or C.is_kind(w.ent(c), "table_linen") for c in w.children(parent))
+    require(cloth, "There is no cloth under it", "precondition")
     for item in [c for c in w.children(parent) if w.ent(c).get("relation", "on") == "on"]:
         irec = w.ent(item)
         amount = C.slosh_spill_l(irec, 1.6)
@@ -817,16 +831,13 @@ def slide(ctx):
     require(rec.get("relation", "on") == "on" and isinstance(rec.get("spos"), list), "It must rest on a surface to slide it", "precondition")
     sw, sd = C.surface_wd(parent)
     x0, y0 = C.num(rec["spos"][0]), C.num(rec["spos"][1])
+    iw, idp = C.footprint_wd(rec)
+    side = None
     if ctx.args.get("direction") == "edge":
-        iw, idp = C.footprint_wd(rec)
         over = min(0.03, 0.3 * min(iw, idp))
-        options = [(x0, "west", -over, y0), (sw - (x0 + iw), "east", sw - iw + over, y0)]
-        side = min(options, key=lambda o: (o[0], o[1]))
-        m = w.mut(eid)
-        m["spos"] = [round(side[2], 3), round(side[3], 3)]
-        m["overhang_m"] = round(over, 3)
-        return "Slid {} to the {} edge so it overhangs {:.0f} mm".format(eid, side[1], over * 1000)
-    if ctx.args.get("to_spos") is not None:
+        _, side, x1 = min((x0, "west", -over), (sw - (x0 + iw), "east", sw - iw + over))
+        y1 = y0
+    elif ctx.args.get("to_spos") is not None:
         x1, y1 = C.xy_arg(ctx, "to_spos")
     else:
         direction = ctx.args.get("direction") or "toward"
@@ -834,8 +845,8 @@ def slide(ctx):
         dx, dy = DIRS.get(mapping.get(direction, direction), (0.0, 1.0))
         distance = C.num(ctx.args.get("distance_m"), 0.2) if ctx.args.get("distance_m") is not None else 0.2
         x1, y1 = x0 + dx * distance, y0 + dy * distance
-    iw, idp = C.footprint_wd(rec)
-    require(x1 >= -1e-6 and y1 >= -1e-6 and x1 + iw <= sw + 1e-6 and y1 + idp <= sd + 1e-6, "That would push it off the edge", "precondition")
+    require(side or x1 >= -1e-6 and y1 >= -1e-6 and x1 + iw <= sw + 1e-6 and y1 + idp <= sd + 1e-6,
+            "That would push it off the edge", "precondition")
     # neighbours in the swept path are shoved: tall ones topple, fragile pairs chip
     steps = max(1, int(math.ceil(math.hypot(x1 - x0, y1 - y0) / 0.02)))
     hit = None
@@ -868,9 +879,12 @@ def slide(ctx):
     if (surface_mat in SCRATCH_SENSITIVE or parent.get("scratch_sensitive")) and hard_base and C.subtree_mass(w, eid) >= 1.0:
         C.mark_damage(w, loc, "scratch", "{} slid across {}".format(eid, surface_mat))
     from .handling import edge_margin
-    margin = edge_margin(w, eid)
-    if margin is not None:
-        m["edge_margin_m"] = margin
+    m["edge_margin_m"] = margin = edge_margin(w, eid)
+    m.pop("overhang_m", None)
+    if margin < 0:
+        m["overhang_m"] = -margin
+    if side and not hit:
+        return "Slid {} to the {} edge so it overhangs {:.0f} mm".format(eid, side, over * 1000)
     return "Slid {} to {}{}".format(eid, m["spos"], " (bumped {})".format(hit) if hit else "")
 
 
@@ -1162,6 +1176,9 @@ def _roll_to_room(ctx, eid, dest, on_base):
 def _roll_up(ctx, eid, rec):
     w = ctx.w
     require(not rec.get("rolled"), "It is already rolled")
+    loads = [c for c in C.items_on(w, eid)
+             if not w.ent(c).get("ground_layer") and not C.is_kind(w.ent(c), "cord", "cable")]
+    require(not loads, "{} stands on it; take that off first".format(", ".join(C.id_order(ctx, loads))), "precondition")
     loc = rec.get("location")
     if loc in w.s["rooms"]:
         cells = set(geometry.footprint(rec))
@@ -1526,7 +1543,8 @@ def turn_out(ctx, eid, orientation):
 @action("flip", params={"target": "entity", "axis": "?str:long|short"}, duration=lambda ctx: ctx.data.get("manip_s", 4.0), energy=0.02,
         category="physical",
         doc="Turn an object over about a horizontal axis (cushion, mattress, doormat, cutting board, document, food with a spatula). "
-            "Contents of open containers fall out; one-sided items (pillow-top mattress, one-sided cushion) are damaged; "
+            "Contents of open containers fall out, and a cup or bucket stands upside down until it is turned back; "
+            "one-sided items (pillow-top mattress, one-sided cushion) are damaged; "
             "the swept volume knocks nearby tall items unless moving carefully.")
 def flip(ctx):
     w = ctx.w
@@ -1547,11 +1565,20 @@ def flip(ctx):
     rid = C.room_of(w, eid)
     w_, d_, h_ = C.dims(rec)
     knocked = _sweep_knock(ctx, eid, max(w_, d_) / 2.0, careful=w.robot.get("speed_mode") == "careful")
-    if not C.container_closed(rec) and C.num(rec.get("liquid_l")) > 0:
+    if not kliquids.leak_tight(rec) and C.num(rec.get("liquid_l")) > 0:
         C.spill_liquid(w, eid, C.num(rec["liquid_l"]), rid)
-    turn_out(ctx, eid, "upside_down")
+    lies = rec.get("orientation")
+    vessel = kliquids.liquid_tight(rec) and kprops.props(w.s, eid).waterproof and \
+        kliquids.hold_capacity_l(w.s, eid) is not None
+    to = "upright" if vessel and lies == "upside_down" else "upside_down"
+    turn_out(ctx, eid, to)
     m = w.mut(eid)
-    m["face_up"] = "B" if rec.get("face_up", "A") == "A" else "A"
+    if not vessel:
+        m["face_up"] = "B" if rec.get("face_up", "A") == "A" else "A"
+    elif lies in LEVEL or lies == "upside_down":
+        m["orientation"] = to              # as set_orientation has it: nothing goes into it until it is turned back
+    now = (m.get("orientation") or "upright").replace("_", " ") if vessel else "side {} up".format(m["face_up"])
+    now = "" if ctx.unresolved(eid) else " (now {})".format(now)       # a vessel is told from its look-alikes by it
     m["flipped_at_s"] = w.s["time_s"]
     C.turn_label(w, eid, C.FLIP_FACE)          # a label on top now faces the floor (geometric camera faces)
     if rec.get("one_sided") or rec.get("no_flip"):
@@ -1560,10 +1587,12 @@ def flip(ctx):
         if not w.s["rooms"].get(rid, {}).get("outdoor"):
             fid = C.floor_id(w, rid)
             if fid:
-                add_soil(w, fid, "dirt", C.num(rec["soil"].get("dirt")) * 0.5)
+                fallen = C.num(rec["soil"].get("dirt")) * 0.5
+                add_soil(w, fid, "dirt", fallen)
+                add_soil(w, eid, "dirt", -fallen)
     run_hooks("manipulation.flipped", ctx, eid)
     ctx.data["manip_s"] = 3.0 + (8.0 if C.subtree_mass(w, eid) > 15 else 0.0)
-    return "Flipped {} (now side {} up){}".format(eid, m["face_up"], "; knocked " + ", ".join(C.id_order(ctx, knocked)) if knocked else "")
+    return "Flipped {}{}{}".format(eid, now, "; knocked " + ", ".join(C.id_order(ctx, knocked)) if knocked else "")
 
 
 @action("set_orientation", params={"target": "entity", "orientation": "?str:upright|upside_down|on_side|on_edge|flat|point_down",
@@ -1685,7 +1714,7 @@ def shake(ctx):
     seconds = C.num(ctx.args.get("seconds"), 5.0)
     m = w.mut(eid)
     notes = []
-    if C.num(rec.get("liquid_l")) > 0 and not C.container_closed(rec):
+    if C.num(rec.get("liquid_l")) > 0 and not kliquids.leak_tight(rec):
         C.spill_liquid(w, eid, C.num(rec["liquid_l"]) * 0.5, rid, w.robot.get("pos"))
         notes.append("liquid sprayed out")
     if C.is_kind(rec, "deck", "card_deck", "playing_cards", "cards"):

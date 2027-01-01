@@ -10,6 +10,7 @@ import copy
 import json
 import os
 import pathlib
+import re
 import unittest
 
 from house_sim.kernel import ledger, plugins, speech
@@ -825,6 +826,15 @@ class TruthTests(unittest.TestCase):
         self.assertIs(speech.truth(state, self.claim("needs_water", "fern")), False)
         self.assertIs(speech.truth(state, self.claim("dry_soil", "fern")), False)
 
+    def test_a_gutter_that_looks_overflowing_is_overflowing(self):
+        for debris, words, overflowing in ((5.0, "overflowing with leaves", True), (2.0, "leaves visible over the lip", False),
+                                           (0.2, "looks clear from below", False)):
+            y = Yard()
+            y.c["entities"]["gutter"]["debris_kg"] = debris
+            env = y.env()
+            self.assertEqual(json.loads(do(self, env, "inspect", "gutter")["message"])["gutter"], words)
+            self.assertIs(speech.truth(env.world.s, self.claim("overflowing", "gutter")), overflowing, debris)
+
     def test_what_a_look_at_a_plant_shows_is_true_when_told(self):
         for issue, symptom in (("leaning", "leaning toward the light"), ("leggy", "leggy pale growth"),
                                ("yellowing", "yellow lower leaves, soggy sour soil"),
@@ -1154,6 +1164,17 @@ class DocsTests(unittest.TestCase):
         self.assertRegex(text, r"(?m)^#+ .*[Ll]atched fields")
         for name in ("`_op_status`", "`secured`", "`flows`", "`flow_ok`", "`bundle`"):
             self.assertIn("| " + name, text)
+
+    def test_the_domain_doc_names_every_parameter_and_every_invariant(self):
+        text = (ROOT / "docs/domains/outdoor_plants.md").read_text(encoding="utf-8")
+        rows = re.findall(r"(?m)^\| `(\w+)` \| (.*?) \| (?:physical|perception) \| [\d.]+ \|", text)
+        self.assertGreater(len(rows), 25)
+        for verb, params in rows:
+            for name in plugins.ACTIONS[verb].params:
+                self.assertRegex(params, r"\b{}\b".format(name), verb)
+        for name in sorted(plugins.INVARIANTS):
+            if name.startswith("outdoor_plants."):
+                self.assertIn("`{}`".format(name), text)
 
 
 if __name__ == "__main__":

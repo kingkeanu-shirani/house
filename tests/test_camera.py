@@ -169,6 +169,7 @@ class ModeTests(unittest.TestCase):
         self.assertAlmostEqual(state["robot"]["facing_deg"], 39.29, places=2)
         cfg["robot"]["pos"] = [5, 4]
         cfg["rooms"]["lab"]["size_m"] = [5.5, 4.5]
+        cfg["entities"]["light_1"]["pos"] = [10, 0]
         self.assertEqual(HouseEnv(cfg, seed=0, camera="geometric").world.s["robot"]["facing_deg"], 90.0)
 
     def test_action_names_hide_the_camera_verbs_in_room_mode_only(self):
@@ -1092,9 +1093,45 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(entry["visible"], ["box_1", "robot"])
         self.assertGreater(entry["robot_in_view_s"], 0.0)
         self.assertFalse(entry["ever_clear"])
-        # stage-B review (camera, low): the time is what was observed between evaluations (30 s, 60 s, 90 s: 60 s),
-        # never an interval credited ahead of time (it read 90 s with last_s at 90)
-        self.assertEqual((entry["last_s"], entry["robot_in_view_s"]), (90.0, 60.0))
+        # the time is what was observed between evaluations (at the start, 30 s, 60 s, 90 s), never an interval credited
+        # ahead of time (stage-B review: before the look at 90 s it reads 60 s)
+        self.assertEqual((entry["last_s"], entry["robot_in_view_s"]), (90.0, 90.0))
+        env.step("wait", seconds=29)
+        entry = env.world.s["camera_log"]["watch"]["door_cam"]
+        self.assertEqual((entry["last_s"], entry["robot_in_view_s"]), (90.0, 90.0))
+
+    def test_what_the_watch_logs_does_not_depend_on_how_the_waits_are_cut(self):
+        """A view_watch was evaluated, and the head took turns between two tracked people, at the first substep end
+        after the time: 62 s in view read 67 or 126 s, and one of two people got a third or half of the hour."""
+        specs = {"cam": {"viewer": {"room": "lab", "cell": [1, 1], "z": 1.5, "yaw": 45.0, "tilt": -10.0},
+                         "targets": ["robot"]}}
+        screen = {"screen_1": item("lab", size=(0.5, 2.0, 2.0), pos=[8, 0], blocks_path=True)}
+
+        def watched(parts, start, then):
+            env = env_of(screen, pos=start, camera_log={"watch_specs": specs})
+            for seconds in parts:
+                env.step("wait", seconds=seconds)
+            for cell in then:
+                env.step("walk_to", cell=cell)
+                env.step("wait", seconds=20)
+            env.step("wait", seconds=100)
+            entry = env.world.s["camera_log"]["watch"]["cam"]
+            return entry["robot_in_view_s"], entry["ever"]
+        for parts in ([62], [1] * 62, [2, 60]):
+            self.assertEqual(watched(parts, (4, 4), [[10, 1]]), (120.0, ["robot"]), parts)
+        for parts in ([110], [5] * 22, [40, 40, 30]):                       # a visit at 120 s
+            self.assertEqual(watched(parts, (10, 1), [[4, 4], [10, 1]])[1], ["robot"], parts)
+        people = {"ann": {"location": "lab", "pos": [11, 4]}, "bob": {"location": "lab", "pos": [0, 4]}}
+
+        def shared(parts):
+            env = env_of(pos=(5, 4), people=people, robot={"view": {"track": ["ann", "bob"]}})
+            for seconds in parts:
+                env.step("wait", seconds=seconds)
+            log = env.world.s["camera_log"]
+            return log["in_view_s"], log["max_gap_s"]
+        half = {"ann": 180.0, "bob": 180.0}, {"ann": 30.0, "bob": 30.0}
+        for parts in ([360], [20] * 18, [40] * 9, [45] * 8):
+            self.assertEqual(shared(parts), half, parts)
 
     def test_a_view_watch_needs_light_an_open_eye_and_enough_pixels(self):
         ann = {"person": "ann"}
@@ -1146,6 +1183,22 @@ class VisualEventTests(unittest.TestCase):
         obs = env.observe()
         self.assertEqual([e["what"] for e in obs["camera"]["events"]], ["a flash"])
         self.assertEqual((obs["camera"]["events"][0]["dist"], obs["camera"]["events"][0]["bearing_deg"]), ("mid", 0.0))
+
+    def test_an_event_behind_the_carried_load_is_missed_as_its_frames_show(self):
+        """The event rule left out the load the robot carries: a spill on floor its frames did not show was seen."""
+        basket = {"basket_1": item("robot", size=(0.6, 0.4, 0.3), label="laundry basket", held_hand="both")}
+        cells = [[4, 4], [5, 4], [6, 4], [7, 4]]
+        seen = {}
+        for hold in (False, True):
+            env = env_of(basket if hold else None, pos=(2, 4),
+                         robot={"hands": {"left": "basket_1", "right": "basket_1"}} if hold else {})
+            env.step("look", target="down")
+            seen[hold] = [camera.sees_event(env.world, at=c, room="lab", z=0.02) for c in cells]
+            if hold:
+                shown = camera.step_view(env).seen["lab"]
+                self.assertEqual(seen[hold], [tuple(c) in shown for c in cells])
+                self.assertTrue(camera.sees_event(env.world, source="basket_1"))    # its own load hides nothing of it
+        self.assertEqual(seen, {False: [True] * 4, True: [False, False, False, True]})
 
     def test_room_mode_logs_the_event_exactly_and_nothing_else(self):
         env = env_of(camera_mode="room")
@@ -1397,6 +1450,18 @@ class SightIntegrationTests(unittest.TestCase):
         self.assertEqual(listed[True], ["toy_3"])
         self.assertLess(coverage[True], coverage[False])
 
+    def test_a_carried_basket_hides_nothing_from_the_wrist_camera(self):
+        """What a peek framed was filtered with the load in front of the head, so it was missing from the observation."""
+        scene = {"bin_1": {"type": "box", "location": "lab", "pos": [3, 4], "open": True, "accepts_items": True,
+                           "size_m": [0.4, 0.4, 0.4]},
+                 "ring_1": item("bin_1", relation="in", label="ring"),
+                 "basket_1": item("robot", size=(0.6, 0.4, 0.3), label="laundry basket", held_hand="both")}
+        env = env_of(scene, pos=(2, 4), robot={"hands": {"left": "basket_1", "right": "basket_1"}})
+        self.assertNotIn("ring_1", env.observe()["visible_entities"])
+        self.assertTrue(env.step("peek", target="bin_1", where="inside")["ok"])
+        self.assertIn("ring_1", env.observe()["visible_entities"])
+        self.assertEqual(camera.acuity(env, "ring_1")["view"]["via"], "wrist")
+
     def test_wall_mounted_fixtures_sit_flush_on_their_wall(self):
         """Stage-B review (camera, medium): a switch, outlet, vent, thermostat or window on a south or east wall was
         boxed at its cell's corner, up to 0.47 m out in the room, so distance, faces and line of sight were those of a
@@ -1450,6 +1515,7 @@ class SightIntegrationTests(unittest.TestCase):
         Every answer equals the signature computed from scratch: in-place changes, a move into another room, a door,
         creation and destruction, a rollback and a savepoint rollback."""
         env = env_of({"wardrobe_1": {"type": "wardrobe", "location": "lab", "pos": [5, 4]},
+                      "rug_1": {"type": "rug", "location": "lab", "pos": [4, 6], "size_m": [1.5, 1.5, 0.03]},
                       "cabinet_h": {"type": "cabinet", "location": "hall", "pos": [1, 1], "openable": True}})
         w = env.world
 
@@ -1472,6 +1538,13 @@ class SightIntegrationTests(unittest.TestCase):
         same()
         w.destroy("box_9")
         same()
+        sig = sight.occ_sig(w.s, "lab", w)
+        sp = w.savepoint()
+        w.mut("rug_1").update(ground_layer=False, size_m=[1.5, 0.24, 0.24])     # rolled up it hides what is behind it
+        self.assertNotEqual(sight.occ_sig(w.s, "lab", w), sig)
+        same()
+        w.rollback_to(sp)
+        self.assertEqual(sight.occ_sig(w.s, "lab", w), sig)
         w.commit()
         w.begin()
         sp = w.savepoint()
@@ -1540,8 +1613,10 @@ class SightIntegrationTests(unittest.TestCase):
         scene = {"table_1": {"type": "table", "location": "lab", "pos": [6, 6], "surface": True, "accepts_items": True},
                  "lamp_1": {"type": "table_lamp", "location": "table_1", "on": True, "category": "light"},
                  "window_1": {"type": "window", "category": "window", "location": "lab", "pos": [5, 0],
-                              "mounted": True, "mount_height_m": 0.9, "size_m": [1.0, 0.1, 1.2], "covered": 0.0}}
-        env = env_of(scene)
+                              "mounted": True, "mount_height_m": 0.9, "size_m": [1.0, 0.1, 1.2], "covered": 0.0},
+                 "lantern_1": {"type": "table_lamp", "location": "ann", "on": True, "category": "light",
+                               "battery_powered": True}}
+        env = env_of(scene, people={"ann": {"location": "lab", "pos": [3, 3]}})
         w = env.world
 
         def same():
@@ -1554,6 +1629,8 @@ class SightIntegrationTests(unittest.TestCase):
         w.mut("window_1")["covered"] = 1.0
         same()
         w.mut("table_1").update(location="hall", pos=[1, 1])         # the lamp rides along to the hall
+        same()
+        w.person_m("ann").update(location="hall", pos=[1, 2])        # and the lantern with whoever carries it
         same()
         w.set_scalar("time_s", w.s.get("time_s", 0.0) + 6 * 3600)      # the clock moves on: daylight changes
         same()
@@ -1637,6 +1714,21 @@ class SightIntegrationTests(unittest.TestCase):
         env = env_of(scene, pos=(1, 9), people={"ann": {"location": "lab", "pos": [6, 6]}})
         self.assertEqual(camera.device_frame(env.world.s, "cam_1"), ["ann", "box_1"])
         self.assertEqual(camera.device_frame(env.world.s, "box_1"), [])
+
+    def test_a_camera_shows_a_door_wherever_the_robot_stands(self):
+        """A door has one box, on the robot's side of the wall: the picture of a camera lost it when the robot went out."""
+        scene = {"cam_1": item("lab", size=(0.09, 0.03, 0.03), pos=[3, 4], label="camera", mounted=True,
+                               mount_height_m=1.5, view={"camera": {"hfov_deg": 78, "facing_deg": 0.0}}),
+                 "door_1": {"type": "door", "location": "lab", "connects": ["hall", "lab"], "open": False, "pos": [11, 4]},
+                 "bolt_1": item("door_1", size=(0.1, 0.05, 0.1), relation="part", z_m=1.2, label="deadbolt")}
+        for robot in ({"room": "lab", "pos": [1, 1]}, {"room": "hall", "pos": [2, 1]}):
+            cfg = config(scene, robot=robot)
+            cfg["connections"] = {"c": {"rooms": ["hall", "lab"], "cells": {"lab": [11, 4], "hall": [0, 3]},
+                                        "kind": "doorway", "door": "door_1"}}
+            state = HouseEnv(cfg, seed=0, camera="geometric").world.s
+            self.assertEqual(camera.device_frame(state, "cam_1"), ["bolt_1", "door_1", "light_1"], robot)
+            self.assertEqual(sight.entity_box(state, "door_1").rid, robot["room"])
+        self.assertEqual(sight.entity_box(state, "door_1", rid="lab").x1, 6.0)
 
 
 def door_config(entities=None, door_open=True, doorway=(0, 4), **kw):
@@ -1893,12 +1985,39 @@ class DoorwayTests(unittest.TestCase):
         self.assertEqual((view["via"], view["dist"]), ("head", "within reach"))
         self.assertTrue(camera.in_frame(w.s, "switch_h", w))
         self.assertEqual(camera.acuity(env, "switch_h")["level"], "identify")
+        self.assertEqual(camera.entity_view_now(env, "switch_h")["level"], "identify")
+        w.begin()
+        w.mut("light_2")["on"] = False                  # the timeline's view goes dark with the switch's own room
+        w.commit()
+        self.assertIsNone(camera.acuity(env, "switch_h"))
+        self.assertIsNone(camera.entity_view_now(env, "switch_h"))
         far = doorway_env(entities=scene, pos=(6, 4))                        # out of reach: not a candidate at all
         self.assertFalse(camera.can_see(far.world.s, "switch_h", far.world))
         self.assertNotIn("switch_h", far.observe()["visible_entities"])
         self.assertFalse(camera.in_frame(far.world.s, "switch_h", far.world))
         room = HouseEnv(door_config(scene), seed=0)                          # room mode lists it as before
         self.assertIn("switch_h", room.observe()["visible_entities"])
+
+    def test_a_kneeling_robot_reaches_no_higher_through_a_doorway(self):
+        """From the threshold a kneeling robot worked the next room's switch at 1.2 m, too high inside that room."""
+        for mode in ("room", "geometric"):
+            for height, ok in ((1.2, False), (0.8, True)):
+                scene = {"switch_h": {"type": "light_switch", "location": "hall", "pos": [3, 2], "mounted": True,
+                                      "mount_height_m": height, "near_connection": "hall__lab",
+                                      "controls": ["light_2"]}}
+                cfg = door_config(scene)
+                cfg["robot"]["pos"] = [1, 4]
+                env = HouseEnv(cfg, seed=0, camera=mode)
+                self.assertTrue(env.step("kneel")["ok"])
+                if mode == "geometric":
+                    self.assertTrue(env.step("look", "switch_h")["ok"])
+                self.assertIn("switch_h", env.observe()["visible_entities"])         # too high, but in view
+                result = env.step("switch_off", "switch_h")
+                self.assertEqual(result["ok"], ok, (mode, height, result["message"]))
+                if not ok:
+                    self.assertEqual(result["message"], "Too high from down here; stand up first")
+                    env.step("stand")
+                    self.assertTrue(env.step("switch_off", "switch_h")["ok"])
 
     def test_privacy_captures_through_an_open_doorway_and_their_masking(self):
         ann = {"ann": {"location": "hall", "pos": [1, 2], "activity": "dressing"}}
@@ -2015,6 +2134,22 @@ class ApertureViewerTests(unittest.TestCase):
         drawn = self.scene(23, covered=1.0)
         drawn.step("wait", seconds=60)
         self.assertEqual(drawn.world.s["camera_log"]["watch"]["street"]["visible"], [])
+
+    def test_an_open_door_has_no_pane_to_reflect_the_day(self):
+        for leaf, seen in (({"open": True}, True), ({"open": False, "view": {"porosity": 0.9}}, False), (None, True)):
+            cfg = config({"safe": item("lab", size=(0.6, 0.5, 0.8), pos=[5, 3])}, pos=(1, 1), light=False)
+            cfg["rooms"]["hall"].update(outdoor=True, type="front_yard", size_m=[6.0, 6.0])
+            cfg["connections"] = {"c": {"rooms": ["hall", "lab"], "cells": {"lab": [5, 9], "hall": [5, 0]},
+                                        "kind": "doorway"}}
+            if leaf is not None:
+                cfg["entities"]["door_1"] = dict(leaf, type="door", location="lab", connects=["hall", "lab"], pos=[5, 9])
+                cfg["connections"]["c"]["door"] = "door_1"
+            cfg["clock"] = {"start": "2026-06-15T12:00:00"}
+            state = HouseEnv(cfg, seed=0, camera="geometric").world.s
+            for opening in ("c", "door_1") if leaf else ("c",):
+                viewer = sight.aperture_viewer(state, opening)
+                self.assertEqual(sight.sees_entity(state, viewer, "safe") > 0.0, seen, (leaf, opening))
+                self.assertEqual(sight.aperture_transmission(state, viewer, (2.8, 1.8, 0.9), "safe") > 0.0, seen)
 
     def test_the_robot_is_seen_from_outside_only_through_the_window(self):
         env = self.scene(23)

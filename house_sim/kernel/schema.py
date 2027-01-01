@@ -30,6 +30,10 @@ def _fail(message):
     raise ValueError(message)
 
 
+def _two_rooms(pair, rooms):
+    return isinstance(pair, list) and len(pair) == 2 and all(isinstance(r, str) and r in rooms for r in pair)
+
+
 def validate(config):
     if not isinstance(config, dict):
         _fail("House must be a JSON object.")
@@ -40,7 +44,11 @@ def validate(config):
         _fail("rooms must be a nonempty object.")
     if not isinstance(entities, dict):
         _fail("entities must be an object.")
-    people, pets = config.get("people", {}) or {}, config.get("pets", {}) or {}
+    for group in ("connections", "people", "pets", "robot", "clock", "utilities", "weather", "household"):
+        given = config.get(group, {})
+        if not isinstance(given, dict) and not (given is None and group in ("connections", "robot")):
+            _fail(group + " must be an object.")
+    people, pets = config.get("people", {}), config.get("pets", {})
     ids = list(rooms) + list(entities) + list(people) + list(pets)
     if len(ids) != len(set(ids)):
         _fail("Room, entity, person and pet IDs must be distinct.")
@@ -49,12 +57,14 @@ def validate(config):
             _fail("IDs must use lowercase letters, numbers and underscores: " + repr(key))
         if key in RESERVED_IDS:
             _fail(key + " is a reserved ID.")
-    if config.get("start_room") not in rooms:
+    if not isinstance(config.get("start_room"), str) or config["start_room"] not in rooms:
         _fail("start_room must refer to a room.")
     connections = config.get("connections")
+    for records in (rooms, entities, people, pets, connections or {}):
+        for key, record in records.items():
+            if not isinstance(record, dict):
+                _fail(key + " must be an object.")
     for rid, room in rooms.items():
-        if not isinstance(room, dict):
-            _fail(rid + " must be an object.")
         exits = room.get("exits", [])
         if not isinstance(exits, list) or not all(isinstance(x, str) for x in exits):
             _fail(rid + ".exits must be a list of room IDs.")
@@ -66,12 +76,13 @@ def validate(config):
             if rid not in rooms[other].get("exits", []):
                 _fail("Connections must be two-way: {}, {}".format(rid, other))
         size = room.get("size_m")
-        if size is not None and (not isinstance(size, list) or len(size) < 2 or not all(isinstance(v, (int, float)) and v > 0 for v in size[:2])):
-            _fail(rid + ".size_m must be positive [width, depth]")
+        if size is not None and (not isinstance(size, list) or len(size) < 2 or
+                                 not all(isinstance(v, (int, float)) and 0 < v < math.inf for v in size[:2])):
+            _fail(rid + ".size_m must be positive and finite [width, depth]")
     if connections is not None:
         for cid, conn in connections.items():
             pair = conn.get("rooms")
-            if not isinstance(pair, list) or len(pair) != 2 or any(r not in rooms for r in pair) or pair[0] == pair[1]:
+            if not _two_rooms(pair, rooms) or pair[0] == pair[1]:
                 _fail("Connection {} must join two rooms".format(cid))
     # reachability over exits (or connections)
     adjacency = {r: set(rooms[r].get("exits", [])) for r in rooms}
@@ -90,8 +101,6 @@ def validate(config):
         _fail("All rooms must be reachable through the house graph")
     valid_locations = set(rooms) | set(entities) | set(people) | set(pets) | {"robot"}
     for eid, entity in entities.items():
-        if not isinstance(entity, dict):
-            _fail(eid + " must be an object.")
         loc = entity.get("location")
         if not isinstance(loc, str) or loc not in valid_locations:
             _fail("Invalid location for " + eid)
@@ -117,7 +126,7 @@ def validate(config):
                 _fail("{}.{} must be a list of strings".format(eid, key))
         if "connects" in entity:
             pair = entity["connects"]
-            if not isinstance(pair, list) or len(pair) != 2 or any(x not in rooms for x in pair) or not (pair[1] in adjacency[pair[0]]):
+            if not _two_rooms(pair, rooms) or pair[1] not in adjacency[pair[0]]:
                 _fail("Door must join two adjacent rooms: " + eid)
     for eid in entities:
         seen, loc = {eid}, entities[eid]["location"]
@@ -266,16 +275,21 @@ def normalize(config, registry=None):
     data["robot"] = robot
     # positions: entities directly in rooms, the robot, people and pets
     state_view = {"rooms": data["rooms"], "entities": data["entities"], "people": data["people"], "pets": data["pets"], "robot": robot}
+    agents = [(aid, data[group][aid]) for group in ("people", "pets") for aid in sorted(data[group])]
+    for name, record in [("robot", dict(robot, location=robot["room"]))] + agents + sorted(data["entities"].items()):
+        room, pos = data["rooms"].get(record.get("location")), record.get("pos")
+        if room and pos and not (isinstance(pos, (list, tuple)) and len(pos) == 2 and all(type(v) is int for v in pos)
+                                 and geometry.in_grid(room, pos)):
+            _fail("{}: pos {} is no cell [column, row] of {}, which has {} columns and {} rows".format(
+                name, pos, record["location"], *geometry.grid_size(room)))
     for eid in sorted(data["entities"]):
         entity = data["entities"][eid]
         if entity.get("location") in data["rooms"] and not entity.get("pos") and "connects" not in entity:
             cell = geometry.free_floor_cell(state_view, entity["location"], ignore=(eid,))
             entity["pos"] = cell or [0, 0]
-    for group in ("people", "pets"):
-        for aid in sorted(data[group]):
-            agent = data[group][aid]
-            if not agent.get("pos"):
-                agent["pos"] = geometry.free_floor_cell(state_view, agent["location"]) or [0, 0]
+    for _, agent in agents:
+        if not agent.get("pos"):
+            agent["pos"] = geometry.free_floor_cell(state_view, agent["location"]) or [0, 0]
     if not robot.get("pos"):
         robot["pos"] = geometry.free_floor_cell(state_view, robot["room"]) or [0, 0]
     held = [eid for eid, e in data["entities"].items() if e.get("location") == "robot" and e.get("relation") != "worn"]

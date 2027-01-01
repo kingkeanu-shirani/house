@@ -555,7 +555,11 @@ def entity_xyz(state, eid, _depth=0):
         spos = rec.get("spos")
         if spos and parent.get("location") in state["rooms"] and parent.get("pos"):
             ox, oy = parent["pos"][0] * CELL, parent["pos"][1] * CELL
-            return room, ox + float(spos[0]) + float(size[0]) / 2.0, oy + float(spos[1]) + float(size[1]) / 2.0, z
+            across, deep = geometry.footprint_m(rec)
+            dx, dy = float(spos[0]) + across / 2.0, float(spos[1]) + deep / 2.0
+            if parent.get("rot", 0) in (90, 270):
+                dx, dy = dy, dx                 # the surface's own axes
+            return room, ox + dx, oy + dy, z
         return room, px, py, z
     return None, 0.0, 0.0, 0.0
 

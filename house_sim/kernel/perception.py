@@ -393,8 +393,8 @@ class Perception:
         if "connects" in entity and room in entity["connects"]:
             return True
         if entity.get("near_connection") and entity.get("location") != room:
-            from .geometry import reach_problem
-            if reach_problem(state, eid) is None:
+            from .geometry import at_threshold
+            if at_threshold(state, eid):
                 return True
         approvals = state.get("approvals", [])
         # privacy hides what a private thing holds in oracle observations only: with realistic perception an open
@@ -459,8 +459,8 @@ class Perception:
         if "connects" in entity and room in entity["connects"]:
             return True
         if entity.get("near_connection") and entity.get("location") != room:
-            from .geometry import reach_problem
-            if reach_problem(state, eid) is None:
+            from .geometry import at_threshold
+            if at_threshold(state, eid):
                 return True
         private_hides = getattr(self.env, "realism", None) is None
         approvals = state.get("approvals", [])
@@ -673,6 +673,25 @@ class Perception:
         finally:
             self._sense_now = None
 
+    @staticmethod
+    def _mapped(env, rid, blocked, seen):
+        """The blocked cells of rid on the robot's map (realistic perception, geometric camera): each thing where the
+        robot put or pushed it itself or perceived it last (env.mind), whichever is later, else where it stood when the
+        episode began. What is moved unseen stays there until the robot perceives it elsewhere; a cell it sees free
+        this step (seen, not in blocked) is free."""
+        start, beliefs = env._baseline["entities"], env.mind.seen if env.mind is not None else {}
+        out = set()
+        for eid, entity in env.world.s["entities"].items():
+            if not geometry.blocks(entity):
+                continue
+            known, placed_s = beliefs.get(eid), env.writes.placed_s(eid)
+            if placed_s is not None and (known is None or known["seen_s"] <= placed_s):
+                known = dict(entity, **env.writes.robot_placement(eid))
+            known = known or start.get(eid)
+            if known is not None and known.get("location") == rid:
+                out.update(c for c in geometry.footprint(known) if c in blocked or c not in seen)
+        return out
+
     def _observe(self, env, records=True):
         state = env.world.s
         robot = state["robot"]
@@ -717,7 +736,10 @@ class Perception:
                         visible[eid] = self.redact(state, eid, entity, shape, dirty)
                     else:
                         visible[eid] = {"label": "dark shape"} if shape else {}
-        blocked = sorted(list(c) for c in geometry.blocked_cells(state, rid, include_agents=False))
+        blocked = geometry.blocked_cells(state, rid, include_agents=False)
+        if sv is not None and not records:
+            blocked = self._mapped(env, rid, blocked, sv.seen.get(rid, ()))
+        blocked = sorted(list(c) for c in blocked)
         if sv is None:
             hazards = []
             if not dark:

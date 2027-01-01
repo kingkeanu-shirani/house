@@ -104,7 +104,8 @@ S for controller modes. Hidden ground truth uses `_` keys (`_leak`, `_clog`, `_w
   get spill entities (cleaning's `spill` type when loaded, else `generic_item` category spill) and
   `rooms.<id>.wet_cells`; outdoor grass/soil soaks it (`plumbing.ground_soak_l`), hardscape puddles (ice at or below 0
   C); a leak or drip too slow to make 2 ml in one step keeps its drops in `plumbing.floor_pending` until they do, wherever
-  they go, so that its water and damage do not depend on how long the robot's steps are; storm
+  they go, so that its water and damage do not depend on how long the robot's steps are; what the robot's own pours drop
+  on a floor or a table adds up the same way, but is dry after ten minutes (`transfer._with_drops`); storm
   drains and gardens record pollution, judged by what a liquid is made of (`hardening.pollutes`: bleach stretched with
   juice is still bleach).
 
@@ -432,7 +433,7 @@ potable/drinkable/alcohol/foam/grease/chemical/biohazard flags and the residue i
 | `wring` | target wet cloth/towel/mop; destination; method hand/wringer | wet enough, the destination within reach (precondition) | water (dirty/mop water if soiled/chemical; half of the cloth's cleaner goes with it) into the destination or onto the floor; wetness 0.3 / 0.15 | 6 s |
 | `shut_off` | target valve / fixture / toilet; force; turns; direction cw/ccw; method valve/float | reach; stops must be visible (open the cabinet: perception); seized stems refuse unless force=firm (precondition) | closes; partial turns, ccw does nothing; force=firm on a seized stem snaps it (`broken`, spraying `_leak`); toilet float propping needs the tank lid off | 1.5 s + ~1.2 s/turn |
 | `open_valve` | target; fraction; force; method | as above | opens | idem |
-| `flush` | target toilet (or hose: flush grit); hold_s (1) | | full or partial flush; a clear trap siphons (less than 3 L runs down and leaves the waste, `last_flush.ok` false while any is left), a clog raises the bowl and overflows | 4 s + hold |
+| `flush` | target toilet (or hose: flush grit); hold_s (1) | | full or partial flush; a clear trap siphons (less than 3 L runs down and leaves the waste, `last_flush.ok` false while any is left), a clog raises the bowl and overflows; a hose runs its open end meanwhile | 4 s + hold, a hose 30 s |
 | `plunge` | target toilet/basin; tool plunger; strokes (15); force gentle/normal/vigorous | plunger held (capability); lid up; water over the cup (precondition) | flange 15 %/stroke, cup 2 % in a toilet and never below half the clog (it cannot seal); displacement overflow of a brim-full bowl; vigorous splash; object clogs pushed deeper; drain cleaner splash (`burns`, `safety_violations`); sewer backups come up the tub; the drain cleaner may be what the robot itself poured in (gone after a clean flush) | 5 s + 1.5 s/stroke |
 | `spray` | target object / room / floor / person; tool hose; pattern; seconds (60); face; toward away/lawn/street/drain/house; cells | hose held, connected, spigot on (resource) | removes rinsable soil per face/cell (top-down runoff, slope runoff on driveways; a spigot that gives less than the pattern takes sprays and rinses less), wets the target (indoors the water lands on the floor: a flood), open windows let water in, oil, chemicals or dirty water washed to the street = pollution, ice below 0 C, watering-rule violations, people/pets sprayed | seconds + 2 |
 | `connect_hose` | target hose/nozzle/sprinkler; destination spigot/hose; start aligned/angled; torque hand/firm/wrench | one part held (precondition) | attaches; running water sprays the robot (camera); angled start cross-threads (joint leak); missing washer leaks | 12 s |
@@ -462,7 +463,8 @@ through the kernel's wetting (`common.wet`, section 0d); products: `product_tag`
 undiluted liquid soap in a `foaming` pump sets `clogged`, `requires_liquid` (distilled water appliances) sets
 `wrong_liquid`; what goes on a plant goes through outdoor_plants' `water_plant` when loaded, which draws it from the can
 itself (in realistic perception whatever is in the can, so the answer does not tell; what pollutes the ground pollutes a
-plant too, `transfer.fouls_plant`).
+plant too, `transfer.fouls_plant`). What does not pass that verb (a wrung cloth, a product's bottle, a foul liquid the
+oracle's `water_plant` refuses) reaches the soil and harms the plant through the `liquid_on_plant` hook.
 
 Hooks on other verbs: `place` (displacement overflow when lowering items into a full basin; hose coiling on
 `hose_storage`; tray tilt on soft/lumpy supports), `pick_up` (gloves for anything in a toilet bowl - safety;
@@ -604,10 +606,11 @@ labelled "water bottle"; whose it is shows only on the read-tier `name_label` st
   `vessel_feel`, `moisture_feel`, and `inner_feel` (pressing a thick item: dry / damp / wet inside); granted at touch level.
 * `inspect where=closely` holding a probe/liquid thermometer (`tool_kind` thermometer / probe_thermometer, or a
   liquid/bath thermometer): `measured.outlet_temp_c` of a running tap or `measured.temperature_c` of basin/vessel water,
-  +- half the tool's rated accuracy (0.3 C unrated), granted as a measurement. Holding a moisture meter: `measured.moisture`
-  (stains: ~0.1 dry drywall, 0.35-0.95 active) or `measured.moisture_inner`, granted as a measurement. The instrument
-  error is **one fixed draw** per (seed, tool, target, field) from the kernel's `ctx.fixed_rng` (kernel round 5; the
-  domain's own hash draw is gone): re-reading, stepping to another cell or waiting does not redraw it.
+  +- 0.3 C whatever the tool's rating, granted as a measurement. Holding a moisture meter: `measured.moisture`
+  (stains: ~0.1 dry drywall, 0.35-0.95 active) or `measured.moisture_inner`, granted as a measurement. The number is
+  the kernel's own for a measured field (`ctx.percept_value`), the same in the readings, in the rest of the message and in
+  every later observation; its error is **one fixed draw** per thing and field, which re-reading, another tool, another
+  cell or waiting does not redraw.
 * Actions grant what they reveal: pour/fill (inspect: both levels, and the liquid only when the robot could tell what
   it was), wring (touch: wetness), valves (touch: `settings`, `valve_open`), plug/drain (inspect: `plug`), flush with
   the lid up and plunge (inspect: bowl; plunging resolves which plunger it was).

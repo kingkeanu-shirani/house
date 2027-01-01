@@ -8,7 +8,7 @@
   "stretched": {"class": "condition", "synonyms": ["stretched_out", "baggy", "misshapen", "out_of_shape"], "evidence": [{"field": "stretched"}]},
   "dye_transfer": {"class": "condition", "synonyms": ["color_bleed", "colour_bleed", "colour_run", "color_run", "turned_pink"], "evidence": [{"field": "dye_damage"}]},
   "scorched": {"class": "condition", "synonyms": ["scorch", "scorch_mark", "singed", "iron_burn"], "evidence": [{"field": "damage"}, {"field": "scorched"}]},
-  "melted": {"class": "condition", "synonyms": ["melt", "glazed", "shiny_patch", "iron_shine"], "evidence": [{"field": "damage"}, {"field": "shine"}]},
+  "melted": {"class": "condition", "synonyms": ["melt", "glazed", "shiny_patch", "iron_shine"], "evidence": [{"field": "damage"}]},
   "wrinkled": {"class": "condition", "synonyms": ["creased", "crumpled", "rumpled", "wrinkly"], "evidence": [{"field": "wrinkled"}]},
   "missing_button": {"class": "condition", "synonyms": ["button_missing", "lost_button", "loose_button", "button_off"], "evidence": [{"field": "buttons"}]},
   "split_seam": {"class": "condition", "synonyms": ["seam_split", "open_seam", "seam_coming_apart"], "evidence": [{"field": "seams"}]},

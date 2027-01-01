@@ -13,11 +13,13 @@ Representation (see docs/domains/food.md):
 """
 import copy
 import datetime
+import functools
 import math
 
 from ...kernel import clock, dialogue, geometry
 from ...kernel.physics import rests_outside, room_temperature
 from ...kernel.predicates import root_room
+from ...kernel.registry import default_registry
 from . import data as D
 
 HANDS = "hands"
@@ -739,6 +741,33 @@ def called(rec, word, head=False):
     return word in names or word in (f.get("cat"), "food", "item", "piece", "unit", "thing")
 
 
+def _name(text):
+    return "_".join(dialogue.words_of(text))
+
+
+@functools.lru_cache(maxsize=1)
+def _sorts():
+    """(name, category, allergens) of every food in the type tables, which a run never changes."""
+    registry = default_registry()
+    recs = [registry.resolve(name) for name in registry.names()]
+    return {(_name(food(r).get("kind")), food(r).get("cat"), frozenset(r.get("allergens") or ()))
+            for r in recs if food(r)}
+
+
+def tells(rec, word):
+    """Does a part of its name say what a food is ("chicken" for chicken breast)? Not when only food of another category
+    goes by that word (cream cheese is no cream) -- but the last word of a name will do ("soda" for baking soda), unless
+    that other food has an allergen this one has not (peanut butter is no butter)."""
+    f, word = food(rec) or {}, _name(word)
+    names = [n for n in (_name(f.get("kind")), _name(rec.get("label"))) if word in dialogue.ngrams(n.split("_"))]
+    if not word or not names:
+        return False
+    others = [s for s in _sorts() if word in s[:2]] or [s for s in _sorts() if s[0].endswith("_" + word)]
+    last = ("_" + names[0]).endswith("_" + word)
+    return not others or any(cat == f.get("cat") or last and allergens <= set(rec.get("allergens") or ())
+                             for _, cat, allergens in others)
+
+
 def whole_items(state, vessel, ids=None, of=None):
     """How many whole, countable food items (eggs, potatoes, cans: food.count units of uncut solids) sit in a vessel
     (ids: only these of its foods, e.g. the ones the robot sees; of: only the ones a word names)."""
@@ -794,6 +823,19 @@ def destroy_food(w, eid):
     for child in w.children(eid):
         destroy_food(w, child)
     w.destroy(eid)
+
+
+def clear_used_up(w, args):
+    """A loose food of which a verb left nothing is no thing any more, in the hand or in a vessel (args: what the verb
+    was given; an empty package stays)."""
+    from ..core import release_from_hands
+    entities = w.s["entities"]
+    for eid in [v for _, v in sorted(args.items()) if isinstance(v, str) and v in entities]:
+        for fid in [eid] + vessel_foods(w.s, eid):
+            rec = entities.get(fid) or {}
+            if (food(rec) or {}).get("qty_g") is not None and qty(rec) <= 0.01 and not rec.get("package"):
+                release_from_hands(w, fid)
+                destroy_food(w, fid)
 
 
 def ensure_secret(m, key):
@@ -1260,6 +1302,8 @@ def allowed_zones(state, rec):
         allowed.add("fridge")       # thawing in the refrigerator is the safe method
     if rec.get("fridge_ok"):
         allowed.add("fridge")
+    if rec.get("serving_condiment"):
+        allowed.add("counter")      # the salt shaker and the pepper mill stand at hand
     if rec.get("perishable") and storage not in ("freezer",):
         cold = {z for z in allowed if z in ("fridge", "freezer", "cooler", "lunchbox")} or {"fridge"}
         allowed = allowed | cold if shelf_stable(rec) else cold
@@ -1460,7 +1504,8 @@ def status(state, rec, day=None):
     window = int(((state.get("household") or {}).get("food_rules") or {}).get("expiring_window_days", 3))
     if reasons:
         klass = "unsafe"
-    elif exp is not None and days_left is not None and days_left < 0 and kind_of_date in ("best_before", "sell_by"):
+    elif exp is not None and days_left is not None and days_left < 0 and \
+            kind_of_date in ("best_before", "sell_by", "packed_on"):
         if rec.get("perishable") and kind_of_date == "sell_by" and days_left < -5:
             klass = "unsafe"
             reasons.append("sell_by_long_past")
@@ -1828,10 +1873,10 @@ def label_check(state, container, index=None):
         [f for f in sorted(state["entities"]) if state["entities"][f].get("location") == container]
     # a label written on a package of food itself ("milk; opened 2026-09-30") is about that food
     foods = ([container] if food(rec) else []) + [f for f in kids if food(state["entities"][f])]
-    kinds = {food(state["entities"][f]).get("kind") for f in foods}
-    dishes = {state["entities"][f].get("label", "").lower().replace(" ", "_") for f in foods}
-    contents = (lab.get("contents") or "")
-    contents_ok = bool(contents) and any(contents == k or contents in k or k in contents for k in kinds | dishes if k)
+    contents = _name(lab.get("contents"))
+    said = dialogue.ngrams(contents.split("_")) - {""}
+    contents_ok = any(tells(rec, contents) or said & {_name(food(rec).get("kind")), _name(rec.get("label"))}
+                      for rec in (state["entities"][f] for f in foods))
     made = sorted({food(state["entities"][f]).get("made_on") or state["entities"][f].get("made_on") for f in foods} - {None})
     date_ok = (not made) or bool(set(made) & set(lab.get("dates", [])))
     return {"contents_ok": contents_ok, "date_ok": date_ok, "unambiguous": not lab.get("ambiguous_date"),
@@ -2065,15 +2110,21 @@ def parse_label(text, state=None):
                 except ValueError:
                     pass
     for match in re.finditer(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b", text):
-        a, b = int(match.group(1)), int(match.group(2))
+        a, b, year = int(match.group(1)), int(match.group(2)), match.group(3)
         if a <= 12 and b <= 12 and a != b:
             out["ambiguous_date"] = True
+        elif year:                      # the number over 12 is the day
+            try:
+                out["dates"].append(datetime.date(int(year) + (2000 if len(year) == 2 else 0), min(a, b),
+                                                  max(a, b)).isoformat())
+            except ValueError:
+                pass
     m = re.search(r"(?:contents?|food|item)\s*[:=]\s*([a-z _\-]+)", lowered)
     if m:
         out["contents"] = m.group(1).strip().replace(" ", "_").replace("-", "_")
     else:
         first = re.split(r"[;,\n]", lowered)[0].strip()
-        first = re.sub(r"\d{4}-\d{2}-\d{2}", "", first).strip()
+        first = re.sub(r"\d{4}-\d{2}-\d{2}|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b", "", first).strip()
         out["contents"] = "_".join(_without_written_dates(first.split())) or None
     m = re.search(r"(?:for|owner)\s*[:=]?\s*([a-z0-9_]+)", lowered)
     if m:

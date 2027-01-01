@@ -9,8 +9,8 @@ python -m house_sim --viewer SOURCE [--out PATH] [--view both|oracle|perceived] 
 python tools/export_viewer.py SOURCE [--out PATH] [...]          # same thing (thin wrapper)
 ```
 
-The command writes the page and prints its path. Exit codes: 0 written, 1 unusable source, 2 test-split episode
-refused (see below).
+The command writes the page and prints its path. Exit codes: 0 written, 1 unusable source (malformed, or one that asks
+the house to run on for more than a week after the episode's end), 2 test-split episode refused (see below).
 
 ```python
 from house_sim.eval.viewer import export_viewer, extract_data
@@ -185,8 +185,10 @@ layout   {rooms: {rid: {l, ty, f, o, cols, rows, w, h}},
           floors: [{f, name, W, H, rooms: [[rid, x, y, w, h], ...]}],      # meters
           links: [{id, a, ax, ay, b, bx?, by?, k}],                        # doorway cells in rooms a and b
           stubs?: [rid, ...]}                                              # perceived-only pages (see above)
-steps    [{a, tg?, de?, pa?, ok, ca?, m?, am?, ts?, wl?, dv?}]            # N steps (a phase end: a "phase_done",
-                                                                     #   tg the ended phase, de the next one)
+steps    [{a, tg?, de?, pa?, ok, ca?, m?, am?, ts?, wl?, dv?}]            # N rows (a phase end: a "phase_done",
+                                                                     #   tg the ended phase, de the next one; the
+                                                                     #   declared end: "finish"). meta.steps leaves
+                                                                     #   both out: they cost the agent no step
 frames   N+1 oracle frames, delta-encoded                                  # "both"/"oracle"
 pframes  N+1 perceived frames, delta-encoded                               # realistic, "both"/"perceived"
 evals    N+1 evaluations, delta-encoded {s, g, sc, f, bx, m: {name: [step, t]}, hf, bl, iv, q, rs?} or {na}
@@ -233,7 +235,8 @@ soil, `we` wetness, `tc` temperature (0.5 C), `ma`, `co`, `xf` extra fields, `ch
 pets (`l`, `x`, `y`, `po`, `ac`, `mo`, ...),
 `z` hazards `[x, y, kind, source]`, `wc` wet cells, `c` connections `{id, to, k, x, y, dr?, op?, lk?}`, `lt` light.
 
-Perceived frame: `r`, `rp`, `po`, `bat`, `h` held handles, `dark`, `so`, `pw` / `bs` / `ft` (from realistic
+Perceived frame: `r`, `rp` (absent while the robot has lost its pose: the page then draws no robot and says "position
+unknown"), `po`, `bat`, `h` held handles, `dark`, `so`, `pw` / `bs` / `ft` (from realistic
 `obs.robot`: `power_state` when not "on", `battery_state` when not "ok", the fault kinds `faults` lists), `cam`
 (geometric camera only: `fd`, `hy`, `fc`, `cv` from `obs.camera`), `ch` channels (sounds, smells, messages,
 last_answer, pending, weather_now, illuminance_lux; truncated JSON), and `R` {room: {e: {handle: observation

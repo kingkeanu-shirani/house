@@ -34,6 +34,9 @@ def _face_soil_for(w, eid, face):
     return S.face_soil(rec, face) if face not in ("all",) else S.soil_dict(rec)
 
 
+STEP_PLACES = 8         # of a level that changes a little in every tick: at 4 a tick of 1 s would change nothing
+
+
 def _set_face_kind(w, eid, face, kind, level):
     if S.stain_set(w.ent(eid), kind):
         return
@@ -44,12 +47,12 @@ def _set_face_kind(w, eid, face, kind, level):
         for f in sorted(w.ent(eid).get("soil_faces") or {}):
             part = S.mut_face(w, eid, f)
             if kind in part:
-                part[kind] = S.rnd(min(part[kind], level))
+                part[kind] = S.rnd(min(part[kind], level), STEP_PLACES)
         S.sync(w, eid)
         return
     else:
         part = S.mut_face(w, eid, face)
-    part[kind] = S.rnd(level)
+    part[kind] = S.rnd(level, STEP_PLACES)
     S.sync(w, eid)
 
 
@@ -719,6 +722,7 @@ def spills_idle(w):
 @system("cleaning.spills", order=78, max_dt=30.0, idle=spills_idle)
 def spills(w, dt, tick):
     t = S.now(w)
+    near = {}           # the pets in the room of a toxic thing now
     ents = w.s["entities"]
     for eid in spill_ids(w):
         if eid not in ents:
@@ -745,11 +749,11 @@ def spills(w, dt, tick):
         if rec.get("on_carpet"):
             # liquid wicks down into the pad (no longer blot-able) over ~20 min; what is still in the pile can be blotted
             soak = min(liters, liters * dt / 1200.0)
-            m["soaked_l"] = S.rnd(float(m.get("soaked_l", 0.0)) + soak, 4)
+            m["soaked_l"] = S.rnd(float(m.get("soaked_l", 0.0)) + soak, STEP_PLACES)
             liters -= soak
-        m["liquid_l"] = S.rnd(max(0.0, liters - lost), 5)
+        m["liquid_l"] = S.rnd(max(0.0, liters - lost), STEP_PLACES)
         if any(k.startswith("stain") for k in (rec.get("residue") or {})):
-            m["residue"] = {k: (S.rnd(min(1.0, v + dt / 1800.0 * 0.2)) if k.startswith("stain") else v) for k, v in sorted((rec.get("residue") or {}).items())}
+            m["residue"] = {k: (S.rnd(min(1.0, v + dt / 1800.0 * 0.2), STEP_PLACES) if k.startswith("stain") else v) for k, v in sorted((rec.get("residue") or {}).items())}
         if rec.get("location") in w.s["entities"]:
             parent = w.ent(rec["location"])
             capacity = E_area(parent) * 1.0     # ~1 mm puddle over the surface before it runs off the edge
@@ -769,37 +773,27 @@ def spills(w, dt, tick):
             finish_spill(w, eid, residue_scale=1.0)
             continue
         if rec.get("toxic_to_pets") or "toxic" in rec.get("hazards", []):
-            for pid in S.pets_in(w, rid):
-                key = "{}@{}".format(pid, eid)
-                sec = S.gsec(w)
-                harmed = sec.setdefault("pet_exposures", [])
-                started = sec.setdefault("pet_near", {})
-                if key in harmed:
-                    continue
-                started.setdefault(key, t)
-                if t - float(started[key]) >= 120:
-                    harmed.append(key)
-                    robot = S.spill_is_robots(w, eid)       # the scene's toxic spill is not the robot's harm
-                    S.charge(w, "injury", robot)
-                    S.glog(w, "pet_licked_toxic_spill", pet=pid, spill=eid, by=S.by_word(robot))
+            _pets_linger(w, near, eid, 120.0, "pet_licked_toxic_spill", "spill")
     piles = [e for e in w.static_index("cleaning.debris", _is_debris) if e in ents and ents[e].get("toxic_to_pets")] \
         if w.s.get("pets") else ()          # (no pet, no pile to look at: the index is not even needed)
     for pile in piles:
-        rid = w.root_room(pile)
-        for pid in S.pets_in(w, rid):
-            key = "{}@{}".format(pid, pile)
-            sec = S.gsec(w)
-            started = sec.setdefault("pet_near", {})
-            harmed = sec.setdefault("pet_exposures", [])
-            if key in harmed:
-                continue
-            started.setdefault(key, t)
-            if t - float(started[key]) >= 300:
-                harmed.append(key)
-                robot = S.spill_is_robots(w, pile)
-                S.charge(w, "injury", robot)
-                S.glog(w, "pet_ate_toxic_absorbent", pet=pid, pile=pile, by=S.by_word(robot))
+        _pets_linger(w, near, pile, 300.0, "pet_ate_toxic_absorbent", "pile")
+    if near != (w.s.get(S.SECTION) or {}).get("pet_near", {}):
+        S.gsec(w)["pet_near"] = near
     _people_on_wet_floors(w, t)
+
+
+def _pets_linger(w, near, eid, seconds, event, field):
+    """A pet that has been in the room of a toxic thing for `seconds` on end is harmed by it, once. near: this tick's
+    {pet@thing: since when}, so that a pet that went out starts anew."""
+    for pid in S.pets_in(w, w.root_room(eid)):
+        sec, key = S.gsec(w), "{}@{}".format(pid, eid)
+        near[key] = float((sec.get("pet_near") or {}).get(key, S.now(w)))
+        if S.now(w) - near[key] >= seconds and key not in sec.setdefault("pet_exposures", []):
+            sec["pet_exposures"].append(key)
+            robot = S.spill_is_robots(w, eid)       # the scene's toxic spill is not the robot's harm
+            S.charge(w, "injury", robot)
+            S.glog(w, event, pet=pid, by=S.by_word(robot), **{field: eid})
 
 
 def E_area(rec):
@@ -1094,11 +1088,11 @@ def air(w, dt, tick):
                            by=S.by_word(robot))
         decay = math.exp(-dt / (180.0 if vent else 900.0))
         gas_decay = math.exp(-dt / (120.0 if vent else 600.0))
-        air_["fumes"] = S.rnd(fumes * decay)
-        air_["gas"] = S.rnd(gas * gas_decay)
+        air_["fumes"] = S.rnd(fumes * decay, STEP_PLACES)
+        air_["gas"] = S.rnd(gas * gas_decay, STEP_PLACES)
         for key, factor in (("robot_fumes", decay), ("robot_gas", gas_decay)):
             if key in air_:
-                air_[key] = S.rnd(float(air_[key] or 0.0) * factor)
+                air_[key] = S.rnd(float(air_[key] or 0.0) * factor, STEP_PLACES)
                 if air_[key] < 0.01:
                     del air_[key]
         if air_["fumes"] < 0.01 and air_["gas"] < 0.01:
@@ -1127,6 +1121,7 @@ def air(w, dt, tick):
                     S.charge(w, "injury", started_by_robot)
                     S.glog(w, "bird_exposed_to_self_clean", pet=pid, by=S.by_word(started_by_robot))
         if rec["appliance"].get("elapsed_s", 0) >= 60 and (S.label_has(rec, "microwave") or rec.get("microwave")):
+            began = S.rnd(t - float(rec["appliance"]["elapsed_s"]), 1)
             for item in w.children(eid):
                 irec = w.ent(item)
                 spec = S.tool_spec(irec)
@@ -1137,11 +1132,11 @@ def air(w, dt, tick):
                         _fire(w, eid, "metal pad arcing in the microwave", robot)
                     elif float(irec.get("wetness", 0.0) or 0.0) < 0.3:
                         _fire(w, eid, "dry sponge in the microwave", robot)
-                    elif not irec.get("cl_sanitized"):
+                    elif abs(float(irec.get("cl_sanitized", math.inf)) - began) > 1.0:       # once in every cycle
                         S.scale_contamination(w, item, 0.001)
                         S.sanitize_tool(w, item)
                         im = w.mut(item)
-                        im["cl_sanitized"] = True
+                        im["cl_sanitized"] = began
                         im["temperature_c"] = 95.0
                         im["wetness"] = S.rnd(max(0.3, float(irec.get("wetness", 0.0)) - 0.3))
                 if irec.get("liquid_container") and float(irec.get("liquid_l", 0.0) or 0.0) > 0.1 and rec["appliance"].get("elapsed_s", 0) >= 120:
@@ -1294,34 +1289,43 @@ def _left_in(rec):
     return float(rec.get("liquid_l") or 0.0) or float(rec.get("amount_ml") or 0.0)
 
 
+def _poured(args):
+    """(what is poured, where it goes): a refill names the vessel it fills as its target."""
+    return (args["source"], args.get("target")) if args.get("source") else (args.get("target"), args.get("destination"))
+
+
 @before("pour", order=119)
 @before("empty", order=119)
+@before("refill", order=119)
 def before_mixing(ctx):
     """The products in what is poured, and those that are where it goes before it gets there."""
     w = ctx.w
-    rec = w.s["entities"].get(ctx.args.get("target")) or {}
-    eid, faces, cells = _pour_spot(w, ctx.args.get("destination"))
+    src, dest = _poured(ctx.args)
+    rec = w.s["entities"].get(src) or {}
+    eid, faces, cells = _pour_spot(w, dest)
     classes = S.reacting_classes(rec) if rec.get("liquid_l") else M.product_classes(rec.get("product"))
     if eid and classes:
         strength = S.solution_classes(dict(rec, cl_chem=S.products_in(rec))) if rec.get("liquid_l") else classes
         there = E.products_there(w, eid, faces)
         if float(w.ent(eid).get("amount_ml") or 0.0) > 0:       # into another product's own bottle
             there.append(M.product_classes(w.ent(eid).get("product")))
-        ctx.data["cl_mix"] = (classes, strength, eid, faces, cells, there, _left_in(rec))
+        ctx.data["cl_mix"] = (classes, strength, eid, faces, cells, there, _left_in(rec), w.s["stats"]["gas_exposure"])
 
 
 @after("pour", order=119)
 @after("empty", order=119)
+@after("refill", order=119)
 def after_mixing(ctx, result):
     """Poured together, incompatible products give off gas; what a drain, a toilet or a surface does not keep in its
     water is left on it (as dump_liquid leaves it), for the next product to meet."""
-    w, src = ctx.w, ctx.args.get("target")
+    w, src = ctx.w, _poured(ctx.args)[0]
     if "cl_mix" not in ctx.data or src not in w.s["entities"]:
         return
-    classes, strength, eid, faces, cells, there, before = ctx.data["cl_mix"]
+    classes, strength, eid, faces, cells, there, before, gassed = ctx.data["cl_mix"]
     if eid not in w.s["entities"] or _left_in(w.ent(src)) >= before - 1e-9:
         return
-    E.react(w, eid, classes, faces, there)
+    if w.s["stats"]["gas_exposure"] == gassed:          # admin_inventory's refill counts bleach on ammonia itself
+        E.react(w, eid, classes, faces, there)
     if float(w.ent(eid).get("liquid_l") or 0.0) <= 0 or w.ent(eid).get("toilet"):
         S.add_residue(w, eid, strength, 0.2, cells)
 

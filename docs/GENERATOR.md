@@ -21,9 +21,9 @@ never another house. Options:
 | `dwelling` | `house`, `apartment`, `townhouse` (drawn when omitted) |
 | `floors`, `bedrooms`, `bathrooms` | whole numbers above 0 (drawn when omitted; a count given is the count built) |
 | `features` / `require` | rooms and features the house must have (`garage`, `porch`, `nursery`, `basement`, ...): a drawn dwelling that cannot hold one gives way (a patio needs a house or townhouse, a balcony an apartment, a half bath two floors); what cannot be built with the rest is a `ValueError` |
-| `residents` | `random`, `minimal` (one adult), `none`, a list of person records (`{"id", "role", "age", ...}`, kept as given), or in generation 2 `{"composition": preset}` |
-| `pets` | `random`, `none`, or a list of pet records |
-| `start` | local standard time the episode starts at (ISO) |
+| `residents` | `random`, `minimal` (one adult), `none`, a list of person records (`{"id", "role", "age", ...}`, kept as given; every id once, a `location` is a room of the house), or in generation 2 `{"composition": preset}` |
+| `pets` | `random`, `none`, or a list of pet records (the same rules) |
+| `start` | local standard time the episode starts at (ISO, without a UTC offset) |
 | `region` | `us`, `uk`, `eu`, `jp`, `ca` (drawn when omitted): units, voltage, appliances, shoes-off custom, climate |
 | `furnish` | `False` stops after the structure, the residents and the dock |
 
@@ -81,14 +81,18 @@ pinned layouts, so it waits for a reviewed re-record.
 Presets with weights from the US Census CPS 2023 household tables (single adult, single senior, couple, couple with
 children, single parent, roommates, multigenerational) plus named-only presets (`couple_with_infant`,
 `couple_with_toddler`, `couple_with_teens`). Children's ages are uniform over 0-17; their role follows the people
-domain (infant under 1, toddler 1-3, child 4-12, teen 13-17); parents are 22-38 years older than their oldest child;
-everyone aged 70 or more is `elderly` (grandparents and householders alike: a single senior of 85 is not an `adult`),
-with abilities drawn by age band (mobility devices from about 15 % at 70-74 to half at 85+, cane more often than walker;
-low vision and reduced hearing rising with age; NHATS and NHANES shares in `households.json`). An elderly householder
+domain (infant under 1, toddler 1-3, child 4-12, teen 13-17); the first parent is 22-38 years older than the oldest
+child, a partner within 6 years of the first; everyone aged 70 or more is `elderly` (grandparents and householders
+alike: a single senior of 85 is not an `adult`), with abilities drawn by age band (mobility devices from about 15 % at
+70-74 to half at 85+, cane more often than walker; low vision and reduced hearing rising with age; NHATS and NHANES
+shares in `households.json`). An elderly householder
 keeps authority 2 and shares the primary bedroom with a partner. Ids follow generation 1: `resident_N` householders
 (adults and elderly householders), `child_N` minors (oldest first), `elder_N` grandparents. `residents: "minimal"` stays
 one adult aged 28-60; an explicit list is kept exactly (only missing profile fields are filled, and listed people are
 never put to bed; only a listed infant whose record gives no location, pos, in_bed, awake or posture lies in its crib).
+A listed record may carry a `relation` (`self`, `partner`, `roommate`, `grandparent`, `child`), which decides the
+bedrooms; without one an adult keeps the house, an elderly resident too unless an adult is listed (then a grandparent),
+a minor is a child and anybody else is what the role says (a guest).
 
 Bedrooms: the structure gets at least the bedrooms the household needs by the people domain's rule (the first two
 adults, elderly householders included, share the primary bedroom, everybody else has one; roommates sleep apart). A

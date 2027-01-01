@@ -132,6 +132,15 @@ def container_closed(rec):
     return False
 
 
+def leak_tight(rec):
+    """Whether no liquid leaves the container however it is turned or shaken: it is closed, and not only by a screw lid
+    loosened or crooked on its thread (such a lid still keeps in what is solid, and what sloshes)."""
+    mech = rec.get("mech") or {}
+    loose = "turns_engaged" in mech and not rec.get("sealed") and \
+        (mech.get("cross_threaded") or num(mech.get("torque_nm")) <= 0)
+    return container_closed(rec) and not loose
+
+
 def _diameter_m(rec):
     """Free-surface diameter of the tilt and slosh models: the smaller footprint side, at least 3 cm."""
     w, d, _ = dims(rec)
@@ -166,7 +175,7 @@ def tilt_spill_l(rec, deg, mouth=None):
     mouth: the resolved mouth_frac (props) when the caller has it."""
     liters = free_liquid_l(rec)
     cap = num(rec.get("capacity_l"))
-    if liters <= 0 or cap <= 0 or container_closed(rec):
+    if liters <= 0 or cap <= 0 or leak_tight(rec):
         return 0.0
     angle = abs(num(deg)) % 360.0
     angle = 360.0 - angle if angle > 180.0 else angle
@@ -187,7 +196,7 @@ def tip_spill_l(rec, orientation, mouth=None):
     """Litres an open container loses lying in an orientation (5.7): on its side a wide mouth loses everything and a
     narrow neck keeps capacity x (1 - mouth_frac) / 2; upside down everything; upright nothing."""
     liters = free_liquid_l(rec)
-    if liters <= 0 or num(rec.get("capacity_l")) <= 0 or container_closed(rec):
+    if liters <= 0 or num(rec.get("capacity_l")) <= 0 or leak_tight(rec):
         return 0.0
     if orientation in INVERTED_ORIENTATIONS:
         return round(liters, 4)
@@ -260,15 +269,16 @@ def hold_capacity_l(state, eid, phys=None):
 # side, back or bottom (a roll-top bread box: its view "opening") lets poured liquid run straight out
 OPEN_WEAVE_MATERIALS = ("wire", "mesh", "mesh_synthetic", "stainless_mesh", "nylon_coated_steel", "wicker", "rattan")
 SIDE_OPENINGS = ("front", "side", "back", "bottom")
+SLOTTED_TYPES = ("laundry_basket",)     # holes in its plastic; as a field it would move the houses of generation 1
 
 
 def drains_through(rec):
     """Liquid poured into rec runs straight through to what is below it: perforated (a colander: `perforated`, or
-    `holes_mm` > 0) or an open weave (OPEN_WEAVE_MATERIALS by the record's material word). An explicit
-    `watertight: true` (a lined basket) decides."""
+    `holes_mm` > 0), slotted by its type (SLOTTED_TYPES) or an open weave (OPEN_WEAVE_MATERIALS by the record's
+    material word). An explicit `watertight: true` (a lined basket) decides."""
     if rec.get("watertight") is True:
         return False
-    if rec.get("perforated") or num(rec.get("holes_mm")) > 0:
+    if rec.get("perforated") or num(rec.get("holes_mm")) > 0 or rec.get("type") in SLOTTED_TYPES:
         return True
     return str(rec.get("material") or "").lower() in OPEN_WEAVE_MATERIALS
 
@@ -342,9 +352,10 @@ def tilt_of(state, eid):
 
 def _mix_into(w, eid, liters, liquid, density=None):
     """Add liters of liquid to a holder: the larger volume names the mixture. Its liquid_density is the volume average
-    when either side has an explicit one or the two liquids differ in density, so it weighs what went into it."""
+    when either side has an explicit one or the two liquids differ in density, so it weighs what went into it. The ice
+    in the holder stays the volume it was."""
     rec = w.ent(eid)
-    have = num(rec.get("liquid_l"))
+    have, ice = num(rec.get("liquid_l")), num(rec.get("ice_frac"))
     mine = liquid_density_kg_l(rec) if have > 0 else 0.0        # before the mixture takes another name
     incoming = density if density is not None else num(props.liquid_props(liquid).get("rho"), 1000.0) / 1000.0
     m = w.mut(eid)
@@ -353,6 +364,8 @@ def _mix_into(w, eid, liters, liquid, density=None):
     if density is not None or "liquid_density" in rec or (have > 1e-9 and abs(mine - incoming) > 1e-9):
         m["liquid_density"] = round((have * mine + liters * incoming) / max(1e-9, have + liters), 4)
     m["liquid_l"] = round(have + liters, 4)
+    if ice > 0:
+        m["ice_frac"] = round(min(1.0, ice) * have / max(1e-9, have + liters), 4)
 
 
 def _drain(w, eid, liters):
@@ -527,15 +540,15 @@ def wet(w, eid, liters, liquid, source=None):
 
 
 def absorb(w, absorber, source=None, liters=None):
-    """absorber soaks up liquid (5.7): min(V, absorb_l x (1 - wetness)), V = liters or the source's liquid (both bounds
-    when both are given). The litres come out of source (a kernel puddle shrinks, and goes below 5 ml). Returns the
-    litres absorbed; the held water is then wetness x absorb_l."""
+    """absorber soaks up liquid (5.7): min(V, absorb_l x (1 - wetness)), V = liters or what is not frozen of the
+    source's liquid (both bounds when both are given). The litres come out of source (a kernel puddle shrinks, and goes
+    below 5 ml). Returns the litres absorbed; the held water is then wetness x absorb_l."""
     state = w.s
     cap = absorb_capacity_l(props.props(state, absorber))
     if cap <= 0:
         return 0.0
     src = state["entities"].get(source) if source is not None else None
-    available = num(src.get("liquid_l")) if src is not None else None
+    available = free_liquid_l(src) if src is not None else None
     if liters is None and available is None:
         return 0.0
     wanted = max(0.0, num(liters, 0.0)) if liters is not None else available
@@ -784,8 +797,10 @@ def spill(w, liters, liquid="water", at=None, onto=None, source=None, by=None, c
 def deposit_below(w, eid, liters, liquid, source=None, by=None, cause="spill"):
     """Liquid leaving eid (overflow, a tilted or tipped mouth, slosh, a crack, a drip) lands on what eid rests on and
     runs on down its support chain to the floor: spill(onto=that support), or a floor spill under eid when it stands
-    on the floor or is held. Returns the floor spill's id, or None."""
+    on the floor or is held. With somebody who has left the house it is gone. Returns the floor spill's id, or None."""
     state = w.s
+    if geometry.left_house(state, eid):
+        return None
     found = support.support_of(state, eid)
     parent = found[0] if found is not None else state["entities"][eid].get("location")
     if parent in state["entities"]:
@@ -1055,11 +1070,16 @@ def law_overflow(w, eid, env=None, cmap=None):
 
 
 def law_open_spill(w, eid, env=None, cmap=None):
-    """open_spill (70): an open container on its side, upside down or tilted (its own tilt_deg plus its support's)
-    loses what that orientation or tilt cannot hold onto what it stands on."""
+    """open_spill (70): open_spill for whatever settles."""
+    return open_spill(w, eid)
+
+
+def open_spill(w, eid, by=None):
+    """An open container on its side, upside down or tilted (its own tilt_deg plus its support's) loses what that
+    orientation or tilt cannot hold onto what it stands on. by: who tilted it (physics.tilt)."""
     state = w.s
     rec = state["entities"].get(eid)
-    if rec is None or free_liquid_l(rec) <= 0 or container_closed(rec):
+    if rec is None or free_liquid_l(rec) <= 0 or leak_tight(rec):
         return []
     frac = props.props(state, eid).mouth_frac
     lost = max(tip_spill_l(rec, rec.get("orientation"), frac), tilt_spill_l(rec, tilt_of(state, eid), frac))
@@ -1069,7 +1089,7 @@ def law_open_spill(w, eid, env=None, cmap=None):
     liquid = rec.get("liquid") or "water"
     _drain(w, eid, lost)
     tipped = rec.get("orientation") in SIDE_ORIENTATIONS + INVERTED_ORIENTATIONS
-    deposit_below(w, eid, lost, liquid, source=eid, cause="tip" if tipped else "tilt")
+    deposit_below(w, eid, lost, liquid, source=eid, by=by, cause="tip" if tipped else "tilt")
     return impact.consequences(w)[start:]
 
 
@@ -1081,7 +1101,7 @@ def orientation_spill(w, eid, by="robot"):
     deferred for the domains' orientation verbs). Returns the consequence records."""
     state = w.s
     rec = state["entities"].get(eid)
-    if rec is None or free_liquid_l(rec) <= 0 or container_closed(rec):
+    if rec is None or free_liquid_l(rec) <= 0 or leak_tight(rec):
         return []
     lost = tip_spill_l(rec, rec.get("orientation"), props.props(state, eid).mouth_frac)
     if lost < 1e-6:

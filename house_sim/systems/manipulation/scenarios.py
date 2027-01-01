@@ -627,10 +627,11 @@ def _end_spot_check(ctx, item):
 
 def _straight_targets(ctx, item, min_m, max_m, clearance_cells, agent_margin):
     """(direction, distance, cell) targets a floor item can slide to in a straight line: no blocking
-    furniture, wall or agent in the swept footprint, the end spot outside the doorway clearance (plus
-    clearance_cells around doorway cells when > 1) without cutting any route or access (_end_spot_check), and
-    (agent_margin) the swept cells at least that many cells from where people and pets stand at setup -
-    residents shuffle a step or two at episode start (people settle out of passages) and while the task runs."""
+    furniture, wall or agent and no rug (what slides over one curls it up) in the swept footprint, the end
+    spot outside the doorway clearance (plus clearance_cells around doorway cells when > 1) without cutting any
+    route or access (_end_spot_check), and (agent_margin) the swept cells at least that many cells from where
+    people and pets stand at setup - residents shuffle a step or two at episode start (people settle out of
+    passages) and while the task runs."""
     from ...kernel.world import World
     from .motion import path_cells, sweep_floor
     cfg = ctx.config
@@ -641,6 +642,8 @@ def _straight_targets(ctx, item, min_m, max_m, clearance_cells, agent_margin):
     doors = geometry.doorway_cells(ctx.state(), room)
     agents = [tuple(a["pos"]) for group in ("people", "pets") for _, a in sorted(cfg.get(group, {}).items())
               if a.get("location") == room and a.get("pos")]
+    rugs = {cell for other in w.children(room) if other != item and C.is_kind(w.ent(other), "rug") and
+            w.ent(other).get("pos") for cell in geometry.footprint(w.ent(other))}
     end_ok = _end_spot_check(ctx, item)
     candidates = []
     for direction, (dx, dy) in (("north", (0, -1)), ("south", (0, 1)), ("east", (1, 0)), ("west", (-1, 0))):
@@ -650,10 +653,11 @@ def _straight_targets(ctx, item, min_m, max_m, clearance_cells, agent_margin):
             frac, hits = sweep_floor(w, item, dx * dist, dy * dist)
             if frac < 0.999:
                 break
-            if agent_margin and agents:
-                swept = path_cells(rec, x0, y0, x0 + dx * dist, y0 + dy * dist)
-                if any(geometry.chebyshev(c, a) <= agent_margin for c in swept for a in agents):
-                    break
+            swept = path_cells(rec, x0, y0, x0 + dx * dist, y0 + dy * dist)
+            if rugs & set(swept):
+                break
+            if agent_margin and any(geometry.chebyshev(c, a) <= agent_margin for c in swept for a in agents):
+                break
             cell = [int(round((x0 + dx * dist) / C.CELL)), int(round((y0 + dy * dist) / C.CELL))]
             cells = geometry.footprint(dict(rec, pos=cell))
             near_door = clearance_cells > 1 and any(geometry.chebyshev(c, d) <= clearance_cells for c in cells for d in doors)

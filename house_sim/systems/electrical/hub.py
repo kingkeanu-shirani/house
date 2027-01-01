@@ -280,7 +280,7 @@ def _run(w, auto, depth=0):
     state = w.s
     sec = w.sec(SECTION)
     if not hub_online(state, w):
-        done, failed = [], sorted({a.get("device") for a in auto.get("actions") or () if isinstance(a, dict) and a.get("device")})
+        done, failed = [], sorted({a["device"] for a in device_actions(state, auto.get("actions"))})
     else:
         done, failed = apply_actions(w, auto.get("actions"), depth)
     log = sec.setdefault("log", [])

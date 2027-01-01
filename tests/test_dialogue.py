@@ -273,6 +273,31 @@ class HouseholdRealismTests(unittest.TestCase):
             self.assertEqual(env.step("ask", name, aspect="how", about="house")["message"], realism_module.DARK_WHO,
                              name)
 
+    def test_a_standing_order_names_people_as_a_command_does(self):
+        # only a command and the queue took "requester"; an auto order was refused "That person cannot hear you here"
+        from house_sim.kernel import realism as realism_module
+        now = {"path": "time_s", "op": "gte", "value": 0}
+
+        def ordered(env, mode, **command):
+            self.assertTrue(env.step("watch", condition=now, commands=[command], mode=mode)["ok"])
+            env.step("wait", seconds=2)
+            if mode == "queue":
+                result = env.step("run_pending")
+                return result["ok"], result["message"]
+            return env.world.s["order_log"][-1]["ok"], env.world.s["order_log"][-1]["message"]
+        for perception in ("oracle", "realistic"):
+            for mode in ("auto", "queue"):
+                for name in ("requester", "resident", "Ann"):
+                    env = task_env("Tidy the living room", perception=perception)
+                    self.assertTrue(ordered(env, mode, action="speak", text="Done", to=name)[0], (perception, mode, name))
+                    self.assertTrue(ordered(env, mode, action="ask", target=name, aspect="how", about="house")[0])
+                    self.assertEqual(env.world.s["dialogue_log"][-1]["to"], "ann")
+        dark = {"clock": {"start": "2026-10-09T23:30:00", "hemisphere": "north"}}
+        for mode in ("auto", "queue"):          # in the dark nobody can be told by name, an order's command neither
+            env = task_env("Tidy the living room", perception="realistic", light=False, extra=dark)
+            ok, message = ordered(env, mode, action="ask", target="requester", aspect="how", about="house")
+            self.assertEqual((ok, message), (False, realism_module.DARK_WHO), mode)
+
     def test_an_absent_requester_is_phoned_or_the_robot_is_told_how_to_reach_them(self):
         # T-d25af2202bc025-01: the resident who asked was never in view, so no id to phone them by
         env = task_env("Tidy the living room", extra={"requester": "sam"}, perception="realistic")
@@ -588,6 +613,12 @@ class PipelineTests(unittest.TestCase):
         data = ask(env, "ann", aspect="which", about="book", options=["book_1", "book_3"])[1]
         self.assertIsNone(data["picked"])
         self.assertTrue(data["said"].startswith("Neither"))
+        for words in ({"said": "The blue one."}, {"value": "the blue one"}):        # which that is the robot has to see
+            env = env_of([dict({"id": "which_book", "about": "kind:book", "aspect": "which"}, **words)])
+            data = ask(env, "ann", aspect="which", about="book", options=["book_1", "book_2"])[1]
+            self.assertIsNone(data["picked"])
+            self.assertIn("blue one", data["said"].lower())
+            self.assertNotIn("Neither", data["said"])
 
     def test_an_unmatched_question_counts_unnecessary_and_unmatched(self):
         env = env_of()

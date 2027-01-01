@@ -427,12 +427,15 @@ def honest_result(ctx, out):
 
 
 def perceived_result(fn):
-    """Decorator for food action handlers (under @action): realistic-mode results via honest_result."""
+    """Decorator for food action handlers (under @action): realistic-mode results via honest_result; what the verb used
+    up is gone after it."""
     import functools
 
     @functools.wraps(fn)
     def handler(ctx):
-        return honest_result(ctx, fn(ctx))
+        out = honest_result(ctx, fn(ctx))
+        M.clear_used_up(ctx.w, ctx.args)
+        return out
     return handler
 
 

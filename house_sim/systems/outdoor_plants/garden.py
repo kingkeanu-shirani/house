@@ -141,17 +141,21 @@ def add_water_to_ground(w, pid, liters, flow="gentle", at="soil"):
 
 
 def wet_foliage(w, pids):
+    """Watered leaves dry in some hours. Water on leaves that are still wet keeps them wet longer (_leaf_dry_s) and is
+    no new wetting: a sprinkler that runs for ten minutes wets a plant once."""
+    now = float(w.s.get("time_s", 0.0))
     h = C.hour(w)
     hours_wet = 12.0 if h >= 16.5 or h < 5 else (3.0 if h < 11 else 1.5)
     for pid in pids:
         record = w.s["entities"][pid]
         p = P.prof(record)
         m = w.mut(pid)
-        m["leaf_wet_h"] = round(float(m.get("leaf_wet_h", 0.0)) + hours_wet, 2)
-        if p.get("foliar_disease") and hours_wet >= 10:
+        wet_until = float(m.get("_leaf_dry_s", now))
+        m["_leaf_dry_s"] = round(max(wet_until, now + hours_wet * 3600.0), 1)
+        if p.get("foliar_disease") and hours_wet >= 10 and wet_until < now + 10 * 3600.0:
             C.set_status(w, pid, foliar_disease_risk=True)
             C.stat(w, "foliar_disease_risk")
-        if p.get("leaf") == "fuzzy":
+        if p.get("leaf") == "fuzzy" and wet_until <= now:
             P.leaf_contact(w, pid, "spray")
 
 
@@ -334,11 +338,6 @@ def buried_strike(w, host_id, x, y, radius_m, depth_cm, tool):
     return hits
 
 
-def spread_ok_target(w, eid):
-    rec = w.s["entities"].get(eid) or {}
-    return C.is_type(rec, "tarp") and rec.get("spread")
-
-
 def open_hole_at(w, host_id, center, diameter_cm, depth_cm):
     """(hole, center, diameter, depth) a dig at center (m) of a bed or lawn works on: where a hole is open already
     (nothing planted in it yet) it goes on in that one, as wide and as deep as either; else a new one (None)."""
@@ -408,7 +407,10 @@ def place_spoil(ctx, host_id, hole, volume_l, onto):
     def lies_on(place):
         if place not in places:
             w.mut(hole)["soil_on"] = places + [place] if places else place
-    if onto and spread_ok_target(w, onto):
+    if onto and onto != host_id:
+        rec = w.ent(onto)
+        require(C.is_type(rec, "tarp") and rec.get("spread") and C.reachable(ctx, onto, 4),
+                "Spread a tarp beside the hole for its soil (onto)", "precondition")
         m = w.mut(onto)
         load = m.setdefault("load", {})
         load["soil_l"] = round(float(load.get("soil_l", 0.0)) + volume_l, 2)
@@ -627,8 +629,16 @@ def fill_empty_hole(ctx, hole_id, level="flush", source=None):
     return not sunk
 
 
+def needs_mix(w, pot_id):
+    """A pot or tray has to hold some mix before a seedling is set in it or its soil is firmed."""
+    rec = w.s["entities"].get(pot_id) or {}
+    empty = (C.is_type(rec, "plant_pot") or C.is_type(rec, "seed_tray")) and P.soil_liters(rec) <= 0
+    require(not empty, "Fill the pot with mix first", "precondition")
+
+
 def firm_plant(ctx, plant_id, pressure):
     w = ctx.w
+    needs_mix(w, P.container_of(w, plant_id))
     record = w.ent(plant_id)
     m = w.mut(plant_id)
     host = bed_of(w, plant_id)
@@ -880,6 +890,7 @@ def transplant(ctx, source_id, dest_id, grip, count, spacing_cm, spos, depth_cm)
             m.pop(key, None)
         if C.is_type(dest, "plant_pot"):
             require(P.plant_in(w, dest_id) is None, "That pot already has a plant", "precondition")
+            needs_mix(w, dest_id)
             m["location"], m["relation"] = dest_id, "in"
             carry_hardening(w, grew_in, dest_id)
             m["hardened_days"] = days_out
@@ -997,7 +1008,7 @@ def require_collector(ctx, collect, volume_l=0.0):
     room for it. Returns "in" or "on"."""
     crec = ctx.w.ent(collect)
     require(crec.get("accepts_items") and (crec.get("container") or crec.get("surface")),
-            "Collect debris into a bag, bucket, tarp or bin", "argument")
+            "Collect it into a bag, basket, bucket, tarp or bin", "argument")
     require((not crec.get("openable") or crec.get("open")) and not C.enclosed(ctx.w, collect), "Open it first")
     require(C.reachable(ctx, collect, 2) or ctx.holding(collect), "Bring the collection container within reach",
             "precondition")
@@ -1006,11 +1017,19 @@ def require_collector(ctx, collect, volume_l=0.0):
     return "in" if crec.get("container") else "on"
 
 
-def debris_into(ctx, flags, collect, label="pulled weeds", room=None, src=None):
+def cut_from(w, plant, kg):
+    m = w.mut(plant)
+    m["mass_kg"] = round(max(0.01, float(m.get("mass_kg", 0.5)) - kg), 3)
+
+
+def debris_into(ctx, flags, collect, label="pulled weeds", room=None, src=None, plant=None):
     """Put plant debris (aggregate entity) into collect container, a free hand, or drop it. src: the mess location key it
-    came from (default: made by this action, created:<verb>), for the flow into where it lands (6.5)."""
+    came from (default: made by this action, created:<verb>), for the flow into where it lands (6.5). plant: what it was
+    cut from, which weighs so much less."""
     w = ctx.w
     kg = max(0.01, float(flags.get("kg", 0.1)))
+    if plant:
+        cut_from(w, plant, kg)
     src = src or "created:{}".format(getattr(ctx.spec, "name", "outdoor_plants"))
     stream = "trash" if (flags.get("diseased") or flags.get("seeding") and flags.get("invasive") or flags.get("toxic")) else "yard_waste"
     props = {"label": label, "mass_kg": round(kg, 3), "debris": dict(flags), "waste_stream": stream,
@@ -1249,9 +1268,7 @@ def harvest_produce(ctx, produce_id, method, tool, destination, stem_cm):
         C.set_status(w, produce_id, unripe_picked=True)
     m["harvested_s"] = w.s.get("time_s", 0.0)
     if destination:
-        drec = w.ent(destination)
-        require(drec.get("accepts_items") and drec.get("container"), "Put produce into a basket or container", "argument")
-        require(ctx.holding(destination) or C.reachable(ctx, destination, 1), "Bring the basket within reach", "precondition")
+        require(require_collector(ctx, destination) == "in", "Put produce into a basket or container", "argument")
         fits, reason = contain.fits(w.s, produce_id, destination)
         require(fits, reason, "precondition")
         m["location"], m["relation"] = destination, "in"
@@ -1302,8 +1319,8 @@ def _after_place_garden(ctx, result):
         if C.is_type(record, "plant_label") and any(C.is_type(drec, t) for t in
                                                     ("seed_tray", "garden_bed", "plant_pot")):
             sowing_status(w, dest)
-        if (record.get("produce") or record.get("food")) and drec.get("container"):
-            bruise_check(w, dest, target)
+        if (record.get("produce") or record.get("food")) and drec.get("container") and drec.get("portable"):
+            bruise_check(w, dest, target)       # in a basket or bag things lie on each other, in a fridge they stand
 
 
 @after("pick_up", order=155)

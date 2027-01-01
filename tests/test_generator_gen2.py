@@ -153,6 +153,24 @@ class Composition(unittest.TestCase):
         with self.assertRaises(ValueError):
             profile.compose(random.Random("x"), {"residents": {"composition": "roommates"}, "bedrooms": 1})
 
+    def test_a_preset_that_can_fit_the_bedrooms_is_built_on_every_seed(self):
+        """An infant sleeps in its parents' room, and 25 unlucky draws are no reason to refuse a household that fits."""
+        def compose(seed, beds, residents="random"):
+            return profile.compose(random.Random("profile:{}".format(seed)), {"bedrooms": beds, "residents": residents})
+        for seed in range(50):
+            comp = compose(seed, 1, {"composition": "couple_with_infant"})
+            self.assertEqual([m["role"] for m in comp["people"]], ["adult", "adult", "infant"])
+            for name in ("couple_with_toddler", "couple_with_teens", "couple_with_children"):
+                with self.assertRaises(ValueError):
+                    compose(seed, 1, {"composition": name})
+        comp = compose(18451, 2)
+        self.assertEqual((comp["preset"], [m["id"] for m in comp["people"]]),
+                         ("multigenerational", ["resident_1", "resident_2", "elder_1"]))
+        config, report = generated(3, residents={"composition": "couple_with_infant"}, bedrooms=1, pets="none")
+        homes = {pid: p["home_room"] for pid, p in config["people"].items()}
+        self.assertEqual(set(homes.values()), {"master_bedroom_1"})
+        self.assertTrue(config["people"]["child_1"]["in_bed"].startswith("crib"), report)
+
     def test_a_household_that_fits_when_minors_share_leaves_nobody_without_a_bedroom(self):
         for seed in range(400):
             for beds in (2, 3, 4):
@@ -173,6 +191,29 @@ class Composition(unittest.TestCase):
             [{"id": "child_{}".format(k), "role": "child", "age": 6 + k} for k in range(1, 6)]
         comp = profile.compose(random.Random("x"), {"residents": big})
         self.assertLessEqual(comp["bedrooms"], profile.MAX_BEDROOMS)
+
+    def test_listed_people_sleep_as_drawn_ones_do(self):
+        """Listed roommates shared a bedroom; an elderly parent without a relation left the main one to the infant."""
+        def homes(*people, **opts):
+            listed = [dict(p, id="p{}".format(i)) for i, p in enumerate(people)]
+            config = generator._generate(5, gen=2, furnish=False, residents=listed, pets="none", **opts)
+            household = config["household"]["profile"]
+            self.assertEqual([config["people"][p["id"]].get("relation") for p in listed],
+                             [p.get("relation") for p in listed], "the records are kept as given")
+            return ([household["members"][p["id"]]["home_room"] for p in listed],
+                    [household["members"][p["id"]]["relation"] for p in listed])
+        adult, infant = {"role": "adult", "age": 40}, {"role": "infant", "age": 0.5}
+        old = {"role": "elderly", "age": 76}
+        mate = dict(adult, relation="roommate")
+        main, second = "master_bedroom_1", "bedroom_1"
+        self.assertEqual(homes(mate, mate)[0], [main, second])
+        self.assertEqual(homes(mate, mate, mate)[0], [main, second, "bedroom_2"])
+        self.assertEqual(homes(adult, adult), ([main, main], ["self", "self"]))
+        self.assertEqual(homes(old, infant), ([main, second], ["self", "child"]))
+        self.assertEqual(homes(old, old), ([main, main], ["self", "self"]))
+        self.assertEqual(homes(adult, old), ([main, second], ["self", "grandparent"]))      # beside an adult
+        self.assertEqual(homes(adult, dict(old, relation="partner"))[0], [main, main])
+        self.assertEqual(homes(adult, {"role": "guest", "age": 30})[1], ["self", "guest"])      # nobody's child
 
     def test_pet_shares_follow_the_region(self):
         n = 2000
@@ -702,6 +743,17 @@ class Houses(unittest.TestCase):
         self.assertEqual(len(cells), len(set(cells)))
         day, _ = self.houses["s0"]
         self.assertTrue(all(p["awake"] and not p.get("in_bed") for p in day["people"].values() if p["role"] != "infant"))
+
+    def test_children_who_share_a_bedroom_with_two_beds_have_one_each(self):
+        config, _ = generated(3004, residents={"composition": "couple_with_children"}, bedrooms=2,
+                              start="2026-06-02T06:20:00")
+        people, entities = config["people"], config["entities"]
+        self.assertEqual(people["child_1"]["home_room"], people["child_2"]["home_room"])
+        beds = [people[pid]["in_bed"] for pid in ("child_1", "child_2")]
+        self.assertEqual(len(set(beds)), 2, beds)
+        for pid, bed in zip(("child_1", "child_2"), beds):
+            self.assertIn(tuple(people[pid]["pos"]), geometry.footprint(entities[bed]))
+        self.assertEqual(people["resident_1"]["in_bed"], people["resident_2"]["in_bed"])     # the parents share
 
     def test_an_unfurnished_house_has_nobody_asleep_without_a_bed(self):
         config = generator._generate(7, gen=2, furnish=False, start="2026-01-14T03:00:00", region="ca")

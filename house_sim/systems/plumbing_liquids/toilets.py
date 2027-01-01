@@ -79,7 +79,7 @@ def bowl_overflow(w, eid, liters_):
         C.notice(w, "splash", source=eid)
     C.add_floor_water(w, C.room_of(w, eid), C.cell_of(w, eid), liquid, liters_, source=eid)
     m = w.mut(eid)
-    m["overflowed_l"] = C.rnd(C.num(m.get("overflowed_l")) + liters_, 3)
+    m["overflowed_l"] = C.rnd(C.num(m.get("overflowed_l")) + liters_, 6)
     C.contaminate(w, eid, "biohazard", 0.4)
 
 
@@ -94,7 +94,7 @@ def add_to_bowl(w, eid, liters_, waste=0.0):
         m["bowl_l"] = rim
         bowl_overflow(w, eid, bowl - rim)
     else:
-        m["bowl_l"] = C.rnd(bowl, 3)
+        m["bowl_l"] = C.rnd(bowl, 6)
 
 
 def do_flush(ctx, eid, fraction=1.0):
@@ -164,7 +164,7 @@ def _sewer_backflow(w, toilet, liters_):
 
 
 @action("flush", params={"target": "entity", "hold_s": {"type": "number", "default": 1.0, "min": 0.1, "max": 10.0}},
-        duration=lambda ctx: 4.0 + ctx.args.get("hold_s", 1.0), energy=0.003, noise=0.25, category="physical",
+        duration=lambda ctx: ctx.data.get("seconds", 4.0 + ctx.args.get("hold_s", 1.0)), energy=0.003, noise=0.25, category="physical",
         timing="commanded",
         doc="Flush a toilet (hold the handle ~1 s for a full flush). With a clogged trap the bowl rises instead and can "
             "overflow - do not flush again. Also flushes grit out of a garden hose (target=hose, nozzle off, water on).")
@@ -375,33 +375,35 @@ def receive(ctx, eid, parcel, source):
 # ----------------------------------------------------------------------------------
 # simulation
 
+def _bowl_step(w, eid, into, seconds):
+    """`into` litres run into the bowl over `seconds` while what stands above its normal level drains."""
+    rec = w.ent(eid)
+    above = C.num(rec.get("bowl_l"), 1.9) + into - C.num(rec.get("normal_bowl_l"), 1.9)
+    net = into - C.clamp(above, 0.0, drain_lpm(w, rec) * seconds / 60.0)
+    if abs(net) > 1e-6:
+        add_to_bowl(w, eid, net)
+
+
 def toilet_step(w, eid, dt, cache):
     rec = w.ent(eid)
     tank_l = C.num(rec.get("tank_l"), 6.0)
     level = C.num(rec.get("tank_level_l"), tank_l)
     on = supply_on(w, eid, cache)
     tank = rec.get("_tank") or {}
-    flow = 0.0
-    if on and level < tank_l - 1e-6:
-        add = min(C.num(rec.get("fill_lpm"), 9.0) * dt / 60.0, tank_l - level)
-        m = w.mut(eid)
-        m["tank_level_l"] = C.rnd(level + add, 3)
+    fill_lpm = C.num(rec.get("fill_lpm"), 9.0)
+    stuck_lpm = 0.0 if not on or tank.get("fill_valve_ok", True) else C.num(tank.get("stuck_lpm"), 2.0)
+    flow = stuck_lpm * dt / 60.0
+    fill_s = 0.0
+    if on and level < tank_l - 1e-6 and fill_lpm > 0:
+        add = min(fill_lpm * dt / 60.0, tank_l - level)
+        fill_s = add * 60.0 / fill_lpm
+        w.mut(eid)["tank_level_l"] = C.rnd(level + add, 6)
         to_bowl = add * 0.15
         flow += add + to_bowl
-        add_to_bowl(w, eid, to_bowl)
+        _bowl_step(w, eid, to_bowl + stuck_lpm * fill_s / 60.0, fill_s)
         if level + add >= tank_l - 1e-6:
             C.mark_robot_water(w, eid, "flow", False)       # the flush's refill is done
-    if on and not tank.get("fill_valve_ok", True):
-        stuck = C.num(tank.get("stuck_lpm"), 2.0) * dt / 60.0
-        flow += stuck
-        add_to_bowl(w, eid, stuck)
-    rec = w.ent(eid)
-    bowl = C.num(rec.get("bowl_l"), 1.9)
-    normal = C.num(rec.get("normal_bowl_l"), 1.9)
-    if bowl > normal + 1e-6:
-        out = min(bowl - normal, drain_lpm(w, rec) * dt / 60.0)
-        if out > 1e-6:
-            w.mut(eid)["bowl_l"] = C.rnd(bowl - out, 3)
+    _bowl_step(w, eid, stuck_lpm * (dt - fill_s) / 60.0, dt - fill_s)
     if flow > 0:
         C.use_water(w, flow)
     leak = C.num(rec.get("_leak_lpm"))

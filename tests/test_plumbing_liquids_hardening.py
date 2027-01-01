@@ -489,6 +489,38 @@ class MeterTests(unittest.TestCase):
         self.assertIn("house.waste:water", labels(e))
         self.assertGreater(C.house_meter_l(e.world.s), 10.0)
 
+    def test_a_drip_takes_the_same_water_however_the_wait_is_cut(self):
+        """The totals were rounded to the millilitre at every step: a drip of 0.1 mL a second came to nothing in waits
+        of 1 s and to twice its water in waits of 5 s."""
+        for seconds in (600, 30, 5, 1):
+            m = Mini()
+            m.bath_sink(_worn={"drip_lpm": 0.006}, settings={"left": 0.5, "right": 0.5})
+            e = m.env(room="bath", pos=[1, 1])
+            ok(self, e.step("turn_off_water", "bsink"))
+            e.judge_steps = False
+            self.assertTrue(ent(e, "bsink")["dripping"])
+            wait(self, e, 60)                   # what ran before is down the drain
+            state = e.world.s
+            before = (C.house_meter_l(state), state["utilities"]["water_l"], ent(e, "bsink")["drained_l"])
+            for _ in range(600 // seconds):
+                ok(self, e.step("wait", seconds=seconds))
+            with self.subTest(seconds=seconds):
+                self.assertAlmostEqual(C.house_meter_l(e.world.s) - before[0], 0.06, places=4)
+                self.assertAlmostEqual(before[1] - e.world.s["utilities"]["water_l"], 0.06, places=4)
+                self.assertAlmostEqual(ent(e, "bsink")["drained_l"] - before[2], 0.06, places=3)
+
+    def test_a_drip_counts_the_same_however_the_time_is_cut(self):
+        for step in (60, 2, 1):
+            m = Mini()
+            m.bath_sink(_worn={"drip_lpm": 0.008})
+            e = m.env(room="bath", pos=(3, 3))
+            had = e.world.s["utilities"]["water_l"]
+            for _ in range(60 // step):
+                wait(self, e, step)
+            sec = e.world.s["plumbing"]
+            for liters in (sec["meter_l"], sec["meter"]["l"], had - e.world.s["utilities"]["water_l"]):
+                self.assertAlmostEqual(liters, 0.008, delta=0.0002, msg=step)
+
     def test_the_house_meter_counts_this_domains_draws_and_other_domains_counted_ones(self):
         path = ledger.data("resources")["meters"]["water"]["path"]
         self.assertEqual(path, "plumbing.meter.l")

@@ -147,6 +147,14 @@ class ModelOneTests(unittest.TestCase):
         self.assertEqual(clock.sun_times(s), (12.5 - daylight / 2.0, 12.5 + daylight / 2.0))
 
 
+class ShownHourTests(unittest.TestCase):
+    def test_the_hour_shown_is_never_the_next_one(self):
+        for model in (1, 2):
+            for at, hour in (("23:59:48", 23.99), ("11:59:48", 11.99), ("12:00:00", 12.0), ("08:10:00", 8.17)):
+                s = {"clock": {"start": "2026-10-09T" + at, "model": model}, "time_s": 0.0}
+                self.assertEqual(clock.describe(s)["hour"], hour, (model, at))
+
+
 class LatitudeTests(unittest.TestCase):
     def test_london_day_length_at_the_december_solstice(self):
         length = clock.day_length_h(51.5, datetime.date(2026, 12, 21).timetuple().tm_yday)
@@ -159,6 +167,18 @@ class LatitudeTests(unittest.TestCase):
     def test_polar_night_and_day(self):
         self.assertEqual(clock.day_length_h(80.0, 355), 0.0)
         self.assertEqual(clock.day_length_h(80.0, 172), 24.0)
+
+    def test_a_day_shorter_than_an_hour_grows_light_and_dark_alike(self):
+        def light(latitude, at):
+            return clock.daylight(state("uk", start="2026-12-21T" + at, latitude=latitude))
+        for at in ("11:48:00", "12:00:00", "12:24:00", "12:36:00"):
+            self.assertEqual(light(67.5, at), 0.0)                      # polar night: no day at all
+        short = 66.5                                                    # the sun is up for less than an hour
+        self.assertTrue(0.0 < clock.day_length_h(short, 355) < 1.0)
+        for before, after in (("11:20:00", "12:40:00"), ("11:48:00", "12:12:00")):
+            self.assertGreater(light(short, before), 0.0)
+            self.assertAlmostEqual(light(short, before), light(short, after), places=3)
+        self.assertEqual(light(51.5, "12:00:00"), 1.0)
 
     def test_matches_the_generators_formula(self):
         from house_sim.generator import climate

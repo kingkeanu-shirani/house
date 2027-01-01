@@ -644,7 +644,7 @@ def overflow(w, eid, parcel):
         C.notice(w, "splash", source=eid)
     C.add_floor_water(w, rid, cell, name, parcel["liters"], source=eid)
     m = w.mut(eid)
-    m["overflowed_l"] = C.rnd(C.num(m.get("overflowed_l")) + parcel["liters"], 3)
+    m["overflowed_l"] = C.rnd(C.num(m.get("overflowed_l")) + parcel["liters"], 6)
     cab = rec.get("cabinet")
     if cab in w.s["entities"] and not w.ent(cab).get("waterproof"):
         C.wet(w, cab, parcel["liters"], name, source=eid)       # it runs down the cabinet front (the kernel's wetting)
@@ -722,7 +722,7 @@ def to_drain(w, basin, parcel):
     if dirty:
         m["_dirty_drain"] = True
     m["_draining_until_s"] = C.now(w) + 31.0
-    m["drained_l"] = C.rnd(C.num(m.get("drained_l")) + parcel.get("liters", 0.0), 3)
+    m["drained_l"] = C.rnd(C.num(m.get("drained_l")) + parcel.get("liters", 0.0), 6)
 
 
 def _grow_clog(w, eid, kind, amount):

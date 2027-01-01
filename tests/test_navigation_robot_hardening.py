@@ -116,7 +116,7 @@ class WriterClassTests(unittest.TestCase):
         m.c["entities"]["door_bath"]["open"] = True
         m.pet("rex", "bath", [1, 1], nav_wanders=True, nav_wander_delay_s=30.0)
         env = m.env(pos=(1, 1))
-        ok(self, step(env, "wait", seconds=60))                # it notices the open door, then slips through
+        ok(self, step(env, "wait", seconds=45))                # it slips through after 30 s, and back after 60
         self.assertEqual(env.world.s["pets"]["rex"]["location"], "hall")
         self.assertEqual(env.writes.last("pets:rex", "location")[:2], ("volition", "navigation_robot.pets"))
 

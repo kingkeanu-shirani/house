@@ -820,6 +820,12 @@ def hold_capacity_kg(state, hand):
     return _capacity(state, hand, None, False, True)
 
 
+def worn_kinds(state):
+    """robot.wearing as the worn entities have it: their gear kinds, sorted."""
+    return sorted({r.get("gear_kind", r.get("type")) for r in state["entities"].values()
+                   if r.get("location") == "robot" and r.get("relation") == "worn"})
+
+
 def hand_drop_m(state):
     """Height (m) a held item falls from when the hands let go: the profile's carry hand height scaled with the
     posture's eye height (crouching, kneeling and sitting hold things lower; lying, after a fall, lowest), plus the
@@ -1768,8 +1774,8 @@ def _pack_temperature(w, dt, mode, charging):
 
 def system_tick(w, dt, tick):
     """One substep of the body (TIER1_EMBODIMENT 4.4), O(1): idle drain (advance mode "idle", power on, no live
-    dock), charging from the robot_charge_source hooks, the pack temperature and the network window. The engine
-    sets env._advance_mode: "idle" for wait and refused steps, "covered" when the action already paid."""
+    dock), charging from the robot_charge_source hooks, the pack temperature and the end of faults with an until_s.
+    The engine sets env._advance_mode: "idle" for wait and refused steps, "covered" when the action already paid."""
     state = w.s
     mode = getattr(getattr(tick, "env", None), "_advance_mode", "covered")
     now = float(state.get("time_s", 0.0))
@@ -1790,15 +1796,16 @@ def system_tick(w, dt, tick):
     elif state["robot"].get("charging"):
         w.robot_m()["charging"] = False
     _pack_temperature(w, dt, mode, charging)
-    until = state["robot"].get("network_until_s")
-    if until is not None and now >= float(until):
+    if state["robot"].get("fault_state"):
         from . import body_faults
-        if fault(state, "network_down") is not None:
-            body_faults.clear_fault(w, "network_down", "restored")
-        else:
-            r = w.robot_m()
-            r["network"] = not r.get("network_outages")       # a house outage (set_network) outlasts it
-            r.pop("network_until_s", None)
+        for record in body_faults.active_faults(state):
+            if now >= record.get("until_s", math.inf):
+                body_faults.clear_fault(w, record["id"], "restored")
+    until = state["robot"].get("network_until_s")
+    if until is not None and now >= float(until):       # an outage the config set without a fault record
+        r = w.robot_m()
+        r["network"] = not r.get("network_outages")       # a house outage (set_network) outlasts it
+        r.pop("network_until_s", None)
 
 
 # ----------------------------------------------------------------------
@@ -1854,7 +1861,7 @@ _REGISTERED = []
 
 def register_plugins():
     """Register the body with the kernel (idempotent): the system "kernel.body" (order 72, max_dt 30: idle drain,
-    charging, pack temperature, network window), the invariant "robot_stranded" (it replaces navigation_robot's
+    charging, pack temperature, faults that end), the invariant "robot_stranded" (it replaces navigation_robot's
     stranded label), the event effects "robot.battery" and "robot.network", and body_faults' "robot.fault" and
     "robot.clear_fault". The robot_keep_awake consumer is the idle drain itself (run_hooks in _idle_drain)."""
     if _REGISTERED:

@@ -22,6 +22,7 @@ import math
 from ...kernel import physics
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
+from ...kernel.phys import contain
 from ..core import clear_contents_from, release_from_hands
 from . import model as M
 from . import physical as P
@@ -79,6 +80,7 @@ def iron(ctx):
     care = M.care(rec)
     cloth = ctx.args.get("press_cloth")
     if cloth:
+        require(cloth != target, "A garment is no press cloth for itself", "argument")
         crec = ctx.obj(cloth, touch=True)
         require(crec.get("press_cloth") or M.is_textile(crec), "That is not a press cloth", "argument")
         require(crec.get("location") in (target, board) or ctx.holding(cloth), "Lay the press cloth on the garment first")
@@ -462,7 +464,8 @@ def treat_stain(ctx):
     m["pretreat"] = pretreat
     if lifted:
         m["_lifted"] = sorted(lifted)
-    m["wetness"] = round(min(1.0, max(float(m.get("wetness", 0.0)), 0.25 if water_t is not None else 0.1)), 4)
+    if agent or water_t is not None:            # a dry scraper wets nothing
+        m["wetness"] = round(min(1.0, max(float(m.get("wetness", 0.0)), 0.25 if water_t is not None else 0.1)), 4)
     if set_now:
         M.set_stain(w, target, set_now, "hot water set a protein stain")
     if arec is not None:
@@ -531,9 +534,13 @@ def soak(ctx):
     require(M.is_textile(rec), "Only textiles are soaked", "argument")
     drec = ctx.obj(dest, touch=True, action="soak")
     require(drec.get("liquid_container") or drec.get("water_source") or drec.get("basin"), "Soak it in a basin, bucket, tub or sink")
+    require(not drec.get("openable") or drec.get("open"), "Open it first")
     seconds = 20.0
     liquid_l = float(drec.get("liquid_l", 0.0) or 0.0)
     capacity = float(drec.get("capacity_l", drec.get("basin_capacity_l", 20.0)) or 20.0)
+    # pushed under water a fabric takes any shape: its volume and the vessel's mouth decide, not its folded size
+    bulk = contain.nested_volume_l(w.s, dest) + contain.effective_volume([(target, rec)])
+    require(bulk <= capacity and contain.opening_ok(rec, drec), "There is too little room in there for it")
     temp = WATER_TEMPS[ctx.args["water"]]
     filled_now = None
     if liquid_l < 0.5:
@@ -646,10 +653,7 @@ def _soak_ticker(w, eid, rec, dt, context):
         for other in w.children(basin):
             orec = w.ent(other)
             if other != eid and M.is_textile(orec) and orec.get("color_class") in ("white", "light") and float(orec.get("bleed", 0.0) or 0.0) < 0.05:
-                dye = round(float(orec.get("dye_damage", 0.0) or 0.0) + bleed * 0.15 * factor * dt / 3600.0, 5)
-                w.mut(other)["dye_damage"] = dye
-                if dye >= 0.06:
-                    M.add_damage(w, other, "dye_transfer", dye, why="soaked with an item that bleeds")
+                M.add_dye(w, other, bleed * 0.15 * factor * dt / 3600.0, "soaked with an item that bleeds")
     fab = M.fabric(rec)
     if (fab.get("felts") or rec.get("fabric") == "silk") and elapsed > 1800 and not (rec.get("damage") or {}).get("oversoaked"):
         M.add_damage(w, eid, "oversoaked", 0.4, why="wool/silk soaked longer than 30 minutes")
@@ -670,6 +674,9 @@ TEXTILE_TICKERS.append(_soak_ticker)
 # ---------------------------------------------------------------------------
 # lint, hair and pilling
 
+LINT = ("lint", "pet_hair", "hair")
+
+
 def _faces(rec, requested):
     faces = sorted((rec.get("face_soil") or {}).keys()) or ["all"]
     if requested:
@@ -679,13 +686,25 @@ def _faces(rec, requested):
     return faces
 
 
-def _sync_face_soil(w, eid):
-    rec = w.ent(eid)
-    faces = rec.get("face_soil")
+def _lint_by_face(rec):
+    """{face: {kind: level}} of the lint and hair on a thing. face_soil is known for a thing whose faces are told apart,
+    and stays behind when a wash, a dryer or a pet changes `soil` (its worst face): each face follows that change."""
+    soil = {k: float(v) for k, v in (rec.get("soil") or {}).items() if k in LINT}
+    faces = copy.deepcopy(rec.get("face_soil"))
     if not faces:
-        return
-    soil = dict(rec.get("soil") or {})
-    for kind in ("lint", "pet_hair", "hair"):
+        return {"all": soil}
+    for kind in LINT:
+        level = soil.get(kind, 0.0)             # a kind that is all gone has no entry in `soil`
+        gain = max(0.0, level - max(float(f.get(kind, 0.0)) for f in faces.values()))
+        for f in faces.values():
+            if gain or kind in f:
+                f[kind] = round(min(float(f.get(kind, 0.0)) + gain, level), 4)
+    return faces
+
+
+def _sync_face_soil(w, eid, faces):
+    soil = dict(w.ent(eid).get("soil") or {})
+    for kind in LINT:
         top = max([float(f.get(kind, 0.0)) for f in faces.values()] or [0.0])
         if top > 0.0005:
             soil[kind] = round(top, 4)
@@ -792,8 +811,7 @@ def lint_roll(ctx):
                             held_hand=hand)
             w.robot_m()["hands"][hand] = sheet
     faces = _faces(rec, ctx.args.get("faces"))
-    m = w.mut(target)
-    face_soil = copy.deepcopy(m.get("face_soil") or {"all": {k: float(v) for k, v in (m.get("soil") or {}).items() if k in ("lint", "pet_hair", "hair")}})
+    face_soil = _lint_by_face(rec)
     load = float(trec.get("sheet_load", 0.0) or 0.0)
     for face in faces:
         f = face_soil.setdefault(face, {})
@@ -803,7 +821,7 @@ def lint_roll(ctx):
             M.add_damage(w, target, "pile_pulled", 0.4, why="tape on velvet/pile fabric")
         if kind == "clothes_brush" and M.fabric(rec).get("nap") and not ctx.args["with_nap"]:
             M.add_damage(w, target, "nap_raised", 0.3, why="brushed against the nap")
-        for soil_kind in ("lint", "pet_hair", "hair"):
+        for soil_kind in LINT:
             level = float(f.get(soil_kind, 0.0))
             if level <= 0:
                 continue
@@ -821,8 +839,8 @@ def lint_roll(ctx):
             f[soil_kind] = round(max(0.0, level - picked), 4)
             if kind != "lint_roller":
                 M.add_soil(w, tool, soil_kind, picked)    # it stays in the bristles (on the strip): it used to vanish
-    m = w.mut(target)
-    m["face_soil"] = face_soil
+    if rec.get("face_soil"):
+        w.mut(target)["face_soil"] = face_soil
     if kind == "lint_roller":
         tm = w.mut(tool)
         tm["sheet_load"] = round(load, 4)
@@ -830,7 +848,7 @@ def lint_roll(ctx):
             tm["saturated"] = True
         else:
             tm["saturated"] = False
-    _sync_face_soil(w, target)
+    _sync_face_soil(w, target, face_soil)
     ctx.data["seconds"] = 20.0 * len(faces) + (5.0 if ctx.args["fresh_sheet"] else 0.0)
     return "Went over {} ({}) with {}".format(target, ", ".join(faces), tool)
 

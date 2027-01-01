@@ -340,9 +340,10 @@ def turn(ctx, bid, tool_id, rotations, add_water_l, add_browns):
     if add_water_l:
         # realistic: the robot pours what it holds (which liquid is in an unlabelled can must not decide a refusal)
         any_liquid = C.realistic(ctx)
-        src = C.find_held(ctx, lambda r: r.get("liquid_container") and (any_liquid or r.get("liquid") in ("water", "rainwater")) and float(r.get("liquid_l", 0)) > 0)
-        require(src is not None, "Hold a can with water to wet the pile", "resource")
-        from . import verbs
+        from . import hardening, verbs
+        src = C.find_held(ctx, lambda r: r.get("liquid_container") and not hardening.shut(r) and float(r.get("liquid_l", 0)) > 0 and
+                          (any_liquid or r.get("liquid") in ("water", "rainwater")))
+        require(src is not None, "Hold an open can with water to wet the pile", "resource")
         use, liquid = verbs.draw_water(ctx, src, "container", float(add_water_l))
         verbs.wrong_liquid(ctx, liquid, [], bid)
         total = float(c.get("greens_kg", 0.0)) + float(c.get("browns_kg", 0.0))
@@ -386,16 +387,13 @@ def harvest_compost(ctx, bid, dest_id, liters, sift, return_to):
     oversize = 0.25 if float(comp.get("particle_cm", 5.0)) > 2.0 else 0.08
     m = w.mut(bid)
     c = m["compost"]
-    if comp.get("bay") == "finished":
+    if comp.get("bay") != "finished" and finished > 0:
+        c["finished_kg"] = round(finished - kg, 3)
+    else:
         total = float(c.get("greens_kg", 0.0)) + float(c.get("browns_kg", 0.0))
         f = max(0.0, 1.0 - kg / max(1e-6, total))
         c["greens_kg"] = round(float(c.get("greens_kg", 0.0)) * f, 3)
         c["browns_kg"] = round(float(c.get("browns_kg", 0.0)) * f, 3)
-    elif finished > 0:
-        c["finished_kg"] = round(finished - kg, 3)
-    else:
-        c["greens_kg"] = round(max(0.0, float(c.get("greens_kg", 0.0)) - kg / 2.0), 3)
-        c["browns_kg"] = round(max(0.0, float(c.get("browns_kg", 0.0)) - kg / 2.0), 3)
     chunks = kg * oversize if sift else 0.0
     if sift:
         require(C.nearby_entity(ctx, lambda r: r.get("tool_kind") == "compost_sieve", 2), "Set a compost sieve over the container first", "precondition")

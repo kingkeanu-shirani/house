@@ -154,6 +154,7 @@ def main(argv=None):
                 history=list(old.get("history", [])))
     if args.by:
         data.update(about=ABOUT, method=METHOD)
+    if changed:                                               # and so --by is given
         data["history"].append({"by": args.by, "date": datetime.now(timezone.utc).date().isoformat(),
                                 "reason": args.reason})
     out = Path(args.out) if args.out else ROOT / GEN1_FILE

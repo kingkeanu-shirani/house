@@ -338,6 +338,7 @@ def _enclosure(w, enc, dt):
                 pm["enclosure"] = None
                 pm["loose"] = True
                 pm["escaped"] = True
+                w.mut(enc, cause=enc)["occupant"] = None
                 C.refresh_robot_marks(w)
                 C.harm(w, "escape", stat="pet_escape", robot=C.robot_way(state, enc), pet=occupant, via=enc)
                 C.seen_event(w, "pets.harm_escape", source=enc, size_m=0.3)      # out through the open door
@@ -469,8 +470,9 @@ def _fish_slot(state, rec):
 
 @action("change_aquarium_water", params={"target": "entity", "step": "str:siphon|refill|condition|rinse_media|prime|remove_debris",
                                          "fraction": {"type": "number", "default": 0.2, "min": 0.01, "max": 0.9}, "bucket": "?entity",
-                                         "source": "?entity", "temp_c": "?number", "conditioner": "?entity", "dose_ml": "?number",
+                                         "source": "?entity", "conditioner": "?entity", "dose_ml": "?number",
                                          "amount_l": {"type": "number", "optional": True, "min": 0.01},
+                                         "temp_c": {"type": "number", "optional": True, "min": 5, "max": 60},
                                          "media": "?entity", "filter": "?entity", "cleaner": "?entity"},
         duration=lambda ctx: ctx.data.get("seconds", 120.0), energy=0.03, noise=0.1, category="physical",
         doc="Aquarium maintenance, one step at a time: siphon (held gravel siphon; fraction of the water into a "

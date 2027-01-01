@@ -1251,6 +1251,20 @@ class Appliances(unittest.TestCase):
         self.assertTrue(lab.ent("sp").get("cl_sanitized"))
         self.assertLess(lab.ent("sp")["contamination"]["bacteria"], 0.01)
 
+    def test_a_dirty_sponge_is_sanitized_by_every_cycle(self):
+        programs = {"cook": {"duration_s": 120}}
+        lab = Lab(extra={"mw": ("generic_item", "counter", dict(MICROWAVE, appliance=dict(
+            MICROWAVE["appliance"], state="idle", elapsed_s=0.0, programs=programs))),
+            "sp": ("sponge", "mw", {"relation": "in"})})
+        lab.go("mw")
+        for _ in range(2):
+            lab.w.s["entities"]["sp"].update(wetness=0.9, contamination={"bacteria": 0.8})
+            lab.do("start", target="mw")
+            lab.wait(150)
+            self.assertLess(lab.ent("sp")["contamination"]["bacteria"], 0.01)
+            self.assertGreater(lab.ent("sp")["wetness"], 0.4)           # it lost water once in the cycle
+        self.assertEqual(lab.stat("fire"), 0)
+
 
 class StorageAndNoise(unittest.TestCase):
     EXTRA = {"caddy": ("cleaning_caddy", "kitchen", {"pos": [5, 3]}), "bleach": ("bleach", "kitchen", {"pos": [1, 4]}),

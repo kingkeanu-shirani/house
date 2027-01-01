@@ -5,7 +5,6 @@ labels it leaves unmet (why it fails). A quick look, offline and standard librar
 usage: python tools/wrong_plans.py SPEC_ID [SEED] [--file tasks/authored/<file>.json]
 """
 import argparse
-import json
 import sys
 import time
 from pathlib import Path
@@ -13,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from house_sim.compiler import read_specs  # noqa: E402
 from house_sim.tasks.verify import run_trial  # noqa: E402
 
 
@@ -20,7 +20,7 @@ def find_spec(catalog_id, path=None):
     """The authored spec with this catalog id, from `path` or from every file in tasks/authored."""
     files = [Path(path)] if path else sorted((ROOT / "tasks" / "authored").glob("*.json"))
     for f in files:
-        for spec in json.loads(f.read_text(encoding="utf-8"))["specs"]:
+        for spec in read_specs(f):
             if spec.get("catalog_id") == catalog_id:
                 return spec
     raise SystemExit("no authored spec with catalog id {}".format(catalog_id))
@@ -29,9 +29,11 @@ def find_spec(catalog_id, path=None):
 def report(spec, seed):
     """The trial's lines: idle, the reference, each wrong plan with its unmet labels, and the verdict."""
     tr = run_trial(spec, seed, capture={})
+    if "error" in tr:
+        raise SystemExit("the trial of {} on seed {} did not finish: {}".format(spec["catalog_id"], seed, tr["error"]))
     lines = [
         "spec: {} | {} | seed {} | fidelity {} | variant {}".format(
-            spec["catalog_id"], spec["title"], seed, spec.get("fidelity"), tr.get("variant")),
+            spec["catalog_id"], spec.get("title"), seed, spec.get("fidelity"), tr.get("variant")),
         "idle (do nothing):        goal met = %s" % (not tr["idle_fails"]),
         "reference plan:           goal met = %s  (%s steps, %s s sim)" % (
             tr["reference_passes"], tr.get("reference_steps"), tr.get("reference_time_s")),
@@ -54,7 +56,11 @@ def main(argv=None):
     ap.add_argument("--file", help="the authored file holding the spec (default: search tasks/authored)")
     args = ap.parse_args(argv)
     start = time.time()
-    print("\n".join(report(find_spec(args.spec_id, args.file), args.seed)))
+    try:
+        spec = find_spec(args.spec_id, args.file)
+    except (OSError, ValueError) as exc:
+        ap.error(str(exc))
+    print("\n".join(report(spec, args.seed)))
     print("[wall %.1fs]" % (time.time() - start))
 
 

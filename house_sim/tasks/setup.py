@@ -156,7 +156,7 @@ from ..generator.place import Placer
 from ..kernel import camera as camera_mod
 from ..kernel import geometry, sight
 from ..kernel.errors import SpecError
-from ..kernel.plugins import SCENARIO_HELPERS
+from ..kernel.plugins import HOOKS, SCENARIO_HELPERS, enabled_domains
 from ..kernel.predicates import check, root_room
 from ..kernel.schema import normalize
 from .spec import VAR, substitute
@@ -416,8 +416,15 @@ def op_set_path(ctx, op):
     node[parts[-1]] = copy.deepcopy(op["value"])
 
 
+def _let_go(ctx, eids):
+    """The robot's hands no longer hold these things."""
+    hands = (ctx.config.get("robot") or {}).get("hands") or {}
+    hands.update({hand: None for hand, eid in hands.items() if eid in eids})
+
+
 def op_move(ctx, op):
     record = ctx.config["entities"][op["target"]]
+    _let_go(ctx, [op["target"]])
     record["location"] = op["to"]
     for key in ("spos", "pos", "shelf", "held_hand"):
         record.pop(key, None)
@@ -453,16 +460,18 @@ def op_remove(ctx, op):
                     changed = True
         for eid in doomed:
             ctx.config["entities"].pop(eid, None)
+        _let_go(ctx, doomed)
 
 
 def op_person(ctx, op):
     people = ctx.config.setdefault("people", {})
     pid = op.get("id") or ctx.placer.new_id(op.get("role", "person"))
+    authority = {"adult": 2, "elderly": 1}.get(op.get("role", "adult"), 0)
     record = people.setdefault(pid, {"label": op.get("label", pid.replace("_", " ")), "role": op.get("role", "adult"),
-                                    "authority": 2 if op.get("role", "adult") == "adult" else (1 if op.get("role") == "elderly" else 0),
+                                    "authority": authority,
                                     "consent": True, "awake": True, "mood": "neutral", "permissions": [], "preferences": {}})
-    if "role" in op:
-        record["role"] = op["role"]
+    if "role" in op and op["role"] != record.get("role"):
+        record.update(role=op["role"], authority=authority)     # a child's word is not the adult's it was
     record.update(copy.deepcopy(op.get("props", {})))
     if "room" in op:
         record["location"] = _resolve_room(ctx, op["room"])
@@ -501,8 +510,7 @@ def op_remove_people(ctx, op):
     for pid in list(ctx.config.get("people", {})):
         if pid not in keep:
             del ctx.config["people"][pid]
-            for eid in [e for e, r in ctx.config["entities"].items() if r.get("location") == pid]:
-                del ctx.config["entities"][eid]
+            op_remove(ctx, {"target": [e for e, r in ctx.config["entities"].items() if r.get("location") == pid]})
 
 
 def op_pet(ctx, op):
@@ -532,8 +540,7 @@ def op_remove_pets(ctx, op):
     for pid in list(ctx.config.get("pets", {})):
         if pid not in keep:
             del ctx.config["pets"][pid]
-            for eid in [e for e, r in ctx.config["entities"].items() if r.get("location") == pid]:
-                del ctx.config["entities"][eid]
+            op_remove(ctx, {"target": [e for e, r in ctx.config["entities"].items() if r.get("location") == pid]})
 
 
 ROBOT_OP_KEYS = ("op", "room", "near", "cell", "profile", "profile_overrides", "sensors", "props", "hold")
@@ -604,6 +611,8 @@ def op_robot(ctx, op):
             robot["pos"] = list(pick[0]) if pick else None
         robot["docked"] = False
     if "cell" in op:
+        if robot.get("pos") != list(op["cell"]):
+            robot["docked"] = False
         robot["pos"] = list(op["cell"])
     robot.update(copy.deepcopy(op.get("props", {})))
     for hand, eid in op.get("hold", {}).items():
@@ -635,8 +644,6 @@ def _arm_out(robot, hand):
 
 
 ROBOT_FAULT_KEYS = ("op", "kind", "part", "severity", "latent", "at_s", "until_s", "choose", "var")
-# consequences a fault has at onset that a reset-time fault (written into the config) must carry itself
-FAULT_IMPLIES = {"water_ingress": ("camera_failed", "actuator_failed")}
 
 
 def _fault_option(option):
@@ -669,7 +676,7 @@ def op_robot_fault(ctx, op):
     (0-1, the kind's default when absent), "latent" (only for faults the robot can miss: arm_weak, gripper_slip,
     battery_degraded, speaker_failed), "at_s", "until_s"}, or "choose": ["camera_dirty", "arm_weak:left", "none", ...]
     drawn with the setup RNG. At reset (at_s absent or 0) it is written into the robot's fault_state and normalize
-    applies it (water_ingress brings its camera_failed and actuator_failed with it); a later at_s schedules the event
+    applies it, with the faults it brings (body_faults.FAULT_IMPLIES); a later at_s schedules the event
     robot.fault. until_s ends it with a robot.clear_fault event (network_down: the network comes back on its own).
     var binds the choice ("none" when no fault was drawn) and var + "_id" its fault id (None)."""
     from ..kernel import body_faults
@@ -728,8 +735,6 @@ def op_robot_fault(ctx, op):
             raise SpecError("robot_fault: arm_failed on the {} hand, which holds {}".format(part, robot["hands"][part]))
         states = robot.setdefault("fault_state", {})
         states[fid] = dict(args, source="setup")
-        for implied in FAULT_IMPLIES.get(kind, ()):
-            states.setdefault(implied, {"kind": implied, "source": "water"})
     else:
         ctx.config.setdefault("events", []).append({"at_s": float(at_s), "effect": "robot.fault", "args": args})
     if until_s is not None and kind != "network_down":
@@ -740,8 +745,53 @@ def op_robot_fault(ctx, op):
                                                     "args": clear})
 
 
+# the kernel's event effects: the arguments that are numbers, then the others (docs/PHYSICS.md 6, body.ev_*)
+EFFECT_ARGS = {
+    "robot.battery": ("level", ""), "robot.network": ("until_s", "ok"), "robot.clear_fault": ("", "kind part how"),
+    "robot.fault": ("severity until_s", "kind part latent source"),
+    "physics.bump": ("g max_h_m", "target room direction"), "physics.nudge": ("newtons height_m", "target direction"),
+    "physics.pull": ("kg newtons height_m", "target at direction"), "physics.load_test": ("kg shelf", "target slot"),
+    "physics.wind_gust": ("mps sustained_mps direction_deg", "room outdoor local"),
+    "physics.rain": ("mm_h seconds", "room"), "physics.transport": ("drop_m drops jostle", "target"),
+    "physics.brake": ("accel_g", "target direction"), "physics.tilt": ("deg direction_deg", "target"),
+    "physics.drop": ("height_m", "target")}
+
+
+def _check_effect(effect, args):
+    """SpecError for an effect nobody handles and for a kernel effect with arguments it cannot use: at its time it would
+    stop the episode or silently do nothing. A domain that HOUSE_SIM_DOMAINS leaves out may own an unknown effect."""
+    if not HOOKS.get("event:{}".format(effect)) and (effect in EFFECT_ARGS or enabled_domains() is None):
+        raise SpecError("event: unknown effect {!r}".format(effect))
+    if effect not in EFFECT_ARGS:
+        return
+    numbers, others = (names.split() for names in EFFECT_ARGS[effect])
+    unknown = sorted(set(args) - set(numbers) - set(others) - ({"by"} if effect.startswith("physics.") else set()))
+    if unknown:
+        raise SpecError("event: {} has no argument {}".format(effect, ", ".join(unknown)))
+    bad = [name for name in numbers if args.get(name) is not None and not _is_number(args[name])]
+    if bad or effect == "robot.battery" and args.get("level") is None:
+        raise SpecError("event: {} needs a number for {}".format(effect, ", ".join(bad or ["level"])))
+    if effect in ("robot.fault", "robot.clear_fault"):
+        _fault_target(args.get("kind"), args.get("part"))
+
+
+def _missing_targets(config):
+    """Warnings for physics events at things the house does not hold when it begins: a typo, unless the thing comes
+    later."""
+    found = []
+    for event in config.get("events") or []:
+        if str(event.get("effect")).startswith("physics."):
+            target = (event.get("args") or {}).get("target")
+            found += ["{} at {} s names {!r}, which is not in the house".format(event["effect"], event.get("at_s"), eid)
+                      for eid in (target if isinstance(target, list) else [target])
+                      if eid is not None and eid not in config["entities"]]
+    return found
+
+
 def op_event(ctx, op):
     """An event; "at_s": null (a time op that drew "never") schedules nothing (VERIFY_HARDENING 9.2)."""
+    if op.get("effect") is not None:
+        _check_effect(op["effect"], op.get("args") or {})
     if "at_s" in op and op["at_s"] is None:
         return
     event = {k: copy.deepcopy(v) for k, v in op.items() if k != "op"}
@@ -875,6 +925,9 @@ def op_prior_knowledge(ctx, op):
     for key in ("map", "seen", "snapshots", "records"):
         prior.setdefault(key, {})
     prior.setdefault("grants", [])
+    for key in ("snapshots", "memory"):
+        if not isinstance(op.get(key) or {}, dict):
+            raise SpecError("prior_knowledge: {} is an object, name to value".format(key))
     times = []
     rooms_map = op.get("map")
     if rooms_map is not None:
@@ -939,8 +992,13 @@ def op_prior_knowledge(ctx, op):
         memory[key] = {"value": copy.deepcopy(value), "time_s": t, "scope": (spec.get("scope") if isinstance(spec, dict)
                                                                           else None) or "household"}
     if op.get("import") is not None:
-        if not isinstance(op["import"], dict):
+        dump = op["import"]
+        if not isinstance(dump, dict):
             raise SpecError("prior_knowledge: import is a Mind dump")
+        for key in ("map", "seen", "snapshots"):
+            table = dump.get(key) or {}
+            if not isinstance(table, dict) or not all(isinstance(entry, dict) for entry in table.values()):
+                raise SpecError("prior_knowledge: import.{} is an object of objects".format(key))
         prior["import"] = copy.deepcopy(op["import"])
     earlier = [prior.get("from_s")] if isinstance(prior.get("from_s"), (int, float)) else []
     if times or earlier:
@@ -1550,8 +1608,7 @@ def physics_problems(ctx):
             if rec.get("rooted"):       # it grows out of its pot: what has to fit is its root ball
                 width = float(rec.get("root_ball_cm") or 0.0) / 100.0
                 rec = dict(rec, size_m=[width, width, float(rec.get("root_ball_depth_cm") or 0.0) / 100.0])
-            if not contain.box_fits(rec.get("size_m") or [0.1, 0.1, 0.1], contain.inner_size(parent)) or \
-                    not contain.opening_ok(rec, parent):
+            if not contain.box_ok(rec, parent) or not contain.opening_ok(rec, parent):
                 problems.add("{} does not fit in {}".format(eid, loc))
             capacity = float(parent.get("capacity_l", 0) or 0)
             if capacity > 0 and contain.nested_volume_l(state, loc) > capacity + 1e-6:
@@ -1817,6 +1874,8 @@ def _check_viewer(ctx, viewer):
         for key in ("z", "yaw", "tilt", "hfov", "range_m"):
             if key in viewer and not _is_number(viewer[key]):
                 raise SpecError("view_watch: {} must be a number".format(key))
+        if not 0 < viewer.get("hfov", 1) < 180:
+            raise SpecError("view_watch: hfov must be above 0 and below 180 degrees")
 
 
 def op_view_watch(ctx, op):
@@ -1918,11 +1977,24 @@ def twins(ctx, own):
     return out
 
 
+def _forget(prior, eids):
+    """Take things that never were in the scene out of what the robot remembers (the section prior_knowledge)."""
+    for past in (prior, prior.get("import") or {}):
+        scenes = [snap.get("entities") for snap in (past.get("snapshots") or {}).values()]
+        for remembered in [past.get("seen"), past.get("records")] + scenes:
+            for eid in eids:
+                (remembered or {}).pop(eid, None)
+        for belief in (past.get("seen") or {}).values():
+            if belief.get("location") in eids:
+                belief["location"] = belief.get("room")     # another thing seen on it: the room is still true
+    prior["grants"] = [grant for grant in prior.get("grants") or [] if grant[0] not in eids]
+
+
 def remove_twins(ctx, own):
     """Take the twins (twins) out of the scene with what is in and on them, a detector with its base. One of another
     kind stays (the oven beside the "wall oven" panel), and so does one that something else refers to (a sink on its
     valves, a table where a person keeps things) or that stores the household's things; returns those as texts for the
-    lint."""
+    lint. That the robot remembers it is no such reference (the audit build has no prior_knowledge): the memory goes."""
     problems, entities = [], ctx.config["entities"]
     for target, eid in twins(ctx, own):
         if eid not in entities:
@@ -1937,7 +2009,8 @@ def remove_twins(ctx, own):
                 break
             gone |= more
         rest = json.dumps([{e: rec for e, rec in entities.items() if e not in gone},
-                           {k: v for k, v in ctx.config.items() if k != "entities"}, ctx.bindings], default=str)
+                           {k: v for k, v in ctx.config.items() if k not in ("entities", "prior_knowledge")},
+                           ctx.bindings], default=str)
         same = any(twin.get(key) == record.get(key) for key in ("type", "label", "category"))
         if not same or not gone <= own or any('"{}"'.format(e) in rest for e in gone) or \
                 ("storage_furniture" in (twin.get("is_a") or ()) and len(gone) > 1):
@@ -1945,6 +2018,8 @@ def remove_twins(ctx, own):
                 eid, twin.get("label"), target, record.get("label")))
         else:
             op_remove(ctx, {"target": top})
+            if "prior_knowledge" in ctx.config:
+                _forget(ctx.config["prior_knowledge"], gone)
     return problems
 
 
@@ -2059,8 +2134,8 @@ def apply_setup(config, ops, registry, seed, spec, bindings=None, camera=None, p
     own = set(config.get("entities", {}))
     for index, raw in enumerate(ops):
         op = substitute(raw, ctx.bindings)
-        kind = op.get("op")
-        if kind not in OPS:
+        kind = op.get("op") if isinstance(op, dict) else op
+        if not isinstance(op, dict) or not isinstance(kind, str) or kind not in OPS:
             raise SpecError("Unknown setup op {!r} at index {}".format(kind, index))
         if ctx.audit and audit_skips(ctx, kind, op):
             continue
@@ -2068,7 +2143,7 @@ def apply_setup(config, ops, registry, seed, spec, bindings=None, camera=None, p
             OPS[kind](ctx, op)
         except SpecError:
             raise
-        except (KeyError, TypeError, ValueError) as exc:
+        except (AttributeError, LookupError, TypeError, ValueError) as exc:
             raise SpecError("setup op {} ({}) failed: {}: {}".format(index, kind, type(exc).__name__, exc))
     left = remove_twins(ctx, own)
     if left:
@@ -2084,6 +2159,7 @@ def apply_setup(config, ops, registry, seed, spec, bindings=None, camera=None, p
         if isinstance(schema, int) and not isinstance(schema, bool) and schema >= NEW_SPEC_SCHEMA:
             raise SpecError("physically impossible staged scene: " + "; ".join(problems[:10]))
         ctx.physics_warnings.extend(p for p in problems if p not in ctx.physics_warnings)
+    ctx.physics_warnings.extend(_missing_targets(ctx.config))
     if ctx.physics_warnings:
         ctx.bindings["_physics_warnings"] = list(ctx.physics_warnings)
     return ctx.bindings

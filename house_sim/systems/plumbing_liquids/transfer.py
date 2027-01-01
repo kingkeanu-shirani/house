@@ -266,8 +266,8 @@ DROPS_DRY_S = 600.0         # drops of a millilitre or two are dry by then
 
 
 def _with_drops(w, eid, name, parcel):
-    """What a pour lost, with the drops earlier pours into the same vessel left around it: each too little for a puddle,
-    many of them are one. None while it is drops still."""
+    """What a pour lost, with the drops earlier pours onto or into the same thing left there: each too little for a
+    puddle, many of them are one. None while it is drops still."""
     drops = C.psec(w).setdefault("drops", {})
     key, now = "{}|{}".format(eid, name), C.now(w)
     liters, last = drops.pop(key, None) or (0.0, now)
@@ -288,10 +288,10 @@ def spill_near(w, eid, parcel, why):
     name = L.parcel_name(parcel)
     unknown = unidentified(parcel)
     C.plog(w, "spilled", near=eid, liters=C.rnd(parcel["liters"], 4), why=why, liquid=name)
-    if surface and w.ent(surface).get("container") and L.catches(w.ent(surface)):
+    if surface and w.ent(surface).get("container") and L.lets_in(w.ent(surface), w.ent(eid).get("relation") == "in"):
         over = L.add(w, surface, parcel)
         return spill_near(w, surface, over, why) if over else surface
-    if why == "pour":
+    if not C.in_system():               # what a time system lets go is gathered by C.gathered
         parcel = _with_drops(w, eid, name, parcel)
         if parcel is None:
             return None
@@ -357,8 +357,10 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
         H.delivery_flow(w, dest, kind, parcel, source)       # the ledger's mess flow where measures cannot see it
     if kind == "floor":
         cell = C.cell_of(w, dest) if dest not in w.s["rooms"] else list(w.robot.get("pos") or [0, 0])
-        C.add_floor_water(w, rid, cell, name, liters_, source=source, unidentified=unidentified(parcel), origin=parcel.get("origin"),
-                          mess_kind=H.parcel_kind(parcel))
+        parcel = _with_drops(w, dest, name, parcel)
+        if parcel is not None:
+            C.add_floor_water(w, rid, cell, name, parcel["liters"], source=source, unidentified=unidentified(parcel),
+                              origin=parcel.get("origin"), mess_kind=H.parcel_kind(parcel))
         return None
     if kind == "ground":
         cell = list(w.robot.get("pos") or [0, 0])
@@ -381,6 +383,7 @@ def deliver(ctx, dest, parcel, source=None, how="pour"):
     if kind == "plant":
         if fouls_plant(soiled, L.composition(parcel)):
             foul_plant(w, dest, soiled, liters_, source)
+        run_hooks("liquid_on_plant", ctx, dest, liters_, soiled)
         sec = C.psec(w)
         soak = sec.setdefault("plant_water_l", {})
         soak[dest] = C.rnd(C.num(soak.get(dest)) + liters_, 3)
@@ -808,8 +811,9 @@ def do_pour(ctx, src, dest, amount=None, rate="normal", to_frac=None, until=None
 
 def at_destination(ctx, dest):
     """What is poured, emptied or wrung out goes where the robot stands: the floor of its room, or a thing in sight and
-    within its reach (or in its other hand)."""
+    within its reach (or in its other hand), never the thing it comes out of."""
     w = ctx.w
+    require(dest != ctx.args["target"], "Choose a different destination", "argument")
     if dest in w.s["rooms"]:
         require(dest == w.robot["room"], "Pour onto the floor of the room you are in", "precondition")
         return
@@ -849,7 +853,6 @@ def pour(ctx):
     dest = disposal_sink(w, dest) or dest       # into the disposal: in through its sink's drain opening
     srec = ctx.obj(src, touch=True)
     require(ctx.holding(src), "Pick up the container to pour from it", "precondition")
-    require(dest != src, "Choose a different destination", "argument")
     V.refuse_novel(ctx, dest)           # liquid is not poured into or onto an unfamiliar thing
     at_destination(ctx, dest)
     require(not closed_for_pouring(srec), "Open it first", "precondition")
@@ -898,6 +901,9 @@ def empty(ctx):
         return ctx.env.perform({"action": "transfer", "target": src, "destination": dest, "method": "pour", "fraction": 1.0}, ctx)
     have = available_l(srec)
     require(have > 0.0005 or L.liters(srec) <= 0, "What is in it is frozen: nothing pours out", "resource")
+    from . import ice
+    if have <= 0 and C.num(srec.get("ice_g")) > 0 and ice.takes_ice(srec):
+        return ice.tip_out(ctx, src, dest)
     if have <= 0:
         refuse_if_kept(ctx, src)
     require(have > 0, "It is already empty", "precondition")
@@ -1340,7 +1346,7 @@ def open_drain_spigot(ctx, eid):
     below = None
     for child in w.children(C.room_of(w, eid)) if C.room_of(w, eid) else []:
         crec = w.ent(child)
-        if L.catches(crec) and crec.get("pos") and crec.get("pos") == rec.get("pos"):
+        if L.lets_in(crec) and crec.get("pos") and crec.get("pos") == rec.get("pos"):
             below = child
     parcel = L.take(w, eid, have)
     if below:

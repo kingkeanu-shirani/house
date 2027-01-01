@@ -551,6 +551,38 @@ class ExportRoundTripTests(unittest.TestCase):
         self.assertGreaterEqual(report["error_counts"].get("secret", 0), 1)
         self.assertGreaterEqual(report["error_counts"].get("hidden", 0), 1)  # owner: never downgraded
 
+    def test_the_validator_reports_a_malformed_value_and_goes_on(self):
+        good = read_jsonl(self.out / "critique.jsonl")[0]
+
+        def edited(edit, rehash=True):
+            rec = json.loads(json.dumps(good))
+            edit(rec)
+            if rehash:
+                rec["id"] = dataset.content_id(rec)
+            return rec
+        first = lambda rec: rec["trajectory"]["initial_observation"]  # noqa: E731
+        records = [edited(lambda r: r["meta"].update(catalog_id=["x"])), edited(lambda r: r["meta"].update(seed=[1])),
+                   edited(lambda r: r["meta"].update(spec_hash=["x"])), edited(lambda r: first(r).update(visible_entities=3)),
+                   edited(lambda r: first(r).update(visible_entities=["a"])),
+                   edited(lambda r: r["trajectory"].update(instruction="a\ud800"), rehash=False),
+                   edited(lambda r: r["meta"].update(split="test", seed_tag="test:0123456789ab"))]
+        path = self.tmp / "critique.jsonl"
+        write_jsonl(path, records)
+        report = dataset.validate(path)
+        self.assertEqual({e["where"] for e in report["errors"] if e["kind"] in ("schema", "json")},
+                         {"critique.jsonl:{}".format(i) for i in range(1, 7)}, report["errors"])
+        self.assertEqual(report["records"], 7)
+        self.assertIn("critique.jsonl:7", [e["where"] for e in report["errors"] if e["kind"] == "test_seed"])
+        # values of no usable type in the manifest
+        for i, edit in enumerate((lambda m: m["verification"].update(verified=[{"a": 1}]), lambda m: m["verification"].update(verified=5),
+                                  lambda m: m["entries"][self.cid].update(records="x"), lambda m: m["entries"][self.cid].update(seed_tags=5),
+                                  lambda m: m["options"].update(seeds_per_entry=10 ** 9))):
+            bad = self.copy("malformed_{}".format(i))
+            rewrite(bad, "sft", read_jsonl(bad / "sft.jsonl"), edit=edit)
+            report = dataset.validate(bad, deep=False)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any(e["kind"] == "manifest" and "malformed" in e["detail"] for e in report["errors"]), report["errors"])
+
     def test_validator_flags_test_seed_records(self):
         bad = self.copy("tampered_seed")
         records = read_jsonl(bad / "critique.jsonl")
@@ -909,7 +941,10 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(dataset.main(["--export-dataset", str(tmp / "o"), "--split", "test"]), 2)
                 self.assertEqual(dataset.main(["--export-dataset", str(tmp / "o"), "--seeds", str(splits.PRIVATE_BASE + 3),
                                                "--catalog-ids", CANDIDATES[0]]), 2)
+                for nothing in ("", ","):       # an empty shell variable
+                    self.assertEqual(dataset.main(["--export-dataset", str(tmp / "o"), "--seeds", nothing]), 2)
             self.assertIn("test seed refused", err.getvalue())
+            self.assertIn("error: seeds: no seed given", err.getvalue())
             self.assertFalse((tmp / "o").exists())
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -927,6 +962,32 @@ class CliTests(unittest.TestCase):
             self.assertIn("--overwrite", err.getvalue())
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_an_output_that_cannot_be_written_is_an_error_before_the_work(self):
+        with tempfile.TemporaryDirectory(prefix="house_ds_cli_") as tmp:
+            tmp = Path(tmp)
+            (tmp / "file").write_text("x", encoding="utf-8")
+            validate = ["--validate-dataset", str(SAMPLE), "--json"]
+            export = ["--export-dataset", str(tmp / "o"), "--catalog-ids", CANDIDATES[0], "--json"]
+            work = AssertionError("the work began")
+            for argv in (validate + [str(tmp / "file" / "x.json")], validate + [str(tmp)], export + [str(tmp)],
+                         ["--export-dataset", str(tmp / "file" / "o")], ["--export-dataset", str(tmp / "file")]):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), mock.patch.object(dataset, "validate", side_effect=work), \
+                        mock.patch.object(dataset, "export", side_effect=work):
+                    self.assertEqual(dataset.main(argv), 2, argv)
+                self.assertTrue(err.getvalue().startswith("error: cannot write to "), err.getvalue())
+            self.assertEqual(sorted(p.name for p in tmp.iterdir()), ["file"])
+            # what the first look cannot see: the disk refuses the write itself
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()), \
+                    mock.patch.object(Path, "write_text", side_effect=PermissionError(13, "Permission denied", "x.json")):
+                self.assertEqual(dataset.main(validate + [str(tmp / "x.json"), "--no-deep"]), 2)
+            self.assertIn("error: [Errno 13] Permission denied", err.getvalue())
+            # honest: the report goes into a folder that does not exist yet
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(dataset.main(validate + [str(tmp / "new" / "x.json"), "--no-deep"]), 0)
+            self.assertTrue(json.loads((tmp / "new" / "x.json").read_text(encoding="utf-8"))["ok"])
 
     def test_cli_dispatch_and_wrapper_validate_sample(self):
         from house_sim.eval import cli as eval_cli

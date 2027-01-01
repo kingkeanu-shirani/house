@@ -692,7 +692,11 @@ def refill_reservoir(ctx):
         ctx.grant(target_id, "inspect", ["liquid_l"])
         if ctx.args.get("liters") is not None:
             return "Poured about {:.2f} L from {} into {}{}".format(round(add * 4.0) / 4.0, src_id, target_id, spill)
-        line = {"max": "to the MAX line", "min": "just over the MIN line", "half": "about half way"}[ctx.args.get("level") or "max"]
+        line = {"max": "to the MAX line", "min": "just over the MIN line", "half": "about half way"}[level]
+        if add <= 0.001:
+            return "{} is already filled {} or higher: nothing poured".format(target_id, line)
+        if total < goal - 0.01:
+            return "Poured all of {} into {}: it is not filled {} yet".format(src_id, target_id, line)
         return "Filled {} {} from {}{}".format(target_id, line, src_id, spill)
     return "Filled {} with {:.2f} L of {} ({:.2f} L in it{})".format(target_id, add, liquid.replace("_", " "), total,
                                                                     ", overflowed" if overflow > 0.01 else "")

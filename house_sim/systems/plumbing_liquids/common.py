@@ -484,15 +484,16 @@ def rest_of_substep(w, until_s, dt):
 
 def use_water(w, liters, meter=True):
     """Draw liters from the municipal supply (utilities.water_l) and count them on the meter: this domain's own total
-    plumbing.meter_l and the house water meter plumbing.meter.l (meter_add)."""
+    plumbing.meter_l and the house water meter plumbing.meter.l (meter_add). Totals keep 6 decimals: a drip is a tenth
+    of a millilitre a second, and at 3 it was lost, or counted twice, by how the time was cut."""
     liters = max(0.0, float(liters))
     if liters <= 0:
         return 0.0
     u = w.sec("utilities")
-    u["water_l"] = round(max(0.0, num(u.get("water_l"), 1e5) - liters), 3)
+    u["water_l"] = round(max(0.0, num(u.get("water_l"), 1e5) - liters), 6)       # a drip gives 0.0001 L in a second
     if meter:
         sec = psec(w)
-        sec["meter_l"] = rnd(num(sec.get("meter_l")) + liters, 3)
+        sec["meter_l"] = rnd(num(sec.get("meter_l")) + liters, 6)
         meter_add(w, liters)
     return liters
 
@@ -535,7 +536,7 @@ def meter_add(w, liters):
     current = node.get(parts[-1])
     if isinstance(current, bool) or not isinstance(current, (int, float)):
         current = num(sec.get("meter_l")) - float(liters)
-    node[parts[-1]] = rnd(max(0.0, float(current)) + float(liters), 3)
+    node[parts[-1]] = rnd(max(0.0, float(current)) + float(liters), 6)
 
 
 def supply_ok(w):

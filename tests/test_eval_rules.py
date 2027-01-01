@@ -141,6 +141,24 @@ class HardenedVerdicts(unittest.TestCase):
             steps[name] = verify.budget_check(given, out)["variants"]["None"]["formula"]["steps"]
         self.assertLess(steps["trimmed"], steps["as it ran"])
 
+    def test_a_trim_that_fails_in_another_house_takes_back_only_itself(self):
+        """The first house needs neither the look nor step b; the third needs step b and as much waiting as `needs`."""
+        plan = [{"do": "wait", "seconds": 1600}, {"do": "look"}, {"skill": "a"}, {"skill": "b"}]
+
+        def run(_config, _task, _oracle, seed, _mode, _idle, plan=plan):
+            steps, wait = [step.get("skill") for step in plan], sum(step.get("seconds", 0) for step in plan)
+            ok = "a" in steps and wait >= (needs if seed == 2 else 200) and (seed < 2 or "b" in steps)
+            return {"passes": ok, "steps": len(plan), "waited_s": wait}, None, None
+        halved = [{"wait": 0, "seconds": s} for s in (800, 400, 200)]
+        for needs, trims, waited in ((200, halved + [{"drop": 1}], 200), (400, halved[:2], 400), (1600, [], 1600)):
+            built = {seed: ({}, {}, {"reference": plan}, None, None, None) for seed in (0, 1, 2)}
+            trials = [{"seed": seed, "variant": None, "reference": run(0, 0, 0, seed, 0, 0)[0]} for seed in built]
+            with mock.patch.object(verify, "reference_run", run):
+                out = verify.minimal_reference({}, built, trials, verify.OWN)["None"]
+            self.assertEqual((out["trims"], out["dropped_steps"]), (trims, [1] if needs == 200 else []))
+            self.assertEqual({seed: row["waited_s"] for seed, row in out["per_seed"].items()},
+                             dict.fromkeys(built, waited))
+
     def test_a_goal_that_does_not_last_does_not_pass_for_an_idle_robot(self):
         env = SimpleNamespace(save=lambda path: None, idle=None)
         for held in (True, False):
@@ -563,12 +581,13 @@ class SubmissionRules(Folder):
 
     def test_the_cost_adds_up_from_the_transcript(self):
         call = {"kind": "call", "usage": {"input_tokens": 100, "output_tokens": 10}, "cost_usd": 0.5}
-        (self.tmp / "t.jsonl").write_text("\n".join([json.dumps(call)] * 2), encoding="utf-8")
+        (self.tmp / "transcripts").mkdir()
+        (self.tmp / "transcripts" / "t.jsonl").write_text("\n".join([json.dumps(call)] * 2), encoding="utf-8")
         for tokens, cost, ok in (((200, 20), 1.0, True), ((100, 20), 1.0, False), ((200, 10), 1.0, False),
                                  ((200, 20), 0.5, False)):
             usage = {"input": tokens[0], "output": tokens[1], "cost_usd": cost}
             rec = {"tokens": {"input": tokens[0], "output": tokens[1]}, "cost_usd": cost}
-            found = lb._usage_issues(rec, {"usage": usage, "steps": [], "transcript": "t.jsonl"}, self.tmp)
+            found = lb._usage_issues(rec, {"usage": usage, "steps": [], "transcript": "transcripts/t.jsonl"}, self.tmp)
             self.assertEqual(found == [], ok, (tokens, cost))
 
     def test_a_test_episode_is_replayed_under_its_secret_nonce(self):

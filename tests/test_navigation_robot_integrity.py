@@ -112,6 +112,38 @@ class CompositeWalkTests(unittest.TestCase):
                 self.assertEqual((r["status"], r["person_room"], env.evaluate()["failures"]), ("arrived", "hall", []))
 
 
+class ShortWalkTests(unittest.TestCase):
+    """What a walk that ends early leaves in the robot's memory."""
+
+    def test_a_room_it_did_not_reach_is_not_visited(self):
+        m = Mini()
+        m.add("box", "generic_item", "robot", mass_kg=19.0, size_m=[0.3, 0.3, 0.2], two_handed=True)
+        env = m.env(room="hall", pos=(1, 6), hold={"both": "box"})
+        r = step(env, "move", "upstairs")
+        self.assertIn("did not reach upstairs", r["message"])
+        self.assertNotIn("upstairs", env.world.s["facts"].get("visited", {}))
+        # a visit before it stays, with its time; and a flight climbed counts
+        m.c["entities"]["box"].update(location="hall", relation="on", pos=[2, 6])
+        env = m.env(room="hall", pos=(1, 6))
+        ok(self, step(env, "move", "upstairs"))
+        ok(self, step(env, "move", "hall"))
+        ok(self, step(env, "walk_to", cell=[1, 6]))
+        visited = dict(env.world.s["facts"]["visited"])
+        for verb, args in (("crouch", {}), ("pick_up", {"target": "box", "hand": "both"}), ("stand", {})):
+            ok(self, step(env, verb, **args))
+        self.assertIn("did not reach upstairs", step(env, "move", "upstairs")["message"])
+        self.assertEqual(env.world.s["facts"]["visited"], visited)
+
+    def test_the_odometer_counts_what_was_walked(self):
+        m = Mini()
+        m.c["rooms"]["yard"].setdefault("floor_hazards", []).append(
+            {"cell": [4, 3], "kind": "mud", "depth_cm": 20, "source": "x"})
+        env = m.env(room="yard", pos=(1, 3))
+        r = step(env, "walk_to", cell=[9, 3])
+        self.assertEqual(env.world.s["robot"]["pos"], [4, 3], r["message"])
+        self.assertAlmostEqual(env.world.s["nav"]["odometry_m"], 1.5)
+
+
 class DarkRoomTests(unittest.TestCase):
     def test_a_closed_door_hides_whether_the_room_is_lit(self):
         said, went = [], []
@@ -295,6 +327,15 @@ class StepOverAndDockTests(unittest.TestCase):
         self.assertIn("tom", r["message"])
         m.c["pets"]["tom"]["pos"] = [5, 5]
         ok(self, step(m.env(pos=(1, 1)), "dock"))
+
+    def test_a_robot_whose_dock_is_pushed_away_is_not_docked(self):
+        env = Mini().env(pos=(0, 1))
+        ok(self, step(env, "dock"))
+        ok(self, step(env, "wait", seconds=60))
+        self.assertTrue(env.world.s["robot"]["docked"])
+        ok(self, step(env, "push", "robot_dock_1", direction="east"))
+        self.assertFalse(env.world.s["robot"]["docked"])
+        self.assertFalse(step(env, "undock")["ok"])
 
 
 class HandsAndPeopleTests(unittest.TestCase):
@@ -512,6 +553,22 @@ class RobotVacuumTests(unittest.TestCase):
         rec["rv"].update(dict({"dock": "dock_rv", "state": "idle", "docked": False, "charging": False}, **data))
         self.m.c["entities"]["rv1"] = rec
 
+    def test_a_vacuum_shoved_off_its_dock_is_not_charged_there(self):
+        self.vacuum(pos=(11, 9), battery=0.3, state="docked", docked=True, charging=True)
+        env = self.m.env(pos=(10, 9))
+        rec = env.world.s["entities"]["rv1"]
+        ok(self, step(env, "wait", seconds=600))
+        self.assertGreater(rec["battery_level"], 0.4)
+        ok(self, step(env, "dock", "rv1"))                      # seated again: it stays docked
+        self.assertEqual(rec["rv"]["state"], "docked")
+        ok(self, step(env, "pull", "rv1", distance_m=1.5))
+        ok(self, step(env, "wait", seconds=5))
+        level = env.world.s["entities"]["rv1"]["battery_level"]
+        ok(self, step(env, "wait", seconds=1200))
+        rec = env.world.s["entities"]["rv1"]
+        self.assertEqual((rec["rv"]["state"], rec["docked"], rec["rv"]["charging"], rec["battery_level"]),
+                         ("idle", False, False, level))
+
     def test_resume_without_a_run_starts_one_where_it_stands(self):
         self.vacuum(state="stuck", stuck_reason="rug_fringe")
         env = self.m.env(pos=(5, 5))
@@ -520,6 +577,21 @@ class RobotVacuumTests(unittest.TestCase):
         data = env.world.s["entities"]["rv1"]["rv"]
         self.assertEqual((data["state"], data["run_room"]), ("cleaning", "living"))
         self.assertGreater(data["cleaned_m2"], 0.0)
+
+    def test_the_mop_tank_takes_a_real_amount_and_says_what_went_in(self):
+        self.vacuum(model="robot_vacuum_mop", mop_tank_l=0.0)
+        self.m.add("jug", "generic_item", "living", label="jug", capacity_l=1.0, liquid="water", liquid_l=0.9)
+        env = self.m.env(pos=(5, 5), hold={"right": "jug"})
+        for amount in (0, -0.2):
+            r = step(env, "refill_robot_tank", "rv1", tool="jug", amount_l=amount)
+            self.assertFalse(r["ok"])
+            self.assertIn("amount_l", r["message"])
+        r = ok(self, step(env, "refill_robot_tank", "rv1", tool="jug", amount_l=0.35))
+        self.assertIn("with 0.30 L", r["message"])
+        self.assertAlmostEqual(env.world.s["entities"]["jug"]["liquid_l"], 0.55)       # the rest is on the floor
+        r = step(env, "refill_robot_tank", "rv1", tool="jug", amount_l=0.1)
+        self.assertIn("already full", r["message"])
+        self.assertFalse(r["ok"])
 
     def test_a_vacuum_that_is_not_stuck_is_not_freed(self):
         self.vacuum(pos=(11, 9), state="docked", docked=True)
@@ -549,6 +621,35 @@ class RobotVacuumTests(unittest.TestCase):
         before = cleaned()
         ok(self, step(env, "wait", seconds=60))
         self.assertEqual((cleaned(), env.world.s["entities"]["rv1"]["rv"]["state"]), (before, "idle"))
+
+    def test_the_trash_can_fills_with_what_a_bin_and_a_dock_bag_held(self):
+        self.vacuum(bin_fill=0.9)
+        self.m.add("bagged", "auto_empty_dock", "living", pos=[4, 5], bag_fill=0.8)
+        self.m.add("can", "generic_item", "living", pos=[5, 6], label="trash can", category="trash_can",
+                   waste_stream="trash", waste_bin=True, accepts_items=True, container=True, capacity_l=5.0)
+        env = self.m.env(pos=(5, 5))
+        levels = [0.0]
+        for source in ("rv1", "bagged"):
+            ok(self, step(env, "empty_robot_vacuum", source, "can"))
+            levels.append(env.world.s["entities"]["can"]["fill_level"])
+        self.assertLess(levels[0], levels[1])
+        self.assertGreater(levels[2] - levels[1], 2 * levels[1])        # 400 g against 81 g
+        # dust belongs in the trash, also where the can calls it landfill; in the recycling it is in the wrong stream
+        for stream, wrong in (("landfill", False), ("recycling", True)):
+            self.m.c["entities"]["can"]["waste_stream"] = stream
+            self.m.c["entities"]["can"]["accepts_any_waste"] = True             # physically: every bin does
+            env = self.m.env(pos=(5, 5))
+            ok(self, step(env, "empty_robot_vacuum", "rv1", "can"))
+            self.assertEqual(bool(env.world.s["entities"]["can"].get("contaminated")), wrong, stream)
+        self.m.c["entities"]["can"]["waste_stream"] = "trash"
+        # a scene's own can that cleaning does not know as a bin takes it too, and is not soiled by it (the reference of
+        # spec X-f05f58a6388176-01 empties the bin into one)
+        self.m.c["entities"]["can"].update(category="trash", portable=False, waste_bin=False)
+        env = self.m.env(pos=(5, 5))
+        before = json.dumps(env.world.s["entities"]["can"].get("soil") or {})
+        ok(self, step(env, "empty_robot_vacuum", "rv1", "can"))
+        self.assertEqual(json.dumps(env.world.s["entities"]["can"].get("soil") or {}), before)
+        self.assertEqual(env.world.s["entities"]["floor_living"].get("soil") or {}, {})
 
     def test_a_scheduled_run_can_be_paused(self):
         self.vacuum(pos=(11, 9), state="docked", docked=True, schedule=[{"at": "12:01"}])

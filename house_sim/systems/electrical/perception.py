@@ -78,12 +78,17 @@ def _panel_door_hides_breakers(state, eid, entity):
     return None
 
 
+def _beeps(rec):
+    return rec.get("category") == "clock" and bool(rec.get("ringing"))
+
+
 @observer("electrical.sounds", order=110)
 def sounds(env, w, obs):
     state = w.s
     here = obs.get("room_id")
     steps = state.get("steps", 0)
     heard = []
+    ents = state["entities"]
     for entry in (state.get("event_log") or [])[-120:]:
         if entry.get("step") != steps:
             continue
@@ -108,12 +113,11 @@ def sounds(env, w, obs):
             if kind == "alarm_sounding":
                 item["pattern"] = "T4 (4 beeps, pause) - carbon monoxide" if entry.get("cause") == "co" else "T3 (3 long beeps, pause) - smoke"
             heard.append(item)
-        elif kind == "alarm_clock_ringing" and room:
+        elif kind == "alarm_clock_ringing" and room and not _beeps(ents.get(entry.get("target")) or {}):
             hops, hint = _hint(state, here, room)
             loud = 0.7 * (0.45 ** hops)
             if loud >= 0.04:
                 heard.append({"kind": "alarm_clock_beeping", "source_hint": hint, "loudness": round(loud, 2)})
-    ents = state["entities"]
     for eid in sorted(set(C.ids(w, "outlets")) | set(C.ids(w, "clocks")) | set(C.ids(w, "tvs"))):
         rec = ents.get(eid)
         if rec is None:
@@ -123,10 +127,12 @@ def sounds(env, w, obs):
             rid = C.room_of(state, eid)
             if rid == here and P.drawn_through(state, eid, C.ids(w, "plug_devices")) > 0:
                 heard.append({"kind": "electrical_buzzing", "source_hint": "here", "loudness": 0.2, "source": eid})
-        elif rec.get("category") == "clock" and rec.get("ringing"):
+        elif _beeps(rec):
             rid = C.room_of(state, eid)
             hops, hint = _hint(state, here, rid)
-            heard.append({"kind": "alarm_clock_beeping", "source_hint": hint, "loudness": round(0.7 * 0.45 ** hops, 2)})
+            loud = 0.7 * (0.45 ** hops)
+            if loud >= 0.04:
+                heard.append({"kind": "alarm_clock_beeping", "source_hint": hint, "loudness": round(loud, 2)})
         elif rec.get("category") == "tv" and C.num(rec.get("loudness_db"), 0) > 0:
             rid = C.room_of(state, eid)
             hops, hint = _hint(state, here, rid)

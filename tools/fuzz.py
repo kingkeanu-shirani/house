@@ -52,6 +52,7 @@ sensor gates are rendered too). The tier-1 gate ran `--battery 5 --faults random
 `--coverage` from phase 1 on.
 Exit status 1 if a defect or a nondeterministic replay was found (coverage is reported, never an exit condition).
 """
+import argparse
 import glob
 import json
 import os
@@ -824,20 +825,28 @@ def print_coverage(summary, actions, refusals, limit=60):
             "{} ({}x)".format(n, summary["noop_successes"][n]) for n in summary["noop_only"][:limit]))
 
 
+def shared_parser(description):
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    parser.add_argument("--json", metavar="OUT")
+    parser.add_argument("--no-determinism", action="store_true")
+    return parser
+
+
 def main_coverage(argv):
+    parser = shared_parser("Drive every registered action toward its success path from the authored specs.")
+    parser.add_argument("--coverage", action="store_true")
+    parser.add_argument("--specs", metavar="GLOB")
+    parser.add_argument("--seeds", nargs="+", type=int, default=SPEC_SEEDS)
+    parser.add_argument("--explore", type=int, default=EXPLORE_STEPS)
+    parser.add_argument("--limit", type=int)
+    args = parser.parse_args(argv)
     from house_sim.kernel.plugins import ACTIONS, load_domains
     load_domains()
-    workers = int(argv[argv.index("--workers") + 1]) if "--workers" in argv else max(1, (os.cpu_count() or 2) - 2)
-    out = argv[argv.index("--json") + 1] if "--json" in argv else None
-    pattern = argv[argv.index("--specs") + 1] if "--specs" in argv else None
-    budget = int(argv[argv.index("--explore") + 1]) if "--explore" in argv else EXPLORE_STEPS
-    limit = int(argv[argv.index("--limit") + 1]) if "--limit" in argv else None
-    seeds = SPEC_SEEDS
-    if "--seeds" in argv:
-        rest = argv[argv.index("--seeds") + 1:]
-        seeds = tuple(int(x) for x in rest[:next((i for i, x in enumerate(rest) if not x.lstrip("-").isdigit()),
-                                                  len(rest))])
-    specs = load_spec_list(pattern)[:limit] if limit else load_spec_list(pattern)
+    workers, seeds, budget = args.workers, args.seeds, args.explore
+    specs = load_spec_list(args.specs)[:args.limit]
+    if not specs:
+        parser.error("no authored spec to drive (--specs {}, --limit {})".format(args.specs, args.limit))
     jobs = [(fname, index, spec, seeds[k % len(seeds)]) for k, (fname, index, spec) in enumerate(specs)]
     with ProcessPoolExecutor(max_workers=workers) as pool:
         first = list(pool.map(coverage_pass1, jobs))
@@ -871,7 +880,7 @@ def main_coverage(argv):
                 seen[key] = dict(d, seed=r["seed"], spec=r["spec"], count=0)
             seen[key]["count"] += 1
     nondet = [r["mismatch"] for r in second if r.get("mismatch")]
-    if "--no-determinism" not in argv:
+    if not args.no_determinism:
         episodes = [dict(ep, file=r["file"], index=r["index"], seed=r["seed"], spec=r["spec"])
                     for r in second for ep in r["episodes"]]
         chunks = [episodes[i::max(1, workers)] for i in range(max(1, workers))]
@@ -894,8 +903,8 @@ def main_coverage(argv):
     for n in nondet:
         print("- NONDETERMINISTIC replay: spec {} seed {} digest {} vs {}".format(n["spec"], n["seed"],
                                                                                 str(n["first"])[:12], str(n["replay"])[:60]))
-    if out:
-        Path(out).write_text(json.dumps({
+    if args.json:
+        Path(args.json).write_text(json.dumps({
             "mode": "coverage", "defects": list(seen.values()), "nondeterministic": nondet, "actions": actions,
             "coverage": summary, "refusals": digest,
             "specs": [{"spec": r["spec"], "file": r["file"], "seed": r["seed"], "error": r.get("error"),
@@ -910,35 +919,28 @@ def main_coverage(argv):
 def main(argv):
     if "--coverage" in argv:
         return main_coverage(argv)
-    houses = int(argv[0]) if argv and argv[0].isdigit() else 12
-    steps = int(argv[1]) if len(argv) > 1 and argv[1].isdigit() else 300
-    first = int(argv[argv.index("--first") + 1]) if "--first" in argv else 0
-    workers = int(argv[argv.index("--workers") + 1]) if "--workers" in argv else max(1, (os.cpu_count() or 2) - 2)
-    out = argv[argv.index("--json") + 1] if "--json" in argv else None
-    camera = argv[argv.index("--camera") + 1] if "--camera" in argv else None
-    faults = argv[argv.index("--faults") + 1] if "--faults" in argv else None
-    replay_n = argv[argv.index("--replay") + 1] if "--replay" in argv else "all"
-    try:
-        battery = float(argv[argv.index("--battery") + 1]) if "--battery" in argv else None
-    except (IndexError, ValueError):
-        battery = -1.0
-    body_run = battery is not None or faults == "random"
-    perception = argv[argv.index("--perception") + 1] if "--perception" in argv else \
-        ("mixed" if camera == "geometric" or body_run else None)
-    if camera not in (None, "room", "geometric") or perception not in (None, "oracle", "realistic", "mixed") or \
-            faults not in (None, "random", "none") or (battery is not None and not 0.0 <= battery <= 100.0) or \
-            not (replay_n == "all" or replay_n.isdigit()):
-        print("--camera must be room or geometric; --perception oracle, realistic or mixed; --battery a % from 0 to "
-              "100; --faults random or none; --replay a number or all")
-        return 2
-    gen = argv[argv.index("--gen") + 1] if "--gen" in argv else None
-    if gen not in (None, "1", "2"):
-        print("--gen must be 1 or 2 (generation-2 houses: electrical's phase-1 request 5)")
-        return 2
-    faults = None if faults == "none" else faults
+    parser = shared_parser("Random-action fuzzer (--coverage: the authored specs instead; it has options of its own).")
+    parser.add_argument("houses", nargs="?", type=int, default=12)
+    parser.add_argument("steps", nargs="?", type=int, default=300)
+    parser.add_argument("--first", type=int, default=0)
+    parser.add_argument("--replay", default="all", metavar="N|all")
+    parser.add_argument("--camera", choices=["room", "geometric"])
+    parser.add_argument("--perception", choices=["oracle", "realistic", "mixed"])
+    parser.add_argument("--battery", type=float, metavar="PCT")
+    parser.add_argument("--faults", choices=["random", "none"])
+    parser.add_argument("--gen", type=int, choices=[1, 2])
+    args = parser.parse_args(argv)
+    houses, steps, first, workers, camera, battery = (args.houses, args.steps, args.first, args.workers, args.camera,
+                                                      args.battery)
+    if battery is not None and not 0.0 <= battery <= 100.0:
+        parser.error("--battery must be a % from 0 to 100")
+    if not (args.replay == "all" or args.replay.isdigit()):
+        parser.error("--replay must be a number or all")
+    faults = None if args.faults == "none" else args.faults
+    perception = args.perception or ("mixed" if camera == "geometric" or battery is not None or faults else None)
     from house_sim.kernel.plugins import ACTIONS, load_domains
     load_domains()
-    jobs = [(first + k, dict(OPTS[k % len(OPTS)], **({"gen": int(gen)} if gen else {})), steps, camera,
+    jobs = [(first + k, dict(OPTS[k % len(OPTS)], **({"gen": args.gen} if args.gen else {})), steps, camera,
              _perception_of(perception, first + k) if perception else None, battery, faults) for k in range(houses)]
     with ProcessPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(run_house, jobs))
@@ -951,9 +953,9 @@ def main(argv):
                                  battery=r.get("battery"), faults=r.get("faults"), count=0)
             seen[key]["count"] += 1
     nondet = []
-    if "--no-determinism" not in argv:
+    if not args.no_determinism:
         # every house (the review found only the first 4 replayed, T9), in parallel fresh processes
-        wanted = results if replay_n == "all" else results[:int(replay_n)]
+        wanted = results if args.replay == "all" else results[:int(args.replay)]
         # outside the tree: a file written there makes it dirty for whatever runs beside this (tools/benchmark.py's
         # changed_during_run read it as a code change)
         replay_dir = Path(tempfile.mkdtemp(prefix="house_fuzz_replay_"))
@@ -1007,8 +1009,9 @@ def main(argv):
             d["step"], json.dumps(d["command"])[:300]))
     for n in nondet:
         print("- NONDETERMINISTIC replay: seed {} opts {} digest {} vs {}".format(n["seed"], json.dumps(n["opts"]), n["first"][:12], n["replay"][:60]))
-    if out:
-        Path(out).write_text(json.dumps({"defects": list(seen.values()), "nondeterministic": nondet, "actions": actions,
+    if args.json:
+        Path(args.json).write_text(json.dumps({"defects": list(seen.values()), "nondeterministic": nondet,
+                                               "actions": actions,
                                          "coverage": summary, "refusals": digest}, indent=1, default=str),
                              encoding="utf-8")
     return 1 if seen or nondet else 0

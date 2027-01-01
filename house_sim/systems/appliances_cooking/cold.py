@@ -23,7 +23,7 @@ import math
 from ...kernel import geometry
 from ...kernel.actions import action
 from ...kernel.errors import ActionError, require
-from ...kernel.phys import lawbook
+from ...kernel.phys import lawbook, liquids
 from ...kernel.phys import thermal as kthermal
 from ...kernel.plugins import after, before, hook
 from . import common as C
@@ -267,7 +267,7 @@ def step_cold(w, eid, dt, contents=None):
     if defrost:
         m["_defrost"] = defrost
     if kind == "freezer" or "frost_mm" in m:
-        m["frost_mm"] = C.rnd(frost, 3)
+        m["frost_mm"] = C.rnd(frost, 7)         # a step of 1 s grows or melts well under 0.001 mm
     if m.get("door_alarm") != door_alarm:
         m["door_alarm"] = door_alarm
         if door_alarm:
@@ -303,9 +303,12 @@ def _defrost_tick(w, eid, rec, defrost, frost, dt, room_c, rid):
         return frost
     area = C.num(p.get("interior_m2"), 1.5)
     water = melt * area * 0.4
-    defrost["melted_mm"] = C.rnd(C.num(defrost.get("melted_mm")) + melt, 3)
-    defrost["water_l"] = C.rnd(C.num(defrost.get("water_l")) + water, 3)
-    left = _contain_meltwater(w, eid, water, rid, defrost)
+    defrost["melted_mm"] = C.rnd(C.num(defrost.get("melted_mm")) + melt, 7)
+    defrost["water_l"] = C.rnd(C.num(defrost.get("water_l")) + water, 7)
+    due = C.num(defrost.get("drip_l")) + water
+    drips = due >= liquids.droplet_l()          # a short step's trickle gathers first: the kernel drops a smaller spill
+    defrost["drip_l"] = 0.0 if drips else C.rnd(due, 7)
+    left = _contain_meltwater(w, eid, due, rid, defrost) if drips else 0.0
     if left > 0:
         defrost["floor_l"] = C.rnd(C.num(defrost.get("floor_l")) + left, 3)
         _floor_puddle(w, eid, rid, defrost, left)
@@ -327,13 +330,13 @@ def _hot_water(state, eid):
 
 def _contain_meltwater(w, eid, water, rid, defrost):
     """Meltwater goes to trays/pans inside the freezer (or under a chest freezer's drain; drip trays first, a bowl of
-    hot water last), then towels, then the floor."""
+    hot water last), then towels, then the floor. It runs past a closed lid."""
     state = w.s
     left = water
     catchers = []
     for c in C.contents(state, eid):
         crec = state["entities"][c]
-        if C.is_food(crec):
+        if C.is_food(crec) or liquids.container_closed(crec):
             continue
         if (crec.get("container") or crec.get("liquid_container") or crec.get("drip_tray")) and C.num(crec.get("capacity_l")) > 0.3 \
                 and crec.get("location") == eid:
@@ -346,6 +349,8 @@ def _contain_meltwater(w, eid, water, rid, defrost):
         if crec.get("location") == rid and crec.get("pos") and tuple(crec["pos"]) in near:
             if crec.get("absorbent"):
                 absorbers.append(c)
+            elif liquids.container_closed(crec):
+                continue
             elif crec.get("drip_tray") or (crec.get("container") and crec.get("portable") and C.num(crec.get("capacity_l")) > 0.5
                                            and C.num(crec.get("size_m", [0, 0, 1])[2], 1.0) < 0.2):
                 catchers.append(c)

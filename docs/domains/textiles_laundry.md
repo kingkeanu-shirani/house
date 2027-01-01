@@ -49,7 +49,7 @@ tasks/authored/textiles_laundry__examples.json --workers 4`.
 ## 0. The textile model (read this first)
 
 * **What counts as a textile**: `textile: true` (every type under `textile` and `shoe`), or another domain's thing
-  flagged `launderable: true`, a cleaning tool whose `tool_kind` is a cloth/mop pad/duster sleeve, or `category: rug`.
+  flagged `launderable: true`, a cleaning tool whose `tool_kind` is a cloth or a mop pad, or `category: rug`.
   To make another domain's object washable (a backpack, outdoor cushion cover, pet bed cover, curtain panel) give it
   `launderable: true`, a `fabric` and a `care` dict.
 * **Fabric** (`fabric`, falling back to `material`): one of cotton, linen, denim, canvas, terry, flannel, wool,
@@ -67,7 +67,8 @@ tasks/authored/textiles_laundry__examples.json --workers 4`.
   `_core_wetness`, which evaporates at 45-55 % of the surface rate plus wicking to the surface (gap / 6 h), so it
   trails the surface by a few hours, and is only felt by `inspect target where=closely`. A fully dry predicate
   checks both (see recipes). Air-drying values are stored at 1e-6 resolution (a 30 s substep of slow drying moves
-  them ~1e-4, which 4-decimal rounding used to quantise into too-fast or frozen drying); a wool sweater dried flat
+  them ~1e-4, which 4-decimal rounding used to quantise into too-fast or frozen drying), the dryer's, creases and
+  fading at 1e-8, so waiting in short steps gives what one long wait gives; a wool sweater dried flat
   in a 20-24 C room takes ~1.5 days, its core a few hours more.
 * **Soil** `soil {kind: level}` uses the cleaning domain's kinds plus laundry stains (`stain_blood, stain_wine,
   stain_coffee, stain_tea, stain_juice, stain_oil, stain_food, stain_sunscreen, stain_makeup, stain_sweat,
@@ -90,7 +91,7 @@ tasks/authored/textiles_laundry__examples.json --workers 4`.
 * Other state: `wrinkled` 0..1, `folded` (style name or false) + `fold_quality {align_cm, lumpy, neat}`, `worn`,
   `musty` + `odor` (CONVENTIONS dict `{kind: intensity}`, e.g. `{"musty": 0.6}`) + `odor_kind` (strongest kind), `inside_out`, `pilling`, `lint` soil,
   `scented`, `softener_residue`, `pair_id`/`paired_with`, `on_hanger`, `drying_mode`, `owner`, `size`, `season`,
-  `color`/`color_class` (white, light, color, dark, red_new), `colorfast`, `bleed`.
+  `color`/`color_class` (white, light, color, dark, red_bleeds), `colorfast`, `bleed`.
 * Fasteners use the shared convention (manipulation's `zip`/`unzip`/`fasten`/`unfasten` act on them):
   `zipper {closed_frac 0..1, meshed}` (open below 0.9 snags delicates in the wash; cushion covers must be unzipped
   to strip), `fasteners {hooks: {count, engaged}}` on bras (open hooks snag), `fasteners {buttons: {count, engaged}}`
@@ -129,14 +130,14 @@ tasks/authored/textiles_laundry__examples.json --workers 4`.
 | Bedding | `fitted_sheet` (`pocket_depth_cm` 35, `bed_size`), `crib_sheet`, `flat_sheet`, `pillowcase`, `king_pillowcase`, `pillow_sham`, `pillow_protector`, `duvet_cover` (`closure_open`, ties), `duvet_insert`, `comforter`, `blanket`, `fleece_blanket`, `throw_blanket`, `knit_throw`, `quilt`, `mattress_protector`, `bed_pillow`, `king_pillow`, `decorative_pillow`, `euro_pillow` | `bed_role`, `bed_size` (crib/twin/full/queen/king), `set_id`, `face_up`, `orientation`, `head`, `corners_seated`, `offset_cm`, `stack_pos`, `spread_on` |
 | Home textiles | `bath_mat` (rubber_backed, `laid_flat`, `curled`), `memory_foam_bath_mat`, `coir_doormat`, `outdoor_mat`, `tablecloth`, `round_tablecloth`, `vinyl_tablecloth`, `napkin`, `placemat_fabric`, `table_runner`, `shower_curtain`, `shower_curtain_liner` (peva), `cushion_cover`, `cushion_insert` (foam), `press_cloth`, `shoelace` | `shape_match`, `hooks_total`/`hooks_attached`/`grommets`, `drop_m` |
 | Shoes | `sneaker`, `running_shoe`, `dress_shoe`, `patent_shoe`, `boot`, `suede_boot`, `snow_boot`, `rain_boot`, `sandal`, `slipper` | `pair_kind: shoe`, `side`, `size`, `eyelets`, `lacing`, `shine`, `fabric` leather/suede/mesh/rubber |
-| Washers | `washing_machine` = `front_load_washer` (HE, 8 kg, 65 l, glass door, 20-90 C), `top_load_washer` (US words tap_cold/cold/warm/hot, agitator, non-HE) | `settings {temp, spin, soil, extra_rinse, delay_h}`, `appliance.programs` (normal, heavy_duty, perm_press, delicate, hand_wash, wool, bulky, quick, sanitize, rinse_spin, drain_spin, tub_clean), `door_locked`, `water_level`, `water_above_door`, `display`, `error` (UE unbalanced, SUD, DE door, OE drain), `dispenser`, `slots.drain_filter`, `last_cycle`, `_biofilm` |
+| Washers | `washing_machine` = `front_load_washer` (HE, 8 kg, 65 l, glass door, 20-90 C), `top_load_washer` (US words tap_cold/cold/warm/hot, agitator, non-HE) | `settings {temp, spin, soil, extra_rinse, delay_h}`, `appliance.programs` (normal, heavy_duty, perm_press, delicate, hand_wash, wool, bulky, quick, sanitize, rinse_spin, drain_spin, tub_clean), `door_locked`, `water_level`, `water_above_door`, `display`, `error` (UE unbalanced, SUD too many suds, DE clogged drain filter), `dispenser`, `slots.drain_filter`, `last_cycle`, `_biofilm` |
 | Washer parts | `washer_dispenser` (drawer; a `part` of its washer, `z_m` ~7 cm below the top, no floor cell of its own), `dispenser_compartment` (prewash/main/softener/bleach liquid containers), `washer_drain_filter` | `role`, `liquid`, `liquid_l`, `clog` |
 | Dryers | `clothes_dryer` (vented, 9 kg, low 48 C/medium 57/high 65), `heat_pump_dryer` (42/48/55, no vent) | `settings {heat, dryness, minutes, wrinkle_guard}`, programs sensor_normal, heavy_duty, delicate, perm_press, bulky, timed_dry, air_fluff, wrinkle_release; `vent_airflow`, `internal_temp_c`, `slots.lint_screen`, `last_cycle {overheat_s, ...}` |
 | Dryer parts | `lint_screen`, `lint_wad` | `soil.lint` (load), `film` (softener/sheet film blocks airflow even when it looks clean) |
 | Products | `liquid_detergent` = `regular_detergent` (non-HE) / `free_clear_detergent` (unscented), `detergent_pod` (30 ml-eq, HE), `pod_tub`, `fabric_softener`, `chlorine_bleach_bottle`, `oxygen_laundry_booster`, `stain_remover_spray`, `stain_stick`, `enzyme_presoak`, `dryer_sheet`, `unscented_dryer_sheet`, `dryer_sheet_box`, `wool_dryer_ball`, `washer_cleaner_tablet`, `color_catcher_sheet` | `liquid`, `liquid_l`, `he`, `scented`, `stain_agent` list, `label_text` (dosing instructions) |
 | Drying | `drying_rack` (folds 0.5 x 0.08 m, opens 1.0 x 0.5 m, 10 hang + 2 flat slots, tips when one side carries > 3 kg more), `laundry_wall_hooks` (padded pair at 1.45 m, 2 slots: the folded board and rack hang flat against the wall, no floor cell), `clothesline` (16 slots, `pins_on_line`), `clothespin_bag` (`count`), `towel_bar`, `boot_tray`, `umbrella_stand` | `open`, `hang_slots`, `flat_slots`, `max_load_kg`, `drip_tray` |
 | Hangers | `clothes_hanger` = `wire_hanger` (0.9 kg load, silk slides off, coats bend it), `plastic_hanger`, `wooden_hanger` (4 kg, wide shoulders), `velvet_hanger` (non-slip), `padded_hanger`, `clip_hanger` | `hang_load_kg`, `non_slip`, `wide_shoulder`, `clips`, `notches`, `holding_garment` |
-| Pressing | `ironing_board` (`folding_stand`: folded 0.38 x 0.1 m and 1.37 m long, hung or stood upright; open 1.2 x 0.38 m at 0.9 m on its legs, an obstacle), `clothes_iron` (low 110 C/medium 150/high 200/max 220, steam needs water, auto-off), `garment_steamer`, `press_cloth` | `temperature_c`, `orientation upright/face_down`, `settings {temp, steam}` |
+| Pressing | `ironing_board` (`folding_stand`: folded 0.38 x 0.1 m and 1.37 m long, hung or stood upright; open 1.2 x 0.38 m at 0.9 m on its legs, an obstacle), `clothes_iron` (low 110 C/medium 150/high 200/max 220, steam needs water, auto-off), `garment_steamer`, `press_cloth` | `temperature_c`, `orientation` (`upright`, or resting on its hot soleplate: `flat` or `upside_down`), `settings {temp, steam}` |
 | Lint, pills | `lint_roller` (`sheets`, `sheet_load`), `clothes_brush`, `fabric_shaver`, `sweater_comb`, `sweater_stone` | |
 | Sewing | `sewing_kit`, `pincushion`, `sewing_needle`, `fine_needle` (eye too small for frayed thread), `thread_spool` (`color`, `frayed`), `needle_threader`, `thread_snips`, `sewing_button` (`size_mm`, `button_holes`: named so to stay clear of tools_vehicles' wall `holes` list) | needle `threaded {color, length_cm, knot, doubled}` |
 | Shoe care | `shoe_polish` (colour), `shoe_brush`, `suede_brush`, `buffing_cloth`, `shoe_care_mat`, `shoe_tree` | |
@@ -291,7 +292,7 @@ skipped). `python tools/layout_audit.py 30 --domain textiles_laundry` reports no
   when the screen is out); airflow = 1 - 0.6 x lint load - film (lint brushed into the slot counts the same); below 0.45 for 15 min it overheats and ignites
   (`fire`); rags with oil, or 10 ml or more of a solvent, an oily polish or motor oil in them (cleaning's
   `textile_heated` hook: solvent goes off with the air, half of it in 15 min) self-heat and ignite after ~20 min of
-  heat; cooldown; dryer sheets scent and coat
+  heat; cooldown; fresh dryer sheets scent and coat
   (residue on microfibre, film on the screen); loads left in a finished drum wrinkle unless wrinkle guard.
 * **Iron/steamer devices**: heat toward the dial; auto-off after 8 min idle upright or 30 s face down; a hot iron face down
   without auto-off scorches what is under it and can start a fire; an iron left on when the robot leaves the room
@@ -304,7 +305,8 @@ skipped). `python tools/layout_audit.py 30 --domain textiles_laundry` reports no
   (an empty one is refused). A basin's chemistry is what soaks added to it and what was poured into it (from 2 ml a litre),
   until it is emptied: chlorine marks every coloured or bleach-sensitive textile in it, and chlorine with vinegar or
   ammonia gives off gas. Soaking again lifts no more than one long soak would, until the next whole wash. A plumbed sink
-  or tub is filled for a soak once its drain is plugged (`plug_drain`).
+  or tub is filled for a soak once its drain is plugged (`plug_drain`). The vessel is open, and the textile's squeezed
+  volume with what is already in there fits its capacity.
 * **Smoothing**: folding with `smooth` halves creases, but not below 0.25 (`fold.HAND_SMOOTH_FLOOR`): the rest takes an
   iron, steam or time on a hanger.
 * **Events** (scenario `op: event`): `textiles_laundry.storage_months` `{months, container?}` - stains oxidise and set,
@@ -513,7 +515,7 @@ skills `run_washer`/`wait_cycle`. Prefer predicates on outcomes (soil, wetness, 
 
 * **collect_sort** - setup: worn garments/towels spread over bedrooms and bathrooms (`worn: true`, soil), hampers,
   a `sorter_hamper` with sections, owners on garments (`owner`, name tags as `label_text`). Success: every item
-  `location` in the right hamper/section (`in` via `path ... location`), whites not with `red_new`, delicates in a
+  `location` in the right hamper/section (`in` via `path ... location`), whites not with `red_bleeds`, delicates in a
   mesh bag. Wrong plans: everything into one load (dye bleed), clean clothes into the hamper (ask `laundry:rewear`),
   damp towels balled in a closed hamper (musty).
 * **prep** - setup: `textiles_laundry.pockets` with a pen/tissue/lipstick, `zipper: {"closed_frac": 0.0}` on jeans/jackets, bra hooks open (`fasteners.hooks.engaged: false`), rolled

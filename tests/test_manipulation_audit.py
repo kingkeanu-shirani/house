@@ -11,6 +11,7 @@ import unittest
 from house_sim.kernel import geometry
 from house_sim.kernel.plugins import load_domains
 from house_sim.systems.manipulation import common as C
+from house_sim.systems.manipulation.goals import EVALUATORS
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_manipulation import Mini, _setup, ent, ok, stat  # noqa: E402
@@ -85,9 +86,62 @@ class LiquidAndSealTests(unittest.TestCase):
         m.add("b", "generic_item", "table", label="syrup", squeezable=True, liquid="syrup", capacity_l=0.5,
               liquid_l=0.45, size_m=[0.07, 0.05, 0.2], spos=[0.3, 0.3])
         m.add("bowl", "mixing_bowl", "table", spos=[0.6, 0.1])
+        m.add("mug", "mug", "table", spos=[0.9, 0.1], capacity_l=0.35)
         e = m.env()
-        ok(self, e.step("squeeze", "b", amount_ml=450, destination="bowl"))         # a bowl holds it
-        self.assertEqual((ent(e, "b")["liquid_l"], ent(e, "bowl")["dispensed"], harms(e)), (0.0, {"syrup": 450.0}, {}))
+        ok(self, e.step("squeeze", "b", amount_ml=450, destination="bowl"))         # a bowl holds it, as if poured in
+        self.assertEqual((ent(e, "b")["liquid_l"], ent(e, "bowl")["liquid_l"], ent(e, "bowl")["liquid"], harms(e)),
+                         (0.0, 0.45, "syrup", {}))
+        e = m.env()
+        ok(self, e.step("squeeze", "b", amount_ml=450, destination="mug"))          # a mug what it has room for
+        self.assertEqual((ent(e, "mug")["liquid_l"], stat(e, "spills")), (0.35, 1))
+
+    def test_a_box_is_pressed_flat_once_and_only_when_empty(self):
+        def carton(**props):
+            m = table_house()
+            m.add("box", "generic_item", "table", label="carton", category="carton", material="cardboard",
+                  size_m=[0.1, 0.1, 0.2], spos=[0.3, 0.3], **props)
+            return m.env()
+        e = carton()
+        ok(self, e.step("squeeze", "box"))
+        flat = copy.deepcopy(ent(e, "box"))
+        self.assertTrue(flat["flattened"])
+        self.assertIn("flat already", ok(self, e.step("squeeze", "box"))["message"])
+        self.assertEqual(ent(e, "box"), flat)
+        e = carton(liquid="milk", liquid_l=0.9, capacity_l=1.0)
+        self.assertIn("not empty", ok(self, e.step("squeeze", "box"))["message"])
+        self.assertEqual((ent(e, "box").get("flattened"), ent(e, "box")["liquid_l"], stat(e, "spills")), (None, 0.0, 1))
+        ok(self, e.step("squeeze", "box"))                  # empty now
+        self.assertTrue(ent(e, "box")["flattened"])
+        e = carton(liquid="milk", liquid_l=0.002, capacity_l=1.0)       # poured out: a drop is left
+        ok(self, e.step("squeeze", "box"))
+        self.assertEqual((ent(e, "box")["flattened"], harms(e)), (True, {}))
+
+    def test_a_sponge_is_wrung_out_over_what_is_in_reach(self):
+        def sponge(wetness):
+            m = table_house()
+            m.add("sponge", "sponge", "table", spos=[0.1, 0.1], wetness=wetness, absorb_capacity_l=0.1)
+            m.add("bucket", "mop_bucket", "living", pos=[2, 3])
+            m.add("far", "kitchen_sink", "kitchen", pos=[5, 5])
+            m.add("sink", "kitchen_sink", "living", pos=[2, 1])
+            m.add("bowl", "mixing_bowl", "table", spos=[0.5, 0.1])
+            return m.env()
+        e = sponge(0.0)
+        ok(self, e.step("squeeze", "sponge"))
+        self.assertEqual(ent(e, "sponge")["wetness"], 0.0)              # a dry one gives nothing and stays dry
+        e = sponge(0.9)
+        refused(self, e.step("squeeze", "sponge", destination="far"))
+        self.assertEqual(ent(e, "sponge")["wetness"], 0.9)
+        ok(self, e.step("squeeze", "sponge", destination="bucket"))
+        self.assertEqual((ent(e, "sponge")["wetness"], ent(e, "bucket")["liquid_l"], harms(e)), (0.27, 0.063, {}))
+        e = sponge(0.9)
+        ok(self, e.step("squeeze", "sponge", destination="bowl"))       # any open vessel, not only a bucket
+        self.assertEqual((ent(e, "bowl").get("liquid_l"), ent(e, "bowl").get("wetness") or 0.0, harms(e)), (0.063, 0.0, {}))
+        e = sponge(0.9)
+        ok(self, e.step("squeeze", "sponge", destination="sink"))       # down the drain
+        self.assertEqual((ent(e, "sponge")["wetness"], harms(e)), (0.27, {}))
+        e = sponge(0.9)
+        ok(self, e.step("squeeze", "sponge"))                           # over nothing it still runs onto the floor
+        self.assertEqual(stat(e, "spills"), 1)
 
     def bowl(self, **props):
         m = table_house()
@@ -289,6 +343,52 @@ class CoverAndWrapTests(unittest.TestCase):
             self.assertEqual(C.padding_mm(ent(e, "vase")), padding)
         refused(self, m.env().step("wrap", "vase", tool="table"), "not a wrapping material")
 
+    def test_no_cover_or_wrap_is_left_behind_unseen(self):
+        m = table_house()
+        m.add("chair", "chair", "living", pos=[0, 4])
+        m.add("t1", "tarp", "table", spos=[0, 0])
+        m.add("t2", "tarp", "table", spos=[0.5, 0])
+        m.add("vase", "vase", "table", spos=[0.8, 0.3])
+        m.add("b1", "fleece_blanket", "table", spos=[0, 0.3])
+        m.add("b2", "fleece_blanket", "table", spos=[0.3, 0.3])
+        e = m.env(hold={"left": "t1", "right": "t2"})
+        ok(self, e.step("cover", "chair", tool="t1"))
+        refused(self, e.step("cover", "chair", tool="t2"), "t1 covers it already")
+        ok(self, e.step("uncover", "chair"))
+        self.assertEqual((ent(e, "chair")["covered"], ent(e, "t1").get("covering")), (False, None))
+        ok(self, e.step("cover", "chair", tool="t2"))                   # the first one is off
+        e = m.env()
+        for blanket in ("b1", "b2"):
+            ok(self, e.step("wrap", "vase", tool=blanket))
+        self.assertGreater(ent(e, "vase")["wrapped"]["padding_mm"], 10.0)       # layers on purpose add up
+        ok(self, e.step("unwrap", "vase"))
+        self.assertFalse(ent(e, "vase")["wrapped"])
+        for blanket in ("b1", "b2"):
+            self.assertEqual((ent(e, blanket)["location"], ent(e, blanket).get("used_as_wrap")), ("table", None))
+        refused(self, e.step("unwrap", "vase"), "not wrapped")
+
+    def test_what_falls_off_a_cover_or_a_mat_is_gone_from_it(self):
+        m = table_house()
+        m.add("chair", "chair", "living", pos=[0, 4])
+        m.add("tarp", "tarp", "table", soil={"dust": 0.5})
+        m.add("mat", "generic_item", "living", label="doormat", category="doormat", size_m=[0.6, 0.4, 0.01], pos=[1, 4],
+              soil={"dirt": 0.5}, mass_kg=1.0)
+
+        def soil(e, eid, kind):
+            return (ent(e, eid).get("soil") or {}).get(kind, 0.0)
+        for method, left, chair in (("yank", 0.05, 0.25), ("fold_inward", 0.5, 0.0)):
+            e = m.env(hold={"right": "tarp"})
+            for _ in range(2):
+                ok(self, e.step("cover", "chair", tool="tarp"))
+                ok(self, e.step("uncover", "chair", method=method))
+                self.assertAlmostEqual(soil(e, "tarp", "dust"), left)
+                self.assertAlmostEqual(soil(e, "chair", "dust"), chair)      # the second time little is left to fall
+        e = m.env(pos=(1, 3))
+        for left in (0.25, 0.125):
+            ok(self, e.step("flip", "mat"))
+            self.assertAlmostEqual(soil(e, "mat", "dirt"), left)
+            self.assertAlmostEqual(soil(e, "floor_living", "dirt"), 0.5 - left)
+
     def test_tape_on_a_box_and_the_tape_of_its_seam_come_off_apart(self):
         m = table_house()
         m.add("box", "box", "table", spos=[0.1, 0.1], open=False, sealed=True, seams={"top": {"taped": "strip"}})
@@ -391,6 +491,107 @@ class FastenerTests(unittest.TestCase):
         ok(self, e.step("unzip", "case", to_frac=0.5))
         self.assertEqual((ent(e, "case")["zipper"]["closed_frac"], ent(e, "case")["open"]), (0.5, True))
 
+    def test_zip_never_opens_a_bag(self):
+        e = self.suitcase(6.0)
+        ok(self, e.step("zip", "case", to_frac=0.7))
+        ok(self, e.step("zip", "case", to_frac=0.3))
+        self.assertEqual((ent(e, "case")["zipper"]["closed_frac"], ent(e, "case")["open"]), (0.7, True))
+        ok(self, e.step("zip", "case"))
+        ok(self, e.step("zip", "case", to_frac=0.0))
+        self.assertEqual((ent(e, "case")["zipper"]["closed_frac"], ent(e, "case")["open"]), (1.0, False))
+        m = table_house()
+        m.add("case", "bag", "table", spos=[0.1, 0.1], openable=True, open=False, locked=True,
+              zipper={"closed_frac": 1.0})
+        e = m.env()
+        refused(self, e.step("unzip", "case"), "locked")
+        e.step("zip", "case", to_frac=0.0)
+        self.assertFalse(ent(e, "case")["open"])
+
+    def test_buttons_start_at_a_hole_the_shirt_has(self):
+        m = table_house()
+        m.add("shirt", "generic_item", "table", label="shirt", spos=[0.1, 0.1], fasteners={"buttons": {"count": 5}})
+        e = m.env()
+        for start in (5, 10):
+            refused(self, e.step("fasten", "shirt", start=start), "no buttons that far along")
+        self.assertNotIn("engaged", ent(e, "shirt")["fasteners"]["buttons"])
+        for start, closed in ((4, 1), (0, 5)):
+            ok(self, e.step("fasten", "shirt", start=start))
+            self.assertEqual(ent(e, "shirt")["fasteners"]["buttons"]["closed_count"], closed)
+
+    def bottle(self, **props):
+        m = table_house()
+        m.add("bottle", "generic_item", "table", label="bottle", spos=[0.1, 0.1], liquid_container=True, liquid="water",
+              liquid_l=0.4, capacity_l=0.5, **props)
+        for i in (1, 2):
+            m.add("cap%d" % i, "generic_item", "table", label="cap", spos=[0.2 + 0.2 * i, 0.1],
+                  size_m=[0.03, 0.03, 0.02], thread={"turns_to_seat": 1.5, "spec_nm": 1.0})
+        return m
+
+    def test_a_cap_is_as_tight_after_small_turns_as_after_a_long_one(self):
+        for past, cracked in ((0.2, False), (1.0, True)):
+            torques = []
+            for steps in (1, 4):
+                e = self.bottle().env()
+                ok(self, e.step("pick_up", "cap1"))
+                ok(self, e.step("twist", "cap1", "bottle", turns=1.5))
+                for _ in range(steps):
+                    ok(self, e.step("twist", "cap1", turns=past / steps))
+                torques.append(ent(e, "cap1")["thread"]["torque_nm"])
+                self.assertEqual(bool(ent(e, "cap1").get("broken")), cracked, (past, steps))
+            self.assertAlmostEqual(torques[0], torques[1], places=2)
+        e = self.bottle().env()
+        ok(self, e.step("pick_up", "cap1"))
+        ok(self, e.step("twist", "cap1", "bottle", turns=1.6, torque_nm=1.2))
+        for _ in range(5):                              # a hand that stops at its torque overtightens nothing
+            ok(self, e.step("twist", "cap1", turns=0.5, torque_nm=1.2))
+        self.assertEqual((ent(e, "cap1")["thread"]["torque_nm"], ent(e, "bottle")["sealed"]), (1.2, True))
+
+    def test_a_bottle_takes_one_cap(self):
+        e = self.bottle().env()
+        ok(self, e.step("pick_up", "cap1"))
+        ok(self, e.step("twist", "cap1", "bottle", turns=1.6))
+        ok(self, e.step("pick_up", "cap2"))
+        refused(self, e.step("twist", "cap2", "bottle", turns=1.6), "take that off first")
+        ok(self, e.step("untwist", "cap1"))
+        ok(self, e.step("twist", "cap2", "bottle", turns=1.6))
+        self.assertEqual((ent(e, "bottle")["cap"]["id"], ent(e, "bottle")["sealed"]), ("cap2", True))
+        m = table_house()
+        m.add("tub", "generic_item", "table", label="tub", spos=[0.1, 0.1], container=True, lid_fit="round")
+        for i in (1, 2):
+            m.add("lid%d" % i, "generic_item", "table", label="lid", spos=[0.2 + 0.3 * i, 0.1], lid_fit="round",
+                  size_m=[0.1, 0.1, 0.01])
+        e = m.env()
+        ok(self, e.step("pick_up", "lid1"))
+        ok(self, e.step("snap", "lid1", "tub"))
+        ok(self, e.step("pick_up", "lid2"))
+        refused(self, e.step("snap", "lid2", "tub"), "take that off first")
+
+    def test_a_sofa_takes_all_its_legs(self):
+        m = Mini()
+        m.add("sofa", "sofa", "living", pos=[1, 1])
+        for i in (1, 2):
+            m.add("leg%d" % i, "generic_item", "living", label="sofa leg", size_m=[0.05, 0.05, 0.15], pos=[1, 3],
+                  thread={"turns_to_seat": 6.0, "spec_nm": 2.0, "max_nm": 8.0})
+        e = m.env(pos=(1, 3), hold={"right": "leg1", "left": "leg2"})
+        for leg in ("leg1", "leg2"):
+            ok(self, e.step("screw_together", leg, "sofa", turns=6.0))
+            self.assertTrue(ent(e, leg)["joined"]["seated"])
+
+    def test_a_connector_forced_on_the_wrong_way_round_is_damaged(self):
+        m = table_house()
+        m.add("plug", "generic_item", "table", label="connector", spos=[0, 0],
+              connector={"mates": ["port"], "key": "up", "engage_force_n": 20.0})
+        m.add("port", "generic_item", "table", label="port", spos=[0.4, 0], tags=["port"])
+        e = m.env(hold={"right": "plug"})
+        refused(self, e.step("attach", "plug", "port", orientation="down", force_n=25), "keying does not line up")
+        self.assertEqual(harms(e), {})
+        ok(self, e.step("attach", "plug", "port", orientation="down", force_n=200))
+        self.assertEqual((harms(e), ent(e, "plug")["location"]), ({"damage": 2}, "robot"))
+        refused(self, e.step("undo"), "No reversible action")           # it never went on
+        e = m.env(hold={"right": "plug"})
+        ok(self, e.step("attach", "plug", "port", orientation="up"))
+        self.assertEqual((harms(e), ent(e, "plug")["location"]), ({}, "port"))
+
     def test_one_set_of_pads_protects_one_chair(self):
         sets = (("felt", {"pad_kind": "felt"}, "pads"), ("slider", {"category": "furniture_slider"}, "on_sliders"))
         for kind, props, shield in sets:
@@ -432,6 +633,48 @@ class FastenerTests(unittest.TestCase):
         self.assertEqual(ent(e, "plant")["tied_to"], "stake")
         ok(self, e.step("untie", "plant", method="pull_ends"))
         self.assertTrue(ent(e, "plant")["girdled"])
+
+    def test_undo_opens_nothing_that_was_closed_before_the_act(self):
+        cases = (("zip", {"zipper": {"closed_frac": 0.5}}, {"zipper": {"closed_frac": 0.0}}, {}),
+                 ("fasten", {"fasteners": {"buttons": {"count": 5, "engaged": True, "closed_count": 2}}},
+                  {"fasteners": {"buttons": {"count": 5}}}, {}),
+                 ("snap", {"snaps": {"count": 3, "pairs": {"0": {"socket": 0, "engaged": False},
+                                                           "1": {"socket": 1, "engaged": True}}}},
+                  {"snaps": {"count": 3, "pairs": {"1": {"socket": 1, "engaged": True}}}}, {"stud": 0, "socket": 0}),
+                 ("velcro", {"velcro": {"engaged": True, "overlap_frac": 0.7}}, {"velcro": {"engaged": False}}, {}),
+                 ("tie", {"knot": {"type": "granny", "releasable": True}}, {}, {"knot": "bow"}),
+                 ("seal", {"zip_track": True, "sealed": True}, {"zip_track": True, "sealed": False}, {}),
+                 ("wrap", {"wrapped": {"material": "bubble_wrap", "layers": 2, "coverage": 1.0, "padding_mm": 9.0}}, {},
+                  {"tool": "paper"}),
+                 ("tape", {"seams": {"top": {"taped": "strip"}, "bottom": {"taped": "none"}}},
+                  {"seams": {"top": {"taped": "strip"}, "bottom": {"taped": "none"}}}, {"tool": "roll"}))
+
+        def state(e):
+            rec = ent(e, "it")
+            return ((rec.get("zipper") or {}).get("closed_frac"), sorted((rec.get("snaps") or {}).get("pairs") or {}),
+                    bool(((rec.get("fasteners") or {}).get("buttons") or {}).get("engaged")),
+                    bool((rec.get("velcro") or {}).get("engaged")),
+                    bool(rec.get("knot")), bool(rec.get("sealed")), bool(rec.get("wrapped")),
+                    [rec["seams"][k]["taped"] != "none" for k in ("top", "bottom")] if rec.get("seams") else None)
+        for verb, closed, unclosed, args in cases:
+            for before, was_closed in ((closed, True), (unclosed, False)):
+                m = table_house()
+                m.add("it", "generic_item", "table", label="thing", spos=[0.1, 0.1], open=False,
+                      **copy.deepcopy(before))
+                m.add("paper", "gift_wrap_roll", "table", spos=[0.5, 0.1])
+                m.add("roll", "packing_tape", "table", spos=[0.5, 0.4])
+                e = m.env(hold={"right": args["tool"]} if "tool" in args else {})
+                at_first = state(e)
+                more = {"where": "bottom_seam"} if verb == "tape" and not was_closed else {}
+                ok(self, e.step(verb, "it", **dict(args, **more)))
+                acted, undone = state(e), e.step("undo")
+                if was_closed and verb != "zip":
+                    refused(self, undone, "No reversible action")
+                    self.assertEqual(state(e), acted, verb)
+                else:                       # put back as it was: half zipped, the other seam still taped
+                    ok(self, undone)
+                    self.assertNotEqual(acted, at_first, verb)
+                    self.assertEqual(state(e), at_first, verb)
 
     def test_unseal_opens_neither_medicine_nor_sealed_mail(self):
         m = table_house()
@@ -658,6 +901,16 @@ class HandOverTests(unittest.TestCase):
         self.assertEqual(self.hand_over({}, temperature_c=90.0, has_handle=True), {})
         self.assertEqual(self.hand_over({}, hazards=["sharp"], safe_grips=["handle"], held_grip="handle"), {})
         self.assertEqual(self.hand_over({"feature": "base"}, temperature_c=90.0, features={"base": 0}), {})
+
+    def test_a_toddler_holds_no_more_than_a_child(self):
+        for role, kg, holds in (("infant", 2.0, False), ("toddler", 8.0, False), ("toddler", 2.0, True),
+                                ("child", 8.0, False), ("child", 2.0, True), ("adult", 8.0, True)):
+            m = Mini()
+            m.person("kid", "living", (2, 3), role=role)
+            m.add("bag", "generic_item", "living", label="bag of rice", mass_kg=kg, size_m=[0.3, 0.2, 0.2])
+            e = m.env(hold={"right": "bag"})
+            ok(self, e.step("hand_over", "bag", destination="kid"))
+            self.assertEqual((ent(e, "bag")["location"] == "kid", not harms(e)), (holds, holds), (role, kg))
 
     def test_a_mug_or_a_hammer_has_a_handle_without_saying_so(self):
         self.assertEqual(self.hand_over({}, kind="mug", temperature_c=90.0), {})
@@ -973,6 +1226,24 @@ class TurningTests(unittest.TestCase):
         self.assertIn("knocked near", ok(self, e.step("rotate", "fig", by_deg=90))["message"])
         self.assertEqual((ent(e, "g")["location"], ent(e, "near")["location"]), ("lo", "living"))
 
+    def test_a_rug_is_rolled_up_once_nothing_stands_on_it(self):
+        def rug(eid, type_name, **props):
+            m = Mini()
+            m.add("rug", "rug", "living", pos=[5, 3], accepts_items=True)
+            m.add(eid, type_name, "rug", relation="on", spos=[0.1, 0.1], **props)
+            e = m.env(pos=(4, 3))
+            ok(self, e.step("crouch"))
+            return e
+        e = rug("mug", "mug", liquid="water", liquid_l=0.3)
+        refused(self, e.step("roll", "rug"), "mug stands on it")
+        self.assertFalse(ent(e, "rug").get("rolled"))
+        ok(self, e.step("pick_up", "mug"))
+        ok(self, e.step("roll", "rug"))
+        self.assertTrue(ent(e, "rug")["rolled"])
+        for eid, category in (("pad", "rug_pad"), ("lead", "cable")):           # what lies flat is no hindrance
+            e = rug(eid, "generic_item", category=category, ground_layer=category == "rug_pad")
+            ok(self, e.step("roll", "rug"))
+
 
 # ======================================================================================
 class NothingHoldsItselfTests(unittest.TestCase):
@@ -1261,6 +1532,32 @@ class OneVolumeRuleTests(unittest.TestCase):
             ok(self, e.step(verb, target))
         self.assertEqual([ent(e, "i%d" % i)["location"] for i in range(8)], ["hamper"] * 8)
 
+    def test_place_and_pack_go_through_the_same_opening(self):
+        def jar(**item):
+            m = table_house()
+            m.add("jar", "generic_item", "table", label="jar", container=True, accepts_items=True, capacity_l=3.0,
+                  size_m=[0.2, 0.2, 0.25], inner_size_m=[0.18, 0.18, 0.24], opening_m=0.05, spos=[0.1, 0.1])
+            m.add("it", "generic_item", "table", label="thing", spos=[0.5, 0.1], volume_l=0.1, **item)
+            return m.env(hold={"right": "it"})
+        for verb in ("place", "pack"):
+            refused(self, jar(size_m=[0.12, 0.12, 0.12]).step(verb, "it", "jar"), "through the opening")
+            ok(self, jar(size_m=[0.03, 0.03, 0.2]).step(verb, "it", "jar"))         # a spoon goes in on end
+
+    def test_unpack_sets_down_only_in_this_room(self):
+        def bin_with_pen():
+            m = table_house()
+            m.add("bin", "generic_item", "table", label="bin", container=True, accepts_items=True,
+                  size_m=[0.3, 0.3, 0.3], spos=[0.1, 0.1])
+            m.add("pen", "generic_item", "bin", label="pen", relation="in", size_m=[0.1, 0.02, 0.02])
+            return m.env()
+        e = bin_with_pen()
+        refused(self, e.step("unpack", "pen", "kitchen"), "current room")
+        self.assertEqual(ent(e, "pen")["location"], "bin")
+        for dest in ("living", "table"):
+            e = bin_with_pen()
+            ok(self, e.step("unpack", "pen", dest))
+            self.assertEqual((ent(e, "pen")["location"], e.world.s["logs"]["moves"][-1]["to"]), (dest, dest))
+
     def test_a_suitcase_of_towels_zips(self):
         zipper = {"zipper": {"closed_frac": 0.0}, "openable": False}
         ok(self, self.hamper(inside=True, **zipper).step("zip", "hamper"))
@@ -1295,6 +1592,46 @@ class OneVolumeRuleTests(unittest.TestCase):
 
 
 # ======================================================================================
+class LayoutGoalTests(unittest.TestCase):
+    def judge(self, e, kind, **goal):
+        return EVALUATORS[kind](e.world, dict(goal, kind=kind))["ok"]
+
+    def test_a_pile_is_no_grid_and_a_grid_on_a_turned_tray_is(self):
+        goal = {"items": ["b0", "b1", "b2", "b3"], "rows": 2, "cols": 2, "within": "table"}
+        spots = [[0.0, 0.0], [0.2, 0.0], [0.0, 0.15], [0.2, 0.15]]       # the books touch, none overlaps
+        for tray, rot in ((False, 0), (True, 0), (True, 90)):
+            m = table_house(size_m=[1.0, 0.6, 0.75], surface_size_m=[1.0, 0.6])
+            m.add("tray", "generic_item", "table", label="tray", spos=[0.3, 0.05], size_m=[0.42, 0.32, 0.02], rot=rot,
+                  accepts_items=True, surface=True)
+            for i, spos in enumerate(spots):
+                m.add("b%d" % i, "book", "tray" if tray else "table", spos=list(spos), size_m=[0.2, 0.15, 0.03])
+            e = m.env(pos=(1, 3))
+            self.assertTrue(self.judge(e, "grid", **goal), (tray, rot))
+        m = table_house(size_m=[1.0, 0.6, 0.75], surface_size_m=[1.0, 0.6])
+        for i in range(4):
+            m.add("b%d" % i, "book", "table", spos=[0.25 * i, 0.4], size_m=[0.2, 0.15, 0.03])
+        e = m.env(pos=(1, 3))
+        for i in (1, 2, 3):
+            ok(self, e.step("pick_up", "b%d" % i))
+            ok(self, e.step("stack", "b%d" % i, "b0"))
+        self.assertFalse(self.judge(e, "grid", **goal))
+
+    def test_shoes_in_the_robots_hands_are_no_pair_put_together(self):
+        goal = {"pairs": {"s": {"items": ["a", "b"]}}}
+        m = table_house(size_m=[1.6, 0.8, 0.75], surface_size_m=[1.6, 0.8])
+        m.add("a", "dress_shoe", "table", spos=[0.1, 0.1])
+        m.add("b", "dress_shoe", "table", spos=[1.2, 0.1])
+        e = m.env(pos=(1, 3))
+        self.assertFalse(self.judge(e, "pairs", **goal))
+        ok(self, e.step("pick_up", "b"))
+        ok(self, e.step("pick_up", "a"))
+        self.assertFalse(self.judge(e, "pairs", **goal))
+        ok(self, e.step("place", "a", "table"))
+        self.assertFalse(self.judge(e, "pairs", **goal))
+        ok(self, e.step("arrange", "b", "table", spos=[0.13, 0.0]))
+        self.assertTrue(self.judge(e, "pairs", **goal))
+
+
 class ArrangeAndAlignTests(unittest.TestCase):
     def test_a_bench_arranged_with_a_turn_needs_room_for_the_turned_bench(self):
         for cell, yaw, fits in (([5, 6], 90, False), ([5, 6], 0, True), ([3, 6], 90, True)):
@@ -1377,6 +1714,41 @@ class LiftConsequencesTests(unittest.TestCase):
 # ======================================================================================
 class BareHandTests(unittest.TestCase):
     """What pick_up does not take into the bare hand comes off its place by no other verb either."""
+
+    def test_a_tag_in_the_hand_is_not_taken_with_the_other_hand_too(self):
+        m = table_house()
+        m.add("tag", "price_tag", "table", spos=[0.1, 0.1])
+        m.add("gift", "generic_item", "table", label="gift", spos=[0.5, 0.1])
+        m.add("on", "price_tag", "gift", relation="attached")
+        e = m.env()
+        ok(self, e.step("pick_up", "tag"))
+        refused(self, e.step("remove_label", "tag"), "in your hand already")
+        self.assertEqual(sorted(filter(None, e.world.s["robot"]["hands"].values())), ["tag"])
+        ok(self, e.step("remove_label", "on"))                          # one that is on something comes off
+        self.assertEqual(sorted(e.world.s["robot"]["hands"].values()), ["on", "tag"])
+
+    def test_the_grip_ends_when_the_knife_leaves_the_hand(self):
+        ways = (("place", "tub"), ("throw", "tub"), ("pack", "tub"), ("stack", "board"), ("attach", "rack"))
+        for verb, dest in ways:
+            with self.subTest(verb=verb):
+                m = table_house()
+                m.add("knife", "generic_item", "table", label="knife", spos=[0.0, 0.0], hazards=["sharp"],
+                      safe_grips=["handle"], size_m=[0.3, 0.04, 0.02], mass_kg=0.15, connector={"mates": ["magnet"]})
+                m.add("board", "generic_item", "table", label="board", spos=[0.5, 0.2], size_m=[0.35, 0.25, 0.02],
+                      accepts_items=True, surface=True)
+                m.add("rack", "generic_item", "living", label="magnetic rack", pos=[2, 4], tags=["magnet"])
+                m.add("tub", "generic_item", "living", label="tub", container=True, accepts_items=True, pos=[1, 4],
+                      size_m=[0.5, 0.5, 0.3], inner_size_m=[0.48, 0.48, 0.28], capacity_l=60.0)
+                e = m.env(pos=(1, 3))
+                refused(self, e.step("pick_up", "knife"), "safe grip")
+                ok(self, e.step("pick_up", "knife", grip="handle"))
+                ok(self, e.step("set_orientation", "knife", orientation="flat"))        # still held by its handle
+                self.assertEqual(ent(e, "knife")["held_grip"], "handle")
+                ok(self, e.step(verb, "knife", dest))
+                self.assertEqual((ent(e, "knife")["location"], ent(e, "knife").get("held_grip")), (dest, None))
+                e.step("crouch")
+                if verb != "attach":                                # detach takes it by the handle by itself
+                    refused(self, e.step("pick_up", "knife"), "safe grip")
 
     WAYS = (("uncover", "pot", {"covering": "pot"}), ("detach", "x", {}), ("unfasten", "x", {"fastened_at": "handle"}),
             ("unclip", "x", {"clipped_to": "pot"}), ("unsnap", "x", {"snap_cap": True}))

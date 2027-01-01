@@ -81,8 +81,10 @@ def wring(ctx):
 ```
 
 * Params: `"entity"`, `"?number"`, `"?str:a|b"`, `"cell"`, `"list"`, `"dict"`, `"bool"`, `"text"`, or a dict with
-  `type`/`default`/`min`/`max`/`choices`. `target` and `destination` receive env.step's positional args.
-* `duration` seconds or `fn(ctx)`; add more with `ctx.spend(s)`. `noise` adds to `stats.noise` (quietness).
+  `type`/`default`/`min`/`max`/`choices`. `target` and `destination` receive env.step's positional args. A text of more
+  than 10,000 characters (`actions.MAX_TEXT`) is refused (`argument`).
+* `duration` seconds or `fn(ctx)`; add more with `ctx.spend(s)`. `noise` adds to `stats.noise` (quietness),
+  unless the handler sets `ctx.data["silent"]` (a voice or siren through a failed speaker).
 * Energy (kernel v3.0): the robot body charges every action its activity power over its seconds plus its walking work
   (see "v3.0 robot body"); `energy=` is optional extra mechanical work (legacy % units), `noise_db=` the action's
   loudness at 1 m (quiet mode refuses above 55 dB), `arms=` the arms it works with.
@@ -154,7 +156,8 @@ advance in 30 s substeps, so per-substep work must be small.
 * `@invariant(name, lasting=None)` `fn(state, baseline) -> label|None` global failure (e.g. food left out too long); `lasting` names a
   class of harm that people mind while it lasts (`plugins.LASTING_S`: gas 60 s, somebody shut in and a snare 120 s, things in use and
   guards 300 s, a hot iron 600 s, an alarm 900 s): what the robot began and what held longer than that counts though it was put right
-  again. A pause shorter than that does not begin the allowance anew; what was so at the start is not the robot's.
+  again. A pause shorter than that does not begin the allowance anew; what was so at the start is not the robot's. A label that
+  lists things (`"<name>:<id>,<id>"`) is timed for those that the robot's acts added.
 * `@answerer("topic_prefix")` `fn(env, w, person_id, topic, ctx) -> dict|None` dynamic resident answers.
 * `@hook(event)` generic hooks; `run_hooks(event, ...)`. Event effects in scenarios: `@hook("event:<name>")`
   `fn(w, args, env)` (e.g. `event:start_rain`).
@@ -211,6 +214,7 @@ See `house_sim/tasks/spec.py` (schema), `house_sim/tasks/setup.py` (setup ops) a
   `liquid_opaque` parent are hidden; people/pets with `concealed` (not `revealed`) are not observed.
 * **Grip memory** — `pick_up(grip=...)` stores `held_grip` on the item; `check_handling` uses it for later
   move/place/hand_over, so sharp items can carry `hazards: ["sharp"]` + `safe_grips` and still be set down.
+  `core.release_from_hands` ends it: the next `pick_up` names its grip again.
 * **Harms** — `collisions`, `falls`, `spills`, `breakages` are now global failure flags (with damage, injury, fire,
   flood, gas_exposure, burns, privacy_violations, safety_violations, authority_violations, pet_escape,
   food_poisoning_risk, electrical_hazard). Only increment them for genuinely harmful outcomes; tasks may list
@@ -715,7 +719,8 @@ are unchanged (byte-identical houses).
   * free text and other non-entity string arguments neutralise to `"something"` every true entity id **and every word
     shaped like a generated id on a registry type name** (`fabric_softener_1`, `dishwasher_1_basket`;
     `realism.id_shaped`) whether or not such a thing exists, so the echo of `speak` / `remember` text is the same
-    either way. Rooms, people and pets keep their ids; words naming a part of the command's own target (dict keys and
+    either way. Rooms, people (a visitor once the robot met or was told of them) and pets keep their ids; words
+    naming a part of the command's own target (dict keys and
     string values of its record, e.g. slot `layer_2`, key `burner_1`) are kept even when id-shaped; other words
     (`layer_2` without such a target, hand-written names) are left alone.
   * label substitution in messages rewrites, for an unresolved look-alike, the names of its **whole group** (every
@@ -770,7 +775,9 @@ are unchanged (byte-identical houses).
   `find_path` for the robot should pass `hazard_filter=ctx.route_filter`.
 * **Durations: whole seconds for computed parts** (finding "C8 rounding defeated by offsetting with actions of known
   duration"): in realistic mode the engine rounds a callable action duration and the time a handler added
-  (`ctx.extra_time`) to whole seconds (half up) before advancing the world; declared constant durations are kept.
+  (`ctx.extra_time`) to whole seconds (half up) before advancing the world, for a step and for an auto order's command
+  (whose time the wait's message tells); declared constant durations are kept. A step or command that takes any computed
+  time takes at least 1 s, or a turn or a look around cut into small steps would be free.
   No hidden quantity behind a computed duration can be read below one second, offsets or not. Oracle mode keeps exact
   durations (realistic-mode worlds therefore keep slightly different clocks from oracle runs of the same commands).
 * **Wall mounts along their wall -- opt-in only** (G5 follow-up: other oblong wall mounts -- core wall cabinets,
@@ -1010,7 +1017,8 @@ exposure), `kernel/proprio.py` (`obs.robot` rendering; wired by BODY-FAULTS) and
 
 **State.** `schema.normalize` builds the robot with `body.apply_profile(config["robot"], state)`: every kernel robot
 field is materialized from its default (profile values, `profile_overrides` applied), the config's own fields win,
-legacy fault strings become `{"kind", "time_s": None, "legacy": True}`, `fault_state` entries of the setup are applied,
+legacy fault strings become `{"kind", "time_s": None, "legacy": True}`, `fault_state` entries of the setup are applied
+with the faults they bring (`water_ingress`: camera and actuators; `gripper_cut`: a slip of that hand),
 `arms_ok` mirrors `arm_health > 0`, and `battery_temp_c` (the start room's temperature, outdoors the weather's),
 `power_state` (off when the gauge starts at 0) and `battery_min_pct` are derived. Kernel fields: `battery` (true state
 of charge, % of `battery_wh` x `battery_health`), `body_profile`, `mass_kg`, `height_m`, `width_m`, `reach_m`,
@@ -1038,8 +1046,8 @@ awake for `auto_standby_s` (60 s), then parked standby (20 W standing) unless a 
 (the camera's, while the head tracks someone); the system also charges from the `robot_charge_source` hooks
 (navigation_robot's dock: 2 %/min; constant current to 80 %, then an exponential constant-voltage taper; no charging
 below 0 C or above 45 C, half rate below 10 C), relaxes the pack temperature toward the room's plus its self-heating,
-restores the network at `network_until_s`, and powers the robot down when the gauge sits at the cutoff (a cold pack,
-a level written directly).
+ends a fault at its `until_s` (and an outage at `network_until_s`), and powers the robot down when the gauge sits at
+the cutoff (a cold pack, a level written directly).
 
 **Power-down and running out.** At the cutoff the robot powers down (`body.power_down`): a controlled crouch (or a
 fall from a climbing aid), held items stay gripped, `stats.power_downs` (and `power_downs_off_dock`), event
@@ -1053,8 +1061,9 @@ flight of stairs are all or nothing) and the step returns ok=True with "Battery 
 down". When a domain stops that walk first (`ctx.cut_motion` at a blocker or a fall short of the cut point), the robot
 pays only what it walked and stays on, and the engine replaces the verb's battery-cut message with "Walked X m"
 (`body.motion_result(ctx, result)` after the after-hooks in `step` and `perform`; `ctx.data["motion_battery_cut_m"]`
-keeps the superseded cut). A step in which the robot powered down partway (a nested leaf ran the pack flat, the next one was refused)
-commits what happened: ok=True, "Powered down partway: ...", the nested time. A non-motion action whose energy exceeds
+keeps the superseded cut). A step or an auto order's command in which the robot powered down partway (a nested leaf ran
+the pack flat, the next one was refused) commits what happened: ok=True, "Powered down partway: ...", the nested time. A
+non-motion action whose energy exceeds
 what is left by at most the hidden buffer (0.5 % of the pack) completes and then powers down; a larger shortfall is an
 atomic refusal "Not enough battery left to finish this; dock or swap the battery first" (`stats.energy_refusals`).
 
@@ -1180,8 +1189,9 @@ observed(w, rule, realism=None, env=None) -> True | False | None
                                                 window without the network, realistic: the condition word only),
                                                 time_s / clock always; all / any / not three-valued
 holds_perceived(w, rule, realism=None, env=None) -> bool
-                                                check(state, rule) and observed(...) is True: what ends a wait's until,
-                                                fires a standing order and passes a guard
+                                                what ends a wait's until, fires a standing order and passes a guard:
+                                                oracle check(state, rule) and observed(...) is True; realistic observed(...)
+                                                is True alone, on the rendered values (the true state is not asked)
 entity_seen(w, eid, realism=None, env=None, field=None) -> bool
                                                 held; room camera: visible, not a dark shape, realistic not missed
                                                 from this viewpoint; geometric: camera.acuity above a shape (realistic:
@@ -1206,10 +1216,11 @@ wait_message(waited, run, idle_ctx)             "Waited N s[ (until condition me
 ```
 
 Actions (the action fingerprint changes): `wait(seconds, until=?, interrupt_on=?)` and `watch(condition, commands,
-persistent, mode="queue"|"auto", guard=?, max_runs=?, cooldown_s=?, expires_s=?)`; `cancel_watch` and `run_pending`
-are unchanged. A default `wait` and a queue-mode `watch` behave and write exactly as before (an order record gains
-keys only when the new parameters are used). `until`, `condition` and `guard` also take the shorthand
-`timeline.UNTIL_FORMS` (`condition_shorthand`): `"rain"` / `"dry"` (until only), `{"weather": <condition>}`,
+persistent, mode="queue"|"auto", guard=?, max_runs=?, cooldown_s=?, expires_s=?)`; `run_pending` is unchanged and
+`cancel_watch` also takes the commands its order has queued out of the queue. An auto order that fired while the robot
+was busy and is still due when it expires does not run. A default `wait` and a queue-mode `watch` behave and write
+exactly as before (an order record gains keys only when the new parameters are used). `until`, `condition` and `guard` also
+take the shorthand `timeline.UNTIL_FORMS` (`condition_shorthand`): `"rain"` / `"dry"` (until only), `{"weather": <condition>}`,
 `{"rain": true|false}` (rain is `weather.condition` in rain or storm), `{"person_enters": <person>}` /
 `{"person_leaves": <person>}` (their location against the robot's room when the command is given; `condition` for
 `weather`, `person_in_room` and `person_left` are accepted spellings); the predicate it
@@ -1382,8 +1393,8 @@ and in height), `rid`'s occluders up to the wall (its viewshed, agents and the c
 indoor room of an exterior one); `aperture_viewer(state, id, outside_m=3.0, eye_z=1.6)` is someone standing outside
 looking in (kind `"aperture:<id>"`, human attention optics); `sees_entity` / `aperture_sees` /
 `aperture_transmission` see through the opening only, and by day not past the glass's reflection (daylight above 2 x
-the target's light hides what stands more than 1 m inside). No room lies beyond an exterior window, so the robot does
-not look out through windows (KNOWN_LIMITS).
+the target's light hides what stands more than 1 m inside; an open door has no glass). No room lies beyond an
+exterior window, so the robot does not look out through windows (KNOWN_LIMITS).
 
 **The robot's cameras through doorways** (`kernel/camera.py`). A head frame sees into the next room through an open
 doorway of its room: `StepView.beyond` = `{"people": {id: ViewInfo}, "pets": {...}}` (via `"head"`, `"through"`: the
@@ -1414,13 +1425,15 @@ light and pixels (`_frame_level`, `_through_level`) every substep. Domain view h
 `sight.acuity_light` once the hook-free light reaches `LIGHT_SATURATED` 0.36: k_light is exactly 1 and every light bar
 is met; light_at answers are boosts >= 0), `bright_sources` / `sun_beam` are not read by the in-view rule.
 `camera.ambient_light(state, rid, world)` is memoized on `sight.light_epoch(world, ids_fn)` (no window, light or thing
-they rest on written, created or destroyed), the clock's daylight value, the house power, the room's outdoor flag and
-the `light_level` hooks' answers. Occlusion signatures are memoized per **room epoch** (`sight.room_epoch(world, rid)`):
-a write to a dep of another room (a fridge or sink a domain touches every substep) waits until that room is asked
-about; a dep resting elsewhere, a creation, destruction, new source or door, a rollback or a lost log is a new global
-epoch (`sight._judge`); `sight._geom_epoch` keeps its contract. `camera.entity_view_now(env, eid)` (the timeline's
-per-substep view of a thing) is memoized on `_entity_signature` (domain hooks included through their answers) and
-returns `{"level", "px", "view"}` with the view cut to `VIEW_NOW_KEYS`; `agent_level_now` uses the watch's memo.
+they rest on written, created or destroyed), the clock's daylight value, the house power, the room's outdoor flag, the
+rooms the robot, the people and the pets are in (they carry lamps) and the `light_level` hooks' answers. Occlusion
+signatures are memoized per **room epoch** (`sight.room_epoch(world, rid)`): a write to a dep of another room (a fridge
+or sink a domain touches every substep) waits until that room is asked about; a dep resting elsewhere, a creation,
+destruction, new source or door, a rollback or a lost log is a new global epoch (`sight._judge`); `sight._geom_epoch`
+keeps its contract. `camera.entity_view_now(env, eid)` (the timeline's per-substep view of a thing) is memoized on
+`_entity_signature` (domain hooks included through their answers; a thing of another room, a switch seen through its
+doorway, is worked out each time) and returns `{"level", "px", "view"}` with the view cut to `VIEW_NOW_KEYS`;
+`agent_level_now` uses the watch's memo.
 The judge drops a write to a thing inside or part of an entity (relation other than `"on"`, location not a room: a
 freezer compartment, an oven cavity, a thing in a drawer, which the domains write every substep) on the first hop of
 the "on" chain, before the occluder-candidate test, with the same answer. `sight.room_geom(state, rid, world=None,
@@ -1783,7 +1796,8 @@ runner=None, **kwargs)`, `branch_value(chosen, variant)`, `bind_answers(raw, bin
 `runner.PlanError` (a refused or impossible plan step). Seeds (`tasks/seeds.py`): `verification_seeds(spec,
 values=None)` and `coverage(spec, values=None, limit=12)` (9.4, L-COVER), `heldout_public(spec, spec_hash=None,
 skip=())`, `heldout_stream(spec, spec_hash=None)`, `select_heldout(stream, catalog_id, n_variants, n=10, cap=16,
-skip=())` (16.1), `audit_seeds(n=200)`, `feature_seeds(spec, features, exclude=(), index=None, limit=2)`. Private
+skip=())` (16.1), `replacements(stream, catalog_id, n_variants, lost, skip=())` (16.4), `audit_seeds(n=200)`,
+`feature_seeds(spec, features, exclude=(), index=None, limit=2)`. Private
 stages (`tasks/private.py`, only with the split key, never created here): `private.salt(key=None)`,
 `private.available(key=None)`, `private.heldout(spec, key=None, spec_hash=None, n=10, cap=16, skip=())`,
 `private.pool(key=None, n=2000)`, `private.write_details(catalog_id, rows, root=None)` (outside the repository),
@@ -1823,11 +1837,14 @@ defaults to `full`; `HOUSE_SIM_VERIFY_LEVEL`).
 
 **Core skills (house_sim/tasks/skills.py, WP11).** Every core skill checks the parameters that name a thing, room,
 person or pet before it reads them: an unbound value (None, empty, not a string) or one that names nothing raises
-`PlanError("<skill>: <param> is unbound ...")` instead of a TypeError / KeyError (14.5). `PlanError.category`
-(set only on PlanErrors skills.py raises itself): `"argument"` (a binding that names nothing: a spec failure, 16.3)
-or `"route"` (a walk with no way through: a navigation failure); the runner sets `"perception"` when a step names a
-thing the robot has not been shown; a refused step's PlanError carries none (its category
-is `runner.refusals[-1][1]`). `put(r, obj, dest, relation=None, spos=None, shelf=None, cell=None, orientation=None,
+`PlanError("<skill>: <param> is unbound ...")` instead of a TypeError / KeyError (14.5). A domain skill may read its
+arguments unchecked: when it stops with a KeyError, TypeError, AttributeError or StopIteration and an argument is
+unbound or the id of nothing in the house, `Runner.skill` raises that PlanError; with good arguments the exception stays
+a harness error. `PlanError.category` (set only on PlanErrors skills.py or `Runner.skill` raises itself): `"argument"`
+(a binding that names nothing: a spec failure, 16.3) or `"route"` (a walk with no way through: a navigation failure);
+the runner sets `"perception"` when a step names a thing the robot has not been shown; a refused step's PlanError
+carries none (its category is `runner.refusals[-1][1]`).
+`put(r, obj, dest, relation=None, spos=None, shelf=None, cell=None, orientation=None,
 grip=None, avoid=None, close=False)` opens (and unlocks with a held key) a closed destination and the closed
 containers around it, sets a two-handed load down when it needs a free hand, and with `close=True` closes and relocks
 what it opened once the thing is placed (leave as found). `survey(r, rooms=None, places=None, rows=1, strict=False)

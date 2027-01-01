@@ -43,7 +43,7 @@ python -m house_sim --validate-dataset PATH [--no-deep | --allow-static]   # or:
 | `--overwrite` | off | export: replace a previous export in OUT_DIR (below); without it a non-empty OUT_DIR is refused |
 | `--no-deep` | off | validate: static checks only (no environment is rebuilt) |
 | `--allow-static` | off | validate: accept records whose environment cannot be rebuilt with static checks only (warning instead of error) |
-| `--json OUT` | | also write the manifest (export) or the validation report (validate) as JSON |
+| `--json OUT` | | also write the manifest (export) or the validation report (validate) as JSON; its folder is made |
 
 Python API: `export(out_dir, formats=..., split="train", seeds_per_entry=2, max_pairs=None, kinds=None, domains=None,
 sections=None, obs="compact", workers=None, catalog_ids=None, seeds=None, verify_now=False, overwrite=False) ->
@@ -86,8 +86,8 @@ anything is verified or exported, and again right before writing.
    `make_env(config, task, seed, perception="realistic")` environments: the initial state fails, waiting out the budget
    fails, the reference plan succeeds strictly (no refused step) and every report value it makes was perceived
    (`verify.perceivability_gaps`). Otherwise the seed is skipped. A wrong plan is used only if it issued at least one
-   command and fails on that seed. One that stops early with a `PlanError` is used too, although the verifier counts
-   such a plan as no evidence: it failed, but perhaps not by its named mistake. Every episode is built, started and
+   command and fails on that seed. One that stops early with a `PlanError` is skipped and listed with its reason, as the
+   verifier counts it as no evidence: it stopped before its named mistake. Every episode is built, started and
    judged by the harness's own functions (`run.episode_build`, `episode_start`, `episode_end`): a schema-4 episode ends
    with its settle window, look-ahead and `perceive:` labels, so a plan that reaches the goal by a blind guess is a
    negative here as in an evaluation.
@@ -249,7 +249,7 @@ Within one dataset every record must carry the manifest's three values (`mixed_f
   deep checks (default) the validator rebuilds each episode's initial environment from (catalog_id, seed) to know
   the exact entity ids and to resolve handles, then flags fields in an entity's `secret_fields` and never-tier fields
   (the per-entity checks of `tools/perception_audit.py`). In every mode ids are also recognised by shape: a token
-  that starts with `<registered type>_<n>` (`fridge_2`, `refrigerator_1_gasket`, `range_radiant_1_lf`) or that has the
+  that starts with `<registered type>_<n>` (`mug_2`, `refrigerator_1_gasket`, `range_radiant_1_lf`) or that has the
   shape of an id the house generator emits (the *static id vocabulary*: the ids of a few generated houses with digit
   runs generalised, e.g. `main_water_valve`, `water_heater_inlet_valve`, `house_key_<n>`, `floor_<room id>`), unless
   it is a visible room / person / pet / doorway id. Building the vocabulary takes about two seconds per process; if no

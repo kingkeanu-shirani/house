@@ -74,11 +74,11 @@ def glance_activity(p, view):
 
 
 def face_recognized(state, pid, p, env=None):
-    """Residents and house guests are known; visitors (and anyone waiting at a door) are recognized only by an enrolled
+    """Residents are known; visitors, guests too (and anyone waiting at a door) are recognized only by an enrolled
     face at confidence >= 0.7 (door.recognition). With the geometric camera the matcher also needs the face itself in
     the frames (camera.face_seen "recognizable": 64 px across the face, turned toward the camera, at the identify level;
     the camera's half of visitor recognition, K-CAM-3): a visitor seen from behind or too small stays unfamiliar."""
-    if C.is_resident(p) or not (C.is_visitor(p) or p.get("at_door")):
+    if C.is_resident(p) or not (C.is_visitor(p) or C.role(p) == "guest" or p.get("at_door")):
         return True
     if env is not None and camera.mode(state) == "geometric":
         seen = camera.face_seen(env, pid)

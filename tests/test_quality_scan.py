@@ -1,6 +1,8 @@
 """tools/quality_scan.py: the tree has no findings, and the scan still sees each pattern."""
+import contextlib
 import importlib
 import importlib.util
+import io
 import re
 import subprocess
 import tempfile
@@ -96,6 +98,19 @@ class QualityScanTests(unittest.TestCase):
         self.assertNotIn("_do_wipe", text)
         self.assertNotIn("in_a_child", text)
         self.assertEqual(len(findings), 11)
+
+    def test_a_folder_git_does_not_track_is_refused_not_scanned_as_empty(self):
+        """A ZIP download has no .git (a traceback); unpacked inside another checkout it had 0 findings in 0 files."""
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "bad.py").write_text(BAD, encoding="utf-8")
+            for command in ([], ["git", "init", "-q"]):
+                if command:
+                    subprocess.run(command, cwd=folder, check=True)
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as stop:
+                    quality_scan.main(["--root", folder])
+                self.assertEqual(stop.exception.code, 2)
+                self.assertIn("needs a git checkout", err.getvalue())
 
 
 if __name__ == "__main__":

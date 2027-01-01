@@ -16,18 +16,21 @@ effective speed, speech, quiet mode), whether a person's speech reaches the robo
 (robot_voice), and times of day are the household's wall clock (clock.wall: daylight saving time once the generator
 sets clock.dst).
 """
+import datetime
 import math
 import re
 
 from ...kernel import body, clock, geometry
+from ...kernel.body_faults import robot_voice  # noqa: F401  (re-exported: every voice channel asks it)
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
+from ...kernel.realism import VISITOR_ROLES as _KERNEL_VISITOR_ROLES
 
 CELL = geometry.CELL
 
 RESIDENT_ROLES = ("adult", "elderly", "teen", "child", "toddler", "infant")
 CHILD_ROLES = ("child", "toddler", "infant")
-VISITOR_ROLES = ("visitor", "stranger", "solicitor", "contractor", "delivery", "courier", "paramedic", "responder")
+VISITOR_ROLES = _KERNEL_VISITOR_ROLES - {"guest"}      # a house guest stays with the household (authority 1)
 
 # Anthropometrics (CDC/NHANES stature tables; ADA 2010 reach ranges; WHO sleep-noise guidance).
 ARM_REACH_M = {"adult": 0.72, "elderly": 0.62, "teen": 0.68, "child": 0.5, "toddler": 0.35, "infant": 0.2}
@@ -265,11 +268,6 @@ def wall(state):
     return clock.wall(state)
 
 
-def hour(state):
-    current = wall(state)
-    return current.hour + current.minute / 60.0 + current.second / 3600.0
-
-
 def hm(text):
     """'07:30' -> 450 minutes after midnight."""
     h, _, m = str(text).partition(":")
@@ -277,7 +275,7 @@ def hm(text):
 
 
 def minute_of_day(state):
-    return int(hour(state) * 60) % 1440
+    return minute_and_weekday(state)[0]
 
 
 def in_window(state, start, end, now=None):
@@ -288,15 +286,15 @@ def in_window(state, start, end, now=None):
     return a <= now < b if a <= b else (now >= a or now < b)
 
 
-def weekday(state):
-    return wall(state).strftime("%A")
+def weekday(state, ago=0):
+    """The name of today, or of the day `ago` days before."""
+    return (wall(state) - datetime.timedelta(days=ago)).strftime("%A")
 
 
 def minute_and_weekday(state):
     """(minute_of_day(state), weekday(state)) from one wall-clock reading (the same values)."""
     current = wall(state)
-    h = current.hour + current.minute / 60.0 + current.second / 3600.0
-    return int(h * 60) % 1440, current.strftime("%A")
+    return current.hour * 60 + current.minute, current.strftime("%A")
 
 
 # ----------------------------------------------------------------------
@@ -635,20 +633,6 @@ def footstep_level(state, speed=None):
     """The robot's footsteps at 1 m for a requested speed (None: its speed mode) as its body walks it: the effective
     speed (quiet mode turns fast into normal; limp mode or weak legs walk careful) and quiet mode's softer footfall."""
     return body.noise_db(state, "footsteps", speed)
-
-
-def robot_voice(w, detect=True):
-    """True when the robot's speaker works (body.can_speak). Through a failed speaker nobody hears the robot; like core
-    say(), hearing no echo of its own voice is how the robot notices a latent speaker fault (detected when its
-    microphones work). People's own voice channels (alerts, relays, reading aloud, stories, guiding announcements, a
-    voice wake) call this before anyone may register what was said."""
-    state = w.s
-    if body.can_speak(state):
-        return True
-    if detect and body.is_latent(state, "speaker_failed") and body.can_hear(state) != "none":
-        from ...kernel import body_faults
-        body_faults.detect_fault(w, "speaker_failed", "speech")
-    return False
 
 
 def addressed_to_robot(to, extra=None):

@@ -22,7 +22,7 @@ import statistics
 from ...kernel import plugins
 from ...kernel.predicates import root_room
 from .. import verify
-from ..runner import runner_made
+from ..runner import runner_made, step_args
 from . import accept as accept_mod
 from . import answers as answers_mod
 from . import budget as budget_mod
@@ -482,10 +482,14 @@ def _shown(ctx, eid):
     return ctx.seen is None or eid in ctx.seen
 
 
+def _others(ctx, role, members):
+    return [m for m in members if m != role and not _correct(ctx, m) and m in ctx.entities]
+
+
 def _alternatives(c, ctx, role, members, pid):
     """Every other member when there are at most MAX_ALTS, else MAX_ALTS drawn by the policy RNG from the members the
     reference perceived first (then from the others, when too few were perceived)."""
-    alts = [m for m in members if m != role and not _correct(ctx, m) and m in ctx.entities]
+    alts = _others(ctx, role, members)
     if len(alts) > MAX_ALTS:
         rng = c.rng(ctx.seed, pid)
         seen = [m for m in alts if _shown(ctx, m)]
@@ -576,7 +580,7 @@ def _own_approach(step):
     command (lift); skills and loops already route. A step that expects a refusal stays as it is."""
     if not isinstance(step, dict) or "do" not in step or step.get("save") or "expect" in step:
         return [step]
-    args = {k: v for k, v in step.items() if k not in ("do", "target", "destination", "expect", "note")}
+    args = {k: v for k, v in step_args(step).items() if k not in ("target", "destination")}
     return lift({"action": step["do"], "target": step.get("target"), "destination": step.get("destination"),
                  "args": args}) or [step]
 
@@ -700,9 +704,9 @@ def B4(c):
 
 
 def B11(c):
-    """Blind runs on every candidate of each answer decision role, B4 blind's alternatives (whose runs are reused,
-    __init__.Session.execute) and the true one (10.3): p(r, s) = passes / k. The battery's summary turns them into the
-    guess rate (__init__.guess_rates)."""
+    """Blind runs on each answer decision role's candidates: B4 blind's alternatives (whose runs are reused,
+    __init__.Session.execute) and the true one (10.3). k: how many a guess chooses among, the members the reference
+    perceived, not only the few that run. The battery's summary makes the guess rate of them (__init__.guess_rates)."""
     pols, skips = [], []
     for ctx in c.deterministic_seeds():
         roles = [(r, role, members) for r, (role, members) in enumerate(_decision_roles(c, ctx))
@@ -715,13 +719,14 @@ def B11(c):
         for r, role, members in roles:
             alts = _alternatives(c, ctx, role, members, _pid("B4", "blind", ctx.seed, "r{}".format(r)))
             cands = sorted([role] + alts)
+            shown = sum(1 for m in _others(ctx, role, members) if _shown(ctx, m))
             for k, cand in enumerate(cands):
                 items, changed = _swap_items(ctx, role, cand, True)
                 pols.append(Policy(_pid("B11", "blind", ctx.seed, "r{}c{}".format(r, k)), "B11", "blind", ctx.seed,
                                    items, effect=BLIND_SWAP,
                                    accept={"role": role, "alt": cand, "about": [role, cand]},
                                    meta={"role": role, "candidate": cand, "true": cand == role,
-                                         "k": len(cands), "decision": "r{}".format(r)}))
+                                         "k": 1 + max(len(alts), shown), "decision": "r{}".format(r)}))
     return pols, skips
 
 

@@ -8,6 +8,7 @@ import random
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from house_sim.generator import _generate, generate_house
 from house_sim.generator import repair
@@ -63,6 +64,28 @@ def _narrow_kitchen(**agents):
 
 def _door_to_door(state, avoid=()):
     return geometry.find_path(state, "kitchen", (0, 1), [(5, 2)], avoid_kinds=tuple(avoid))
+
+
+class GivenPositionTests(unittest.TestCase):
+    def test_a_position_that_is_no_cell_of_the_room_is_refused(self):
+        """The episode ran with a robot, a person or a chair outside the walls, or died later with an IndexError."""
+        def config(who, pos):
+            c = _narrow_kitchen(resident_1=("people", (1, 0)), dog_1=("pets", (3, 3)))
+            c["schema_version"] = 2
+            c["robot"]["pos"] = [1, 1]
+            where = {"robot": c["robot"], "resident_1": c["people"]["resident_1"], "dog_1": c["pets"]["dog_1"],
+                     "counter_1": c["entities"]["counter_1"]}
+            where[who]["pos"] = pos
+            return c
+        for who in ("robot", "resident_1", "dog_1", "counter_1"):
+            for pos in ([99, 99], [6, 0], [-1, 0], [1], [1, 1, 0], [1.5, 1], ["a", 1], 7):
+                if who == "robot" and pos == [6, 0]:
+                    pos = [4, 0]                                                # it stands in the hall: 4 columns
+                with self.assertRaises(ValueError) as caught:
+                    HouseEnv(config(who, pos), seed=0)
+                self.assertIn(who + ": pos", str(caught.exception))
+            HouseEnv(config(who, [2, 3]), seed=0)
+            HouseEnv(config(who, None), seed=0)                                 # none given: a free cell is found
 
 
 class AgentAccessTests(unittest.TestCase):
@@ -446,6 +469,43 @@ class PerceptionAuditTests(unittest.TestCase):
         leaks = []
         perception_audit.check_obs(env, fake, leaks, "changed")
         self.assertTrue([l for l in leaks if l[0] == "tier" and "toy_block_7.material" in l[2]])
+
+    def test_the_oracle_probe_looks_for_its_things_with_the_geometric_camera(self):
+        """The probe turned to the umbrella only when it had seen it before: in most houses neither twin did, and
+        nothing was compared; in others one twin did, and the audit ended with a crash (seed 0). Now a planted answer
+        that follows the hidden field is a leak; also for the bucket of seed 77, which it saw before its scan only."""
+        answer = perception_audit._agent_step
+
+        def leaky(env, action, target="", destination="", **kwargs):
+            reply = answer(env, action, target, destination, **kwargs)
+            if str((kwargs.get("until") or {}).get("path")).endswith("." + field):
+                reply += (env.world.s["entities"][eid][field],)
+            return reply
+        for seed, eid, field in ((0, "probe_umbrella", "wetness"), (77, "probe_bucket", "level")):
+            with mock.patch.object(perception_audit, "ORACLE_OPS", ("eq",)), \
+                    mock.patch.object(perception_audit, "_agent_step", leaky):
+                leaks, errors = perception_audit._probe_oracle(seed, "geometric")
+            self.assertEqual(errors, [])
+            self.assertEqual({(kind, detail.split()[0]) for kind, _, detail in leaks}, {("oracle", eid)})
+
+    def test_the_oracle_probe_sees_a_size_that_follows_the_hidden_wetness(self):
+        """With the room camera nothing stands before a thing, so the twins show its size alike."""
+        build = perception_audit._probe_env
+
+        def leaky(setup, seed, camera):
+            props = setup[1]["props"]
+            props["size_m"] = [0.1, 0.05, 0.8 if props["wetness"] > 0.1 else 0.4]
+            return build(setup, seed, camera)
+        with mock.patch.object(perception_audit, "ORACLE_OPS", ("eq",)), \
+                mock.patch.object(perception_audit, "_probe_env", leaky):
+            errors = perception_audit._probe_oracle(0, "room")[1]
+        self.assertEqual([e.split(":")[0] for e in errors],
+                         ["oracle probe twins render probe_umbrella differently"])
+
+    def test_the_oracle_probe_is_not_misled_by_a_pet_seen_as_a_shape_in_one_twin(self):
+        """Seed 28: the dog is a far shape in one twin and out of view in the other, and the refusals say so."""
+        with mock.patch.object(perception_audit, "ORACLE_OPS", ("eq",)):
+            self.assertEqual(perception_audit._probe_oracle(28, "geometric"), ([], []))
 
 
 class WallMountOrientationTests(unittest.TestCase):

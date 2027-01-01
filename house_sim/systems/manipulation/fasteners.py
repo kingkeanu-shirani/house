@@ -25,7 +25,7 @@ from ...kernel.plugins import hook, run_hooks
 from ..core import fit_instead, release_from_hands
 from . import common as C
 from .motion import offers_handle
-from .wrapping import is_label
+from .wrapping import is_label, off_the_roll
 
 KNOTS = {   # type -> (holds kg, releasable by tail, slips under cyclic load)
     "twist": (0.3, True, True), "overhand": (6.0, False, False), "granny": (6.0, False, True), "bow": (10.0, True, False),
@@ -45,7 +45,8 @@ def _tags(rec):
                           "orientation": "?str", "where": "?str", "points": "?int", "layer": "?str:inner|outer"},
         duration=4.0, energy=0.01, category="physical", operates=True,
         inverse=lambda ctx, before: {"action": "uninstall", "target": ctx.args["destination"], "slot": ctx.data["slot"]}
-        if "slot" in ctx.data else {"action": "detach", "target": ctx.args["target"], "release": True},
+        if "slot" in ctx.data else None if ctx.holding(ctx.args["target"])
+        else {"action": "detach", "target": ctx.args["target"], "release": True},
         doc="Join a held part to its mate with the designed connector (bayonet, click, hook, magnet, key ring, hose coupling, "
             "felt pads or sliders under furniture legs). Needs the right mate and keying; too little force leaves it unlatched. "
             "A part a slot is made for is installed.")
@@ -75,6 +76,7 @@ def attach(ctx):
         if force > C.num(conn.get("engage_force_n"), 25.0) * 1.5:
             C.mark_damage(w, eid, "forced", "forced on misaligned", broken=False)
             C.mark_damage(w, dest, "forced", "a misaligned part was forced on", broken=False)
+            return "The keying does not line up in that orientation, and forcing it on damaged both parts"
         raise ActionError("The keying does not line up in that orientation", "precondition")
     engaged = force >= C.num(conn.get("engage_force_n"), 25.0)
     if force > C.num(conn.get("max_force_n"), 200.0):
@@ -294,10 +296,19 @@ def _takes_a_strap(rec, where):
         bool(rec.get("openable") or rec.get("portable") and rec.get("container"))
 
 
+def _unfasten_again(ctx, before):
+    """The inverse of fasten, unless what it closed was closed (a button or two of it) before."""
+    which, fasteners = ctx.args.get("which"), before["entity"].get("fasteners") or {}
+    if not ctx.args.get("destination") and any(f.get("engaged") for name, f in fasteners.items()
+                                               if which in (None, name)):
+        return None
+    return {"action": "unfasten", "target": ctx.args["target"], "which": which}
+
+
 @action("fasten", params={"target": "entity", "which": "?str", "start": {"type": "int", "default": 0, "min": 0, "max": 20},
                           "destination": "?entity", "where": "?str:handle|zipper_pull|strap|ring|loop", "force_n": {"type": "number", "default": 25.0, "min": 0, "max": 200}},
         duration=lambda ctx: ctx.data.get("manip_s", 4.0), energy=0.005, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "unfasten", "target": ctx.args["target"], "which": ctx.args.get("which")},
+        inverse=_unfasten_again,
         doc="Close a garment's or item's fasteners (buttons in order starting from hole 'start', buckle until it clicks, clasp, strap), "
             "or strap a held tag/strap to destination (where=handle is secure; a zipper pull is not).")
 def fasten(ctx):
@@ -333,6 +344,7 @@ def fasten(ctx):
     count = int(C.num(info.get("count"), 1))
     if count > 1:
         start = int(ctx.args.get("start") or 0)
+        require(start < count, "It has no {} that far along".format(name), "argument")
         fasteners[name] = dict(info, engaged=True, offset=start, closed_count=count - start)
         ctx.data["manip_s"] = 3.0 + 3.0 * count
         if start:
@@ -390,6 +402,14 @@ def _cap_and_container(w, eid):
         if crec.get("relation") == "attached" and isinstance(crec.get("thread"), dict):
             return child, eid
     raise ActionError("Nothing threaded is fitted on it", "precondition")
+
+
+def _require_bare(w, base, *marks):
+    """A neck or a rim takes one cap: what is fitted there (it has one of the marks) comes off first."""
+    for child in w.children(base):
+        rec = w.ent(child)
+        require(rec.get("relation") != "attached" or not any(rec.get(k) for k in marks),
+                "It has a cap or lid on already; take that off first", "precondition")
 
 
 def update_seal(w, container):
@@ -453,6 +473,8 @@ def _vent_or_spray(w, container, vent):
 def _engage(ctx, part, base, direction, turns, torque_limit, aligned):
     w = ctx.w
     C.require_apart(w, part, base)
+    if w.ent(base).get("liquid_container"):         # a bottle has one neck; a sofa takes four legs
+        _require_bare(w, base, "thread")
     prec = w.ent(part)
     thread = dict(_thread(prec))
     tighten = "cw" if thread.get("hand", "right") == "right" else "ccw"
@@ -492,8 +514,8 @@ def _tighten(ctx, part, turns, torque_limit):
         if thread.get("cross_threaded"):
             thread["torque_nm"] = round(C.num(thread.get("torque_nm")) + spec * turns * 2.0, 3)
     else:
-        extra = engaged - seat
-        torque = spec * (0.5 + extra / 0.1)
+        # it goes on from the torque of the turns before: engaged_turns stops at the seat
+        torque = max(C.num(thread.get("torque_nm")), 0.5 * spec) + spec * (engaged - seat) / 0.1
         if torque_limit is not None:
             torque = min(torque, C.num(torque_limit))
         torque = min(torque, _twist_capacity(w, ctx))
@@ -761,7 +783,8 @@ def _fill_frac(w, eid):
                        "taut": {"type": "bool", "default": True}, "insert_pin": {"type": "bool", "default": True},
                        "compress": {"type": "bool", "default": False}, "force": {"type": "bool", "default": False}},
         duration=lambda ctx: 3.0 + 6.0 * C.num(ctx.args.get("to_frac"), 1.0), energy=0.005, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "unzip", "target": ctx.args["target"]},
+        inverse=lambda ctx, before: {"action": "unzip", "target": ctx.args["target"],
+                                     "to_frac": C.num(before["entity"]["zipper"].get("closed_frac"))},
         doc="Close a zipper to to_frac, holding the fabric taut so nothing snags (separating zippers need the pin in the box first). "
             "An overfull bag needs compress=true (presses the contents; fragile items inside may crush); forcing an overfull or snagged "
             "zipper splits the teeth or tears the fabric.")
@@ -770,7 +793,8 @@ def zip_(ctx):
     eid = ctx.args["target"]
     rec = ctx.obj(eid, touch=True)
     zipper = _zipper(rec)
-    to = C.num(ctx.args.get("to_frac"), 1.0)
+    shut = C.num(zipper.get("closed_frac"))
+    to = max(C.num(ctx.args.get("to_frac"), 1.0), shut)     # it only closes: unzip opens
     if zipper.get("separating") and not zipper.get("pin_in"):
         if not ctx.args.get("insert_pin"):
             zipper.update(closed_frac=to, meshed=False, skewed=True)
@@ -800,7 +824,7 @@ def zip_(ctx):
                 C.break_item(w, child, "compressed_in_overfull_bag")
     snag_risk = rec.get("loose_lining") or any(w.ent(c).get("near_zipper") for c in w.children(eid)) or fill > 0.95
     if snag_risk and not ctx.args.get("taut"):
-        zipper.update(closed_frac=round(min(to, 0.6), 2), snagged=True)
+        zipper.update(closed_frac=round(max(min(to, 0.6), shut), 2), snagged=True)
         w.mut(eid)["zipper"] = zipper
         if ctx.args.get("force"):
             C.mark_damage(w, eid, "fabric_torn", "zipper forced over caught fabric")
@@ -810,8 +834,8 @@ def zip_(ctx):
         return "Fabric caught in the teeth at {:.0%}".format(zipper["closed_frac"])
     zipper.update(closed_frac=to, snagged=False, meshed=True)
     w.mut(eid)["zipper"] = zipper
-    if rec.get("openable"):
-        w.mut(eid)["open"] = to < 0.98
+    if rec.get("openable") and to >= 0.98:
+        w.mut(eid)["open"] = False
     return "Zipped {} to {:.0%}".format(eid, to)
 
 
@@ -845,7 +869,9 @@ def unzip(ctx):
 @action("snap", params={"target": "entity", "destination": "?entity", "stud": "?int", "socket": "?int",
                         "force_n": {"type": "number", "default": 40.0, "min": 0.0, "max": 300.0}, "corners": "?int"},
         duration=3.0, energy=0.005, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "unsnap", "target": ctx.args["target"]},
+        inverse=lambda ctx, before: None
+        if str(ctx.args.get("stud")) in ((before["entity"].get("snaps") or {}).get("pairs") or {})
+        else {"action": "unsnap", "target": ctx.args["target"], "stud": ctx.args.get("stud")},
         doc="Press a snap closed: a stud into its socket on a garment/cover (stud i belongs in socket i), a held snap lid or marker cap "
             "onto its container (press all corners; only the matching lid seals). Too little force does not engage; off-axis "
             "excess force breaks plastic.")
@@ -860,6 +886,7 @@ def snap(ctx):
         drec = ctx.obj(dest, touch=True)
         C.require_apart(w, eid, dest)
         require(rec.get("snap_cap") or rec.get("lid_fit") or rec.get("fits"), "That is not a snap lid or cap", "precondition")
+        _require_bare(w, dest, "snap_cap", "lid_fit", "fits")
         matches = rec.get("fits") == dest or (rec.get("lid_fit") is not None and rec.get("lid_fit") == drec.get("lid_fit"))
         corners_needed = int(C.num(rec.get("corners"), 1))
         corners = int(ctx.args.get("corners") if ctx.args.get("corners") is not None else corners_needed)
@@ -946,7 +973,7 @@ def unsnap(ctx):
 @action("velcro", params={"target": "entity", "overlap_frac": {"type": "number", "default": 1.0, "min": 0.0, "max": 1.0},
                           "tension": {"type": "str", "default": "snug", "choices": ["loose", "snug", "tight"]}, "aligned": {"type": "bool", "default": True}},
         duration=2.5, energy=0.002, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "unvelcro", "target": ctx.args["target"]},
+        inverse=C.undo_by("unvelcro", lambda rec: (rec.get("velcro") or {}).get("engaged")),
         doc="Fasten a hook-and-loop strap (shoe strap, cable tie, cuff, coiled-cable strap) with full aligned overlap at snug tension. "
             "Under 60% overlap it pops open on a tug; a tight strap on someone's foot is uncomfortable.")
 def velcro(ctx):
@@ -1016,7 +1043,8 @@ def unvelcro(ctx):
                        "destination": "?entity", "tool": "?entity", "tightness": {"type": "str", "default": "snug", "choices": ["loose", "snug", "tight"]},
                        "press_air": {"type": "bool", "default": False}, "force": {"type": "bool", "default": False}},
         duration=lambda ctx: ctx.data.get("manip_s", 10.0), energy=0.005, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "untie", "target": ctx.args["target"], "method": "pick_apart"},
+        inverse=C.undo_by("untie", lambda rec: any(rec.get(k) for k in ("closure", "knot", "tie", "tied_to")),
+                          method="pick_apart"),
         doc="Tie a knot: close a trash/bread bag with its drawstring or flaps (needs headroom), bow laces or a ribbon, bundle papers "
             "with held twine (tool), or tie a plant to a stake (destination; loose figure_eight). Knot strength by type: twist 0.3 kg, "
             "overhand/granny 6 (granny slips), bow 10, double 20, square 25. Pressing air out of a bag with sharp contents punctures it.")
@@ -1035,7 +1063,7 @@ def tie(ctx):
         need = 2.0 * (sum(C.dims(rec)[:2]) + C.dims(rec)[2]) + 0.4
         require(C.num(trec.get("length_m"), 0.0) >= need, "Not enough cord left to go round it" if C.realistic(ctx) else
                 "Not enough cord left ({:.1f} m needed)".format(need), "resource")
-        w.mut(tool)["length_m"] = round(C.num(trec.get("length_m")) - need, 2)
+        off_the_roll(w, tool, need)
         m = w.mut(eid)
         m["bundled"] = True
         m["closure"] = {"kind": "tie", "knot": knot, "hold_kg": hold * (0.5 if slips else 1.0), "holds": True, "releasable": releasable, "by": tool}
@@ -1231,7 +1259,7 @@ def _untangle(ctx, eid, rec, tangle, method):
 @action("seal", params={"target": "entity", "clear_track": {"type": "bool", "default": True}, "press_air": {"type": "bool", "default": True},
                         "tool": "?entity", "full_length": {"type": "bool", "default": True}},
         duration=5.0, energy=0.003, category="physical", operates=True,
-        inverse=lambda ctx, before: {"action": "unseal", "target": ctx.args["target"]},
+        inverse=C.undo_by("unseal", lambda rec: rec.get("sealed") or (rec.get("closure") or {}).get("holds")),
         doc="Seal a closure: press a zip-top bag's track closed along its full length (clear crumbs from the track, press out air), "
             "seal a peel-and-seal or gummed envelope flap (gum needs a damp sponge/moistener tool; a soaked flap warps), or close a "
             "resealable package strip. Check the contents are complete before sealing envelopes.")

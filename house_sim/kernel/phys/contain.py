@@ -5,8 +5,10 @@ fits(state, item, container, count_existing=True) -> (ok, reason) checks, in ord
 
 1. Box: the item fits the container's inner_size_m in any axis-aligned rotation (geometry.fits_inside, today's rule),
    or, being long and thin, along the inner space diagonal: L <= sqrt(W^2 + D^2 + H^2) - t, where L is the item's
-   longest side and t its second longest, with t <= 0.3 x the container's smallest inner side. No inner size: no
-   limit. An open-topped holder (supports.json open_top: an umbrella stand) counts twice its depth (inner_size).
+   longest side and t its second longest, with t <= 0.3 x the container's smallest inner side. An open-topped holder
+   (supports.json open_top: an umbrella stand) counts twice its depth (inner_size). No inner size: the item may stick
+   out lengthwise, but its two smaller sides are no wider than the container's own box (box_ok).
+   A limp sheet (a cloth, a rag) that does not go in flat goes in as a lump (crumpled).
    Refusal "It does not fit inside".
 2. Opening (opening_ok): the item's two smallest sides must pass the container's opening: a declared opening_m
    (a number is a round mouth of that diameter, [w, d] a rectangle), else inner_size_m[:2] x mouth_frac; no limit
@@ -35,6 +37,8 @@ VOLUME_REASON = "Not enough room inside"
 DIAGONAL_THICKNESS = 0.3        # a diagonal fit needs the item's second side <= 0.3 x the smallest inner side
 SQUEEZE_SOFTNESS = 0.6          # items at least this soft squeeze through an opening ...
 SQUEEZE_FACTOR = 1.5            # ... 1.5x their own size
+LIMP_THICKNESS_M = 0.005        # a thing that soft and this thin (a cloth, a rag, a glove) crumples ...
+CRUMPLED_FACTOR = 2.0           # ... into a lump of twice its own volume
 SMALL_PARTS_DIAMETER_M = 0.0317  # 16 CFR 1501.4 test cylinder: 1.25 in inner diameter
 SMALL_PARTS_DEPTH_M = 0.0571     # 2.25 in at the deep side of its slanted floor
 EPS = 1e-9
@@ -77,6 +81,14 @@ def box_fits(item_size, inner_size):
             and length <= math.sqrt(sum(v * v for v in inner)) - thick + EPS)
 
 
+def crumpled(record):
+    """A limp sheet as the lump it makes when it is pushed into something; anything else as it is."""
+    w, d, h = _sides(record)
+    if min(w, d, h) > LIMP_THICKNESS_M + EPS or props_of(record).softness < SQUEEZE_SOFTNESS:
+        return record
+    return dict(record, size_m=[(CRUMPLED_FACTOR * w * d * h) ** (1.0 / 3.0)] * 3)
+
+
 def inner_size(container):
     """The container record's inner size for the box fit. What stands on end in an open-topped holder may rise above the
     rim by half its length (its centre of mass stays inside), so there the inner height counts twice."""
@@ -84,6 +96,20 @@ def inner_size(container):
     if inner and len(inner) >= 3 and props_of(container).open_top:
         return [inner[0], inner[1], 2 * inner[2]]
     return inner
+
+
+def box_ok(item, container):
+    """True when the item record passes step 1 for the container record."""
+    inner = inner_size(container)
+    if inner:
+        return box_fits(item.get("size_m") or [0.1, 0.1, 0.1], inner)
+    own = sorted(_sides(container))
+    if _loose(item) or not container.get("size_m") or \
+            float(container.get("capacity_l") or 0) > 1000.0 * own[0] * own[1] * own[2]:
+        return True                     # an own box that cannot hold the capacity is a heap's or a placeholder
+    squeeze = SQUEEZE_FACTOR if props_of(item).softness >= SQUEEZE_SOFTNESS else 1.0
+    a, b = sorted(_sides(item))[:2]
+    return a <= own[1] * squeeze + EPS and b <= own[2] * squeeze + EPS
 
 
 def opening_ok(item, container):
@@ -105,11 +131,17 @@ def opening_ok(item, container):
     return section <= opening * squeeze + EPS
 
 
+def _loose(record):
+    """Food, refuse and crumpled filling have a volume and no box of their own."""
+    return record.get("food") or record.get("void_fill") or record.get("category") == "waste" or \
+        not record.get("size_m")
+
+
 def volume_l(record):
     """Room (l) a thing takes up: its volume_l, but no more than its size_m box (many types only inherit the volume_l of
-    a plain container, 30 l). What is loose (food, refuse, crumpled filling) has a volume and no box of its own."""
+    a plain container, 30 l), unless it is loose."""
     volume = max(0.0, float(record.get("volume_l", 0) or 0))
-    if record.get("food") or record.get("void_fill") or record.get("category") == "waste" or not record.get("size_m"):
+    if _loose(record):
         return volume
     w, d, h = _sides(record)
     return min(volume, 1000.0 * w * d * h)
@@ -148,8 +180,10 @@ def fits(state, item, container, count_existing=True):
     """(True, None) when item fits into container, else (False, reason) with the fixed refusal text of the first
     failing check (box, opening, volume). count_existing=False ignores what is already inside."""
     irec, crec = _record(state, item), _record(state, container)
-    if not box_fits(irec.get("size_m") or [0.1, 0.1, 0.1], inner_size(crec)):
-        return False, BOX_REASON
+    if not box_ok(irec, crec):
+        irec = crumpled(irec)
+        if not box_ok(irec, crec):
+            return False, BOX_REASON
     if not opening_ok(irec, crec):
         return False, OPENING_REASON
     capacity = float(crec.get("capacity_l", 0) or 0)

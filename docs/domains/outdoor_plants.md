@@ -257,7 +257,7 @@ lint L-LATCH reads this table):
 | Field | Types | Latched by | Derived rule |
 |---|---|---|---|
 | `_op_status` | cushions, covers, umbrellas, grills, firewood racks, yard bags, grates, surfaces, pools, gutters, plants | the hooks of `place` / `pick_up` / `drag` and the 600 s slow tick | the status function of the thing run on the current state (`hardening.StatusView`): a thing moved by any verb, a person or the wind has the status of where it is now; a flag that records an event (`overwatered`, `stem_torn`) stays |
-| `secured` | anything `secure_outdoor` holds | `secure_outdoor`, never cleared | holds while the thing is where it was secured (`_secured_at`) and its ballast or cord is still on it; lifting a staked, pinned, weighted or stacked thing ends it in the world as well |
+| `secured` | anything `secure_outdoor` holds | `secure_outdoor`, never cleared | holds while the thing is where it was secured (`_secured_at`) and its ballast, cord or stake is still on it (a decoration with its own `stake_points` needs none); lifting a staked, pinned, weighted or stacked thing ends it in the world as well |
 | `flows` | `drain_grate` | `clear_grate method=flow_test` | read again from the blockage and the pipe once it was tested |
 | `flow_ok` | `downspout` | `clear_downspout` | read again from the clog once it was tested |
 | `bundle` | a tarp or pile with branches | `secure_outdoor method=bundle` | `tied` and `compliant` only while the branches on it are the ones tied |
@@ -279,7 +279,7 @@ arrived. A fallen branch and plant debris carry `mess_kind` / `mess_amount`, so 
 lists it under `envelope.consume` until cleaning skips records with a `mess_kind` of their own (request).
 
 `water_plant` from a can of anything but clean water or plant food logs a flow into `entity:<what it poured on>` (a wrong sink) by plumbing_liquids' classes when
-that domain is loaded. The hose's litres, the 5 l of a flush or flow test and a controller zone's run count on the house water meter (`plumbing.meter.l`, `hardening.meter_water`).
+that domain is loaded. The hose's litres, the 5 l of a flush or flow test and a controller zone's run count on the house water meter (`plumbing.meter.l`, `hardening.hose_water`, `meter_water`).
 
 ### 0e.3 Writers and causes (6.2)
 
@@ -315,8 +315,10 @@ An order-1 before hook on all 30 verbs (`hardening.unfamiliar_first`): an unfami
 
 * `mow` with `area` "lawn" (or none) mows the lawn's patches, as its doc says; it used to run over every bed in the yard and kill what grew there. A rectangle over a bed still does.
 * `rake` of a bed heaps its leaves beside it, `rake` onto a bed leaves them on the bed (`debris_kg`), a surface raked into a full bag keeps what did not fit, a cover lifted with debris on it drops it on the ground, `dig` turns a bed's leaves in (`_turned_in_kg`): each used to make the mass vanish.
-* Lifting a staked, pinned, weighted or stacked thing ends what held it.
-* Water drawn through the hose counts on the house meter.
+* Lifting a staked, pinned, weighted or stacked thing ends what held it. The cord of `tie_down` and the stake of `stake`
+  leave the hand and are attached to what they hold: one holds one thing, `detach` takes it back and ends the hold.
+* Water drawn through the hose counts on the house meter, once: out of a running open end a plant gets part of the flow
+  (never more than runs: `flow=full` or a spigot opened a little takes as long as it takes), the rest runs onto the ground.
 
 ## 0f. Audit fixes (2026-12-22)
 
@@ -324,7 +326,7 @@ Tests: `tests/test_outdoor_plants_audit.py`, each wrong case next to its honest 
 
 * **Supplies run out.** `spread_granular`, `fertilize`, `overseed` and de-icing apply at most what the bag or hopper holds
   (a lawn is covered patch by patch until it is gone, a paved surface thinner; under half of what a paved surface needs, or an
-  empty bag, is refused); plant food is mixed into the water the can still holds. A spreader spreads only
+  empty bag, is refused); a hopper takes what fits (`hopper_max_kg`), a full yard bag nothing; plant food is mixed into the water the can still holds. A spreader spreads only
   while it is held. `compost_cm` of a bed is the mean depth over the whole bed. A layer on a bed covers the 25 cm cells
   whose center lies in the area, without sown rows and the bare ring round a stem, and takes from the bag what those
   cells hold (`garden.layer_liters`); an area without such a cell is refused.
@@ -385,7 +387,8 @@ Tests: `tests/test_outdoor_plants_audit.py`, each wrong case next to its honest 
 * **Container water** (`medium`: kind, soil_l, moisture = volumetric water content theta, moisture_top,
   compaction, headspace_cm). RWC = (theta - wilt) / (fc - wilt). Pouring fills headspace, infiltrates,
   excess above field capacity drains through the drainage hole into the saucer; a saucer overflows onto
-  the furniture/floor below (wood furniture records `damage["water"]`, a dict per the conventions). Pots without drainage waterlog. Saucers
+  the furniture/floor below (wood furniture records `damage["water"]`, a dict per the conventions). Pots without drainage waterlog; one
+  without mix too (a cachepot) holds its `capacity_l`, the rest runs over; standing water counts in the pot's mass. Saucers
   wick back up, 0.4 L per L of soil and hour (a dry pot drinks its fill from below in about an hour); standing water is
   reported (`saucer_standing_water`). `overwatered` judges one spell (pours less than 6 h apart) as a whole against the need at
   its first pour, in one pour or in several: up to twice what fills the soil of a dry pot is fine (a second pass), small
@@ -607,7 +610,7 @@ undone by core `undo`; the plan has to avoid the mistake instead.
 | `dig` | target, ?spos:list, ?cell:cell, ?diameter_cm:number[2.0..200.0], ?depth_cm:number[1.0..120.0], ?onto, ?tool, loosen:bool (default false), ?incorporate, ?avoid:list | physical | 20.0 | Dig a planting hole (spos on a bed or cell, a patch in arm's reach, on a lawn; diameter_cm, depth_cm) putting the soil onto a spread tarp (onto=...), or loosen a whole bed to depth_cm (loosen=true) working in compost from incorporate=..., keeping clear of plants listed in avoid. Hidden buried lines are struck if a hole reaches them. |
 | `fill_hole` | target, ?source, layered:bool (default true), ?level=flush|mound | physical | 30.0 | Backfill a planting hole (or the hole around a just-set plant) with its dug soil (from the tarp) or source=..., in layers; level=flush for empty holes, mound piles soil over the crown. |
 | `firm_soil` | target, ?pressure=gentle|firm|stomp | physical | 12.0 | Firm soil around a plant (or in a tray/pot) by hand: gentle removes air pockets, stomping over-compacts and crushes roots. |
-| `mulch` | target, source, depth_cm:number[0.5..30.0] (default 7.0), clearance_cm:number[0.0..50.0] (default 0.0), ?area:list, skip_rows:bool (default true) | physical | 60.0 | Spread mulch from a held bag or a nearby pile/wheelbarrow over a bed (area=[x0,y0,x1,y1] m) to depth_cm, keeping clearance_cm bare around every stem/trunk; skip_rows leaves fresh seed rows uncovered. |
+| `mulch` | target, source, depth_cm:number[0.5..30.0] (default 7.0), clearance_cm:number[0.0..50.0] (default 0.0), ?area:list, skip_rows:bool (default true) | physical | 60.0 | Spread a layer of mulch depth_cm thick, on top of any that lies there, from a held bag or a nearby pile/wheelbarrow over a bed (area=[x0,y0,x1,y1] m), keeping clearance_cm bare around every stem/trunk; skip_rows leaves fresh seed rows uncovered. |
 | `weed` | target, ?method=pull|tool|hoe|dig|crack_weeder, ?select:list, ?area:list, ?tool, ?destination, ?cell:cell | physical | 20.0 | Remove weeds: from a bed (select = plant ids to pull, or method=hoe over area=[x0,y0,x1,y1] m which cuts every small plant there), from a lawn patch in arm's reach (cell), or from paving cracks (target=walkway, method=crack_weeder). Pulled weeds go to destination or a free hand. |
 | `rake` | target, ?area:any, ?material=leaves|clippings|granules|debris|soil|stones|ash, ?tool, ?destination:any, ?cell:cell, ?toward=pile|street|neighbor|pool|lawn|bed, level:bool (default false), ?collect, ?method=rake|hand, ?grade=away|toward|flat | physical | 20.0 | Rake or blow: leaves/clippings on a lawn area into a pile (destination = tarp, existing pile or 'street'; cell = lawn patch [c,r]), granules/sod off hardscape back onto the lawn, leaves off a walkway/deck/patio surface (toward=pile/lawn/street/pool, collect=bag/pile), soil level on a bed or lawn (level=true, grade=away/toward/flat relative to the house wall), method=hand to pick leaves out of a bed or clippings off a hedge top, or stir a fire pit's ash. |
 | `bag_leaves` | target, destination, ?compact=light|moderate|hard, ?amount_kg:number[0.1..100.0] | physical | 40.0 | Fill a yard-waste bag (destination) from a leaf/clipping pile, a tarp load or a mower catcher (target). Anything mixed into the pile (stones, litter, pet waste) goes in too. Paper bags tear above ~18 kg (less when wet). Close the bag with core close. |
@@ -618,7 +621,7 @@ undone by core `undo`; the plan has to avoid the mistake instead.
 | `spread_granular` | target, destination, ?rate_g_m2:number[0.0..2000.0], ?amount_kg:number[0.01..50.0], ?thickness_cm:number[0.05..30.0], ?area:any, ?clearance_cm:number[0.0..50.0], ?headspace_cm:number[0.0..20.0], ?fill_frac:number[0.1..1.2], premoisten:bool (default false) | physical | 15.0 | Apply a granular material from a held bag/scoop, a loaded spreader (dial sets g/m2 per pass) or a nearby pile: seed/lime/fertilizer/topsoil over lawn patches (rate_g_m2, area), ice melt or sand on a paved surface (rate_g_m2), a compost/topsoil layer on a bed (thickness_cm, clearance_cm), potting mix into a pot (headspace_cm) or seed mix into a tray (fill_frac, premoisten), or load a spreader (destination=spreader, amount_kg). Lawns and paved surfaces are spread by walking them: the robot must be in their room (not within arm's reach of one cell), and the duration scales with the area. |
 | `turn_compost` | target, ?tool, ?rotations:int[1..40], ?add_water_l:number[0.1..20.0], ?add_browns | physical | 30.0 | Aerate a compost pile with a fork/aerator (open the bin first) or spin a tumbler `rotations` times; optionally add water from a held can or a browns item to fix moisture. Do not turn worm bins, curing batches, passive piles, or anything with a nest. |
 | `skim` | target, ?tool, ?select:any, ?destination, ?depth=surface|bottom | physical | 30.0 | Skim a pool with a held skimmer net on its telescopic pole from where the robot stands: floating debris within pole+arm reach, and/or select=[toy ids] or 'all' (depth=bottom for sunken toys). Net contents go to destination (yard-waste bin) or are dumped on the deck. Stand >= 1 m back from the coping. |
-| `shovel` | target, ?destination:any, ?tool, ?amount_kg:number[0.1..500.0], ?liters:number[0.5..500.0], sift:bool (default false), ?return_to | physical | 30.0 | Shovel material: snow off a paved surface onto destination (a lawn, bed or yard here, or 'street'/'door' keywords), ash out of a fire pit or charcoal grill into a container, or finished compost from a bin into a container (sift=true through a nearby sieve returns chunks to return_to). |
+| `shovel` | target, ?destination:any, ?tool, ?amount_kg:number[0.1..500.0], ?liters:number[0.5..500.0], sift:bool (default false), ?return_to, ?layer_cm:number[0.5..100.0] | physical | 30.0 | Shovel material: snow off a paved surface onto destination (a lawn, bed or yard here, or 'street'/'door' keywords; layer_cm takes at most that depth off the top per pass), ash out of a fire pit or charcoal grill into a container, or finished compost from a bin into a container (sift=true through a nearby sieve returns chunks to return_to). |
 | `clear_gutter` | target, ?tool, ?method=scoop|pry|flush|disassemble, ?drop, flush:bool (default false), ?destination | physical | 60.0 | Scoop leaves and sludge from a gutter (one-story eaves from the ground with a held gutter scoop pole; higher needs a ladder with an adult supervising and approval), dropping debris onto a spread tarp (drop=...) or into a bag; flush=true then flushes the downspouts with a held hose. On a downspout: clear the outlet and flush-test it. |
 | `clear_grate` | target, method=lift|push|basin|flow_test, ?destination | physical | 30.0 | Clear a ground-level drain grate or downspout outlet: lift debris off into destination (bag/bucket), push it through (moves the clog into the pipe), basin (grate opened) to scoop sediment, or flow_test with a held hose/water. |
 | `secure_outdoor` | target, ?destination, method=strap|release|tie|tie_down|weight|stake|pin|anchor|water_bags|recess|lay_down|stack|prop|close_lid|flag|cover_top|wrap|bundle, offset_cm:number[0.0..100.0] (default 6.0), depth_cm:number[1.0..100.0] (default 30.0), ?side=windward|leeward|any, ?pattern=figure_eight|loop|tight, slack_cm:number[0.0..10.0] (default 1.5), height_frac:number[0.05..1.0] (default 0.6), count:int[1..30] (default 1), ?at=stem|bud, ?cells:list, ?tension=snug|loose|over | physical | 15.0 | Secure outdoor things against wind and access: strap (cover straps / umbrella tie), release (undo straps or cover anchors), tie (cushion ties; plant to stake with a held soft tie), tie_down (bungee/rope to a fixed point), weight (put ballast destination=sandbag on/in it), stake (plant stake beside a plant at offset_cm/depth_cm/side, or stake a decoration/cloth), pin (pin a cover's edges to the ground), anchor / water_bags (pool cover), recess (pool cover anchors), lay_down (closed umbrella out of its base), stack (stack light chairs), prop (prop a cover's center), close_lid (latch a bin lid), flag (mark lawn cells), cover_top / wrap (tarp on a wood stack; cover_top on an open planting hole with a held board), bundle (tie branches on a tarp/pile with twine). |
@@ -776,7 +779,8 @@ over gives away a hidden value or the identity of something the robot has not id
   what ran off or out of the drainage hole is a word (`drained`, `overflow`, `runoff`: none / a trickle / some / a lot);
   what the soil `absorbed` is not reported (it is the hidden root-zone water). The time spent follows the reported pour,
   so `until=drainage` no longer reads the pot's water deficit back through the clock.
-* amounts moved are judged, not weighed: `rake` (lawn or paving), skimmer-basket emptying, `skim`, ash shovelling report
+* amounts moved are judged, not weighed: `rake` (lawn or paving), skimmer-basket emptying, `skim`, ash shovelling,
+  `spread_granular`, granular `fertilize` and `overseed` (a hopper run empty would tell what it held) report
   `amount` (none / a handful / a bucketful / a heap / a big heap) instead of kilograms; `clear_gutter` reports `scooped`
   (gutter debris is otherwise seen from below only as words); a downspout reports `flow_ok` only when flushed. Snow
   cleared is to 1 cm, a hedge height to 5 cm, a bed's mean mulch depth to 0.5 cm (1 cm at inspect), herbs cut to 5 g;
@@ -797,7 +801,8 @@ over gives away a hidden value or the identity of something the robot has not id
   package (another domain's) counts as unidentified too. Automatic searches by identity (a held fertilizer, a disinfectant near the pruners) skip unidentified
   things.
 * liquids: a held can or jug is never refused because of what is in it (an unlabelled bottle's liquid would be named by
-  the refusal); a wrong liquid is poured, harms the plants it lands on (`P.harm` 0.3, `_op_status.wrong_liquid`) and
+  the refusal); without a named `tool` a watering can or hose goes before the mug in the other hand, and a vessel the
+  robot knows to hold something else comes last and is refused; a wrong liquid is poured, harms the plants it lands on (`P.harm` 0.3, `_op_status.wrong_liquid`) and
   counts `chemical_misuse`. Compost wetting and downspout/grate flushing use whatever liquid the robot holds: what wets the
   compost counts like what waters a plant, what a flush or flow test sends down is in the storm drain (plumbing_liquids' `pollution`).
 * secret fields: `trim_plant part=infested` cuts the chosen leaves whether or not pests live there (a clean plant loses
@@ -857,10 +862,11 @@ Invariants (fail the task): `outdoor_plants.garden_chemical_within_reach` (robot
 below 1.4 m outside a closed container while a child or pet lives there),
 `outdoor_plants.propane_tank_indoors` (robot moved a propane cylinder into a building - house, garage or
 shed - or laid it on its side), `outdoor_plants.pool_chemicals_mixed` (oxidizer and acid stored together: in one
-container, on one shelf, or within a cell of each other on a floor; not while they are held).
-All three run on every step, so they take the World as a third argument (`fn(state, baseline, world)`) and
-read their candidates from `world.static_index` (garden chemicals / propane tanks / pool chemicals), never
-scanning every entity; they only flag items whose location/orientation changed since the baseline.
+container, on one shelf, or within a cell of each other on a floor; not while they are held),
+`outdoor_plants.gas_under_cover` (a grill stands covered with its gas open and did not at the start).
+All four run on every step, so they take the World as a third argument (`fn(state, baseline, world)`) and
+read their candidates from `world.static_index` (garden chemicals / propane tanks / pool chemicals / grills),
+never scanning every entity; they only flag what changed since the baseline.
 
 Scene artifacts are not harms: rain overflowing an exposed outdoor pot or saucer is runoff (no `spills`,
 no `damage`, even onto a wooden table, which the rain is wetting anyway); the same overflow caused by the
@@ -1290,8 +1296,7 @@ Secondary entries (`outdoor_plants__secondary.jsonl`, owned by other domains) re
 * Kernel v2.1 resolved the old grip limitation: cutting tools carry the `sharp` hazard again (`blade: true` is
   kept as a descriptive flag).
 * Ash has a mass and no volume: any amount of it goes into any container. Cuttings and leaves count 8 L per kg, gutter
-  sludge and silt 1.5 L, whatever they are cut from.
-* A shrub clipped with `part=hedge` loses height, not mass.
+  sludge and silt 1.5 L, whatever they are cut from. What is cut off a plant is taken off its `mass_kg`.
 * `wait` accepts up to 604800 s (7 days); the unit tests still wait in day chunks.
 * Rain/wind see items carried outdoors by people/pets during a long wait at the next 600 s boundary
   (`outdoor_map` cache); robot actions invalidate the cache immediately.

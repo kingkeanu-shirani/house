@@ -5,6 +5,7 @@ Run isolated:   HOUSE_SIM_DOMAINS=core,mechanisms python -m unittest tests/test_
 Strict journal: HOUSE_SIM_STRICT=1 python -m unittest tests/test_mechanisms_rules.py
 """
 import os
+import copy
 import random
 import sys
 import unittest
@@ -418,6 +419,30 @@ class ExtentTests(unittest.TestCase):
         self.assertFalse(ent(e, "door_bed")["open"])
         self.assertEqual(0.0, mech(e, "door_bed")["open_frac"])
 
+    def test_a_turn_or_a_lift_by_nothing_or_less_opens_and_loosens_nothing(self):
+        h = House()
+        h.c["entities"]["win_living"].update(locked=False, open=False)
+        h.mech("win_living", {"kind": "sash_window"})
+        h.add("jar", "screw_lid_jar", "living", pos=[3, 1])
+        h.add("crank", "generic_item", "living", pos=[1, 1], open=False, openable=True,
+              mech={"kind": "casement_window"})
+        e = h.env(room="living", pos=(2, 1))
+        no(self, e.step("raise", "win_living", to_frac=-1.0), "at least")
+        self.assertIn("already down", ok(self, e.step("raise", "win_living", to_frac=0.0))["message"])
+        self.assertFalse(ent(e, "win_living")["open"])
+        ok(self, e.step("raise", "win_living", to_frac=0.4))
+        ok(self, e.step("raise", "win_living", to_frac=0.0))            # from open it still comes down
+        self.assertFalse(ent(e, "win_living")["open"])
+        for turns in (-3.0, 0.0):
+            for target, way in (("jar", "ccw"), ("jar", "cw"), ("crank", "cw"), ("crank", "ccw")):
+                before = copy.deepcopy(ent(e, target))
+                no(self, e.step("turn", target, direction=way, turns=turns), "at least")
+                self.assertEqual(before, ent(e, target))
+        ok(self, e.step("turn", "jar", direction="ccw", turns=0.5))
+        self.assertEqual(0.75, mech(e, "jar")["turns_engaged"])
+        ok(self, e.step("turn", "crank", direction="ccw", turns=3.0))
+        self.assertTrue(ent(e, "crank")["open"])
+
     def test_the_upper_sash_leaves_the_lower_one_as_it_was(self):
         def moved(verb, to_frac, was_open=False, **mech):
             h = House()
@@ -789,6 +814,43 @@ class CoveringRuleTests(unittest.TestCase):
         ok(self, e.step("close", "blind"))
         self.assertTrue(mech(e, "blind")["privacy_ok"])
         no(self, e.step("close", "blind"), "already")
+
+    def test_undo_brings_back_no_other_opening_than_there_was(self):
+        def undone(verb, target, open_frac=None, latched=None, room="hall", pos=(2, 2)):
+            h = House()
+            h.add("curtain", "curtains", "living", pos=[2, 0], window="win_living", open=True)
+            if latched is not None:
+                h.c["entities"][target].update(open=False, latched=latched)
+            e = h.env(room=room, pos=pos)
+            if open_frac is not None:
+                ok(self, e.step("pull_handle", target, extent=open_frac))
+            ok(self, e.step(verb, target))
+            return e.step("undo"), ent(e, target)
+        in_living, at_gate = dict(room="living", pos=(2, 1)), dict(room="front", pos=(1, 6))
+        for args, where in ((("close", "door_bed", 0.4), {}), (("close", "curtain", 0.4), in_living),
+                            (("open", "curtain", 0.4), in_living)):
+            no(self, undone(*args, **where)[0], "No reversible action")
+        for verb, latched in (("latch", True), ("unlatch", False)):         # it was so already
+            result, gate = undone(verb, "side_gate", latched=latched, **at_gate)
+            no(self, result, "No reversible action")
+            self.assertEqual(latched, gate["latched"])
+        for verb, latched in (("latch", False), ("unlatch", True)):
+            result, gate = undone(verb, "side_gate", latched=latched, **at_gate)
+            ok(self, result)
+            self.assertEqual(latched, gate["latched"])
+        result, door = undone("close", "door_bed")
+        ok(self, result)
+        self.assertTrue(door["open"])
+
+    def test_lowering_raises_no_blind(self):
+        h = House()
+        h.add("blind", "venetian_blind", "bedroom", pos=[3, 0], window="win_bed", open=True)
+        e = h.env(room="bedroom", pos=(3, 1))
+        for verb, to, lift in (("lower", 0.3, 0.3), ("lower", 0.3, 0.3), ("raise", 0.9, 0.9), ("lower", 0.5, 0.5)):
+            if verb == "raise":
+                no(self, e.step("lower", "blind", to_frac=to), "raise it instead")
+            ok(self, e.step(verb, "blind", to_frac=to))
+            self.assertEqual(lift, mech(e, "blind")["lift_frac"])
 
     def test_a_dropped_blind_bends_its_slats_and_a_shade_has_none(self):
         for type_name, bent in (("roller_shade", False), ("venetian_blind", True)):

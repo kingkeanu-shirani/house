@@ -113,6 +113,7 @@ BEHIND_GAP_M = 0.05         # ... and this gap to look behind it
 TOP_EXTRA_M = 0.2           # the wrist reaches this far above the robot's reach to look on top of something
 WATCH_EVERY_S = 60.0        # view_watch specs are evaluated every 60 s by default ...
 WATCH_MIN_EVERY_S = 10.0    # ... and at most every 10 s
+TRACK_TURN_S = 30.0         # the head takes turns between tracked agents that do not fit into one frame
 TRACK_MARGIN_DEG = 5.0      # tracked agents are kept this far inside the frame edge
 DIST_BUCKETS = ((0.8, "within reach"), (1.5, "near"), (3.0, "mid"), (6.0, "far"))
 COMPASS = ("east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast")
@@ -848,8 +849,9 @@ def ambient_light(state, rid, world=None):
     """perception.light_level of a room, through a World-kept list of its windows and lights (in state order, so the
     sums are bit-identical) instead of a scan of every entity; with a World memoized exactly on everything
     light_level reads: the clock's daylight value, the house power, the room's outdoor flag, the @hook("light_level")
-    answers and a light epoch from the touch log (sight.light_epoch: no window, light or thing they rest on written,
-    created or destroyed since; TIER1_INTEGRATION 3.4, the camera's per-substep watch)."""
+    answers, the rooms the robot, the people and the pets are in (a lit lamp goes with whoever carries it) and a light
+    epoch from the touch log (sight.light_epoch: no window, light or thing they rest on written, created or destroyed
+    since; TIER1_INTEGRATION 3.4, the camera's per-substep watch)."""
     from .perception import light_level
     if world is None or getattr(world, "s", None) is not state:
         return light_level(state, rid)
@@ -860,8 +862,10 @@ def ambient_light(state, rid, world=None):
     from . import clock
     room = state["rooms"].get(rid) or {}
     hooked = tuple(repr(v) for v in run_hooks("light_level", state, rid)) if HOOKS.get("light_level") else ()
+    carriers = [state["robot"].get("room")] + [a.get("location") for group in ("people", "pets")
+                                               for a in state.get(group, {}).values()]
     key = (token, clock.daylight(state), state.get("utilities", {}).get("power", True), bool(room.get("outdoor")),
-           hooked)
+           hooked, carriers)
     memo = _AMBIENT.get(world)
     if memo is None:
         memo = _AMBIENT[world] = {}
@@ -1101,8 +1105,9 @@ def _surface_top(state, eid, rec):
 
 def can_see(state, eid, world=None, perception=None):
     """Action-level visibility in geometric mode (9.3): L0 (perception.contained) and (held; or with imaging on,
-    detectable from the current eye at any pan, tilt or body yaw, or reachable by the wrist camera; or with imaging
-    off, a map fixture while the robot is powered). Deterministic; memoized per World and mutation count."""
+    detectable from the current eye at any pan, tilt or body yaw, or reachable by the wrist camera, or a control of
+    the next room beside the doorway the robot is at; or with imaging off, a map fixture while the robot is powered).
+    Deterministic; memoized per World and mutation count."""
     rec = state["entities"].get(eid)
     if rec is None:
         return False
@@ -1118,7 +1123,7 @@ def can_see(state, eid, world=None, perception=None):
     if not perception.contained(state, eid):
         ok = False
     elif sc.imaging:
-        ok = _head_detectable(sc, eid) or wrist_access(state, eid)[0]
+        ok = _head_detectable(sc, eid) or wrist_access(state, eid)[0] or geometry.at_threshold(state, eid)
     else:
         ok = sc.on and map_fixture(state, eid)
     sc.can[eid] = ok
@@ -1256,7 +1261,7 @@ def _info(sc, eid, viewers, kind="entity", motion=None):
                                               sc.cmap if kind == "entity" else None, only=only)
     if box is None or not samples:
         return None
-    samples = _carried_filter(state, sc.cmap, eid, (sc.rid, sc.x, sc.y, sc.z), samples)
+    samples = _carried_filter(state, sc.cmap, eid, sc.eye[:4], samples)     # a wrist scene's eye is not the head's
     n = len(samples)
     size = _box_size(box) if kind == "entity" else _agent_size(state, eid, box)
     centre = _box_centre(box)
@@ -1645,7 +1650,7 @@ def through_doorways(env):
 
 def _near_controls(state, rid, world=None):
     """Ids of the controls mounted beside a doorway of room rid in the room next door (near_connection: a light
-    switch, a garage-door button), which the robot reaches from the threshold (geometry.reach_problem)."""
+    switch, a garage-door button), which the robot reaches from the threshold (geometry.at_threshold)."""
     entities = state["entities"]
     if world is not None and hasattr(world, "static_index"):
         ids = world.static_index("camera.near_controls", lambda r: bool(r.get("near_connection")))
@@ -1912,14 +1917,17 @@ def _write_logs(env, sv):
 
 def note_start(env):
     """Sightings of what the cameras see when the episode starts (the reset view: people, pets and track_ids things
-    detected then, with imaging on), at the start time; the engine calls it at reset. No-op in room mode."""
+    detected then, with imaging on) and the first look of the view_watch specs, at the start time; the engine calls it
+    at reset. No-op in room mode."""
     state = env.world.s
     if not _geometric(state):
         return
+    log = state.get("camera_log") or {}
+    if log.get("watch_specs"):
+        _watch_specs(env.world, log["watch_specs"])
     sv = step_view(env)
     if sv is None or not sv.imaging:
         return
-    log = state.get("camera_log") or {}
     beyond = sv.beyond or {}
     seen = {aid: info.get("level") for table in (sv.people, sv.pets, beyond.get("people") or {},
                                                  beyond.get("pets") or {}) for aid, info in table.items()
@@ -2328,8 +2336,30 @@ def _note_sighting(log, aid, level, first_s, last_s, faces=()):
         entry["faces"] = sorted(set(entry.get("faces") or []) | set(faces))
 
 
-def _track_pose(w, sc, track):
-    """Keep tracked agents in frame: the head yaw that frames most of them (ties rotate with simulated time), by the
+def _every_s(spec):
+    return max(WATCH_MIN_EVERY_S, _finite((spec or {}).get("every_s"), WATCH_EVERY_S))
+
+
+def _marks(now, every):
+    """How many multiples of every the clock has reached."""
+    return math.floor((now + EPS) / every)
+
+
+def till_mark(state):
+    """Seconds to the next multiple on the clock at which a view_watch spec is evaluated or the head turns to the next
+    tracked agent, else inf: the engine ends a substep there, so neither depends on how the waits are cut."""
+    if not _geometric(state):
+        return math.inf
+    now = state["time_s"]
+    every = [_every_s(spec) for spec in ((state.get("camera_log") or {}).get("watch_specs") or {}).values()]
+    if len(state["robot"]["view"].get("track") or ()) > 1:
+        every.append(TRACK_TURN_S)
+    left = [(_marks(now, e) + 1) * e - now for e in every]
+    return math.ceil(round(min(left) * 1000, 6)) / 1000 if left else math.inf
+
+
+def _track_pose(w, sc, track, turns):
+    """Keep tracked agents in frame: the head yaw that frames most of them (ties take turns, the turns-th now), by the
     pan, and while the action is idle by the body too; the tilt aims at the first framed agent's torso. The head stays
     where it is for one the robot cannot see from here (agent_visible: hiding, behind furniture, in the dark)."""
     state = w.s
@@ -2350,8 +2380,7 @@ def _track_pose(w, sc, track):
             best, best_count = [yaw], count
         elif count == best_count:
             best.append(yaw)
-    turn = int(state.get("time_s", 0.0) // 30.0) % len(best)
-    yaw = best[turn]
+    yaw = best[turns % len(best)]
     target = next(p for _, p, y in points if y == yaw)
     lo, hi = head["tilt_limits_deg"]
     tilt = _clamp(math.degrees(math.atan2(target[2] - sc.z, max(math.hypot(target[0] - sc.x, target[1] - sc.y),
@@ -2397,7 +2426,7 @@ def watch(w, dt, tick):
     if not (here or track or track_ids or specs or next_door):
         return
     if track and body.is_on(state):
-        _track_pose(w, _scene(state, w), track)
+        _track_pose(w, _scene(state, w), track, _marks(state["time_s"] - dt, TRACK_TURN_S))
     if here or track or track_ids:
         agents = state.get("people", {}), state.get("pets", {})
         watched = sorted(set(here) | set(t for t in track + track_ids if t in agents[0] or t in agents[1]))
@@ -2593,10 +2622,11 @@ def _shows(viewer, centre, size, fraction, light, ir):
 
 
 def _watch_specs(w, specs):
-    """Evaluate the view_watch specs due now: visible / ever / fraction per target (in the viewer's frame and line of
-    sight, and lit and large enough to show, _shows), clear / ever_clear (no target visible), robot_in_view_s (the
-    time the robot was in the viewer's frame: each interval since the previous evaluation counts when the robot was in
-    frame at its start, so the first evaluation credits nothing yet)."""
+    """Evaluate the view_watch specs due now (at reset and at every multiple of every_s on the clock): visible / ever /
+    fraction per target (in the viewer's frame and line of sight, and lit and large enough to show, _shows), clear /
+    ever_clear (no target visible), robot_in_view_s (the time the robot was in the viewer's frame: each interval since
+    the previous evaluation counts when the robot was in frame at its start, so the first evaluation credits nothing
+    yet)."""
     state = w.s
     now = state.get("time_s", 0.0)
     log = state.get("camera_log") or {}
@@ -2604,15 +2634,15 @@ def _watch_specs(w, specs):
     due = []
     for name in sorted(specs):
         spec = specs[name] or {}
-        every = max(WATCH_MIN_EVERY_S, _finite(spec.get("every_s"), WATCH_EVERY_S))
+        every = _every_s(spec)
         last = (results.get(name) or {}).get("last_s")
-        if last is None or now + EPS >= float(last) + every:
-            due.append((name, spec, every, last))
+        if last is None or _marks(now, every) > _marks(last, every):
+            due.append((name, spec, last))
     if not due:
         return
     cl = w.sec("camera_log")
     out = cl.setdefault("watch", {})
-    for name, spec, every, last in due:
+    for name, spec, last in due:
         entry = out.setdefault(name, {"visible": [], "ever": [], "fraction": {}, "clear": True, "ever_clear": False,
                                       "robot_in_view_s": 0.0})
         viewer = _spec_viewer(state, spec)
@@ -2635,7 +2665,7 @@ def _watch_specs(w, specs):
             elif target in state["entities"] or target in state.get("people", {}) or target in state.get("pets", {}):
                 f = sight.sees_entity(state, viewer, target)
                 if f > 0.0:
-                    box = sight.entity_box(state, target)
+                    box = sight.entity_box(state, target, rid=viewer.rid)
                     size, centre = max(_box_size(box), sight.lying_length_m(state, target)), _box_centre(box)
                     light = sight.light_at(state, viewer.rid, centre, beams, ambient)
             else:
@@ -2712,7 +2742,7 @@ def _event_seen(w, state, source, found, size_m):
         if sight.in_frame(viewer, point):
             sc = _scene(state, w)
             rel = source if isinstance(source, str) and sight.entity_box(state, source) is not None else None
-            t = sight.point_transmission(state, sc.geom, sc.vs, sc.eye, point, rel=rel, cmap=None)
+            t = sight.point_transmission(state, sc.geom, sc.vs, viewer, point, rel=rel, cmap=None)
             if t > 0.0:
                 beams = sight.robot_beams(state, (viewer.x, viewer.y, viewer.z), viewer.yaw, viewer.tilt)
                 light = sight.light_at(state, rid, point, beams, sc.ambient, sc.geom)
@@ -2803,7 +2833,7 @@ def in_frame(state, eid, world=None, current_pose=False):
         # a control beside a doorway in the room next door that the robot may act on: in frame through the doorway
         placed = sight.entity_box(state, eid, sc.cmap)
         if placed is None or placed.rid == sc.rid or not sc.imaging or _masked(state, placed.rid) or \
-                eid not in _near_controls(state, sc.rid, world) or geometry.reach_problem(state, eid) is not None:
+                eid not in _near_controls(state, sc.rid, world) or not geometry.at_threshold(state, eid):
             return False
         carried = sight.carried_view(state, sc.cmap)
         for ap in sc.apertures:
@@ -2884,10 +2914,13 @@ def _entity_signature(w, state, eid):
     depth camera and power, the lens, the room's ambient light (exact memo), daylight, house power, haze and floor,
     the robot's lights, the thing's own chain (_chain_signature), the approvals and visible_veto answers (L0), and the
     domain hooks' answers that may change unseen: light_at at the thing, sun_beam at each eye of the step,
-    bright_sources of the room."""
+    bright_sources of the room. None (never memoized) for a thing of another room: seen through a doorway it depends
+    on that room's light, occluders and people too, and anything further away is turned down at once."""
     from . import clock
     robot = state["robot"]
     rid = robot.get("room")
+    if root_room(state, eid) != rid:
+        return None
     view = robot.get("view") or {}
     room = state["rooms"].get(rid) or {}
     entities = state["entities"]
@@ -3251,7 +3284,7 @@ def device_frame(state, eid):
         fraction = sight.sees_entity(state, viewer, target, geom, cmap)
         if fraction <= 0.0:
             continue
-        box = sight.entity_box(state, target, cmap)
+        box = sight.entity_box(state, target, cmap, viewer.rid)
         if box is None:
             continue
         centre = _box_centre(box)

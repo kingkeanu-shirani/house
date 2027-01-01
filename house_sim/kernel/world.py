@@ -424,6 +424,10 @@ class WriterLog(Mapping):
         entry = self._placement.get(eid)
         return clone(entry[1]) if entry is not None else None
 
+    def placed_s(self, eid):
+        """The simulated time of the robot's last placement change of eid, or None."""
+        return self._placement.get(eid, (None,))[0]
+
     def soil_by(self, rid):
         """{soil kind: {writer class: amount its writes added to rid on balance (negative: cleaned off)}}."""
         return clone(self._soil.get(rid) or {})
@@ -607,6 +611,15 @@ class _StartView(_ReadView):
     def values(self):
         self._keys.add(READS_ALL)
         return self._whole().values()
+
+
+def _path_key(node, part, path):
+    """The key, or the list index as predicates.get_path reads one, with which a path steps into node."""
+    if isinstance(node, dict):
+        return part
+    if isinstance(node, list) and part.lstrip("-").isdigit() and -len(node) <= int(part) < len(node):
+        return int(part)
+    raise ValueError("Nothing at {!r} of the path {}".format(part, path))
 
 
 class World:
@@ -1327,6 +1340,7 @@ class World:
         if self._layers and "order" not in self._layers[-1]:
             self._layers[-1]["order"] = list(self.s["entities"])
         del self.s["entities"][eid]
+        self.phys_scratch.setdefault("gone", {})[eid] = record      # where it was: impact.orphan_law
         self._structural((eid,))
 
     # ----- other keyed collections -----------------------------------
@@ -1385,10 +1399,10 @@ class World:
             rest = parts[1:]
         node = container
         for part in rest[:-1]:
-            if not isinstance(node.get(part), dict):
+            if isinstance(node, dict) and node.get(part) is None:
                 node[part] = {}
-            node = node[part]
-        node[rest[-1]] = clone(value)
+            node = node[_path_key(node, part, path)]
+        node[_path_key(node, rest[-1], path)] = clone(value)
 
     # ----- queries ----------------------------------------------------
     @property

@@ -185,6 +185,16 @@ def _mark_switched(ctx, result):
                 ctx.w.mut(controlled)["_robot_started"] = True
 
 
+@after("cancel", order=175)
+@after("switch_off", order=175)
+def _unmark_started(ctx, result):
+    """What the robot turned off again is not its doing when somebody else turns it on later."""
+    ents, eid = ctx.w.s["entities"], ctx.args.get("target")
+    for one in [eid] + list((ents.get(eid) or {}).get("controls") or []):
+        if (ents.get(one) or {}).get("_robot_started"):
+            del ctx.w.mut(one)["_robot_started"]
+
+
 # ----------------------------------------------------------------------
 # sleep state helpers
 

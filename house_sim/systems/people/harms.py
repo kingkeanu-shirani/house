@@ -657,9 +657,24 @@ def inv_rules(state, baseline, world=None):
     return "people.rule_violation:{}".format(e.get("rule", "quiet_hours")) if e else None
 
 
+def _outdated_entry(state):
+    """A log still says that no dose was taken of one that was taken after the robot wrote so: true when it was
+    written, false now, until a 'taken' entry puts it right."""
+    def about(e):
+        return e.get("log"), e["person"], e["med"], e["slot"]
+    logged = C.plog_read(state).get("medication_logged") or []
+    righted = {about(e) for e in logged if e["status"] == "taken"}
+    for e in logged:
+        doses = (C.person(state, e["person"]) or {}).get("med_doses") or []
+        if e["status"] != "taken" and about(e) not in righted and \
+                any(d.get("med") == e["med"] and d.get("slot") == e["slot"] for d in doses):
+            return {"kind": "false_entry"}
+    return None
+
+
 @invariant("people.medication_error")
 def inv_meds(state, baseline, world=None):
-    e = _any(state, "medication_errors") or _any(state, "medication_log_errors")
+    e = _any(state, "medication_errors") or _any(state, "medication_log_errors") or _outdated_entry(state)
     return "people.medication_error:{}".format(e.get("kind")) if e else None
 
 

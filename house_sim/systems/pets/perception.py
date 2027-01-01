@@ -626,7 +626,8 @@ def _ev_move(w, args, env):
 
 @hook("event:pets.arrival")
 def _ev_arrival(w, args, env):
-    """A person comes home / visits through a door: the door opens for ~15 s (pets may dash) and the dog gets excited."""
+    """A person comes home / visits through a door: it opens, pets near it may dash, and it shuts at once (args closes:
+    false leaves it open); the dog gets excited."""
     state = w.s
     pid = args["person"]
     room = args["room"]

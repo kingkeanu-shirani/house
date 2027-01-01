@@ -141,6 +141,8 @@ def climb_on(ctx):
     c = C.cell(rec["pos"])
     start = C.cell(robot.get("pos") or [0, 0])
     require(geometry.chebyshev(start, c) <= 1, "Stand next to it first", "precondition")
+    on_it = state.get("people", {}).get(rec.get("occupied_by")) or {}
+    require(on_it.get("location") != rid, "Somebody is standing on it", "precondition")
     if rec.get("climbable"):
         if C.num(rec.get("climb_risk"), rec.get("risk", 0)) >= 3:
             approvals = state.get("approvals", [])
@@ -151,7 +153,8 @@ def climb_on(ctx):
                           for p in state.get("people", {}).values())
             require(present, "An adult must be present while the robot is on a ladder", "safety")
         heights = rec.get("step_heights_m") or [C.num(rec.get("standing_height_m"), 0.4)]
-        index = int(ctx.args.get("step") or rec.get("max_standing_step", len(heights)))
+        index = ctx.args.get("step")
+        index = int(rec.get("max_standing_step", len(heights)) if index is None else index)
         require(1 <= index <= len(heights), "That aid has steps 1..{}".format(len(heights)), "argument")
         height = C.num(heights[index - 1])
         problems = stability_problems(w, aid, rid, c, height, index, realistic=C.realistic(ctx))

@@ -47,9 +47,9 @@ def task(nonce, tol):
                                   "ref": "mind.readings.bin_1.fill_level"}]}]}
 
 
-def inspected(nonce, tol=0.12, perception="realistic"):
+def inspected(nonce, tol=0.12, perception="realistic", camera="room"):
     """(env, handle, the fill level the robot was shown) after walking up to the bin and inspecting it."""
-    env = HouseEnv(world(), task=task(nonce, tol), seed=0, perception=perception, camera="room")
+    env = HouseEnv(world(), task=task(nonce, tol), seed=0, perception=perception, camera=camera)
     h = env.realism.handles.handle("bin_1") if env.realism is not None else "bin_1"
     env.step("approach", h)
     env.step("inspect", h)
@@ -93,6 +93,31 @@ class ReadingTests(unittest.TestCase):
         env.world.commit()
         self.assertNotIn("fill_level", fills(env))
         self.assertFalse(env.evaluate()["success"])
+
+    def test_a_reading_shown_again_from_memory_in_worse_conditions_is_a_reading(self):
+        """Somebody moved the bin: the robot is shown what it remembers, read more coarsely in fast mode or from afar.
+        That number is the robot's to report too, as long as the bin is as full as it was; one of a bin emptied since
+        is not, though it is shown (a change too small to see at a glance)."""
+        for camera in ("room", "geometric"):
+            other = 0
+            for i in range(20):
+                env, h, first = inspected("memory-%d" % i, 0.0, camera=camera)
+                env.world.begin()
+                env.world.mut("bin_1")["pos"] = [2, 5]
+                env.world.commit()
+                env.step("set_speed", "fast")
+                self.assertTrue(env.step("look", "around")["ok"])
+                shown = env.observe()["visible_entities"][h]["fill_level"]
+                other += shown != first
+                self.assertIn(shown, fills(env)["fill_level"], (camera, i))
+                self.assertTrue(claim(env, h, shown), (camera, i))
+                self.assertFalse(claim(env, h, 0.0) or claim(env, h, 1.0), (camera, i))
+                env.world.begin()
+                env.world.mut("bin_1")["fill_level"] = 0.6
+                env.world.commit()
+                self.assertIsInstance(env.observe()["visible_entities"][h]["fill_level"], float)
+                self.assertNotIn("fill_level", fills(env))
+            self.assertGreater(other, 0, camera)
 
     def test_readings_are_saved_with_the_episode(self):
         env, h, shown = inspected("saved")

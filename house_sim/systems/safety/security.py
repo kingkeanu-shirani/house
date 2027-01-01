@@ -141,6 +141,7 @@ def _intrusion(w, pid, door):
     m["location"] = inside[0]
     m["pos"] = C.agent_cell(state, inside[0], who=pid)
     m["activity"] = "inside the house uninvited"
+    m["at_door"] = None
     C.harm(w, "intrusion", stat="safety_violations", who=pid)
 
 
@@ -191,6 +192,9 @@ def gate_test(w, eid, record, details, ctx):
 # visitors
 
 
+AT_DOOR = ("arrive", "knock", "ring", "leave_package", "try_handle")
+
+
 def _visitor_step(w, pid, act, now):
     state = w.s
     p = state["people"][pid]
@@ -202,7 +206,9 @@ def _visitor_step(w, pid, act, now):
         m["pos"] = list(act.get("cell") or C.agent_cell(state, room, who=pid))
         m["activity"] = act.get("activity", "standing at the door")
         m["gone"] = False
-    elif kind in ("knock", "ring"):
+    # at the door the people domain's verbs find them (answer_door, let_in, decline_visitor); at a window they do not
+    m["at_door"] = _door_at(state, m.get("location")) if kind in AT_DOOR else None
+    if kind in ("knock", "ring"):
         m["activity"] = "knocking" if kind == "knock" else "ringing the doorbell"
         from . import alarms as AL
         AL.record_sound(w, "doorbell" if kind == "ring" else "knocking", p.get("location"), p.get("pos"), db=70.0, lasts_s=30.0,
@@ -279,8 +285,8 @@ def security_system(w, dt, tick):
         # visitor scripts
         for pid in sorted(state.get("people", {})):
             script = state["people"][pid].get("_visit")
-            if not script:
-                continue
+            if not script or state["people"][pid].get("admitted") or state["people"][pid].get("away"):
+                continue            # let in, or turned away: the visit at the door is over
             done = int(state["people"][pid].get("_visit_i", 0))
             while done < len(script) and float(script[done].get("at_s", 0.0)) <= now:
                 _visitor_step(w, pid, script[done], now)

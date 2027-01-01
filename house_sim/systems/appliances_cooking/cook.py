@@ -551,13 +551,13 @@ def _render_fat(w, eid, prof, hctx, dt):
     if done >= total - 0.01:
         return
     g = min(total - done, total * dt / 480.0)
-    hc["rendered_g"] = C.rnd(done + g, 2)
+    hc["rendered_g"] = C.rnd(done + g, 5)
     m = w.mut(eid)
     m["_cook"] = hc
     f = m.get("food") or {}
     if f.get("qty_g") is not None:
-        m["food"] = dict(f, qty_g=C.rnd(C.num(f["qty_g"]) - g, 2))
-    m["mass_kg"] = C.rnd(max(0.0, C.num(m.get("mass_kg")) - g / 1000.0), 5)
+        m["food"] = dict(f, qty_g=C.rnd(C.num(f["qty_g"]) - g, 5))
+    m["mass_kg"] = C.rnd(max(0.0, C.num(m.get("mass_kg")) - g / 1000.0), 8)
     holder = hctx.get("vessel") or hctx.get("appliance")
     hrec = state["entities"].get(holder) or {}
     if hrec.get("ac_kind") == "griddle":
@@ -568,7 +568,7 @@ def _render_fat(w, eid, prof, hctx, dt):
         if not m.get("liquid") or C.num(m.get("liquid_l")) <= 0:
             m["liquid"] = "grease"
         if C.is_oil(m.get("liquid")):
-            m["liquid_l"] = C.rnd(C.num(m.get("liquid_l")) + g / 900.0, 5)
+            m["liquid_l"] = C.rnd(C.num(m.get("liquid_l")) + g / 900.0, 8)
 
 
 # ----------------------------------------------------------------------------------------------

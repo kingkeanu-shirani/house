@@ -127,6 +127,20 @@ def _write_history(w, target, m, labels):
     m["label_fits"] = label_fits(w.s, target)
 
 
+def _come_off(w, target, m, labels):
+    """What the thing says once labels have come off it: the last one left, if any."""
+    _write_history(w, target, m, labels)
+    left = _live(labels)
+    m["label_key"] = left[-1].get("key") if left else None
+    m["label_conflict"] = len({(l.get("face"), l.get("key")) for l in left}) > len(m["label_faces"])
+    m["label_text"] = left[-1].get("text") if left else None
+    if left:
+        m["label_removed"] = False
+        if m.get("label_face") != left[-1].get("face"):
+            m["label_face"] = left[-1].get("face")
+            m["label_facing"] = LABEL_FACINGS.get(m["label_face"], "front")
+
+
 @action("label", params={"target": "entity", "text": "?text", "face": "?str:" + FACES, "kind": "?str:removable|permanent|freezer|tab",
                          "replace": {"type": "bool", "default": False}, "tool": "?entity", "label_doc": "?entity",
                          "position": "?str:center|over_edge|over_seam|over_old_label"},
@@ -229,14 +243,7 @@ def _label_removed(ctx, result):
     for l in _live(labels):
         if l.get("face") == face:
             l["removed"] = True
-    m = w.mut(target)
-    _write_history(w, target, m, labels)
-    left = _live(labels)
-    m["label_key"] = left[-1].get("key") if left else None
-    m["label_conflict"] = len({(l.get("face"), l.get("key")) for l in left}) > len(m["label_faces"])
-    if left:
-        m["label_text"], m["label_face"], m["label_removed"] = left[-1].get("text"), left[-1].get("face"), False
-        m["label_facing"] = LABEL_FACINGS.get(m["label_face"], "front")
+    _come_off(w, target, w.mut(target), labels)
 
 
 @action("face_label", params={"target": "entity", "side": "?str:front|back|side"}, duration=2.0, energy=0.001, category="physical",
@@ -286,8 +293,5 @@ def label_tick(w):
                 if not l.get("adhered", True):
                     l["removed"] = True
                     l["fell_off"] = True
-            _write_history(w, eid, m, labels)
-            live = _live(labels)
-            m["label_text"] = live[-1]["text"] if live else None
-            m["label_key"] = live[-1]["key"] if live else None
+            _come_off(w, eid, m, labels)
             w.emit("label_fell_off", target=eid)

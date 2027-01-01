@@ -21,6 +21,8 @@ hot after a gas/power cut (the exchanger cools to supply temperature within a fe
 Meter (type water_meter): display shows cumulative liters; flow_indicator spins whenever any water moves
 (including pressurized leaks and a running toilet) - the classic leak test with every fixture off.
 """
+import math
+
 from ...kernel import physics
 from ...kernel.errors import require
 from ...kernel.plugins import hook
@@ -210,7 +212,7 @@ def draw_hot(w, liters, cache=None):
     tc = cold_supply_c(w)
     frac = min(1.0, liters / tank)
     m = w.mut(hid)
-    m["tank_temp_c"] = C.rnd(t - (t - tc) * frac, 2)
+    m["tank_temp_c"] = C.rnd(t - (t - tc) * frac, 6)          # the substeps' small changes add up
 
 
 def heater_step(w, dt, cache=None):
@@ -226,17 +228,17 @@ def heater_step(w, dt, cache=None):
     if rec.get("tankless"):
         # on demand: at the setpoint while it can fire; a cut leaves the small exchanger to cool (~5 min)
         tc = cold_supply_c(w)
-        new = target if powered else max(tc, t - (t - tc) * min(1.0, dt / 300.0))
-        if abs(new - t) > 0.01:
-            w.mut(hid)["tank_temp_c"] = C.rnd(new, 2)
+        if abs((target if powered else tc) - t) > 0.01:
+            new = target if powered else tc + (t - tc) * math.exp(-dt / 300.0)
+            w.mut(hid)["tank_temp_c"] = C.rnd(new, 6)
         return
     if t < target - 0.05 and powered:
         tank = C.num(rec.get("tank_l"), 180.0)
         rise = C.num(rec.get("recovery_kw"), 9.0) * 1000.0 * dt / (4186.0 * tank)
-        w.mut(hid)["tank_temp_c"] = C.rnd(min(target, t + rise), 2)
+        w.mut(hid)["tank_temp_c"] = C.rnd(min(target, t + rise), 6)
     elif t > target + 0.05:
         # standby loss toward the setpoint after it was turned down (~1 C/h insulated tank)
-        w.mut(hid)["tank_temp_c"] = C.rnd(max(target, t - dt / 3600.0), 2)
+        w.mut(hid)["tank_temp_c"] = C.rnd(max(target, t - dt / 3600.0), 6)
 
 
 def heater_idle(w, cache=None):

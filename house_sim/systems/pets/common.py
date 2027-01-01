@@ -18,6 +18,7 @@ from ...kernel import clock, geometry
 from ...kernel.errors import ActionError, require
 from ...kernel.plugins import hook
 from ...kernel.predicates import root_room
+from ...kernel.realism import FILL5, _bucket
 from ...kernel.util import geometric, index_reads, is_outdoor, robot_acting  # noqa: F401  (is_outdoor re-exported)
 
 SECTION = "pet_care"
@@ -1022,8 +1023,7 @@ def enclosed(state, eid):
 
 def fill_word(frac):
     """A container's fill as seen at a glance (the kernel's fill buckets)."""
-    frac = num(frac)
-    return "empty" if frac < 0.03 else "low" if frac < 0.3 else "half" if frac < 0.7 else "full" if frac < 0.97 else "overflowing"
+    return _bucket(num(frac), *FILL5)
 
 
 def smell_word(level):

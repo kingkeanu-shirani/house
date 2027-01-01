@@ -77,6 +77,20 @@ class WashIntegrityTests(unittest.TestCase):
             self.assertIn("shrink", ent(env, item)["damage"], (kind, program))
 
     @unittest.skipUnless("wipe" in ACTIONS, "cleaning keeps what a wiping cloth holds")
+    def test_the_pad_of_a_steam_mop_is_washed_like_a_cloth(self):
+        config, p, s = build()
+        dirty = {"soil": {"grease": 0.4}, "soil_load": 0.9, "contamination": {"bacteria": 0.8}}
+        ids = [p.inside(s["washer"], kind, **copy.deepcopy(dirty)) for kind in ("microfiber_cloth", "steam_mop_pad")]
+        pod_in(config, s)
+        env = env_of(config)
+        run_washer(env, s["washer"], "normal", temp=60)
+        wait_done(env, s["washer"])
+        cloth, pad = (ent(env, eid) for eid in ids)
+        self.assertLess(pad["soil"]["grease"], 0.1)
+        for field in ("soil", "soil_load", "contamination", "damage"):
+            self.assertEqual(pad.get(field), cloth.get(field), field)
+
+    @unittest.skipUnless("wipe" in ACTIONS, "cleaning keeps what a wiping cloth holds")
     def test_a_cleaning_cloth_comes_out_of_the_wash_clean_and_out_of_a_cold_rinse_program_not(self):
         used = {"soil_load": 0.9, "cl_used_zones": ["toilet"], "cl_chem": {"bleach": 5.0},
                 "cl_carried": {"grease": 0.3}, "contamination": {"bacteria": 0.8}}
@@ -521,8 +535,58 @@ class DryingIntegrityTests(unittest.TestCase):
             if "isopropyl_alcohol" in (held.get("cl_chem") or {}):
                 self.assertLess(ent(env, rag)["cl_chem"]["isopropyl_alcohol"], 8.0)
 
+    def test_a_spent_dryer_sheet_softens_nothing_and_a_fresh_one_does(self):
+        for spent in (True, False):
+            config, p, s = build()
+            tee = p.inside(s["dryer"], "t_shirt", wetness=0.2)
+            sheet = p.inside(s["dryer"], "dryer_sheet", spent=spent)
+            env = env_of(config)
+            ok(env, "approach", s["dryer"])
+            ok(env, "switch_on", s["dryer"])
+            ok(env, "start", s["dryer"])
+            wait_done(env, s["dryer"])
+            self.assertEqual(bool(ent(env, tee).get("softened") or ent(env, tee).get("scented")), not spent)
+            self.assertTrue(ent(env, sheet)["spent"])
+
+    def test_drying_is_the_same_in_short_waits_as_in_long_ones(self):
+        def after(seconds, where):
+            config, p, s = build()
+            if where == "dryer":
+                item = p.inside(s["dryer"], "jeans", wetness=0.5, preshrunk=False, care=dict(WHITE_CARE, tumble="low"))
+            else:
+                line = p.mount("yard", "clothesline", height=1.8, cell=[2, 2])
+                item = p.hang(line, "jeans", drying_mode="hung", wetness=0.3, wrinkled=0.8, color_class="dark")
+            env = env_of(config)
+            if where == "dryer":
+                ok(env, "approach", s["dryer"])
+                ok(env, "switch_on", s["dryer"])
+                ok(env, "set", s["dryer"], setting="heat", value="high")
+                ok(env, "start", s["dryer"])
+            for _ in range(600 // seconds):
+                ok(env, "wait", seconds=seconds)
+            return {k: ent(env, item).get(k) or 0.0 for k in ("wetness", "wrinkled", "faded", "shrunk")}
+        for where, seconds, changed in (("dryer", 1, "shrunk"), ("line", 5, "faded")):
+            short, long = after(seconds, where), after(30, where)
+            self.assertGreater(long[changed], 0.0)
+            for key in long:
+                self.assertAlmostEqual(short[key], long[key], 3, (where, key))
+
 
 class FoldingAndStoringIntegrityTests(unittest.TestCase):
+    def test_only_a_bed_is_described_as_a_bed(self):
+        config, p, s = build()
+        basket = p.floor_item("laundry", "laundry_basket")
+        sheet = p.inside(basket, "flat_sheet", folded="quarters")
+        env = env_of(config)
+        hold(env, sheet)
+        self.assertNotIn("bed_state", ent(env, basket))
+        config, p, s, bed, made = bedroom_with(flat=True)
+        env = env_of(config)
+        to_bedroom(env)
+        ok(env, "approach", bed)
+        ok(env, "pick_up", made["cover"])
+        self.assertNotIn(made["cover"], ent(env, bed)["bed_state"]["layers"])
+
     def test_folding_again_and_again_does_not_iron(self):
         config, p, s = build()
         shirt = p.on(s["table"], "t_shirt", wrinkled=0.7)
@@ -719,6 +783,49 @@ class StainAndSoakIntegrityTests(unittest.TestCase):
         for _ in range(12):
             ok(env, "treat_stain", tee, method="blot", water="cold")
         self.assertEqual({k: round(v, 3) for k, v in ent(env, tee)["soil"].items()}, {k: 0.48 for k in soil})
+
+    def test_scraping_wets_nothing_and_blotting_with_water_does(self):
+        for how, wet in (({"method": "scrape"}, False), ({"method": "blot", "water": "cold"}, True)):
+            config, p, s, tee = self._tee(soil={"wax": 0.5})
+            env = env_of(config)
+            ok(env, "approach", s["table"])
+            ok(env, "treat_stain", tee, **how)
+            self.assertEqual(float(ent(env, tee).get("wetness") or 0.0) > M.DRY, wet, how)
+
+    def test_a_soak_needs_an_open_vessel_that_takes_the_thing(self):
+        bottle = {"label": "bottle", "liquid": "water", "liquid_l": 0.7, "capacity_l": 0.75, "openable": True,
+                  "size_m": [0.08, 0.08, 0.25], "mass_kg": 0.1, "liquid_container": True}
+        for kind, vessel, why in (("bath_towel", dict(bottle, open=False), "Open"),
+                                  ("bath_towel", dict(bottle, open=True), "too little room"),
+                                  ("cotton_rag", dict(bottle, open=True), None),
+                                  ("bath_towel", None, None), ("cashmere_sweater", None, None)):
+            config, p, s = build()
+            item = p.on(s["table"], kind)
+            basin = p.on(s["table"], "generic_item", **vessel) if vessel else \
+                p.floor_item("laundry", "mop_bucket", liquid="water", liquid_l=6.0)
+            env = env_of(config)
+            hold(env, item)
+            ok(env, "approach", basin)
+            if why:
+                self.assertIn(why, no(env, "soak", item, basin)["message"])
+                self.assertEqual(ent(env, item)["location"], "robot")
+            else:
+                ok(env, "soak", item, basin)
+                self.assertEqual(ent(env, item)["location"], basin)
+
+    def test_the_record_of_dye_taken_up_is_the_dye_and_not_the_sum_of_every_look_at_it(self):
+        config, p, s = build()
+        basin = p.floor_item("laundry", "wash_basin", liquid="water", liquid_l=10.0, liquid_temp_c=20.0)
+        red = p.inside(basin, "t_shirt", color="red", color_class="red_bleeds", bleed=0.3, soaking=basin, wetness=1.0)
+        white = p.inside(basin, "t_shirt", color="white", color_class="white", soaking=basin, wetness=1.0)
+        env = env_of(config)
+        ok(env, "wait", seconds=1200)
+        self.assertFalse(ent(env, white).get("damage"))
+        ok(env, "wait", seconds=3 * 3600)
+        rec = ent(env, white)
+        self.assertGreater(rec["dye_damage"], 0.1)
+        self.assertAlmostEqual(rec["damage"]["dye_transfer"], rec["dye_damage"], 3)
+        self.assertEqual((stat(env, "damage"), ent(env, red).get("damage") or {}), (0, {}))     # the setup's doing
 
     def test_a_wash_stopped_early_does_not_make_blotting_lift_again(self):
         config, p, s = build()
@@ -1376,6 +1483,74 @@ class HelperIntegrityTests(unittest.TestCase):
         env = env_of(config)
         run_hooks("event:textiles_laundry.storage_months", env.world, {"months": 6}, env)
         self.assertNotIn("moth_holes", ent(env, sweater).get("damage") or {})
+
+
+class GarmentCareIntegrityTests(unittest.TestCase):
+    def test_a_garment_is_no_press_cloth_for_itself(self):
+        for own in (True, False):
+            config, p, s = build()
+            s.update(H.station(Ctx(config, p), need=["iron", "board"], iron_on_board=True))
+            config["entities"][s["iron"]].update(plugged_in=True, on=True, temperature_c=175.0,
+                                                 settings={"temp": "high"})
+            shirt = p.on(s["board"], "dress_shirt", fabric="wool", wrinkled=0.7)
+            cloth = p.on(s["board"], "press_cloth")
+            env = env_of(config)
+            ok(env, "approach", s["board"])
+            ok(env, "pick_up", s["iron"])
+            if own:
+                self.assertEqual(no(env, "iron", shirt, press_cloth=shirt)["category"], "argument")
+            else:
+                ok(env, "iron", shirt, press_cloth=cloth)
+            self.assertFalse(ent(env, shirt).get("damage"))
+
+    def _rolled(self, kind="sweater", **props):
+        config, p, s = build()
+        roller = p.on(s["table"], "lint_roller")
+        thing = p.on(s["table"], kind, **props)
+        env = env_of(config)
+        ok(env, "approach", s["table"])
+        ok(env, "pick_up", roller)
+        ok(env, "lint_roll", thing)
+        return env, roller, thing
+
+    def test_new_hair_on_a_rolled_garment_stays_until_it_is_rolled_off(self):
+        faces = {"face_soil": {"front": {"pet_hair": 0.4}, "back": {"pet_hair": 0.2}}}
+        for props in ({}, faces):
+            env, roller, sweater = self._rolled(soil={"lint": 0.4, "pet_hair": 0.4}, **props)
+            M.add_soil(env.world, sweater, "pet_hair", 0.8)
+            before = M.soil_level(ent(env, sweater), "pet_hair")
+            env.world.s["entities"][roller]["sheet_load"] = 1.0
+            ok(env, "lint_roll", sweater)                               # a full sheet lifts nothing
+            self.assertGreaterEqual(M.soil_level(ent(env, sweater), "pet_hair"), before, props)
+            ok(env, "lint_roll", sweater, fresh_sheet=True)
+            self.assertLess(M.soil_level(ent(env, sweater), "pet_hair"), before / 2, props)
+
+    def test_hair_washed_off_a_garment_does_not_come_back_with_the_next_roll(self):
+        for props in ({}, {"face_soil": {"front": {"pet_hair": 0.9}, "back": {"pet_hair": 0.9}}}):
+            for left in (0.01, 0.0):                                        # a trace, or all of it off
+                env, roller, sweater = self._rolled(soil={"pet_hair": 0.9}, **copy.deepcopy(props))
+                env.world.s["entities"][roller]["sheet_load"] = 1.0
+                M.set_soil(env.world, sweater, "pet_hair", left)
+                ok(env, "lint_roll", sweater)
+                self.assertLess(M.soil_level(ent(env, sweater), "pet_hair"), 0.05, (props, left))
+
+    def test_a_shoe_is_cared_for_with_the_held_tool_that_fits_the_stage(self):
+        config, p, s = build()
+        shoe = p.on(s["table"], "dress_shoe", soil={"dirt": 0.5}, color="black")
+        brush, polish = p.on(s["table"], "shoe_brush"), p.on(s["table"], "shoe_polish", color="black")
+        env = env_of(config)
+        ok(env, "approach", s["table"])
+        ok(env, "pick_up", polish)
+        self.assertEqual(no(env, "polish_shoes", shoe, stage="brush")["category"], "capability")    # polish is no brush
+        ok(env, "pick_up", brush)
+        ok(env, "polish_shoes", shoe, stage="brush")
+        self.assertLess(M.soil_level(ent(env, shoe), "dirt"), 0.1)
+        ok(env, "polish_shoes", shoe, stage="apply")
+        self.assertEqual(ent(env, shoe)["polish_layer"], 1.0)
+        ok(env, "wait", seconds=400)
+        ok(env, "polish_shoes", shoe, stage="buff")
+        self.assertGreater(ent(env, shoe)["shine"], 0.8)
+        self.assertFalse(ent(env, shoe).get("damage"))
 
 
 if __name__ == "__main__":

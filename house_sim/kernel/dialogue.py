@@ -55,6 +55,7 @@ from pathlib import Path
 from .errors import ActionError, require
 from .plugins import ANSWERERS, run_hooks
 from .predicates import check, root_room
+from .realism import VISITOR_ROLES
 
 # The resolved subject of a question (sweep 4.4): kind is "entity" | "room" | "person" | "pet" | "event" | "house" |
 # "request" | "word"; id is the true id (None for words, the house and an unbound request); words are the normalized
@@ -82,8 +83,6 @@ TIERS = ("glance", "inspect", "read", "measure")
 # names too generic to tell a resident which thing is meant (never matched as a word, never a "type:" name)
 GENERIC_NAMES = {"object", "portable_object", "item", "thing", "generic_item", "entity", "fixture", "furniture",
                  "device", "appliance", "container", "tool", "part", "structure", "surface"}
-VISITOR_ROLES = ("visitor", "stranger", "solicitor", "contractor", "delivery", "courier", "paramedic", "responder",
-                 "guest", "worker", "gardener", "plumber")
 MINOR_ROLES = ("child", "toddler", "infant", "teen")
 IT_WORDS = ("it", "that", "this", "them", "those")
 # aspects about one particular thing: a word naming several household things is asked back ("which one?")
@@ -1948,8 +1947,10 @@ def _answer_from_facts(ctx, pid, subject, aspect, detail, options, record, key, 
     if options:
         picked = _pick_option(env, state, options, value)
         result["picked"] = picked
-        if picked is None:
-            result["said"] = "Neither of those. " + said
+        target = value.get("id") if isinstance(value, dict) else value
+        if picked is None and isinstance(target, str) and any(
+                target in (state.get(table) or {}) for table in ("entities", "rooms", "people", "pets")):
+            result["said"] = "Neither of those. " + said            # (of words nobody can tell that)
             record["said"] = result["said"]
     return result
 

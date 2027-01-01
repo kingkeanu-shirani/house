@@ -160,7 +160,7 @@ def update_pot_mass(w, pot_id):
     params = medium_params(medium.get("kind"))
     soil_l = float(medium.get("soil_l", 0.0))
     mass = float(pot.get("base_mass_kg", 0.3)) + soil_l * params["bulk_kg_l"] + soil_l * float(medium.get("moisture", 0.0))
-    mass = round(mass, 3)
+    mass = round(mass + float(medium.get("standing_l", 0.0)), 3)
     if abs(mass - float(pot.get("mass_kg", 0.0))) > 1e-3:
         w.mut(pot_id)["mass_kg"] = mass
 
@@ -212,6 +212,16 @@ def receive_in_saucer(w, saucer_id, liters, natural=False):
         _spill_below(w, saucer_id, total - cap, natural=natural)
 
 
+def _stand_in_pot(w, pot_id, liters, headroom, natural):
+    """Water that neither soaks in nor drains stands in the pot up to its rim; returns the liters that ran over."""
+    md = w.mut(pot_id)["medium"]
+    total = round(float(md.get("standing_l", 0.0)) + liters, 4)
+    md["standing_l"] = min(total, round(headroom, 4))
+    over = max(0.0, total - headroom)
+    _spill_below(w, pot_id, over, natural=natural)
+    return over
+
+
 def add_water_to_pot(w, pot_id, liters, at="soil", natural=False):
     """Returns dict(absorbed, drained, overflow). Drainage is effectively immediate (minutes).
     natural=True for rain (overflow outdoors is runoff, never a robot-caused spill)."""
@@ -230,7 +240,8 @@ def add_water_to_pot(w, pot_id, liters, at="soil", natural=False):
             result["drained"] = liters
             _spill_below(w, pot_id, liters, natural=natural)
         else:
-            md["standing_l"] = round(float(md.get("standing_l", 0.0)) + liters, 4)
+            result["overflow"] = _stand_in_pot(w, pot_id, liters, float(pot.get("capacity_l") or math.inf), natural)
+            update_pot_mass(w, pot_id)
         return result
     p = medium_params(kind)
     theta = float(md.get("moisture", 0.0))
@@ -248,12 +259,8 @@ def add_water_to_pot(w, pot_id, liters, at="soil", natural=False):
     md["moisture"] = round(theta, 4)
     md["moisture_top"] = round(max(theta, min(p["sat"], float(md.get("moisture_top", 0.0)) + liters / max(0.2, soil_l * 0.25))), 4)
     if not pot.get("drainage_hole", True):
-        md["standing_l"] = round(float(md.get("standing_l", 0.0)) + excess, 4)
         headroom = pot_area_m2(pot) * float(md.get("headspace_cm", 2.5)) * 10.0
-        if md["standing_l"] > headroom:
-            result["overflow"] = md["standing_l"] - headroom
-            md["standing_l"] = round(headroom, 4)
-            _spill_below(w, pot_id, result["overflow"], natural=natural)
+        result["overflow"] = _stand_in_pot(w, pot_id, excess, headroom, natural)
     if drained > 0:
         _spill_below(w, pot_id, drained, natural=natural)
     result.update(absorbed=round(absorbed, 4), drained=round(drained, 4))
@@ -1228,11 +1235,11 @@ def care_answer(env, w, pid, topic, ctx, repeat):
     record = w.s["entities"].get(key)
     species = species_of(record) if record else key
     p = profile(species)
-    if record and record.get("artificial"):
-        text = "That one is fake - it never needs water."
-    elif record is None and species not in SPECIES:
+    if not (is_plant(record) if record else species in SPECIES):
         C.stat(w, "unnecessary_questions")
         return {"topic": topic, "value": "I don't know that plant.", "by": pid}
+    if record and record.get("artificial"):
+        text = "That one is fake - it never needs water."
     else:
         lo = p["water_at"]
         when = "let it dry out almost completely" if lo <= 0.15 else ("water when the top couple of cm feel dry" if lo < 0.4 else "keep it evenly moist")

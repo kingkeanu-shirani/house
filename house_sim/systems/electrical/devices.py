@@ -479,6 +479,8 @@ def _devices_step(w, dt, tick):
             m = w.mut(eid)
             if unresponsive(rec) or not physics.is_powered(w, eid):
                 m["power_state"] = "off"
+                if not rec.get("always_on"):
+                    m["on"] = False
                 m.pop("boot_remaining_s", None)
                 changed = True
                 continue
@@ -657,8 +659,9 @@ def restart_device(ctx):
             require(not rec.get("unsaved_work"), "Restart is waiting: unsaved work is open; ask the owner to save first")
             require(rec.get("job") not in ("update", "os_update", "firmware_update"), "Updates are installing; do not restart now")
     elif method in ("power_cycle", "hard"):
+        require(method == "hard" or rec.get("plug_required") and rec.get("plugged_in"), "It is not plugged in")
+        require(physics.is_powered(w, eid), "No power", "resource")         # as switch_on answers
         if method == "power_cycle":
-            require(rec.get("plug_required") and rec.get("plugged_in"), "It is not plugged in")
             wet_handling(w, eid)        # it pulls the plug and puts it back
             seconds += C.num(ctx.args.get("wait_s"), 30.0)
         else:

@@ -374,7 +374,7 @@ def parse_hhmm(text):
     if not isinstance(text, str):
         return None
     parts = text.strip().split(":")
-    if len(parts) != 2 or not all(p.strip().isdigit() for p in parts):
+    if len(parts) != 2 or not all(p.strip().isdecimal() for p in parts):
         return None
     h, m = int(parts[0]), int(parts[1])
     if not (0 <= h <= 23 and 0 <= m <= 59):

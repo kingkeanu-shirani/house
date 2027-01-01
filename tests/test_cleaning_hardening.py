@@ -369,7 +369,8 @@ class RefuseTests(unittest.TestCase):
     def test_a_bucket_of_cleaner_at_its_label_strength_is_no_chemical_and_the_neat_product_is(self):
         def tip(where, **bucket):
             props = dict({"pos": [1, 3], "liquid": "cleaning_solution", "liquid_l": 4.0, "_cl_ref_l": 4.0}, **bucket)
-            lab = Lab(extra={"bucket": ("mop_bucket", "kitchen", props), "wc": ("toilet", "kitchen", {"pos": [7, 2]}),
+            lab = Lab(extra={"bucket": ("mop_bucket", "kitchen", props),
+                             "wc": ("toilet", "kitchen", {"pos": [7, 2], "open": True}),
                              "laundry": ("utility_sink", "kitchen", {"pos": [6, 2]})})
             lab.hold("bucket")
             lab.go(where)
@@ -383,6 +384,19 @@ class RefuseTests(unittest.TestCase):
             self.assertEqual(tip("wc", cl_chem={neat: 1000.0}, liquid_l=1.0, _cl_ref_l=1.0),
                              ["house.wrong_sink:liquid:chemical"], neat)
         self.assertIn("house.wrong_sink:liquid:mop_water", tip("sink", cl_chem={"bleach": 80.0}, cl_soil_g=30.0))
+
+
+class ClosedLidTests(unittest.TestCase):
+    def test_nothing_is_emptied_into_a_toilet_through_its_lid(self):
+        lab = Lab(extra={"bucket": ("mop_bucket", "kitchen", {"pos": [1, 3], "liquid": "water", "liquid_l": 4.0}),
+                         "wc": ("toilet", "kitchen", {"pos": [7, 2]})})
+        lab.hold("bucket")
+        lab.go("wc")
+        out = lab.step("empty_into", "bucket", "wc")
+        self.assertEqual((out["ok"], out["category"], lab.ent("bucket")["liquid_l"]), (False, "precondition", 4.0))
+        lab.do("open", target="wc")
+        lab.do("empty_into", target="bucket", destination="wc")
+        self.assertEqual(lab.ent("bucket")["liquid_l"], 0.0)
 
 
 class ForeignProductTests(unittest.TestCase):

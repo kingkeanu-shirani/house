@@ -48,6 +48,7 @@ import re
 from ..kernel import body, camera, dialogue, geometry, outcomes, physics, reports, speech
 from ..kernel import mind as mind_mod
 from ..kernel.actions import action, owner_asks, require_access
+from ..kernel.body_faults import robot_voice
 from ..kernel.phys import contain, impact, lawbook, liquids, support
 from ..kernel.errors import ActionError, require
 from ..kernel.plugins import ANSWERERS, INSPECTORS, after, before, run_hooks
@@ -353,10 +354,13 @@ def hands_free_count(w):
 
 
 def release_from_hands(w, eid):
+    """eid leaves the hands, whichever verb takes it out of them, and the grip it was held by goes with it."""
     robot = w.robot_m()
     for hand, held in robot["hands"].items():
         if held == eid:
             robot["hands"][hand] = None
+    if "held_grip" in w.s["entities"].get(eid, {}):
+        w.mut(eid).pop("held_grip")
 
 
 def require_tool(ctx, capability, tool_id=None, consume=True):
@@ -1348,8 +1352,15 @@ def end_offer(w, eid, pid):
         w.person_m(pid)["offering"] = None
 
 
+PLACE_RELATIONS = ("on", "in", "hung", "under", "behind")
+
+
 def _pickup_inverse(ctx, before):
     entity = before.get("entity") or {}
+    if entity.get("relation") == "worn" and entity.get("location") == "robot":
+        return {"action": "wear", "target": ctx.args["target"]}
+    if (entity.get("relation") or "on") not in PLACE_RELATIONS:
+        return None             # from a person's hand, off a pet: place does not put it back there
     inverse = {"action": "place", "target": ctx.args["target"], "destination": entity.get("location", "")}
     if entity.get("relation"):
         inverse["relation"] = entity["relation"]
@@ -1399,6 +1410,8 @@ def pick_up(ctx):
         robot["hands"][hand] = target
     w.log_move(target, before, "robot")
     log_mess_move(w, target, before, "robot", before_relation)
+    if before == "robot" and before_relation == "worn":
+        robot["wearing"] = body.worn_kinds(w.s)
     from ..kernel.realism import TOUCH_FIELDS
     ctx.grant(target, "touch", TOUCH_FIELDS)
     if out is not None:
@@ -1573,7 +1586,7 @@ def place_item(ctx, target, dest, relation=None, spos=None, cell=None, shelf=Non
     return dest
 
 
-@action("place", params={"target": "entity", "destination": "?target", "relation": "?str:on|in|hung|under|behind",
+@action("place", params={"target": "entity", "destination": "?target", "relation": "?str:" + "|".join(PLACE_RELATIONS),
                          "spos": "?list", "cell": "?cell", "shelf": "?int", "orientation": "?str:upright|upside_down|on_side|flat|rotated"},
         duration=2.0, category="physical", inverse=_place_inverse,
         doc="Set a held item on/in/under a destination or on the current room's floor (destination omitted or a room id). spos=[x,y] meters places precisely on a surface; cell=[col,row] on the floor.")
@@ -1764,9 +1777,11 @@ def _slot_access(ctx, device_id, record, slot_info):
     if slot_info.get("power_off_first"):
         plug, plugged = record.get("plug_required"), record.get("plugged_in")
         # no current: unplugged, or switched off where the plug alone does not keep the part live (a lamp's does)
-        if not (plug and not plugged or not record.get("on") and not (plug and record.get("live_when_plugged", True))):
+        live = plug and record.get("live_when_plugged", True)
+        if not (plug and not plugged or not record.get("on") and not live):
             # switched on is a danger; with only the plug left in, nothing can happen yet: a slip
-            raise ActionError("It still has power: switch off or unplug it before changing this part", "safety",
+            raise ActionError("Its plug keeps it live: unplug it before changing this part" if live else
+                              "It still has power: switch off or unplug it before changing this part", "safety",
                               slip=None if record.get("on") else device_id)
 
 
@@ -1889,8 +1904,7 @@ def take_off(ctx):
     w.mut(target).update(relation="held", held_hand=hand)
     r = w.robot_m()
     r["hands"][hand] = target
-    kinds = [w.ent(e).get("gear_kind", w.ent(e).get("type")) for e, rec in w.s["entities"].items() if rec.get("location") == "robot" and rec.get("relation") == "worn" and e != target]
-    r["wearing"] = sorted(set(kinds))
+    r["wearing"] = body.worn_kinds(w.s)
     return "Took off " + target
 
 
@@ -1899,6 +1913,10 @@ def take_off(ctx):
 
 def _toggle_inverse(name):
     def inverse(ctx, before):
+        mech = before["entity"].get("mech") or {}
+        extents = [float(mech.get(k) or 0.0) for k in ("open_frac", "exposed_frac", "lift_frac")]
+        if name in ("open", "close") and any(0.01 < frac < 0.99 for frac in extents):
+            return None                 # it stood half open: neither verb puts that back
         return {"action": name, "target": ctx.args["target"]}
     return inverse
 
@@ -2245,14 +2263,11 @@ def say(ctx, kind, text, to=None, house_wide=False):
             "Too many utterances this episode ({}); this one was not said".format(speech.SPEECH_LOG_CAP), "resource")
     messages = w.sec("messages")
     room = w.robot["room"]
-    audible = body.can_speak(w.s)
+    audible = robot_voice(w)
     audience = sorted(pid for pid, p in w.s.get("people", {}).items() if house_wide or p.get("location") == room) \
         if audible else []
     entry = {"step": w.s["steps"], "time_s": w.s["time_s"], "speaker": "robot", "kind": kind, "text": text.strip(),
              "to": to, "room": room, "audience": audience, "audible": audible}
-    if not audible and body.is_latent(w.s, "speaker_failed") and body.can_hear(w.s) != "none":
-        from ..kernel import body_faults
-        body_faults.detect_fault(w, "speaker_failed", "speech")
     messages.append(entry)
     del messages[:-200]
     facts = w.sec("facts")
@@ -2284,7 +2299,7 @@ def _speech_action(name, doc, house_wide=False, stopped_ok=True, noise=0.0):
         to = ctx.args.get("to")
         if to:
             require(ctx.person_here(to) or house_wide, "That person cannot hear you here")
-        say(ctx, name, text, to=to, house_wide=house_wide)
+        ctx.data["silent"] = not say(ctx, name, text, to=to, house_wide=house_wide)["audible"]
         return text
     return speak_fn
 
@@ -2511,12 +2526,14 @@ def _mind(ctx):
     return mind
 
 
-def _stored(state, mind, entry):
+def _stored(ctx, mind, entry):
+    """A memory as recall reports it: the value exactly as it was stored, the time as the robot's clock reads."""
     t = entry.get("time_s") if isinstance(entry, dict) else None
     if t == -1:
         t = None                        # the memory setup op's "known before the episode"
     return {"value": copy.deepcopy(entry.get("value") if isinstance(entry, dict) else entry),
-            "stored": mind_mod._when(mind.start, state.get("time_s", 0.0), t), "stored_s": t}
+            "stored": mind_mod._when(mind.start, ctx.w.s.get("time_s", 0.0), t),
+            "stored_s": _round_s(t) if ctx.realistic and isinstance(t, float) else t}
 
 
 def _round_s(value):
@@ -2524,7 +2541,7 @@ def _round_s(value):
 
 
 def _whole_seconds(value, depth=0):
-    """Realistic perception: the times ("..._s" keys) in a memory message read whole seconds, as the robot's clock."""
+    """Realistic perception: the times ("..._s" keys) of the robot's Mind read whole seconds, as the robot's clock."""
     if depth > 6:
         return value
     if isinstance(value, dict):
@@ -2539,23 +2556,16 @@ def _whole_seconds(value, depth=0):
         doc=RECALL_DOC)
 def recall(ctx):
     prefix = ctx.args.get("target") or ""
-    state = ctx.w.s
     if ctx.realistic:
         ctx.env.realism.memory_output()             # the robot's own memory: issued handles, seen now or not
-    memory = state.get("memory", {})
     mind = _mind(ctx)
+    out = {k: _stored(ctx, mind, v) for k, v in sorted(ctx.w.s.get("memory", {}).items()) if k.startswith(prefix)}
     if prefix in MIND_FORMS or prefix.startswith(("seen:", "snap:")):
-        out = mind.recall(prefix)
-        stored = {k: _stored(state, mind, v) for k, v in sorted(memory.items()) if k.startswith(prefix)
-                  and prefix.startswith("seen")}
+        stored, out = out, mind.recall(prefix) or {}
+        if ctx.realistic:
+            out = _whole_seconds(out)
         if stored:
-            out = dict(out or {})
-            out["memories"] = stored
-        out = out if out is not None else {}
-    else:
-        out = {k: _stored(state, mind, v) for k, v in sorted(memory.items()) if k.startswith(prefix)}
-    if ctx.realistic:
-        out = _whole_seconds(out)
+            out = dict(out, memories=stored)
     return json.dumps(out, sort_keys=True, default=str)
 
 
@@ -2566,10 +2576,23 @@ def undo(ctx):
     require(bool(env._undo), "No reversible action to undo")
     record = env._undo[-1]
     state = ctx.w.s
-    require(all(get_path(state, d["path"]) == d["after"] for d in record["changes"] if d.get("after_exists", True)),
-            "State changed since that action; undo would overwrite newer changes")
+
+    def known(path):
+        # realistic perception: that something out of view changed again is not told; there the undo is the inverse
+        # command and no more, answered as if the robot had typed it
+        kind, name = (path.split(".") + [""])[:2]
+        return not ctx.realistic or kind == "robot" or \
+            (name == state["robot"]["room"] if kind == "rooms" else env.perception.visible(state, name))
+
+    same = all(get_path(state, d["path"]) == d["after"] for d in record["changes"]
+               if d.get("after_exists", True) and known(d["path"]))
     inverse = copy.deepcopy(record["inverse"])
-    env.perform(inverse, ctx)
+    try:
+        env.perform(inverse, ctx)       # its own refusal comes first: from another room undo tells no more than it does
+    finally:
+        if not same:
+            ctx.w._power_down_step = None       # refused as a whole, also when the inverse ran the pack flat
+    require(same, "State changed since that action; undo would overwrite newer changes")
     env.note_inner(inverse["action"], inverse, ctx.nested_s)
     env._undo.pop()
     ctx.w.stat("undo_count")

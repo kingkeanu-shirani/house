@@ -433,7 +433,7 @@ def inspect_details(w, eid, record, details, ctx):
         details["damage"] = copy.deepcopy(rec["damage"])
     if rec.get("category") == "spill":
         details["liquid"] = rec.get("liquid")
-        details["liquid_l"] = rec.get("liquid_l")
+        details["liquid_l"] = S.rnd(rec.get("liquid_l") or 0.0, 5)
         details["area_m2"] = rec.get("area_m2")
     if rec.get("category") == "debris":
         details["composition_g"] = copy.deepcopy(rec.get("composition"))

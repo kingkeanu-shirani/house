@@ -19,6 +19,7 @@ CADR (m3/h, clean): sleep 60, low 120, medium 220, high 340, auto picks by PM2.5
 missing HEPA (0.1 efficiency), wrong layer order (0.85, carbon clogs 5x faster), tab-in orientation
 (0.6, poor seal), plastic wrap (0.05). The filter door interlock stops it while ``cover_open``.
 """
+import datetime
 import json
 import re
 
@@ -224,25 +225,33 @@ def names_day(text, day):
     may be left out; one that is given has to be the right one."""
     y, m, d = day.year, "0?%d" % day.month, "0?%d" % day.day
     month, nth = clock.MONTHS[day.month - 1][:3].lower() + r"[a-z]*\.?", d + r"(?:st|nd|rd|th|\.)?"
-    other_year = r"(?!,? ?(?!%d)(?:19|20)\d\d)" % y
+    other_year = r"(?!(?:st|nd|rd|th)?(?:[ ,./-]*(?!%d)(?:19|20)\d\d|[-/.](?!%02d)\d\d\b))" % (y, y % 100)
+    no_other_year = r"(?:(?<!(?:19|20)\d\d[ /.-])|(?<=%d[ /.-]))" % y
     return any(re.search(form, text) for form in (
         r"(?<!\d)%d[-/.]?%s[-/.]?%s(?!\d)" % (y, m, d),
         r"(?<![\d/.-])(?:%s[-/.]%s|%s[-/.]%s)(?:[-/.](?:%d|%02d))?(?![-/.]?\d)" % (m, d, d, m, y, y % 100),
-        r"\b%s %s(?!\d)%s" % (month, nth, other_year),
-        r"(?<!\d)%s (?:of )?%s(?![a-z])%s" % (nth, month, other_year)))
+        r"%s\b%s[ /.-]%s(?!\d)%s" % (no_other_year, month, nth, other_year),
+        r"(?<!\d)%s[ /.-](?:of )?%s(?![a-z])%s" % (nth, month, other_year)))
 
 
 @after("remember", order=62)
 @after("forget", order=62)
 @after("report", order=62)
 def _filter_log(ctx, result):
-    """climate.filter_logged: a memory or a report ("to": "household" logs it) about the filter gives today's date."""
+    """climate.filter_logged: a memory or a report ("to": "household" logs it) about the filter gives the date of the
+    day it was made, and no filter went in on a later day."""
     w = ctx.w
-    notes = [[key, entry.get("value")] for key, entry in sorted((w.s.get("memory") or {}).items())]
-    notes += [[(rec.get("subject") or {}).get("id")] + [rec.get(k) for k in REPORT_TEXT]
+    memory = w.s.get("memory") or {}
+    notes = [(entry.get("time_s"), [key, entry.get("value")]) for key, entry in sorted(memory.items())]
+    notes += [(rec.get("t"), [(rec.get("subject") or {}).get("id")] + [rec.get(k) for k in REPORT_TEXT])
               for rec in reports.records_of(w.s)]
-    today = clock.now(w.s).date()
-    logged = any(FILTER_JOB.search(text) and names_day(text, today) for text in (json.dumps(n).lower() for n in notes))
+
+    def day(t):         # on the wall clock, which the agent reads
+        return clock.today(dict(w.s, time_s=C.num(t, w.s["time_s"])))
+    changed = max((day(x["time_s"]) for x in C.section(w.s).get("log") or () if x["kind"] == "filter_installed"),
+                  default=datetime.date.min)
+    logged = any(day(t) >= changed and FILTER_JOB.search(text) and names_day(text, day(t))
+                 for t, text in ((t, json.dumps(n).lower()) for t, n in notes))
     if logged != bool(C.section(w.s).get("filter_logged")):
         C.sec(w)["filter_logged"] = logged
 
@@ -310,7 +319,8 @@ def purifier_tick(w, pid, dt, pm25):
     """Returns effective CADR m3/h and carbon odour-removal flag; loads filters and the indicator."""
     rec = w.ent(pid)
     s = rec.get("settings") or {}
-    on = bool(rec.get("on")) and physics.is_powered(w, pid) and not rec.get("cover_open")
+    fed = bool(rec.get("on")) and physics.is_powered(w, pid)
+    on = fed and not rec.get("cover_open")
     mode = s.get("mode", "auto")
     if mode == "auto":
         mode = "high" if pm25 > 35 else ("medium" if pm25 > 12 else "low")
@@ -335,7 +345,7 @@ def purifier_tick(w, pid, dt, pm25):
         flow, eff = 1.1, 0.0
     cadr = CADR.get(mode, 220.0) * flow * eff if on else 0.0
     carbon = bool(layers.get("carbon") or layers.get("combo")) and on and not wrapped
-    changes = {"running": on, "power_w": PURIFIER_W.get(mode, 25.0) if on else (0.5 if rec.get("on") else 0.0), "cadr_m3h": C.rnd(cadr, 1)}
+    changes = {"running": on, "power_w": PURIFIER_W.get(mode, 25.0) if on else (0.5 if fed else 0.0), "cadr_m3h": C.rnd(cadr, 1)}
     if on:
         changes["filter_hours"] = C.rnd(C.num(rec.get("filter_hours")) + dt / 3600.0, 7)
         life = C.num(rec.get("filter_life_h"), 4380.0)

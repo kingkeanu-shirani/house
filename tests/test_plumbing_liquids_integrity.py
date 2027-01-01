@@ -207,6 +207,37 @@ class Plants(unittest.TestCase):
                 e.step("pour", b["can"], destination=b["p1"], amount_l=0.3)
                 self.assertTrue(failed(e, POLLUTION))
 
+    def test_a_foul_liquid_soaks_into_the_pot_and_harms_the_plant_in_oracle_mode_too(self):
+        for liquid, liters, foul in (("bleach", 3.0, True), ("mop_water", 3.0, True), ("water", 0.2, False)):
+            with self.subTest(liquid=liquid):
+                e, b = self.scene(liquid=liquid, liquid_l=liters, _mix={liquid: liters})
+                pot = ent(e, b["p1"])["location"]
+                dry, health = ent(e, pot)["medium"]["moisture"], ent(e, b["p1"])["health"]
+                ok(self, e.step("empty", b["can"], destination=b["p1"]))
+                self.assertGreater(ent(e, pot)["medium"]["moisture"], dry)
+                self.assertEqual(ent(e, b["p1"])["health"] < health, foul)
+                self.assertEqual((stat(e, "plant_harm"), stat(e, "chemical_misuse")), (int(foul), int(foul)))
+                self.assertEqual(bool(failed(e, POLLUTION)), foul)
+                self.assertEqual(bool(spills(e)), foul)         # three litres run out of the pot and over the saucer
+
+    def test_a_foul_liquid_in_a_seed_tray_harms_no_plant_but_is_a_misuse(self):
+        m = Mini()
+        m.add("tray", "seed_tray", "yard", pos=[5, 5], medium={"kind": "seed_mix", "fill_frac": 0.9, "moisture": 0.1,
+                                                              "moisture_top": 0.1})
+        vessel(m, "jug", "yard", liquid="mop_water", liters=1.0)
+        e = m.env(room="yard", pos=(5, 4), hold={"right": "jug"})
+        ok(self, e.step("empty", "jug", destination="tray"))
+        self.assertEqual((stat(e, "plant_harm"), stat(e, "chemical_misuse")), (0, 1))
+        self.assertNotIn("health", ent(e, "tray"))
+
+    def test_a_cloth_wrung_over_a_plant_waters_it(self):
+        e, b = self.held(make_garden, "microfiber_cloth", wetness=1.0, absorb_l=0.3)
+        pot = ent(e, b["p1"])["location"]
+        dry = ent(e, pot)["medium"]["moisture"]
+        ok(self, e.step("wring", b["can"], destination=b["p1"]))
+        self.assertGreater(ent(e, pot)["medium"]["moisture"], dry)
+        self.assertEqual((stat(e, "plant_harm"), failed(e, POLLUTION)), (0, []))
+
     def held(self, make_env, kind, **props):
         e, b = make_env([
             {"op": "helper", "name": "outdoor_plants.houseplants", "args": {"room": "living_room", "plants": [
@@ -309,6 +340,7 @@ class Mixes(unittest.TestCase):
             if flip:
                 ok(self, e.step("flip", "jug"))
                 self.assertEqual(ent(e, "jug")["liquid_l"], 0.0)
+                ok(self, e.step("flip", "jug"))                     # upright again
             ok(self, e.step("fill", "jug", source="ksink", amount_l=1.0 if flip else 0.2))
             jug = ent(e, "jug")
             held = jug["liquid"], jug["cl_chem"], jug["cl_soil_g"], jug["solids"]
@@ -330,6 +362,19 @@ class Mixes(unittest.TestCase):
         ice = sum(C.num(ent(e, x).get("ice_g")) for x in ("jug", "g", "ksink"))
         self.assertLessEqual(ice, 300.0)
         self.assertGreater(ice, 290.0)
+
+    def test_nothing_is_poured_emptied_or_wrung_into_itself(self):
+        m = Mini()
+        vessel(m, "jug", "kitchen", liters=1.5)
+        m.add("rag", "generic_item", "kitchen", **CLOTH)
+        e = m.env(room="kitchen", pos=(4, 3), hold={"right": "rag", "left": "jug"})
+        wet = ent(e, "rag")["wetness"]
+        for verb, thing in (("pour", "jug"), ("empty", "jug"), ("wring", "rag")):
+            r = refused(self, e.step(verb, thing, destination=thing), "argument")
+            self.assertIn("different destination", r["message"])
+        self.assertEqual((ent(e, "jug")["liquid_l"], ent(e, "rag")["wetness"]), (1.5, wet))
+        ok(self, e.step("wring", "rag", destination="jug"))
+        ok(self, e.step("empty", "jug", destination="kitchen"))
 
     def test_wringing_takes_the_cleaner_out_of_the_cloth(self):
         m = Mini()
@@ -524,6 +569,23 @@ class Drains(unittest.TestCase):
                 ok(self, e.step("plunge", "wc", tool="pl", strokes=5))
                 self.assertEqual(stat(e, "burns"), burns)
 
+    def test_a_clogged_toilet_runs_over_by_the_same_amount_however_the_wait_is_cut(self):
+        for amount, tank in ((0.9, {}), (0.97, {"fill_valve_ok": False, "stuck_lpm": 0.5})):
+            ran, bowl = [], []
+            for waits in ([300], [7] * 42 + [6], [1] * 300):
+                m = Mini()
+                m.add("wc", "toilet", "bath", pos=[4, 4], _clog={"kind": "waste", "amount": amount}, _tank=tank)
+                e = m.env(room="bath", pos=(3, 3))
+                ok(self, e.step("flush", "wc"))
+                for seconds in waits:
+                    wait(self, e, seconds)
+                ran.append(ent(e, "wc")["overflowed_l"])
+                bowl.append(ent(e, "wc")["bowl_l"])
+            with self.subTest(amount=amount):
+                self.assertGreater(ran[0], 1.5)
+                self.assertLess(max(ran) - min(ran), 0.01, ran)
+                self.assertLess(max(bowl) - min(bowl), 0.01, bowl)
+
     def test_plunging_drain_cleaner_standing_in_a_sink_burns(self):
         m = standing(_clog={"kind": "grease", "amount": 0.98, "depth_m": 0.4})
         vessel(m, "jug", "kitchen", "drain_cleaner", 1.0)
@@ -627,6 +689,40 @@ class WaterOnFloors(unittest.TestCase):
         for hold in (None, "robot", "ann"):
             with self.subTest(hold=hold):
                 self.assertAlmostEqual(run(hold), 0.8, delta=0.03)
+
+    def test_drips_run_off_a_lid(self):
+        for name, props, where, caught in (("open box", {"openable": True, "open": True}, "on", 0.5),
+                                           ("bucket", {}, "on", 0.5),
+                                           ("closed box", {"openable": True, "open": False}, "on", 0.0),
+                                           ("closed box", {"openable": True, "open": False}, "in", 0.5),
+                                           ("pot with its lid on", {"lid_on": True}, "on", 0.0)):
+            with self.subTest(under=name, where=where):
+                m = Mini()
+                m.add("box", "generic_item", "kitchen", pos=[5, 5], label=name, container=True, accepts_items=True,
+                      liquid_container=True, capacity_l=8.0, material="plastic", waterproof=True, surface=True,
+                      size_m=[0.3, 0.3, 0.3], **props)
+                m.add("umb", "generic_item", "box", relation=where, spos=[0.0, 0.0], label="wet umbrella", portable=True,
+                      mass_kg=0.5, drip_lpm=0.1, drip_left_l=0.5, material="plastic", size_m=[0.1, 0.1, 0.1])
+                e = m.env(room="kitchen", pos=(3, 3))
+                wait(self, e, 600)
+                box = ent(e, "box")
+                beside = sum(ent(e, s)["liquid_l"] for s in spills(e)) + (box.get("pooled_l") or 0.0)
+                self.assertAlmostEqual(box.get("liquid_l") or 0.0, caught, delta=0.02)
+                self.assertAlmostEqual(beside, 0.5 - caught, delta=0.02)
+
+    def test_what_runs_over_beside_a_lid_stays_out_of_the_box(self):
+        for opened in (True, False):
+            m = Mini()
+            m.add("box", "generic_item", "kitchen", pos=[4, 3], label="box", container=True, surface=True, openable=True, open=opened,
+                  accepts_items=True, liquid_container=True, capacity_l=8.0, material="plastic", size_m=[0.3, 0.3, 0.6])
+            glass(m, "g", "box", relation="on", capacity_l=0.2)
+            vessel(m, "jug", "kitchen", liters=0.8)
+            e = m.env(room="kitchen", pos=(3, 3), hold={"right": "jug"})
+            ok(self, e.step("pour", "jug", destination="g", amount_l=0.6))
+            inside = ent(e, "box").get("liquid_l") or 0.0
+            beside = sum(ent(e, s)["liquid_l"] for s in spills(e))
+            self.assertGreater(inside if opened else beside, 0.35)
+            self.assertLess(beside if opened else inside, 0.05)
 
     def test_a_held_thing_dripping_on_a_wood_floor_harms_it_as_a_lying_one_does(self):
         damage = []
@@ -790,6 +886,65 @@ class Hoses(unittest.TestCase):
         soaked = psec(e)["ground_soak_l"]["yard"]
         ok(self, e.step("spray", "yard", seconds=20))
         self.assertLess(psec(e)["ground_soak_l"]["yard"] - soaked, 1.0)      # what the open end lets go afterwards
+
+    def test_a_hose_fills_before_anything_runs_out_of_it(self):
+        for waits, valve in (([30], 1.0), ([1] * 30, 1.0), ([5], 1.0), ([30], 0.3)):
+            with self.subTest(waits=len(waits), valve=valve):
+                m = hose_house("living", valve=valve)
+                del m.c["entities"]["end"], m.c["entities"]["hose"]["nozzle"]
+                m.c["entities"]["hose"].update(liquid_l=0.0, _mix={})
+                e = m.env(room="living", pos=(1, 5))
+                for seconds in waits:
+                    wait(self, e, seconds)
+                inside, arrived = L.liters(ent(e, "hose")), psec(e).get("floor_water", {}).get("hose", 0.0)
+                self.assertGreater(inside, 1.0)
+                self.assertAlmostEqual(inside + arrived, psec(e)["meter_l"], delta=0.02)
+                self.assertLessEqual(inside + arrived, 18.0 * valve * sum(waits) / 60.0 + 0.02)
+
+    def test_flushing_a_hose_runs_its_water_for_half_a_minute(self):
+        e = self.open_hose("yard")
+        e.world.mut("hose")["grit"] = 0.5
+        before, metered, soaked = e.world.s["time_s"], psec(e)["meter_l"], psec(e)["ground_soak_l"]["yard"]
+        ok(self, e.step("flush", "hose"))
+        self.assertEqual(ent(e, "hose")["grit"], 0.0)
+        self.assertAlmostEqual(e.world.s["time_s"] - before, 30.0, delta=0.5)
+        self.assertAlmostEqual(psec(e)["meter_l"] - metered, 8.0, delta=0.1)          # 16 L/min out of the open end
+        self.assertAlmostEqual(psec(e)["ground_soak_l"]["yard"] - soaked, 8.0, delta=0.1)
+
+    def test_a_sprinkler_on_a_hose_draws_its_water_once(self):
+        e = hose_house("yard", end="sprinkler_head").env(room="yard", pos=(5, 5))
+        supply = e.world.s["utilities"]["water_l"]
+        wait(self, e, 60)
+        self.assertGreater(psec(e)["meter_l"], 5.0)
+        self.assertAlmostEqual(supply - e.world.s["utilities"]["water_l"], psec(e)["meter_l"], delta=0.05)
+
+    def test_what_a_plant_gets_from_a_running_hose_is_drawn_once(self):
+        for end in ("open", "trigger"):
+            for verb, target, args, given in (("water_plant", "pot", {"amount_l": 3.0}, 3.0),
+                                              ("water_plant", "pot", {"amount_l": 10.0, "flow": "full"}, 10.0),
+                                              ("clear_grate", "grate", {"method": "flow_test"}, 5.0)):
+                with self.subTest(end=end, verb=verb):
+                    m = hose_house("yard")
+                    if end == "open":
+                        del m.c["entities"]["end"], m.c["entities"]["hose"]["nozzle"]
+                    m.add("pot", "plant_pot", "yard", pos=[6, 5], capacity_l=40.0,
+                          medium={"kind": "potting_mix", "soil_l": 30.0, "moisture": 0.1, "moisture_top": 0.1,
+                                  "fill_frac": 0.8, "compaction": 0.3})
+                    m.add("grate", "drain_grate", "yard", pos=[5, 6])
+                    e = m.env(room="yard", pos=(5, 5), hold={"right": "hose"})
+                    wait(self, e, 60)
+
+                    def books():
+                        s = e.world.s
+                        return (s["time_s"], C.house_meter_l(s), -s["utilities"]["water_l"],
+                                psec(e).get("ground_soak_l", {}).get("yard", 0.0))
+                    before = books()
+                    ok(self, e.step(verb, target, **args))
+                    seconds, metered, supplied, soaked = [new - old for new, old in zip(books(), before)]
+                    ran = 16.0 * seconds / 60.0 if end == "open" else given
+                    self.assertAlmostEqual(metered, ran, delta=0.2)
+                    self.assertAlmostEqual(supplied, ran, delta=0.2)
+                    self.assertAlmostEqual(soaked, ran - given, delta=0.2)
 
     def test_what_a_can_takes_from_a_running_spigot_does_not_reach_the_ground_too(self):
         for hose in (False, True):
@@ -980,6 +1135,26 @@ class HotAndCold(unittest.TestCase):
                                        liters + (given - beside) / 1000.0, delta=0.002)
 
 
+class WaterHeater(unittest.TestCase):
+    def test_the_tank_heats_and_cools_the_same_however_the_time_is_cut(self):
+        for start, props in ((30.0, {"fuel": "electric", "recovery_kw": 4.5, "powered": True}), (60.0, {}),
+                             (45.0, {"tankless": True})):
+            ends = []
+            for waits in ([600], [1] * 600):
+                m = Mini()
+                m.add("heater", "water_heater", "basement", pos=[3, 3], tank_temp_c=start, tank_l=180.0,
+                      settings={"temp_c": 49.0}, **props)
+                e = m.env(room="basement", pos=(1, 1))
+                if props.get("tankless"):
+                    e.world.sec("utilities")["gas"] = False
+                for seconds in waits:
+                    wait(self, e, seconds)
+                ends.append(ent(e, "heater")["tank_temp_c"])
+            with self.subTest(start=start, props=props):
+                self.assertGreater(abs(ends[0] - start), 0.1)
+                self.assertAlmostEqual(ends[0], ends[1], delta=0.1)
+
+
 class DocumentedVerbs(unittest.TestCase):
     def test_a_dispenser_fill_stops_at_the_line_or_the_brim(self):
         def level(**kw):
@@ -992,6 +1167,18 @@ class DocumentedVerbs(unittest.TestCase):
         self.assertAlmostEqual(level(until="fill_line"), 0.3, delta=0.02)
         self.assertAlmostEqual(level(until="brim"), 0.35, delta=0.02)
         self.assertAlmostEqual(level(), 0.75 * 0.35, delta=0.02)
+
+    def test_a_glass_of_ice_is_emptied_into_the_sink_or_onto_the_floor(self):
+        for dest in ("ksink", "kitchen"):
+            m = standing()
+            glass(m, "g", "counter", ice_g=100.0, ice_cubes=4, temperature_c=-2.0)
+            e = m.env(room="kitchen", pos=(3, 2), hold={"right": "g"})
+            ok(self, e.step("empty", "g", destination=dest))
+            floor = sum(r["ice_g"] for r in e.world.s["entities"].values() if r.get("category") == "ice_cubes")
+            self.assertEqual((ent(e, "g")["ice_g"], ent(e, "g")["ice_cubes"]), (0.0, 0))
+            self.assertAlmostEqual(C.num(ent(e, "ksink").get("ice_g")) + floor, 100.0, delta=2.0)
+            self.assertEqual(floor > 0, dest == "kitchen")
+            refused(self, e.step("empty", "g", destination=dest), "precondition")
 
     def test_a_fill_from_a_held_jug_stops_at_the_line_and_a_pour_does_not(self):
         def level(verb="fill", held=1.8, **line):

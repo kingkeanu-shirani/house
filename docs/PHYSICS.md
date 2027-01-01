@@ -135,7 +135,8 @@ thrown out); liquid soaks through. The cross-layer test is `tests/test_physics_s
 clearing `wrapped` / `packaged` (phase-1 red team: an unwrapped broken glass left no shards and no floor hazard): a
 shattered sharp break shows (`shattered`), gets the sharp floor hazard on a floor, runs the `phys.uncontained` hook
 (info: by, room, mode; a domain answers it with what it scatters for an open break, e.g. safety's shard field) and is
-recorded as a `phys.uncontained` consequence; idempotent (`_pieces_out`). manipulation (unwrap) and admin_inventory
+recorded as a `phys.uncontained` consequence; idempotent (`_pieces_out`), and nothing for a glass that broke in the
+open and was wrapped later (only a contained break is marked `_pieces_in`). manipulation (unwrap) and admin_inventory
 (opening a parcel) call it, and safety's hook scatters the shards.
 
 **Stacks.** Each member of a stack is judged against the top of the one below it: its declared `surface_size_m` (a
@@ -168,9 +169,9 @@ bowl on the scale among them).
   light things blow about in gusty weather, see `docs/KNOWN_LIMITS.md`). Wheeled things stand on rubber tyres: they
   skid only at rubber's friction on the floor, so a wheelie bin blows over in a gust (about 19 m/s at 10 m) instead of
   skidding away; free-rolling casters roll at the floor's rolling resistance. A blown thing travels along the downwind
-  line and comes to rest in the last cell before the room's edge, a doorway's clearance or a path-blocking footprint
-  (its own support excepted; phase 1, outdoor_plants' request: it used to land on the doorway cell and cut every
-  route through it); one already pressed against such a cell stays.
+  line and comes to rest in the last cell where all of its footprint is clear of the room's edge, a doorway's clearance
+  and path-blocking footprints (its own support excepted; phase 1, outdoor_plants' request: it used to land on the
+  doorway cell and cut every route through it); one already pressed against such a cell stays.
 * Liquid holders (`phys.liquids.holds_liquid`, phase 1, review L3; the rule plumbing_liquids' verbs use): an open,
   waterproof (or explicitly `watertight`) holder with a capacity that is liquid-tight (`liquids.liquid_tight`): an
   explicit `watertight` decides; perforated (`perforated`, `holes_mm` > 0) or open-weave bodies (wire, coated-wire
@@ -199,6 +200,9 @@ Schedule them with the ordinary `event` setup op (`at_s`, `at_step` or a `when` 
 {"op": "event", "when": {"path": "entities.{glass}.location", "op": "eq", "value": "{table}"},
  "effect": "physics.bump", "args": {"target": "{table}", "g": 0.3}, "repeat_s": 300}
 ```
+
+The setup refuses an effect nobody handles and an argument a `physics.*` or `robot.*` effect does not know or cannot
+use; a target that is not in the house when it begins is a warning (`_physics_warnings`), since it may come later.
 
 | effect | args | models |
 |---|---|---|
@@ -251,7 +255,7 @@ own rating applies; only weight the robot adds can make it give way.
   cross-layer test is `tests/test_physics_forces.py` `LiftMonotonicityTests`.
 * `place` checks containment with `physics.fits` (box with diagonal fits, the opening, nested and compressed volume,
   where a thing counts its `volume_l` but no more than its `size_m` box, `contain.volume_l`; loose food, refuse and
-  crumpled filling have no box of their own:
+  crumpled filling have no box of their own; a container without `inner_size_m` takes nothing that is wider than itself:
   "It does not fit inside", "It does not fit through the opening", "Not enough room inside"), refuses a collapsed shelf
   ("That shelf is broken") and a support that gave way or broke to pieces ("It is broken and cannot hold anything"),
   and sets the item down (the set-down law, while it is active: deferred until manipulation and food adopt it).

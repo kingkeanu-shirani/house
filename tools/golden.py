@@ -612,8 +612,8 @@ def leaf_diffs(before, after, prefix=""):
         elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
             for i, (x, y) in enumerate(zip(a, b)):
                 walk(x, y, "{}.{}".format(path, i))
-        elif a != b:
-            out.append((path, None if a is missing else a, None if b is missing else b))
+        elif missing in (a, b) or json.dumps(a, sort_keys=True) != json.dumps(b, sort_keys=True):    # 1 is not true
+            out.append((path, "<missing>" if a is missing else a, "<missing>" if b is missing else b))
     walk(before, after, prefix)
     return out
 

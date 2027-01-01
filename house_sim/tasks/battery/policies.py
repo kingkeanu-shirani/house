@@ -27,7 +27,7 @@ from ...kernel.errors import SpecError
 from ...kernel.predicates import check as check_predicate
 from ...kernel.predicates import digest
 from .. import verify
-from ..runner import PlanError, Runner
+from ..runner import PlanError, Runner, step_args
 from . import accept as accept_mod
 from . import effects as effects_mod
 from . import trace as trace_mod
@@ -117,7 +117,7 @@ class BatteryRunner(Runner):
             result = self.env.phase_done()
             self.last = result
             return result
-        args = {k: copy.deepcopy(v) for k, v in step.items() if k not in ("do", "expect", "save", "from", "note")}
+        args = copy.deepcopy(step_args(step))
         action = step["do"]
         if action == "wait":
             args = self._clip_wait(args)
@@ -429,7 +429,7 @@ def compact(rec):
     """The run record of 10.6 plus the diagnosis keys (refusals, why, hint, effect, early_stop, forked)."""
     out = {k: rec.get(k) for k in RECORD_KEYS}
     for key in ("why", "hint", "refusals", "blocked_by", "effect", "early_stop", "forked", "fast_forward", "note",
-                "error", "trace", "rate", "cut_at_budget", "audit", "sim_s", "success", "candidate", "true",
+                "error", "trace", "rate", "cut_at_budget", "audit", "sim_s", "success", "candidate", "true", "k",
                 "rejected_by", "decision", "discordant", "outcome_run", "counted_by", "episode", "bound",
                 "perception_audit"):
         if rec.get(key) is not None:

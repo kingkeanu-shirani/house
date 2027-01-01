@@ -1,5 +1,7 @@
 """tools/wrong_plans.py: one spec's trial, with each wrong plan failing and the labels it leaves unmet."""
 import importlib.util
+import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -25,6 +27,21 @@ class WrongPlansToolTests(unittest.TestCase):
         self.assertEqual(wrong_plans.find_spec(CAN, str(path))["catalog_id"], CAN)
         with self.assertRaises(SystemExit):
             wrong_plans.find_spec("T-0000000000000-01")
+
+    def test_a_spec_that_does_not_build_shows_the_trials_error(self):
+        """A KeyError on a field of the finished trial hid the reason."""
+        spec = dict(wrong_plans.find_spec(CAN), setup=[{"op": "nonsense"}])
+        with self.assertRaises(SystemExit) as stop:
+            wrong_plans.report(spec, 0)
+        self.assertIn("nonsense", str(stop.exception))
+
+    def test_a_list_file_and_a_spec_without_a_title_are_shown_as_check_takes_them(self):
+        spec = {k: v for k, v in wrong_plans.find_spec(CAN).items() if k != "title"}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "list.json"
+            path.write_text(json.dumps([spec]), encoding="utf-8")
+            lines = wrong_plans.report(wrong_plans.find_spec(CAN, str(path)), 0)
+        self.assertTrue(lines[-1].endswith(": True"), lines[-1])
 
 
 if __name__ == "__main__":

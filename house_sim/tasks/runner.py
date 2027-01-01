@@ -70,7 +70,7 @@ from ..kernel.evaluation import GLOBAL_FLAGS
 from ..kernel.perception import hides
 from ..kernel.plugins import ACTIONS, SKILLS, load_domains
 from ..kernel.predicates import MISSING, check, get_path, validate_predicate
-from ..kernel.realism import TOKEN_RE
+from ..kernel.realism import ID_NUMBER_RE, TOKEN_RE
 from . import legacy_ledger
 from . import skills  # noqa: F401  (registers core reference skills)
 from ..kernel.registry import default_registry
@@ -698,7 +698,13 @@ class Runner:
             # a plan step that names an argument the skill does not take (or misses one) is the spec's error, not a
             # harness error inside the skill (VERIFY_HARDENING 14.5)
             raise SpecError("skill {}: {}".format(name, problem))
-        return fn(self, **args)
+        try:
+            return fn(self, **args)
+        except (AttributeError, LookupError, StopIteration, TypeError) as exc:
+            problem = _names_nothing(self.state, fn, args, exc)
+            if problem is None:
+                raise
+            raise skills._plan_error("{}: {}".format(name, problem), "argument") from exc
 
     def _harm(self):
         """What may stop a skill besides a refusal: the robot down (fallen, out of power), a failure flag raised."""
@@ -756,8 +762,8 @@ class Runner:
         """{argument: source} of a raw (unsubstituted) step: a whole "{name}" is that binding or save, a text naming
         bindings their first name's source, anything else a literal."""
         out = {}
-        for key, value in (raw or {}).items():
-            if key in ("do", "skill", "expect", "save", "from", "note"):
+        for key, value in (step_args(raw) if "do" in raw else raw).items():
+            if key in ("skill", "expect", "save", "from") or key == "note" and "do" not in raw:
                 continue
             names = VAR.findall(value) if isinstance(value, str) else VAR.findall(json.dumps(value)) \
                 if isinstance(value, (list, dict)) else []
@@ -831,8 +837,10 @@ class Runner:
         for raw in steps:
             if "foreach" in raw:
                 items = substitute(raw["foreach"], self.bindings)
-                if isinstance(items, str):
-                    items = self.bindings.get(items.strip("{}"), [])
+                if isinstance(items, str) and items in self.bindings.values():
+                    items = [items]                     # a spawn whose drawn count is 1 binds one id, not a list
+                if not isinstance(items, (list, tuple, type(None))):
+                    raise SpecError("foreach goes over a list or what a variable holds, not {!r}".format(items))
                 for item in items or []:
                     self.bindings[raw["as"]] = item
                     self.run(raw["steps"])
@@ -843,7 +851,7 @@ class Runner:
                 continue
             step = substitute(raw, self.bindings)
             if "do" in step:
-                args = {k: v for k, v in step.items() if k not in ("do", "expect", "save", "from", "note")}
+                args = step_args(step)
                 self._prov = self._provenance(raw) if self.trace is not None else None
                 try:
                     if step["do"] == "wait" and any(args.get(k) for k in CONDITIONED_WAIT_ARGS):
@@ -907,7 +915,7 @@ class Runner:
                 raise SpecError("Unknown plan step: {}".format(step))
 
     def _wait_until(self, step):
-        limit, poll, waited = float(step.get("max_s", 3600)), int(step.get("poll_s", 60)), 0.0
+        limit, poll, waited = float(step.get("max_s", 3600)), max(1, int(step.get("poll_s", 60))), 0.0
         if self.schema >= 3:
             # an agent-legal wait: the environment refuses a condition the robot cannot observe
             seconds = max(1, min(MAX_WAIT_S, int(limit)))
@@ -945,6 +953,13 @@ class Runner:
         return self._bind_save(name, copy.deepcopy(value), "observe:" + str(path))
 
 
+def step_args(step):
+    """The arguments a "do" step gives its action. Its note is the author's comment, unless the action takes a note
+    (add_to_list, cross_off, record_inventory)."""
+    noted = "note" in getattr(ACTIONS.get(step["do"]), "params", ())
+    return {k: v for k, v in step.items() if k not in ("do", "expect", "save", "from") and (noted or k != "note")}
+
+
 _SIGNATURES = {}
 
 
@@ -964,6 +979,27 @@ def _skill_arguments_problem(fn, args):
         sig.bind(None, **args)
     except TypeError as exc:
         return str(exc)
+    return None
+
+
+def _names_nothing(state, fn, args, exc):
+    """The argument that names nothing, when a skill that reads its arguments unchecked stopped with exc: one that is
+    unbound (an entry of a list too), or the id of no thing, room or person here. None: every argument names something,
+    and the exception is the skill's own (a harness error, VERIFY_HARDENING 14.5)."""
+    def leaves(value):
+        inner = [*value, *value.values()] if isinstance(value, dict) else value
+        return [x for v in inner for x in leaves(v)] if isinstance(inner, (list, tuple)) else [value]
+    known = {eid for group in state.values() if isinstance(group, dict) for eid in group}
+    key = exc.args[0] if isinstance(exc, KeyError) and exc.args else None
+    params = _SIGNATURES[fn].parameters if _SIGNATURES.get(fn) else {}
+    for name, value in args.items():
+        if value is None and (name not in params or isinstance(params[name].default, (bool, type(None)))):
+            continue                                    # what an optional argument is when it is not given
+        for leaf in leaves(value):
+            if leaf is None:
+                return "{} is unbound ({!r}): the binding names nothing".format(name, value)
+            if leaf not in known and (leaf == key or isinstance(leaf, str) and ID_NUMBER_RE.search(leaf)):
+                return "{}: nothing is named {!r}".format(name, leaf)
     return None
 
 

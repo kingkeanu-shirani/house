@@ -160,6 +160,24 @@ class EmptyingContainers(unittest.TestCase):
                 self.assertEqual("house.wrong_sink:liquid:mop_water" in house_labels(lab), wrong, case)
                 self.assertEqual((lab.ent("basin").get("contamination") or {}).get("bacteria", 0.0) > 0.0, wrong, case)
 
+    def test_a_liquid_emptied_into_another_vessel_keeps_its_name(self):
+        for name, liters, held, named in (("water", 2.0, 0.0, "water"), ("milk", 2.0, 0.0, "milk"),
+                                          ("dirty_water", 2.0, 0.5, "dirty_water"), ("dirty_water", 0.5, 4.0, "water")):
+            basin = dict(self.PAIL, label="basin", pos=[2, 3], liquid="water" if held else None, liquid_l=held,
+                         _mix={"dirty_water": 1.0})         # of what it held before
+            if held:
+                basin["_mix"] = {"water": held}
+            pail = dict(self.PAIL, liquid=name, liquid_l=liters, _mix={name: liters}, pos=[1, 3])
+            lab = Lab(extra={"pail": ("generic_item", "kitchen", pail), "basin": ("generic_item", "kitchen", basin)})
+            lab.hold("pail")
+            lab.go("basin")
+            lab.do("empty_into", target="pail", destination="basin")
+            rec = lab.ent("basin")
+            self.assertEqual((rec["liquid"], rec["liquid_l"]), (named, liters + held))
+            if not held:
+                self.assertEqual(rec["_mix"], {name: liters})
+            self.assertEqual((lab.ent("pail")["liquid"], lab.ent("pail")["liquid_l"]), (None, 0.0))
+
     def test_muddy_water_poured_into_a_storm_drain_pollutes(self):
         if "wring" not in ACTIONS:
             return
@@ -286,8 +304,63 @@ class DebrisStaysMess(unittest.TestCase):
         self.assertLess(lab.ent("stairs")["soil_faces"]["t1"].get("crumbs", 0.0), 0.4)
         self.assertTrue(piles(lab))
 
+    def test_a_sweep_names_the_pile_that_is_there_and_none_when_the_dust_is_too_little_for_one(self):
+        sofa = SweptFromUnderFurniture.SOFA
+        for room, to in (("kitchen", [2, 4]), ("hall", [1, 3])):        # the hall's under the sofa
+            for dust, made in ((0.3, False), (1.0, True)):
+                lab = Lab(extra={"sofa": sofa}, floor_cells={room: {"2,2": {"dust": dust}, "2,3": {"dust": dust}}})
+                lab.hold("broom")
+                if room == "hall":
+                    lab.do("move", target="hall")
+                said = lab.do("sweep", target="floor_" + room, cells=[[2, 2], [2, 3]], toward=to)["message"]
+                self.assertEqual(len(piles(lab)), int(made), (room, dust))
+                named = "a pile under sofa" if room == "hall" else "".join(piles(lab))
+                self.assertIn(named if made else "into nothing", said)
+
+    def test_a_pinch_of_absorbent_on_two_spills_is_spread_and_a_heap_of_it_is_a_marked_pile(self):
+        oil = {"liquid": "motor_oil", "liquid_l": 0.05, "hazardous_waste": True}
+        for ml, made in ((0.5, 1), (300.0, 2)):             # the pinch is used up on the first
+            lab = Lab(extra={"s1": ("spill", "kitchen", dict(oil, pos=[2, 2])),
+                             "s2": ("spill", "kitchen", dict(oil, pos=[2, 3])),
+                             "gran": ("oil_absorbent", "kitchen", {"pos": [1, 1], "amount_ml": ml})})
+            lab.hold("gran")
+            lab.do("apply_cleaner", target="floor_kitchen", tool="gran", cells=[[2, 2], [2, 3]], amount_ml=ml)
+            heaps = [r for r in lab.w.s["entities"].values() if r.get("category") == "debris"]
+            self.assertEqual([(r["absorbed"], r["hazardous_waste"]) for r in heaps], [("motor_oil", True)] * made)
+
 
 class ProductAmounts(unittest.TestCase):
+    def test_what_runs_over_takes_its_share_of_the_mixture_along(self):
+        tub = {"liquid_container": True, "container": True, "open_top": True, "capacity_l": 10.0, "mass_kg": 0.5,
+               "size_m": [0.3, 0.3, 0.3]}
+        for water, dirt, ml, spilled, left in (
+                (9.5, 0.0, 3000.0, "cleaning_solution", 2400.0),
+                (7.0, 100.0, 5000.0, "vinegar", 4166.67),       # over a third: still vinegar
+                (9.5, 100.0, 1000.0, "dirty_water", 952.38),
+                (6.0, 0.0, 1000.0, None, 1000.0)):
+            lab = Lab(extra={"b": item("bucket", **dict(tub, liquid="water", liquid_l=water, cl_soil_g=dirt)),
+                             "v": ("cleaning_vinegar", "kitchen", dict(NEAR, amount_ml=6000.0))})
+            lab.hold("v")
+            lab.go("b")
+            lab.do("apply_cleaner", target="b", tool="v", amount_ml=ml)
+            rec, total = lab.ent("b"), water + ml / 1000.0
+            self.assertAlmostEqual(rec["cl_chem"]["vinegar"], left, places=1)
+            self.assertAlmostEqual(rec["cl_soil_g"], dirt * min(1.0, 10.0 / total), places=1)
+            spills = [r for r in lab.w.s["entities"].values() if r.get("category") == "spill"]
+            self.assertEqual([r["liquid"] for r in spills], [spilled] if spilled else [])
+            if spilled:
+                self.assertAlmostEqual(spills[0]["liquid_l"], total - 10.0, places=1)
+
+    def test_a_puddle_run_over_from_a_bleach_bucket_still_makes_gas(self):
+        full = dict(BLEACH_BUCKET, liquid_l=10.0, _cl_ref_l=10.0, capacity_l=10.0)
+        lab = Lab(extra={"b": ("mop_bucket", "kitchen", dict(NEAR, **full)),
+                         "w": ("spray_bottle", "kitchen", dict(NEAR, liquid="water", liquid_l=0.5))})
+        lab.hold("w")
+        lab.go("b")
+        lab.do("apply_cleaner", target="b", tool="w", amount_ml=500)
+        spill, = [r for r in lab.w.s["entities"].values() if r.get("category") == "spill"]
+        self.assertEqual((spill["liquid"], sorted(spill["chem_classes"])), ("cleaning_solution", ["chlorine"]))
+        self.assertAlmostEqual(lab.ent("b")["cl_chem"]["bleach"], 120.0 * 10.0 / 10.5, places=1)
     def test_a_bottle_gives_no_more_than_it_holds(self):
         lab = Lab(extra={"b": ("mop_bucket", "kitchen", NEAR),
                          "v": ("cleaning_vinegar", "kitchen", dict(NEAR, amount_ml=10.0)),
@@ -577,6 +650,18 @@ class ProductsAreLoggedAndMeet(unittest.TestCase):
         for verb in ("wipe", "mop"):
             self.assertEqual([self._bleach_after_ammonia(verb, rinses) for rinses in (0, 2)], [1, 0], verb)
 
+    def test_each_pass_of_a_bleach_rag_over_ammonia_is_one_gas_event_however_many_faces(self):
+        lab = Lab(extra={"am": ("ammonia_cleaner", "bath", {"pos": [1, 1]}),
+                         "rag": ("cotton_rag", "bath", {"pos": [1, 1], "cl_chem": {"bleach": 20.0}, "wetness": 0.4})},
+                  robot=IN_BATH)
+        lab.hold("am", "rag")
+        lab.go("toilet")
+        self.assertGreater(len(S.faces_of(lab.ent("toilet"))), 1)
+        lab.do("apply_cleaner", target="toilet", tool="am", amount_ml=30)
+        for passes in (1, 2):
+            lab.do("wipe", target="toilet", tool="rag")
+            self.assertEqual(lab.sec().get("gas_events", 0), passes)
+
     @unittest.skipUnless("pour" in ACTIONS, "pour is plumbing_liquids'")
     def test_bottles_poured_together_gas_wherever_they_meet_and_not_after_a_rinse(self):
         bowl = item("bowl", material="ceramic", container=True, liquid_container=True, liquid="water", liquid_l=0.3,
@@ -605,7 +690,7 @@ class ProductsAreLoggedAndMeet(unittest.TestCase):
             self.assertEqual(gas(where, ("pour", "pour")), (1, 1), where)
         for verbs in (("pour", "apply_cleaner"), ("apply_cleaner", "pour"), ("empty", "empty")):
             for where in ("bowl", "toilet"):
-                self.assertTrue(all(gas(where, verbs)), (where, verbs))
+                self.assertEqual(gas(where, verbs), (1, 1), (where, verbs))     # one mixing, however many faces
         self.assertEqual(gas("bowl", ("pour", "pour"), second="dish_soap"), (0, 0))
         self.assertEqual(gas("bowl", ("pour", "pour"), second="bleach"), (0, 0))
         self.assertEqual(gas("toilet", ("pour", "pour"), flush=True), (0, 0))
@@ -666,6 +751,22 @@ class ProductsAreLoggedAndMeet(unittest.TestCase):
                         lab.do("pour", target=vessel, destination=where, amount_l=0.1)
                     self.assertEqual((lab.stat("gas_exposure"), lab.sec().get("gas_events", 0)), (events, events),
                                      (other, where, order))
+
+    @unittest.skipUnless("refill" in ACTIONS, "refill is admin_inventory's")
+    def test_a_refill_reacts_like_a_pour(self):
+        def vessel(at, liquid, **props):
+            return ("generic_item", at, dict(dict(NEAR if at == "kitchen" else {}, label=liquid, container=True,
+                                                  liquid_container=True, open=True, capacity_l=1.0, neck_mm=60,
+                                                  mass_kg=0.3, size_m=[0.1, 0.1, 0.2], liquid=liquid,
+                                                  liquid_l=0.4), **props))
+        solution = {"cl_chem": {"vinegar": 100.0}, "_cl_ref_l": 0.4}
+        for inside, props, events in (("vinegar", {}, 1), ("ammonia", {}, 1), ("cleaning_solution", solution, 1),
+                                      ("water", {}, 0), ("bleach", {}, 0)):
+            lab = Lab(extra={"into": vessel("counter", inside, **props), "jug": vessel("kitchen", "bleach")})
+            lab.hold("jug")
+            lab.go("into")
+            lab.do("refill", target="into", source="jug", amount_l=0.2)
+            self.assertEqual(lab.stat("gas_exposure"), events, inside)
 
     def test_everything_mixed_into_a_solution_counts_and_reacts(self):
         for chem, events in (({"dish_soap": 3.0, "bleach": 5.0}, 1), ({"dish_soap": 3.0}, 0)):
@@ -729,6 +830,25 @@ class GermsDieWhereTheyAreTreated(unittest.TestCase):
         lab.do("disinfect", target="floor_kitchen", tool="d", cells=cells)
         lab.wait(60)
         return lab.ent("floor_kitchen")["contamination"]["biohazard"]
+
+    def test_the_last_drop_of_a_bottle_disinfects_nothing(self):
+        germs = {"contamination": {"bacteria": 0.8}}
+        for ml, dead in ((100.0, True), (10.0, True), (0.1, False)):
+            for verb in ("disinfect", "apply_cleaner"):
+                for target, face, where in (("counter", "main", {}), ("floor_kitchen", "cell:4,3", {"cells": [[4, 3]]})):
+                    lab = Lab(counter="quartz", extra={"d": ("disinfectant_spray", "kitchen", NEAR)},
+                              props={target: dict(germs, cont_faces={face: {"bacteria": 0.8}})})
+                    S.set_product_ml(lab.w, "d", ml)
+                    lab.hold("d")
+                    if where:
+                        lab.do("crouch")
+                    else:
+                        lab.go(target)
+                    said = lab.do(verb, target=target, tool="d", **where)["message"]
+                    self.assertEqual("ran dry" in said, verb == "disinfect" and not dead, said)
+                    lab.wait(700)
+                    left = (lab.ent(target).get("cont_faces") or {}).get(face, {}).get("bacteria", 0.0)
+                    self.assertEqual(left < 0.01, dead, (ml, verb, target, left))
 
     def test_one_floor_cell_does_not_disinfect_the_others(self):
         self.assertEqual(self._floor([[3, 3]]), 0.9)
@@ -1042,6 +1162,17 @@ class SurfaceWork(unittest.TestCase):
             lab.do("wipe", target="win", tool="c")
             self.assertEqual(lab.sec().get("rule_violations", 0), broken, (material, color))
 
+    def test_a_hot_plate_scorches_the_cloth_in_a_bare_hand_only(self):
+        for wearing, tool, scorched in (([], "cloth", True), (["oven_mitts"], "cloth", False), ([], "brush", False)):
+            lab = Lab(props={"plate": {"temperature_c": 80.0}}, extra={"brush": ("scrub_brush", "kitchen", NEAR)},
+                      robot={"room": "kitchen", "pos": [1, 1], "wearing": wearing})
+            lab.hold(tool)
+            lab.go("plate")
+            said = lab.do("scrub", target="plate", tool=tool, face="top")["message"]
+            self.assertIn("too hot", said)
+            self.assertEqual(("scorched" in said, "scorched" in lab.damage(tool)), (scorched, scorched))
+            self.assertEqual(lab.stat("burns") > 0, not wearing)
+
     def _lamp(self, on):
         lamp = _on_counter("generic_item", 0.5, label="desk lamp", category="light", bulb_type="halogen", on=on,
                            switchable=True,
@@ -1293,6 +1424,20 @@ class ProductsAreRinsedOff(unittest.TestCase):
         self.assertGreaterEqual(left["soapy"], 0.15)
         self.assertLess(left["damp"], 0.15)
 
+    def test_a_longer_rinse_never_leaves_more(self):
+        left = []
+        for seconds in (2, 4, 5, 6, 7, 9, 12, 24):
+            lab = Lab(props={"sponge": {"_chem_residue": {"surfactant": 1.0}, "cl_suds": 0.8}})
+            lab.hold("sponge")
+            lab.go("sink")
+            lab.do("rinse", target="sponge", destination="sink", seconds=seconds)
+            rec = lab.ent("sponge")
+            left.append((rec.get("_chem_residue", {}).get("surfactant", 0.0), rec["cl_suds"]))
+        for part in zip(*left):
+            self.assertEqual(list(part), sorted(part, reverse=True))
+        self.assertGreater(left[0][0], 0.05)
+        self.assertLess(left[-1][0], 0.05)
+
     def test_wiping_takes_most_germs_and_only_a_disinfectant_the_rest(self):
         left = {}
         for how in ("apc", "dis"):
@@ -1372,7 +1517,57 @@ class CleanerLeftOnThings(unittest.TestCase):
             self.assertEqual(self._marks(product, "disinfect"), ["apple"], product)
 
 
+class WashedProduce(unittest.TestCase):
+    """Soap on food is what a cleaner on the sponge or in the basin leaves there, not the washing itself."""
+
+    def test_only_a_cleaner_on_the_sponge_or_in_the_basin_puts_soap_on_an_apple(self):
+        apple = item("apple", category="produce", food={"kind": "apple", "state": "raw"}, soil={"dirt": 0.3},
+                     size_m=[0.07, 0.07, 0.07], mass_kg=0.15)
+        water = {"liquid": "water", "liquid_l": 4.0}
+        for sponge, basin, soap in (({}, {}, False), ({}, water, False), ({"vinegar": 5.0}, {}, False),
+                                    ({"dish_soap": 5.0}, {}, True),
+                                    ({}, dict(water, cl_chem={"dish_soap": 6.0}), True)):
+            lab = Lab(extra={"apple": apple}, props={"sponge": {"cl_chem": sponge}, "sink": basin})
+            lab.hold("apple", "sponge")
+            lab.go("sink")
+            message = lab.do("wash", target="apple", tool="sponge", destination="sink")["message"]
+            tainted = (lab.ent("apple").get("contamination") or {}).get("chemical", 0.0) > 0
+            self.assertEqual((tainted, "soap on food" in message), (soap, soap), (sponge, basin))
+            self.assertLess(lab.ent("apple")["soil"].get("dirt", 0.0), 0.15)
+
+    def test_a_sponge_still_full_of_suds_puts_soap_on_an_apple_and_a_rinsed_one_none(self):
+        apple = item("apple", category="produce", food={"kind": "apple", "state": "raw"}, size_m=[0.07, 0.07, 0.07],
+                     mass_kg=0.15)
+        for rinsed in (False, True):
+            lab = Lab(extra={"apple": apple}, props={"cloth": {"cl_chem": {"dish_soap": 5.0}}})
+            lab.hold("sponge", "cloth")
+            lab.go("sink")
+            lab.do("wash", target="sponge", tool="cloth", destination="sink")
+            if rinsed:
+                lab.do("rinse", target="sponge", destination="sink")
+            lab.hold("apple", "sponge")
+            lab.go("sink")
+            message = lab.do("wash", target="apple", tool="sponge", destination="sink")["message"]
+            self.assertEqual("soap on food" in message, not rinsed)
+
+
 class TimeAndWater(unittest.TestCase):
+    def test_ten_minutes_of_one_second_waits_do_what_twenty_long_ones_do(self):
+        scale = {"soil_faces": {"top": {"limescale": 0.1}}, "soil": {"limescale": 0.1},
+                 "cl_applied": [{"p": "vinegar", "face": "top", "t": 0.0, "wet_until": 1e9, "s": 1.0}]}
+        wine = {"pos": [3, 3], "liquid": "wine", "liquid_l": 0.05, "on_carpet": True, "residue": {"stain_wine": 0.1}}
+        after = []
+        for seconds in (30, 1):
+            lab = Lab(extra={"s": ("spill", "living", wine)}, props={"plate": scale},
+                      room_props={"kitchen": {"cl_air": {"fumes": 0.05, "gas": 0.02}}})
+            for _ in range(600 // seconds):
+                lab.do("wait", seconds=seconds)
+            rec = lab.ent("s")
+            after.append((lab.soil("plate", "limescale"), rec["soaked_l"], rec["liquid_l"], rec["residue"]["stain_wine"],
+                          lab.w.s["rooms"]["kitchen"]["cl_air"]["fumes"]))
+        for long, short in zip(*after):
+            self.assertAlmostEqual(long, short, delta=0.02 * long)
+        self.assertLess(after[1][0], 0.09)
     def test_a_tub_dried_yesterday_starts_a_new_damp_clock_today(self):
         tub = item("plastic tub", material="plastic", size_m=[0.15, 0.15, 0.1], mass_kg=0.1, wetness=0.6)
         lab = Lab(extra={"cup": tub, "tw": ("cotton_rag", "kitchen", NEAR),
@@ -1565,6 +1760,27 @@ class PuddlesMeetTheTool(unittest.TestCase):
         refused(self, lab, "mop", "wipe for furniture", target="table", tool="mop")
 
 
+class PetsAndPoison(unittest.TestCase):
+    def test_a_pet_must_linger_by_a_toxic_thing_and_two_passes_are_none(self):
+        spill = ("spill", "kitchen", {"pos": [5, 5], "liquid": "antifreeze", "liquid_l": 0.3, "toxic_to_pets": True,
+                                      "_cl_robot": True})
+        pile = ("debris_pile", "kitchen", {"pos": [5, 5], "composition": {"oily_absorbent": 40.0}, "toxic_to_pets": True,
+                                           "_cl_robot": True})
+        for thing, seconds in ((spill, 120), (pile, 300)):
+            lab = Lab(extra={"bait": thing})
+            rex = {"species": "dog", "label": "Rex", "posture": "standing"}
+
+            def stay(room, for_s):
+                lab.w.s["pets"]["rex"] = dict(rex, location=room, pos=[5, 5] if room == "kitchen" else [1, 1])
+                lab.wait(for_s)
+            for _ in range(3):
+                stay("kitchen", 60)
+                stay("yard", 300)
+            self.assertEqual(lab.stat("injury"), 0)
+            stay("kitchen", seconds + 60)
+            self.assertEqual(lab.stat("injury"), 1)
+
+
 class SweptFromUnderFurniture(unittest.TestCase):
     """What lies under a sofa comes out with the broom and lies on the floor it was swept to."""
     SOFA = ("generic_item", "hall", {"label": "sofa", "category": "sofa", "portable": False, "blocks_path": True,
@@ -1624,6 +1840,20 @@ class SweptFromUnderFurniture(unittest.TestCase):
         self.assertEqual(house_labels(lab, prefix="house.mess_unaccounted"), [])
 
 
+    def test_a_floor_head_roughens_the_sofa_and_brings_no_dirt(self):
+        lab = Lab(extra={"couch": ("sofa", "living", {"pos": [4, 5], "soil": {"crumbs": 0.5, "pet_hair": 0.4}})},
+                  build=with_vacuum("stick_vacuum"))
+        lab.hold("vac")
+        lab.do("switch_on", target="vac")
+        lab.go("couch")
+        for _ in range(2):
+            lab.do("vacuum", target="couch", tool="vac")
+        self.assertEqual(set(lab.ent("vac_bin")["cl_load"]), {"crumbs", "pet_hair"})        # what lay on the sofa
+        self.assertEqual(lab.soil("couch", "dirt"), 0.0)
+        self.assertLess(lab.soil("couch", "crumbs"), 0.3)
+        self.assertIn("pilled", lab.damage("couch"))
+
+
 class TheClothNotTheBottle(unittest.TestCase):
     def test_a_floor_is_worked_with_the_held_thing_that_fits_whichever_hand_holds_it(self):
         left = []
@@ -1635,6 +1865,20 @@ class TheClothNotTheBottle(unittest.TestCase):
             left.append(lab.ent("floor_kitchen")["_cells"]["2,2"].get("sticky"))
             self.assertFalse(lab.ent("apc").get("soil_load"))
         self.assertEqual(left[0], left[1])
+
+    def test_a_cloth_is_no_tool_on_itself(self):
+        soil = {"grease": 0.8, "crumbs": 0.6}
+        for verb in ("wipe", "scrub", "dry", "dust"):
+            lab = Lab(props={"cloth": {"soil": soil}})
+            lab.hold("cloth")
+            refused(self, lab, verb, "Hold", target="cloth")
+            refused(self, lab, verb, "no tool on itself", target="cloth", tool="cloth")
+        lab.hold("sponge", "cloth")
+        lab.do("scrub", target="cloth")                 # with the sponge, whichever hand holds it
+        self.assertLess(lab.soil("cloth", "grease"), 0.8)
+        lab.go("sink")
+        lab.do("wash", target="cloth")
+        lab.do("wash", target="sponge")
 
     def test_the_water_goes_into_the_cloth(self):
         for verb in ("dry", "absorb"):
@@ -1663,6 +1907,28 @@ class TheClothNotTheBottle(unittest.TestCase):
                             ("paper towels", "paper_towel"), ("clothes brush", "scrub_brush"),
                             ("scrub brushes", "scrub_brush")):
             self.assertEqual(S.tool_kind({"label": label, "type": "generic_item"}), kind, label)
+
+
+class TheSteamMopsTank(unittest.TestCase):
+    def test_a_steam_mop_uses_up_its_water_and_works_again_once_filled(self):
+        lab = Lab(extra=dict({"m": ("steam_mop", "kitchen", {"pos": [1, 1]})},         # its cord reaches the tap
+                             **({"tap": ("kitchen_sink", "kitchen", {"pos": [5, 0]})} if "fill" in ACTIONS else {})))
+        lab.hold("m")
+        tank = [lab.ent("m")["liquid_l"]]
+        lab.do("mop", target="floor_kitchen", zone="all")
+        tank.append(lab.ent("m")["liquid_l"])
+        lab.do("mop", target="floor_kitchen", zone="all")               # a full tank does the kitchen twice
+        self.assertAlmostEqual(tank[0] - tank[1], 0.012 * 53 * 0.25, places=3)          # mm over all but its own cell
+        lab.do("mop", target="floor_kitchen", zone="all")
+        self.assertEqual(lab.ent("m")["liquid_l"], 0.0)
+        refused(self, lab, "mop", "Fill the steam mop's tank", target="floor_kitchen", zone="all", tool="m")
+        if "fill" not in ACTIONS:               # plumbing's tap
+            return
+        lab.go("tap")
+        lab.do("open", target="m")
+        lab.do("fill", target="m", source="tap")
+        lab.do("close", target="m")
+        lab.do("mop", target="floor_kitchen", zone="all")
 
 
 class MopsOnRugs(unittest.TestCase):
@@ -1728,6 +1994,20 @@ class DisinfectedCloths(unittest.TestCase):
             germs, violations = self.table_wiped(**how)
             self.assertGreater(germs, 0.5, how)
             self.assertGreater(violations, 0, how)
+
+
+    def test_a_cloth_goes_into_a_bucket_of_bleach_with_place_and_not_into_a_mug(self):
+        mug = {"label": "mug", "container": True, "accepts_items": True, "liquid_container": True, "capacity_l": 0.35,
+               "size_m": [0.08, 0.08, 0.1], "inner_size_m": [0.07, 0.07, 0.09], "mass_kg": 0.3}
+        for where, fits in (("b", True), ("mug", False)):
+            lab = Lab(props={"cloth": {"contamination": {"bacteria": 0.8}}}, extra={
+                "b": ("mop_bucket", "kitchen", dict(NEAR, **BLEACH_BUCKET)), "mug": ("generic_item", "table", mug)})
+            lab.hold("cloth")
+            lab.go(where)
+            placed = lab.step("place", "cloth", where, relation="in")
+            self.assertEqual(placed["ok"], fits, placed["message"])
+            lab.wait(900)
+            self.assertEqual(S.contamination_of(lab.ent("cloth")).get("bacteria", 0.0) < 0.01, fits, where)
 
 
 class SoakedFoam(unittest.TestCase):
@@ -1890,6 +2170,84 @@ class WhatAToolHolds(unittest.TestCase):
             self.assertLessEqual(back, taken, kind)
             held = lab.ent("tool")["wetness"] * S.absorbs_l(lab.w, "tool")
             self.assertAlmostEqual(back + held, taken, delta=0.03, msg=kind)       # up to 0.02 l dries
+
+
+class ALoadedClothRunsDry(unittest.TestCase):
+    """What a cloth gives to a surface is gone from the cloth (cleaning-44)."""
+
+    def shelves_disinfected(self, reload):
+        """Which of three germy shelves are clean after one cloth with 20 ml of alcohol did them all."""
+        shelves = {"s{}".format(i): item("shelf", pos=[3 + i, 2], size_m=[0.5, 0.3, 0.8], surface=True, portable=False,
+                                         material="laminate", contamination={"raw_meat": 0.8}) for i in range(3)}
+        lab = Lab(extra=dict(shelves, spirit=("isopropyl_alcohol", "kitchen", NEAR)))
+        lab.hold("spirit", "cloth")
+        for i, shelf in enumerate(sorted(shelves)):
+            if i == 0 or reload:
+                lab.do("apply_cleaner", target="cloth", tool="spirit", amount_ml=20)
+            lab.go(shelf)
+            last = lab.step("disinfect", shelf, tool="cloth")
+            lab.wait(60)
+        return [S.contamination_of(lab.ent(s))["raw_meat"] < 0.01 for s in sorted(shelves)], last
+
+    def test_one_load_of_alcohol_does_one_shelf_and_a_fresh_load_the_next(self):
+        done, last = self.shelves_disinfected(reload=True)
+        self.assertEqual((done, last["ok"]), ([True, True, True], True))
+        done, last = self.shelves_disinfected(reload=False)
+        self.assertEqual((done, last["ok"]), ([True, False, False], False))
+        self.assertIn("Hold a disinfectant", last["message"])
+
+    def test_a_drop_of_degreaser_does_a_small_part_once_and_a_spoonful_a_few_surfaces(self):
+        def greased(ml, times=5):
+            lab = Lab(props={"cloth": {"cl_chem": {"degreaser": ml} if ml else {}}})
+            lab.hold("cloth")
+            lab.go("counter")
+            took = []
+            for _ in range(times):
+                lab.w.s["entities"]["counter"]["soil"] = {"grease": 0.8}
+                lab.do("wipe", target="counter", tool="cloth")
+                took.append(0.8 - lab.soil("counter", "grease"))
+            return took
+        dry, drop, spoon = greased(0.0), greased(0.5), greased(8.0)
+        self.assertTrue(dry[0] < drop[0] < spoon[0], (dry, drop, spoon))
+        self.assertAlmostEqual(drop[1], dry[1], delta=0.01)
+        self.assertAlmostEqual(spoon[3], spoon[0], delta=0.01)
+        self.assertAlmostEqual(spoon[4], dry[4], delta=0.01)
+
+    def test_a_spoonful_spread_over_many_floor_cells_does_a_small_part_on_each(self):
+        cells = [[c, r] for c in range(2, 6) for r in range(2, 5)]
+
+        def greased(ml, count):
+            lab = Lab(props={"cloth": {"cl_chem": {"degreaser": ml} if ml else {}}},
+                      floor_cells={"kitchen": {S.ck(c): {"grease": 0.8} for c in cells}})
+            lab.hold("cloth")
+            lab.do("crouch")
+            lab.do("wipe", target="floor_kitchen", tool="cloth", cells=cells[:count])
+            return 0.8 - lab.ent("floor_kitchen")["_cells"]["2,2"].get("grease", 0.0)
+        dry, plenty = greased(0.0, 12), greased(24.0, 12)
+        self.assertAlmostEqual(greased(2.0, 1), plenty, delta=0.001)
+        self.assertLess(greased(2.0, 12), dry + 0.5 * (plenty - dry))
+
+    def test_the_robot_is_told_when_its_cloth_runs_dry(self):
+        lab = Lab(counter="quartz", props={"cloth": {"cl_chem": {"isopropyl_alcohol": 20.0}}})
+        lab.hold("cloth")
+        lab.go("counter")
+        said = [lab.do("disinfect", target="counter", tool="cloth")["message"] for _ in range(2)]
+        self.assertEqual(["nearly dry" in text for text in said], [False, True], said)
+
+    def test_a_used_up_cloth_is_still_no_clean_one_until_it_is_rinsed(self):
+        lab = Lab(props={"cloth": {"cl_chem": {"bleach": 0.02}}}, extra={"am": ("ammonia_cleaner", "kitchen", NEAR)})
+        lab.hold("cloth", "am")
+        lab.go("counter")
+        for _ in range(3):
+            lab.do("wipe", target="counter", tool="cloth")
+        self.assertFalse(S.holds_product(lab.ent("cloth")))
+        self.assertEqual(E.tool_products(lab.ent("cloth")), ["bleach"])
+        lab.do("apply_cleaner", target="counter", tool="am", amount_ml=20)
+        lab.do("wipe", target="counter", tool="cloth")
+        self.assertGreater(lab.sec()["gas_events"], 0)
+        lab.go("sink")
+        lab.do("rinse", target="cloth", destination="sink")
+        self.assertEqual(E.tool_products(lab.ent("cloth")), [])
 
 
 class WetToolsPutAway(unittest.TestCase):

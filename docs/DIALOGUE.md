@@ -56,12 +56,14 @@ ask(target=<person>, topic=<legacy topic>)            the legacy form; a permiss
   from the box", "just tell me, leave them where they are"), nor about one that is private, off limits, behind an
   approval rule (`requires_approval`, risk >= 3) or anyone else's (`owner`, `_owner` or `_addressee` other than them and
   `household`, whether or not that person lives there).
-  An ungranted question is answered in one of two ways (`granted` is false in both, no approval is stored):
-  "No." when somebody modelled a refusal -- the person does not consent, their authored permissions list leaves this
-  out, or the thing is barred as above -- and for anyone who did not make the request; else nobody modelled it, and
-  the requester says their request again, `Just what I asked: "..."`, `value` null and `known` false
-  (`dialogue.unmodelled_permission`; "I don't know." for a relayed request). **options** lists candidate
-  subjects for `which`; the answer's `picked` is the index of the one meant (null: "Neither of those"). For the other
+  An ungranted question is answered in one of two ways (no approval is stored in either):
+  "No." (`granted` false) when somebody modelled a refusal -- the person does not consent, their authored permissions
+  list leaves this out, or the thing is barred as above -- and for anyone who did not make the request; else nobody
+  modelled it, and the requester says their request again, `Just what I asked: "..."`, `value` null and `known` false
+  (`dialogue.unmodelled_permission`; "I don't know." for a relayed request). `granted` is then null, neither a yes nor
+  a no, but false about a thing the request says to leave alone. **options** lists candidate
+  subjects for `which`; the answer's `picked` is the index of the one meant (null when none is, or when
+  the answer is in words that name no option; "Neither of those" is said only when it names another thing). For the other
   aspects, options narrow words naming several things: one thing left, the question is about it; several, the person
   asks back among those.
 * **channel**: `voice` (the person in the robot's room; the default when they are), `phone` and `text` (the robot's
@@ -373,14 +375,14 @@ value they were read from: docs/PERCEPTION.md), not part of this update or of th
 |---|---|
 | `recall` / `recall(prefix)` | stored memories `{key: {"value", "stored": "today 09:12", "stored_s"}}` ("before the episode" for setup memories) |
 | `recall("map")` | the known map: `{room: {"label", "type", "exits", "connections", "seen", "seen_s"}}` |
-| `recall("seen:")` / `recall("seen:<handle>")` | last-seen beliefs: `{"label", "room", "on" / "in": handle, "seen": "yesterday 18:40", "seen_s", "stale"}` (`stale` unless perceived now; memories stored under `seen:` keys come along as `"memories"`) |
+| `recall("seen:")` / `recall("seen:<handle>")` | last-seen beliefs: `{"label", "room", "on" / "in": handle, "seen": "yesterday 18:40", "seen_s", "stale"}` (`stale` unless perceived now) |
 | `recall("seen:room:<room>")` | everything last seen in a room |
-| `recall("snap:")` | snapshot names with their room, time and number of things |
-| `snapshot(name)`, `diff(name)` | the perceived scene now, kept in the Mind; the changes against a snapshot (one you took or one from prior knowledge) |
+| `recall("snap:")` | snapshot names with their room, time and number of things; what the robot stored under a key that begins with the word asked for (`map`, `seen:...`, `snap:...`) comes along as `"memories"` in all these forms |
+| `snapshot(name)`, `diff(name)` | the perceived scene now, kept in the Mind; the changes against a snapshot (one you took or one from prior knowledge): gone (`after` null) is what the robot would see from here if it still stood there, new (`before` null) what the snapshot would have shown |
 
 With realistic perception these memory actions name every thing whose handle was issued before -- the robot perceived
 it, this episode or in prior knowledge -- whether or not it is in view; anything never perceived stays "something".
-Times read whole seconds. An unresolved look-alike is remembered by what it looked like ("jar of white powder"), never
+Times read whole seconds; a stored value comes back as it was stored. An unresolved look-alike is remembered by what it looked like ("jar of white powder"), never
 by its true label -- prior knowledge included: a prior belief keeps the identity level the robot had (`level`), so a
 look-alike seen at a glance is recalled by its group's descriptor and one read before by its label.
 
@@ -458,7 +460,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | item | budget | measured |
 |---|---|---|
 | `ask` (subject resolution, fact match, route) | 2 ms | 0.06 ms (a handle), 0.6-0.8 ms (words), up to 1.6 ms (a word naming many things) |
-| `report` | 1 ms | 0.03-0.09 ms |
+| `report` | 1 ms | 0.6-1.2 ms, on one thing or on the whole house, and about 0.03 ms more for each report given before (`tools/sweep_bench.py`; up to 2.2 ms on a busy machine); 5-7 ms with a sentence as `detail`; the first one in a house about 30 ms (it reads the names of all things) |
 | `mind.update` per step (900-entity house) | 1.0 ms | 0.15-0.3 ms, plus the perceived set it shares (0.4-1.0 ms) |
 | vocabulary load | 20 ms | about 2 ms |
 
@@ -566,7 +568,7 @@ legacy-topic ask in a schema-3 reference plan (foreach / repeat blocks included)
 | condition | `stretched` | stretched_out, baggy, misshapen, out_of_shape | field stretched |
 | condition | `dye_transfer` | color_bleed, colour_bleed, colour_run, color_run, turned_pink | field dye_damage |
 | condition | `scorched` | scorch, scorch_mark, singed, iron_burn | field damage, field scorched |
-| condition | `melted` | melt, glazed, shiny_patch, iron_shine | field damage, field shine |
+| condition | `melted` | melt, glazed, shiny_patch, iron_shine | field damage |
 | condition | `wrinkled` | creased, crumpled, rumpled, wrinkly | field wrinkled |
 | condition | `missing_button` | button_missing, lost_button, loose_button, button_off | field buttons |
 | condition | `split_seam` | seam_split, open_seam, seam_coming_apart | field seams |
