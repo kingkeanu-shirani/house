@@ -62,7 +62,8 @@ house played. options={"house_seed": N} plays a raw seed, which must lie in the 
 dataset.refuse_test_seed (private range and the private test manifest when one exists), and split="test" (or any split
 but train) is refused. The episode nonce (handles and fixed noise draws) is an HMAC of the episode under nonce_key, so
 the same seed and the same commands give the same observations and rewards in any process; pass your own nonce_key to
-get other handles.
+get other handles. A task that is kept out of training (held out, or a near twin of one: tasks/rl_splits.json) is refused
+unless the env is made with evaluation=True: nothing that such an env gives may reach a gradient step.
 
 ProcessVectorEnv runs several envs, one process each, in the order given (results come back in that order); its
 reset(seed=s) gives env i the seed index s + i. Nothing here reads the wall clock or module-level random.
@@ -74,6 +75,7 @@ import pickle
 
 from ..kernel.errors import SpecError
 from ..kernel.world import shared_copy
+from ..rl.tasks import refuse_as_training_data
 from . import run
 from .agents import action_catalog, filter_result, is_done
 from .common import load_authored
@@ -92,7 +94,7 @@ class HouseTaskEnv(object):
     """One task spec as an online environment (see the module docstring)."""
 
     def __init__(self, spec, split="train", camera=None, reward_weights=None, max_steps=None, nonce_key=None,
-                 diagnostics=None):
+                 diagnostics=None, evaluation=False):
         if split == "test":
             raise ValueError("test seed refused: the test split is never used for training")
         if split != "train":
@@ -111,6 +113,9 @@ class HouseTaskEnv(object):
         unknown = sorted(set(reward_weights or {}) - set(REWARD_WEIGHTS))
         if unknown:
             raise ValueError("unknown reward terms {} (choose from {})".format(unknown, ", ".join(sorted(REWARD_WEIGHTS))))
+        self.evaluation = bool(evaluation)
+        if not self.evaluation:
+            refuse_as_training_data(spec["catalog_id"])
         self.spec = copy.deepcopy(spec)
         self.catalog_id = self.spec["catalog_id"]
         self.camera = camera

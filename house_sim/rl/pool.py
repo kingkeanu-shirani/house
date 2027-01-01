@@ -60,7 +60,7 @@ def house_of(job, evaluation):
 class PoolEnv(HouseTaskEnv):
     """HouseTaskEnv on a job's house. A group plays one house under different nonces, and what building it gives does
     not depend on the nonce: with share, every member starts from the same pickled build."""
-    evaluation = share = False
+    share = False
     build = None                        # the pickled (config, task) this episode got from the pool, or None: it builds
     built = None                        # the one it built for the others
 
@@ -129,8 +129,9 @@ def _work(conn, env_class, profile, share, evaluation, options):
             job, build = conn.recv()
             try:
                 specs = specs or load_authored()[0]
-                env = env_class(specs[job["catalog_id"]], nonce_key=bytes.fromhex(job["nonce_key"]), **options)
-                env.share, env.evaluation, env.build = share, evaluation, build
+                env = env_class(specs[job["catalog_id"]], nonce_key=bytes.fromhex(job["nonce_key"]),
+                                evaluation=evaluation, **options)
+                env.share, env.build = share, build
                 answer = ("end", _play(env, agent, model, job), model.oks)
                 env.close()
             except EOFError:

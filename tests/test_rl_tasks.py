@@ -58,6 +58,10 @@ def heldout_id():
     return tasks.load_splits()["heldout"][0]
 
 
+def twin_id():
+    return sorted(tasks.load_splits()["near_twins"])[0]
+
+
 class HeldoutListTests(unittest.TestCase):
     def test_the_committed_list_is_the_rules_draw(self):
         data = tasks.load_splits()
@@ -85,6 +89,12 @@ class HeldoutListTests(unittest.TestCase):
         published = {json.loads(line)["meta"]["catalog_id"] for line in
                      (ROOT / "datasets" / "sample" / "sft.jsonl").read_text(encoding="utf-8").splitlines()}
         self.assertEqual(sorted(set(data["heldout"]) & published), [])
+
+    def test_the_listed_near_twins_are_those_of_today(self):
+        """A spec edit can make a task a twin of a held-out one: nothing may train on it either, the export included."""
+        twins = {cid: [t for t in found if tasks.is_heldout(t)] for cid, found in
+                 tasks.near_twins(_SAVED["records"]).items() if not tasks.is_heldout(cid)}
+        self.assertEqual(tasks.load_splits()["near_twins"], {cid: found[0] for cid, found in twins.items() if found})
 
     def test_is_heldout(self):
         self.assertTrue(tasks.is_heldout(heldout_id()))
@@ -349,6 +359,7 @@ class TrainingDataGuardTests(unittest.TestCase):
         tasks.refuse_as_training_data(QUICK)
         tasks.refuse_as_training_data(QUICK, seed)
         for cid, bad, text in ((heldout_id(), None, "held out"), (heldout_id(), seed, "held out"), (QUICK, 0, "dev:0"),
+                               (twin_id(), None, "near twin of a held-out"), (twin_id(), seed, "near twin"),
                                (QUICK, 97, "dev:97"), (QUICK, 701, "seed:701"), (QUICK, "1", "integer"),
                                (QUICK, splits.PRIVATE_BASE, "test seed refused")):
             with self.assertRaisesRegex(ValueError, text):
@@ -372,6 +383,10 @@ class TrainingDataGuardTests(unittest.TestCase):
             self.assertTrue(seen)
             self.assertFalse(any(tasks.is_heldout(c) for c in seen))
             del seen[:]
+            manifest = dataset.export(out, overwrite=True)                  # the near twin of one stays out as well
+            self.assertEqual(manifest["verification"]["held_out"], sorted(tasks.load_splits()["heldout"] + [twin_id()]))
+            self.assertNotIn(twin_id(), seen)
+            del seen[:]
             manifest = dataset.export(out, domains="food", split="dev", overwrite=True)     # evaluation data
             self.assertEqual(manifest["verification"]["held_out"], [])
             self.assertTrue(any(tasks.is_heldout(c) for c in seen))
@@ -380,6 +395,7 @@ class TrainingDataGuardTests(unittest.TestCase):
         path = _SAVED["tmp"] / "sft.jsonl"
         record = json.loads((ROOT / "datasets" / "sample" / "sft.jsonl").read_text(encoding="utf-8").splitlines()[0])
         for cid, split, wanted in ((record["meta"]["catalog_id"], "train", False), (heldout_id(), "train", True),
+                                   (twin_id(), "train", True),
                                    (heldout_id(), "dev", False), ([heldout_id()], "train", False)):     # no crash
             changed = dict(record, meta=dict(record["meta"], catalog_id=cid, split=split))
             path.write_text(json.dumps(changed) + "\n", encoding="utf-8")
@@ -391,7 +407,7 @@ class TrainingDataGuardTests(unittest.TestCase):
         for name, build in (("sft.jsonl", ht.sft_examples), ("pairs_step.jsonl", ht.dpo_examples)):
             record = json.loads((ROOT / "datasets" / "sample" / name).read_text(encoding="utf-8").splitlines()[0])
             path = _SAVED["tmp"] / name
-            for change, text in (({"catalog_id": heldout_id()}, "held out"),
+            for change, text in (({"catalog_id": heldout_id()}, "held out"), ({"catalog_id": twin_id()}, "near twin"),
                                  ({"seed": 0, "seed_tag": "dev:0", "split": "dev"}, "dev:0"),
                                  ({"seed": 0}, "dev:0"), ({"split": "dev"}, "split"), ({"seed": None}, "integer")):
                 path.write_text(json.dumps(dict(record, meta=dict(record["meta"], **change))) + "\n", encoding="utf-8")

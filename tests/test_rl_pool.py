@@ -303,13 +303,13 @@ class TestWhatMayBePlayed(unittest.TestCase):
     def test_a_dev_house_that_cannot_hold_the_scene_is_tried_once(self):
         """An env passes over a train house of its own choosing for the next one; a named house has no next one."""
         class NoScene(PoolEnv):
-            evaluation, tries = True, 0
+            tries = 0
 
             def _build(self, house_seed):
                 NoScene.tries += 1
                 raise SpecError("no thermostat")
         with self.assertRaises(SpecError):
-            NoScene(FETCH).reset(options={"catalog_id": FETCH, "dev_seed": 0})
+            NoScene(FETCH, evaluation=True).reset(options={"catalog_id": FETCH, "dev_seed": 0})
         self.assertEqual(NoScene.tries, 1)
 
     def test_dev_houses_only_in_an_evaluation_pool_and_test_houses_never(self):

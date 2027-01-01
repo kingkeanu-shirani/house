@@ -1,6 +1,9 @@
 {
  "rule": "3 tasks from each of the 16 domains, at random, the whole draw repeated until every risk level has its share of the pool (house_sim.rl.tasks.draw_heldout with this seed and pool; tests/test_rl_tasks.py recomputes it). The pool is the specs authored on 2026-12-22 with their risk level, less those in not_drawn: published as training data or as the training guide's example; with a review cheat that is not shown caught (a known cheat must not earn the held-out score); with a near twin among the specs (house_sim.rl.tasks.near_twins: a held-out task must be new); or whose reference plan failed in realistic perception on two train houses. The list is permanent. A spec that changes, or is authored later, does not move it, and no id ever goes from here to training.",
  "seed": 20261222,
+ "near_twins": {
+  "T-dd4865f77ac0d5-01": "T-96e4d6cfde7e51-01"
+ },
  "heldout": [
   "A-338a38bf770c8e-01",
   "A-afe8d8c6d6d883-01",

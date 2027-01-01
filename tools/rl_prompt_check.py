@@ -160,7 +160,7 @@ def scripted(profile, answer):
 
 def check(spec, index=0):
     """One spec's row (see the module docstring)."""
-    env = HouseTaskEnv(spec)
+    env = HouseTaskEnv(spec, evaluation=True)
     obs, info = env.reset(seed=index)
     oracle = ScriptedOracle()
     oracle.prepare(env.spec, {"seed": env._seed, NONCE_KEY: env.nonce}, camera=env.camera)

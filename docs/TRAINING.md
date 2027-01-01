@@ -70,15 +70,13 @@ What it does not show: held-out tasks come from the same 16 domains and use the 
 to new tasks in known domains. The specs, and so the held-out tasks' plans, are public in this repository: a base
 model may have read them. Three of the 48 are schema 4 without HARDENED evidence and wait for it. Since the draw a
 spec edit carried one pair over the limit: "Replace the furnace filter" (T-96e4d6cfde7e51-01, held out) and "Change the
-bedroom air purifier's cartridge" (T-dd4865f77ac0d5-01). The list stays; the second is not eligible for RL, but an
-export on train seeds still holds it, so the held-out score of the first says less after supervised training.
+bedroom air purifier's cartridge" (T-dd4865f77ac0d5-01). The list stays; the second is listed beside it (`near_twins`)
+and kept out of training in the same way. A test compares that entry with the near twins of today's specs.
 
 **Who refuses them.** `--export-dataset` on train seeds (a named id is an error, a filter leaves them out and the
-manifest lists them), `--validate-dataset` (a train record of a held-out task is an error),
-`training/house_training.py` (also a record of a dev house) and `training/train_grpo.py`, `TaskSampler`, and
-`RolloutPool` unless it is an evaluation pool.
-`HouseTaskEnv` itself plays any authored spec: a trainer of your own must take its tasks from `TaskSampler` or call
-`refuse_as_training_data(catalog_id[, house_seed])` first.
+manifest lists them), `--validate-dataset` (a train record of one is an error), `training/house_training.py` (also a
+record of a dev house), `training/train_grpo.py`, `TaskSampler`, and `HouseTaskEnv` and `RolloutPool` unless they are
+made with `evaluation=True`. Nothing that such an env or pool gives may reach a gradient step.
 
 **Eligible specs.** Verify the catalog (`py -m house_sim --verify`, hours), then:
 

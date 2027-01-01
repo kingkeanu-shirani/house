@@ -82,7 +82,7 @@ class Episode(object):
 
     def __init__(self, spec, house_seed, oracle):
         self.oracle, self.ended = oracle, None
-        self.env = HouseTaskEnv(spec, diagnostics=self._diagnose)
+        self.env = HouseTaskEnv(spec, diagnostics=self._diagnose, evaluation=True)
         self.env.reset(options={"house_seed": house_seed})
         self.house = self.env._env
         self.sent, self.reward, self.info = [], 0.0, None

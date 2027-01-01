@@ -1,7 +1,8 @@
 """Which tasks a policy may be trained on, and which one it plays next (docs/TRAINING.md "Tasks for training").
 
 * tasks/rl_splits.json lists the held-out tasks: no gradient step ever sees them, on any house. draw_heldout() is the
-  rule that chose them; the list is frozen, so a spec that changes or is added later does not move it.
+  rule that chose them; the list is frozen, so a spec that changes or is added later does not move it. Its near_twins
+  are the other tasks that are almost one of these today: no gradient step sees them either.
 * eligibility() says, per authored spec, whether RL may use it and why not. tools/rl_eligible.py writes the rows.
 * TaskSampler picks the next group: one task, one train house, a fresh nonce key per episode.
 
@@ -23,8 +24,9 @@ SPLITS_FILE = ROOT / "tasks" / "rl_splits.json"
 CHEATS_FILE = ROOT / "tests" / "data" / "review_cheats" / "caught_as_if.json"
 HELDOUT_PER_DOMAIN = 3
 HELD_OUT = "held out"                       # the only reason of a held-out row that is otherwise fit to evaluate on
+NEAR_TWIN = "near twin of a held-out task: "
 TWIN_WORDS, TWIN_PLAN = 0.45, 0.85          # near_twins: cosine similarity of the words / of the plan's names
-_HELDOUT = {}
+_KEPT_OUT = {}
 
 
 # ----- the held-out split -------------------------------------------------------------------------------------------
@@ -37,16 +39,24 @@ def load_splits(path=None):
     return data
 
 
+def kept_out(catalog_id):
+    """Why no gradient step may see this task on any house (HELD_OUT, or NEAR_TWIN and of which one), else None."""
+    if not _KEPT_OUT:
+        data = load_splits()
+        _KEPT_OUT.update({cid: NEAR_TWIN + twin for cid, twin in data["near_twins"].items()})
+        _KEPT_OUT.update(dict.fromkeys(data["heldout"], HELD_OUT))
+    return _KEPT_OUT.get(catalog_id)
+
+
 def is_heldout(catalog_id):
-    if "ids" not in _HELDOUT:
-        _HELDOUT["ids"] = frozenset(load_splits()["heldout"])
-    return catalog_id in _HELDOUT["ids"]
+    return kept_out(catalog_id) == HELD_OUT
 
 
 def refuse_as_training_data(catalog_id, *seed):
     """ValueError when a gradient step must not see this task or, when a house seed is given, this house."""
-    if is_heldout(catalog_id):
-        raise ValueError("{} is held out (tasks/rl_splits.json): never training data".format(catalog_id))
+    why = kept_out(catalog_id)
+    if why:
+        raise ValueError("{} is never training data: {} (tasks/rl_splits.json)".format(catalog_id, why))
     if seed:
         dataset.refuse_test_seed(catalog_id, seed[0])
         tag = splits.seed_tag(catalog_id, seed[0])
@@ -187,8 +197,8 @@ def eligibility(records, evidence, references, cheats, gate=None):
     for record in records:
         cid = record["catalog_id"]
         proof, ref = evidence.get(cid) or {}, references.get(cid) or {}
-        why = [HELD_OUT] if is_heldout(cid) else [
-            "near twin of a held-out task: " + twin for twin in twins.get(cid, ()) if is_heldout(twin)]
+        out = kept_out(cid)
+        why = [out] if out else [NEAR_TWIN + twin for twin in twins.get(cid, ()) if is_heldout(twin)]
         if proof.get("verified") is not True:
             why.append("not verified: " + (proof.get("detail") or "no evidence"))
         if ref.get("passes") is not True:

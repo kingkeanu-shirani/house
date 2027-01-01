@@ -73,8 +73,8 @@ anything is verified or exported, and again right before writing.
    HARDENED (`splits.filter_verified`), not only a pass. Unverified specs are never exported; the manifest lists them
    with the reason (`verification.unverified`). Specs are read without writing any file; a catalog id authored in two
    files is ambiguous and excluded ("excluded: authored twice (...)") while the rest of the catalog still exports.
-   A train export never holds a held-out task (`tasks/rl_splits.json`, docs/TRAINING.md): `--catalog-ids` with one is an
-   error, any other selection leaves them out and lists them in `verification.held_out`. A dev export may hold them; it
+   A train export never holds a held-out task or a near twin of one (`tasks/rl_splits.json`, docs/TRAINING.md):
+   `--catalog-ids` with one is an error, any other selection leaves them out and lists them in `verification.held_out`. A dev export may hold them; it
    is evaluation data and says so (`meta.split`), and `training/house_training.py` refuses it.
 2. **Seeds.** Train seeds by default (`splits.train_seeds(catalog_id, N)` in `[TRAIN_BASE, PRIVATE_BASE)`), dev seeds
    optionally (`splits.dev_seeds`). Test data is never exported: the test split, seeds `>= PRIVATE_BASE` (no key
@@ -240,7 +240,7 @@ Within one dataset every record must carry the manifest's three values (`mixed_f
   the entry's first `seeds_per_entry` seeds of `splits.train_seeds` / `dev_seeds` (`off_schedule_seed` error). A
   single JSONL file without a manifest only gets an `off_schedule_seed` warning for a train seed that is not among
   the entry's first 10,000 train seeds;
-* **held-out tasks**: a train record of a task in `tasks/rl_splits.json` is a `held_out` error;
+* **held-out tasks**: a train record of a held-out task or a near twin in `tasks/rl_splits.json` is a `held_out` error;
 * **manifest**: schema, the three fingerprints and `options` present; listed files exist; record counts, sizes and
   sha256 match; `options.formats` equals the listed formats; `entries` matches the records (every record's entry and
   seed tag listed, per-format counts equal, no listed entry without records) and every entry is in

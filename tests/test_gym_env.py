@@ -30,6 +30,7 @@ from house_sim.eval.gym_env import REWARD_WEIGHTS, HouseTaskEnv, ProcessVectorEn
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.errors import SpecError
 from house_sim.kernel.realism import NONCE_KEY
+from house_sim.rl.tasks import load_splits
 from house_sim.tasks import runner, verify
 from house_sim.tasks.runner import PlanError, run_plan
 
@@ -253,6 +254,16 @@ class TestProtocol(unittest.TestCase):
                      '{"action": "open", "params": "' + deep + '"}'):
             self.assertFalse(env.step(text)[0]["last_result"]["ok"], text[:40])
         self.assertEqual(env.step('{"action": "done", "note": "finished"}')[4]["end_reason"], "done")
+
+
+class TestHeldOut(unittest.TestCase):
+    def test_a_task_kept_out_of_training_is_played_for_evaluation_only(self):
+        data = load_splits()
+        for cid in (data["heldout"][0], sorted(data["near_twins"])[0]):
+            for spec in (cid, load_authored()[0][cid]):
+                with self.assertRaisesRegex(ValueError, "never training data"):
+                    HouseTaskEnv(spec)
+            self.assertEqual(HouseTaskEnv(cid, evaluation=True).catalog_id, cid)
 
 
 class TestRewardOrder(unittest.TestCase):
