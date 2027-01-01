@@ -186,7 +186,7 @@ class RolloutPool(object):
 
     timeout_s: the longest a worker may take for one answer, the start of its process and the reset included. It has to
     be far above the slowest honest one, or a policy could end an episode without its reward. Measured: the first
-    build of a schema-4 spec takes up to 151 s (it runs the spec's references) and one wait of a week 84 s."""
+    build of a schema-4 spec on a machine takes up to 91 s (it runs the spec's references), one wait of a week 63 s."""
     env_class = PoolEnv
 
     def __init__(self, workers, profile="compact", max_steps=None, reward_weights=None, timeout_s=600, evaluation=False,

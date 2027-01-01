@@ -269,12 +269,12 @@ obs, reward, terminated, truncated, info = env.step({"action": "look"})
 - **Train split only.** `HouseTaskEnv(split="test")` and private seeds raise `ValueError("test seed refused")`; dev
   seeds are for evaluation and model selection.
 - **48 held-out tasks** ([tasks/rl_splits.json](tasks/rl_splits.json)) are never trained on: the dataset export on train
-  seeds, the example trainers and the RL task sampler ([house_sim/rl/tasks.py](house_sim/rl/tasks.py)) refuse them.
-  `tools/rl_eligible.py` says which of the other specs are fit for RL, and why the rest are not.
+  seeds, the example trainers, the RL task sampler ([house_sim/rl/tasks.py](house_sim/rl/tasks.py)) and the rollout pool
+  refuse them. `tools/rl_eligible.py` says which of the other specs are fit for RL, and why the rest are not.
 - **Holes in the checks.** `tools/rl_gate.py` plays the reference and a set of attacks (idle, done at once, wrong plans,
   undo, damage, a false report, ...) on each spec and lists every attack that earns reward;
   [house_sim/rl/monitor.py](house_sim/rl/monitor.py) flags suspicious rollouts during training.
-- **Small models**: `--agent-opt profile=compact` cuts the prompt from about 36,000 estimated tokens to at most 8,000;
+- **Small models**: `--agent-opt profile=compact` cuts the prompt from about 60,000 estimated tokens to at most 8,000;
   the model can ask for what is left out without using a step. `house_sim.rl.profile.action_schema` gives a JSON schema
   of the valid commands for constrained decoding, and `tools/rl_prompt_check.py` checks that no reference plan needs
   anything the short prompt keeps out of reach.
@@ -282,8 +282,9 @@ obs, reward, terminated, truncated, info = env.step({"action": "look"})
   messages and takes text back, and replaces a worker that hangs or dies. `house_sim.rl.rollouts` logs the rollouts and
   replays one from the log.
 - [docs/TRAINING.md](docs/TRAINING.md) covers fine-tuning (SFT/DPO), RL and evaluating a locally served model. The
-  example trainers in [training/](training) need torch, transformers, TRL and a GPU, and are untested so far. This
-  trains decisions and judgement, not motor skills.
+  example trainers in [training/](training) need torch, transformers, TRL and a GPU; they ran only on the CPU with a
+  tiny random model. The trainer that uses the RL parts above is not written yet, and no model was trained with HOUSE
+  so far. This trains decisions and judgement, not motor skills.
 - **Datasets** of SFT trajectories, preference pairs and critiques come from verified specs (train seeds by default,
   dev with `--split dev`, test refused). The export below takes about 20 s; without `--catalog-ids` it covers every
   spec that verifies and is not held out, a schema-4 one only when HARDENED (many minutes, about 100 MB). The sample

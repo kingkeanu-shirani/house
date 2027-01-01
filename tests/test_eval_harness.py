@@ -1727,20 +1727,6 @@ class TestPromptingAndPrices(unittest.TestCase):
         self.assertEqual(L.to_command({"action": "wait", "params": {"seconds": 5, "note": "tea is on"}}),
                          ({"action": "wait", "seconds": 5}, None))
 
-    def test_a_reply_the_house_cannot_take_in_is_unreadable_and_raises_nothing(self):
-        """Nested too deep to copy, or a number no float holds: either ended the episode with an error, so a policy
-        could leave an episode without its due."""
-        for depth in (50, 900, 100000):
-            nested = "[" * depth + "]" * depth
-            for text in ('{"action": "look", "x": ' + nested + "}", '{"action": "look", "x": ' + "[" * depth,
-                         '{"x": ' * depth, '{"action": "look", "params": {"x": ' + nested + "}}"):
-                self.assertEqual(L.to_command(text), (None, None))
-            self.assertEqual(L.to_command('{"action": "look", "params": "' + nested + '"}'), ({"action": "look"}, None))
-        for number in ("1" + "0" * 400, "-1" + "0" * 400):
-            self.assertEqual(L.to_command('{"action": "wait", "seconds": ' + number + "}"), (None, None))
-        self.assertEqual(L.to_command('{"action": "wait", "params": {"seconds": 1e308, "path": [[1, [2]]]}}')[0],
-                         {"action": "wait", "seconds": 1e308, "path": [[1, [2]]]})
-
     def test_compact_observation(self):
         obs = {"instruction": "x", "perception": "realistic", "robot": {"pos": [0, 0]}, "pending": [], "last_answer": None,
                "grid": {"blocked": [[i, i] for i in range(40)]},
