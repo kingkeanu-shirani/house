@@ -32,19 +32,22 @@ from ..eval.dataset import refuse_test_seed
 from ..eval.gym_env import HouseTaskEnv
 from ..eval.llm import LLMAgent, to_command
 from .profile import PROFILES
+from .tasks import refuse_as_training_data
 
 LOOPBACK = "http://127.0.0.1:9/v1"      # never contacted: the parent process answers
 MAX_BUILDS = 32                         # built houses kept for the next member of a group, about half a megabyte each
 
 
 def house_of(job, evaluation):
-    """The house seed a job plays. ValueError for a house it may not play: a test house never, a dev house only for
-    evaluation, and then under its own name, so that no dev house gets into training by accident."""
+    """The house seed a job plays. ValueError for what it may not play: a test house never, a held-out task and a dev
+    house only for evaluation, the house then under its own name, so that none gets into training by accident."""
     given = [key for key in ("house_seed", "dev_seed") if job.get(key) is not None]
     if len(given) != 1:
         raise ValueError("a job names one of house_seed and dev_seed")
     if given == ["dev_seed"] and not evaluation:
         raise ValueError("dev houses are for evaluation: RolloutPool(evaluation=True)")
+    if not evaluation:
+        refuse_as_training_data(job["catalog_id"])
     seed = job[given[0]]
     refuse_test_seed(job["catalog_id"], seed)
     want = "dev" if given == ["dev_seed"] else "train"
@@ -95,6 +98,8 @@ def _play(env, agent, model, job):
     """One episode -> what the rollout says about its end."""
     obs, info = env.reset(options=job)
     model.oks, model.build = [], env.built
+    if agent.max_steps:                 # the limit its prompt states: the one that holds (as run.py does)
+        agent.max_steps = info["step_budget"]
     agent.reset(info["instruction"], obs["observation"], info["action_catalog"])
     shaping, steps, over = 0.0, 0, False
     while not over:
@@ -110,7 +115,8 @@ def _play(env, agent, model, job):
     # the final terms hold the last step's progress only: with that of every step they add up to the reward
     terms = dict(info["reward_terms"], progress=info["reward_terms"]["progress"] + shaping)
     return {"reward": sum(terms.values()), "reward_terms": terms, "success": info["success"],
-            "goal_fraction": info["goal_fraction"], "end_reason": info["end_reason"], "steps": steps}
+            "vacuous": info["vacuous"], "goal_fraction": info["goal_fraction"], "end_reason": info["end_reason"],
+            "steps": steps}
 
 
 def _work(conn, env_class, profile, share, evaluation, options):
@@ -118,7 +124,7 @@ def _work(conn, env_class, profile, share, evaluation, options):
     try:
         specs, model = None, _Model(conn)
         agent = LLMAgent("openai-compatible", model="policy", base_url=LOOPBACK, transport=model, use_cache=False,
-                         profile=profile)
+                         profile=profile, max_steps=options["max_steps"])
         while True:
             job, build = conn.recv()
             try:
@@ -126,6 +132,7 @@ def _work(conn, env_class, profile, share, evaluation, options):
                 env = env_class(specs[job["catalog_id"]], nonce_key=bytes.fromhex(job["nonce_key"]), **options)
                 env.share, env.evaluation, env.build = share, evaluation, build
                 answer = ("end", _play(env, agent, model, job), model.oks)
+                env.close()
             except EOFError:
                 raise
             except Exception as exc:  # noqa: BLE001  (its rollout is a worker error; the parent replaces this process)
@@ -173,9 +180,9 @@ class _Worker(object):
 class RolloutPool(object):
     """See the module docstring. A job is {"catalog_id", "house_seed" or "dev_seed", "nonce_key" (hex), "tag" (anything
     JSON holds, given back)}. A rollout is {"id", "tag", "catalog_id", "house_seed", "nonce_key", "profile", "turns":
-    [{"messages", "completion", "ok"}], "reward", "reward_terms", "success", "goal_fraction", "end_reason", "steps",
-    "evaluation", "max_steps", "reward_weights"}: all a replay needs (rollouts.py). Every rollout of an evaluation pool
-    is marked: it is never training data.
+    [{"messages", "completion", "ok"}], "reward", "reward_terms", "success", "vacuous", "goal_fraction", "end_reason",
+    "steps", "evaluation", "max_steps", "reward_weights"}: all a replay needs (rollouts.py). Every rollout of an evaluation
+    pool is marked: it is never training data.
 
     timeout_s: the longest a worker may take for one answer, the start of its process and the reset included. It has to
     be far above the slowest honest one, or a policy could end an episode without its reward. Measured: the first
@@ -301,8 +308,8 @@ class RolloutPool(object):
     def _fail(self, worker, why):
         worker.kill()
         self._workers.remove(worker)
-        self._finish(worker, {"reward": None, "reward_terms": None, "success": False, "goal_fraction": None,
-                              "end_reason": "worker_error", "steps": None, "error": why})
+        self._finish(worker, {"reward": None, "reward_terms": None, "success": False, "vacuous": None,
+                              "goal_fraction": None, "end_reason": "worker_error", "steps": None, "error": why})
 
     def _finish(self, worker, result):
         cid, seed = worker.key

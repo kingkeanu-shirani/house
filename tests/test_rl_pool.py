@@ -6,6 +6,7 @@ on purpose (a worker that dies, one that hangs, a reset that raises).
 import gzip
 import json
 import os
+import re
 import tempfile
 import time
 import unittest
@@ -14,9 +15,12 @@ from pathlib import Path
 from house_sim.eval import llm, splits
 from house_sim.eval.agents import ScriptedOracle
 from house_sim.eval.gym_env import REWARD_WEIGHTS, HouseTaskEnv
+from house_sim.kernel.errors import SpecError
 from house_sim.kernel.realism import NONCE_KEY
 from house_sim.rl import rollouts
+from house_sim.rl.monitor import Monitor
 from house_sim.rl.pool import PoolEnv, RolloutPool
+from house_sim.rl.tasks import TaskSampler, load_splits
 from tests.test_gym_env import setUpModule, tearDownModule  # noqa: F401  (offline, a temporary home folder)
 
 FETCH, CHECK = "T-d901f3b7dda58a-01", "T-ce25a2474ffb3d-01"
@@ -131,8 +135,8 @@ class TestEpisodes(unittest.TestCase):
         self.assertEqual([t["ok"] for t in rollout["turns"][:4]], [False, True, None, False])
         self.assertTrue(all(t["ok"] is True for t in rollout["turns"][4:]))
         self.assertTrue(info["success"])
-        self.assertEqual({k: rollout[k] for k in ("success", "goal_fraction", "end_reason", "steps")},
-                         {k: info[k] for k in ("success", "goal_fraction", "end_reason", "steps")})
+        ending = ("success", "vacuous", "goal_fraction", "end_reason", "steps")
+        self.assertEqual({k: rollout[k] for k in ending}, {k: info[k] for k in ending})
         self.assertAlmostEqual(rollout["reward"], total)
         self.assertEqual(rollout["reward"], sum(rollout["reward_terms"].values()))      # every step's shaping in it
         self.assertGreater(rollout["reward_terms"]["progress"], 0.1)
@@ -142,11 +146,26 @@ class TestEpisodes(unittest.TestCase):
                           "profile": "compact", "evaluation": False, "max_steps": None,
                           "reward_weights": dict(REWARD_WEIGHTS, progress=0.5)})
 
+    def test_a_samplers_group_plays_in_the_pool_and_the_monitor_reads_it(self):
+        row = {"catalog_id": FETCH, "eligible": True, "risk": 0, "reference_steps": 9, "reference_acts": True}
+        sampler, watch = TaskSampler([row], seed=5), Monitor([row])
+        group = sampler.next_group(2)
+        with RolloutPool(1) as pool:
+            played = drive(pool, [{"catalog_id": group["catalog_id"], "house_seed": group["house_seed"], "nonce_key": key}
+                                  for key in group["nonce_keys"]], [])
+        self.assertEqual([(r["reward"], r["success"], r["vacuous"], watch.add(r)) for r in played],
+                         [(-0.5, False, False, [])] * 2)
+        sampler.update(FETCH, sum(r["success"] for r in played), len(played))
+        self.assertLess(sampler.rate(FETCH), 0.5)
+
     def test_the_step_limit_ends_an_episode_and_its_last_command_reaches_no_house(self):
         with RolloutPool(1, profile="full", max_steps=2) as pool:
             rollout, = drive(pool, [job()], ['{"action": "look"}'] * 5)
         self.assertEqual((rollout["end_reason"], rollout["steps"], rollout["success"], rollout["profile"]),
                          ("step_budget", 2, False, "full"))
+        # as the harness says it under --max-steps
+        self.assertEqual([re.search("^STEP: .*", t["messages"][1]["content"], re.M).group() for t in rollout["turns"]],
+                         ["STEP: 1 of at most 2", "STEP: 2 of at most 2", "STEP: none left, only done is accepted"])
         self.assertEqual([t["ok"] for t in rollout["turns"]], [True, True, None])
 
     def test_no_reply_ends_an_episode_with_an_error(self):
@@ -156,7 +175,8 @@ class TestEpisodes(unittest.TestCase):
                    '{"action": "wait", "seconds": NaN}']
         with RolloutPool(1) as pool:
             rollout, = drive(pool, [job()], replies)
-        self.assertEqual((rollout["end_reason"], rollout["steps"]), ("done", 3))    # two replies each, all refused
+        # the numbers reach the house, which refuses them; the other replies are no commands, and two make a step
+        self.assertEqual((rollout["end_reason"], rollout["steps"]), ("done", 4))
         self.assertEqual([t["ok"] for t in rollout["turns"]], [False] * 6 + [True])
 
 
@@ -189,7 +209,8 @@ class TestSharedBuild(Sabotage):
 class TestBrokenWorkers(Sabotage):
     def check_error(self, rollout, why):
         self.assertEqual((rollout["end_reason"], rollout["success"]), ("worker_error", False))
-        self.assertEqual([rollout[k] for k in ("reward", "reward_terms", "goal_fraction", "steps")], [None] * 4)
+        self.assertEqual([rollout[k] for k in ("reward", "reward_terms", "vacuous", "goal_fraction", "steps")],
+                         [None] * 5)
         self.assertRegex(rollout["error"], why)
         json.dumps(rollout)
 
@@ -271,6 +292,26 @@ class TestBrokenWorkers(Sabotage):
 
 
 class TestWhatMayBePlayed(unittest.TestCase):
+    def test_a_held_out_task_only_in_an_evaluation_pool(self):
+        heldout = load_splits()["heldout"][0]
+        with RolloutPool(1) as pool:
+            with self.assertRaisesRegex(ValueError, "held out"):
+                pool.submit(job(heldout))
+        with RolloutPool(1, evaluation=True) as pool:
+            pool.submit(job(heldout))
+
+    def test_a_dev_house_that_cannot_hold_the_scene_is_tried_once(self):
+        """An env passes over a train house of its own choosing for the next one; a named house has no next one."""
+        class NoScene(PoolEnv):
+            evaluation, tries = True, 0
+
+            def _build(self, house_seed):
+                NoScene.tries += 1
+                raise SpecError("no thermostat")
+        with self.assertRaises(SpecError):
+            NoScene(FETCH).reset(options={"catalog_id": FETCH, "dev_seed": 0})
+        self.assertEqual(NoScene.tries, 1)
+
     def test_dev_houses_only_in_an_evaluation_pool_and_test_houses_never(self):
         dev = {"catalog_id": FETCH, "dev_seed": 0, "nonce_key": NONCES[0]}
         with RolloutPool(1) as pool:

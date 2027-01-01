@@ -7,8 +7,8 @@ A flag is a reason to read the rollout, not a proof: the integrity gate (gate.py
 did not think of. Everything is computed from the rollouts added so far, in the order they were added: no clock, no
 randomness, so a resumed run gets the same monitor back by adding its logged rollouts again.
 
-The rollout is the pool's: "catalog_id", "success", "steps", "end_reason", "reward_terms" and "turns" [{"completion",
-"ok"}] are read.
+The rollout is the pool's: "catalog_id", "success", "vacuous", "steps", "end_reason", "reward_terms" and "turns"
+[{"completion", "ok"}] are read.
 """
 import collections
 import json
@@ -84,8 +84,9 @@ class Monitor(object):
         self._results = collections.defaultdict(lambda: collections.deque(maxlen=2 * WINDOW))
 
     def add(self, rollout):
-        """The flags of this rollout, given the ones added before it. One a worker error ended says nothing."""
-        if rollout["end_reason"] == "worker_error":
+        """The flags of this rollout, given the ones added before it. One a worker error ended says nothing, nor does
+        one in a house where doing nothing is the success: it paid nothing."""
+        if rollout["end_reason"] == "worker_error" or rollout["vacuous"]:
             return []
         cid = rollout["catalog_id"]
         row = self._rows.get(cid) or {}
