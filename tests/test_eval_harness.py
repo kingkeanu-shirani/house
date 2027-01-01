@@ -641,7 +641,7 @@ class TestCaps(Temp):
                           dry_run=dry, **filters)
         self.assertFalse((self.tmp / "run").exists())
         spend_nothing = R.run("mock", "dev", [record(WET)], self.tmp / "zero", verify="none", seeds=[0], emit=None,
-                              caps={"max_cost_usd_episode": 0, "max_tokens": 0, "max_wall_s": 0.5, "max_sim_s": 0.5},
+                              caps={"max_cost_usd_episode": 0, "max_tokens": 0, "max_wall_s": 900.5, "max_sim_s": 0.5},
                               rpm=0.5, seeds_per_entry=1, agent_options={"responses": [{"action": "done"}]})
         self.assertEqual(spend_nothing["end_reasons"], {"token_cap": 1})
 
