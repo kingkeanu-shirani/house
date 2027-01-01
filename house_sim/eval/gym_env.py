@@ -132,13 +132,12 @@ class HouseTaskEnv(object):
         while True:
             house_seed = self._house_seed(seed, options)
             try:
-                config, task, plans = run.episode_build(self.spec, house_seed, self.camera, PERCEPTION)
+                config, task = self._build(house_seed)
                 break
             except SpecError:
-                if "house_seed" in options or passed_over == MAX_PASSED_OVER:
+                if options or passed_over == MAX_PASSED_OVER:        # a house the caller named is played or refused
                     raise
                 seed, passed_over = None, passed_over + 1       # None: the next index
-        del plans                       # reference / wrong plans and bindings are privileged: never kept
         tag = self._sp.seed_tag(self.catalog_id, house_seed)
         self.nonce = run.episode_nonce(False, self.catalog_id, tag, public_key=self.nonce_key)
         task[NONCE_KEY] = self.nonce
@@ -191,6 +190,11 @@ class HouseTaskEnv(object):
         self._env, self._over = None, True
 
     # ----- internals ------------------------------------------------------------------------------------------------
+    def _build(self, house_seed):
+        """(config, task) of an episode on this house, whatever its nonce (rl/pool.py shares one in a group)."""
+        config, task, _ = run.episode_build(self.spec, house_seed, self.camera, PERCEPTION)
+        return config, task             # reference / wrong plans and bindings are privileged: never kept
+
     def _house_seed(self, seed, options):
         sp = self._sp
         if "house_seed" in options:

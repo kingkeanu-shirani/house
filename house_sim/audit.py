@@ -17,12 +17,15 @@ FIDELITY_NOTE = {"S": "Symbolic state and predicates", "G": "Geometric grid/box 
                  "P-approx": "Approximate lumped physical model (liquids, heat, cloth/knot topology); not rigid-body or fluid simulation"}
 
 
+HARNESS = ("eval", "rl")        # house_sim packages that run, prompt and score agents, not the simulation
+
+
 def fingerprint(root=ROOT):
     source = Path(__file__).resolve().parent
-    # simulation code and data only: evaluation and training tooling (eval, rl) does not change outcomes, nor do
+    # simulation code and data only: evaluation and training tooling (HARNESS) does not change outcomes, nor do
     # the catalog's and the demos' scripts, which an installed package holds in resources/
     paths = sorted(p for p in source.rglob("*.py") if "__pycache__" not in p.parts
-                   and not {"eval", "rl", "resources"} & set(p.relative_to(source).parts))
+                   and not {"resources", *HARNESS} & set(p.relative_to(source).parts))
     paths += sorted(p for p in (source / "data").rglob("*.json"))
     templates = root / "tasks" / "templates"
     if templates.is_dir():
@@ -31,11 +34,13 @@ def fingerprint(root=ROOT):
 
 
 def harness_fingerprint():
-    """Digest of the evaluation tooling (house_sim/eval/**): recorded with agent runs so results scored by different
-    harness code are never mixed, while simulation evidence (fingerprint()) stays valid across harness edits."""
-    source = Path(__file__).resolve().parent / "eval"
-    paths = sorted(p for p in source.rglob("*") if p.is_file() and p.suffix in (".py", ".json", ".html") and "__pycache__" not in p.parts)
-    return digest({p.relative_to(source.parent).as_posix(): p.read_text(encoding="utf-8") for p in paths})
+    """Digest of the evaluation and training tooling (house_sim/eval/**, house_sim/rl/**): recorded with agent runs so
+    results scored by different harness code are never mixed, while simulation evidence (fingerprint()) stays valid
+    across harness edits."""
+    source = Path(__file__).resolve().parent
+    paths = sorted(p for folder in HARNESS for p in (source / folder).rglob("*")
+                   if p.is_file() and p.suffix in (".py", ".json", ".html") and "__pycache__" not in p.parts)
+    return digest({p.relative_to(source).as_posix(): p.read_text(encoding="utf-8") for p in paths})
 
 
 EVIDENCE = "reports/verification.jsonl"

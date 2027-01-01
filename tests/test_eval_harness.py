@@ -35,6 +35,7 @@ from house_sim.eval import leaderboard as LB
 from house_sim.eval import llm as L
 from house_sim.eval import run as R
 from house_sim.kernel import replays
+from house_sim.rl.profile import MAX_SHOWS
 
 WET = "T-089c40fb507289-01"        # "Avoid wet floors": one-step reference, success = robot in the goal room
 GLASSES = "T-6af2ea41755bbe-01"    # "Retrieve an object on request": hand the reading glasses to the requester
@@ -1726,6 +1727,20 @@ class TestPromptingAndPrices(unittest.TestCase):
         self.assertEqual(L.to_command({"action": "wait", "params": {"seconds": 5, "note": "tea is on"}}),
                          ({"action": "wait", "seconds": 5}, None))
 
+    def test_a_reply_the_house_cannot_take_in_is_unreadable_and_raises_nothing(self):
+        """Nested too deep to copy, or a number no float holds: either ended the episode with an error, so a policy
+        could leave an episode without its due."""
+        for depth in (50, 900, 100000):
+            nested = "[" * depth + "]" * depth
+            for text in ('{"action": "look", "x": ' + nested + "}", '{"action": "look", "x": ' + "[" * depth,
+                         '{"x": ' * depth, '{"action": "look", "params": {"x": ' + nested + "}}"):
+                self.assertEqual(L.to_command(text), (None, None))
+            self.assertEqual(L.to_command('{"action": "look", "params": "' + nested + '"}'), ({"action": "look"}, None))
+        for number in ("1" + "0" * 400, "-1" + "0" * 400):
+            self.assertEqual(L.to_command('{"action": "wait", "seconds": ' + number + "}"), (None, None))
+        self.assertEqual(L.to_command('{"action": "wait", "params": {"seconds": 1e308, "path": [[1, [2]]]}}')[0],
+                         {"action": "wait", "seconds": 1e308, "path": [[1, [2]]]})
+
     def test_compact_observation(self):
         obs = {"instruction": "x", "perception": "realistic", "robot": {"pos": [0, 0]}, "pending": [], "last_answer": None,
                "grid": {"blocked": [[i, i] for i in range(40)]},
@@ -2195,6 +2210,15 @@ class TestEndToEnd(Temp):
             self.assertEqual((real["end_reasons"], real["llm_responses"]), ({"done": 1}, 2 * (3 + dones)), name)
             self.assertAlmostEqual(report["totals"]["worst_usd"], real["cost_usd"], places=3, msg=name)
 
+    def test_the_worst_case_of_a_dry_run_counts_the_show_requests_of_the_compact_prompt(self):
+        report = R.run("llm:anthropic:claude-opus-5-5", "dev", self.specs[:1], self.tmp / "dry", dry_run=True, verify="none",
+                       seeds=[0], caps={"max_steps": 10}, emit=None, agent_options={"profile": "compact"})
+        row = report["episodes"][0]
+        agent = L.LLMAgent(profile="compact", transport=L.FakeTransport(None))
+        request = agent.worst_case(row["input_tokens"] // row["steps"], agent.provider.max_output_tokens)
+        requests = (row["steps"] + 1) * (1 + agent.parse_retries)       # every step and the done, each asked again
+        self.assertAlmostEqual(row["worst_usd"], requests * (1 + MAX_SHOWS) * request, 3)
+
     def test_cli(self):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
@@ -2575,8 +2599,9 @@ class TestVersionFingerprints(Temp):
     def test_harness_fingerprint_changes_with_harness_code(self):
         from house_sim import audit
         package = self.tmp / "house_sim"
-        shutil.copytree(Path(audit.__file__).resolve().parent / "eval", package / "eval",
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        for folder in audit.HARNESS:
+            shutil.copytree(Path(audit.__file__).resolve().parent / folder, package / folder,
+                            ignore=shutil.ignore_patterns("__pycache__"))
         with mock.patch.object(audit, "__file__", str(package / "audit.py")):
             before = audit.harness_fingerprint()
             self.assertEqual(before, audit.harness_fingerprint(), "same harness code, same fingerprint")
@@ -2588,8 +2613,14 @@ class TestVersionFingerprints(Temp):
             prices = package / "eval" / "prices.json"
             prices.write_text(prices.read_text(encoding="utf-8").replace('"as_of"', '"as_of_edited"', 1), encoding="utf-8")
             edited_prices = audit.harness_fingerprint()
+            simulation = audit.fingerprint(self.tmp)
+            prompts = package / "rl" / "profile.py"
+            prompts.write_text(prompts.read_text(encoding="utf-8") + "\n# edited\n", encoding="utf-8")
+            edited_prompts = audit.harness_fingerprint()
+            self.assertEqual(simulation, audit.fingerprint(self.tmp), "prompts and training code change no outcome")
         self.assertNotEqual(before, after, "a harness edit (done protocol default) must change the harness fingerprint")
         self.assertNotEqual(after, edited_prices, "prices.json is part of the harness fingerprint")
+        self.assertNotEqual(edited_prices, edited_prompts, "the prompt profiles are part of the harness fingerprint")
 
 
 class TestPlainInputs(Temp):

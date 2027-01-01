@@ -253,10 +253,10 @@ def log_nonce(log, seed=None, key=None):
 @functools.lru_cache(maxsize=1)
 def versions():
     """{"code_fingerprint": house_sim.audit.fingerprint() (simulation code and data; deliberately excludes
-    house_sim/eval), "harness_fingerprint": house_sim.audit.harness_fingerprint() (house_sim/eval/**: done protocol,
-    normalize_command, prompts, prices)}. Recorded in run.json and every log; runs or logs whose values differ were
-    produced or scored by different code. Read once: a process goes on with the code it has loaded, whatever is written to
-    the files after. Not to be changed."""
+    house_sim/eval and house_sim/rl), "harness_fingerprint": house_sim.audit.harness_fingerprint() (those two: done
+    protocol, normalize_command, prompts, prices)}. Recorded in run.json and every log; runs or logs whose values differ
+    were produced or scored by different code. Read once: a process goes on with the code it has loaded, whatever is
+    written to the files after. Not to be changed."""
     from .. import audit
     out = {"code_fingerprint": audit.fingerprint()}
     out["harness_fingerprint"] = audit.harness_fingerprint() if hasattr(audit, "harness_fingerprint") else None
@@ -1800,6 +1800,7 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
     if llm:
         from .llm import DisabledTransport, LLMAgent, MockLLMAgent, estimate_call, load_prices
         from .agents import _accepted
+        from ..rl.profile import MAX_SHOWS
         opts = {k: v for k, v in options.items() if k not in ("transport", "allow_network", "cache", "cache_dir")}
         opts["use_cache"] = False
         if kind == "mock":
@@ -1831,8 +1832,10 @@ def dry_run_report(agent_spec, split, episodes, by_id, caps, filters, verificati
                 turn = probe.render_turn(observation)
                 info["est"] = estimate_call(probe.system_text, turn, probe.provider.name, probe.model, probe.provider.max_output_tokens,
                                             expected_out, price_doc, "mock" if kind == "mock" else None, price=probe.price)
-                info["est"]["worst_cost"] = probe.worst_case(info["est"]["system_tokens"] + info["est"]["turn_tokens"],
-                                                             probe.provider.max_output_tokens)      # fallbacks included
+                request = probe.worst_case(info["est"]["system_tokens"] + info["est"]["turn_tokens"],
+                                           probe.provider.max_output_tokens)      # fallbacks included
+                # a step's show requests are calls too
+                info["est"]["worst_cost"] = request if probe.compact is None else request * (1 + MAX_SHOWS)
             per_spec[cid] = info
         info = per_spec[cid]
         steps = _step_budget(by_id[cid]["spec"], e["seed"], split == "test")

@@ -177,7 +177,7 @@ callers can rely on (details in docs/SPLITS.md, docs/EVAL_HARNESS.md, docs/DATAS
   (`--verify-spec`) and `--build-test-manifest --verify` all offer the same on-the-fly check, because the evidence
   in `reports/verification.jsonl` is keyed to `house_sim.audit.fingerprint()` and goes stale on any simulation code
   or data edit. `fingerprint()` covers the simulation (`house_sim` code and data) and deliberately **excludes**
-  `house_sim/eval/` and `house_sim/rl/`; `house_sim.audit.harness_fingerprint()` covers `house_sim/eval/`. Runs record both
+  `house_sim/eval/` and `house_sim/rl/`; `house_sim.audit.harness_fingerprint()` covers those two. Runs record both
   (`code_fingerprint`, `harness_fingerprint`), and the leaderboard treats a change in either as mixed versions.
 * Harness episodes run in realistic perception unless `--perception` says otherwise (the test split is always
   realistic), while verification runs in each spec's own mode (oracle for most example specs). A spec's reference
