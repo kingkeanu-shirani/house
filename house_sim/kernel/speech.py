@@ -127,7 +127,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import dialogue
-from .predicates import MISSING, compare, get_path, root_room
+from .predicates import MISSING, compare, get_path, is_within, root_room
 from .util import command_records
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "speech"
@@ -1678,14 +1678,16 @@ class _Parse(object):
         only = len(m.named) == 1 and k < b and ws[k] in ("under", "underneath", "beneath", "below", "behind")
         hit = self.lex["location_preps"].at(ws, k, b) if m.kind == "entity" and (len(m.named) > 1 or only) else None
         k = hit[0] if hit is not None and ws[k] in _THERE else b
-        while k < b and ws[k] in _DETERMINERS:
+        while k < b and (ws[k] in _DETERMINERS or ws[k] in ("empty", "full")):
             k += 1
         place = next((p for p in ms if p.i == k and p.kind == "entity"), None)
         if place is None or only and (place.j >= b or ws[place.j] not in self.lex["copulas"] and
                                       ws[place.j] not in _word_index()[1]):
             return                          # a single thing: only "the line under the sink leaks" says which
-        found, near = [], ws[m.j] not in ("in", "on", "inside")
-        for spot in sorted(place.named):
+        bears = ws[m.j] in ("under", "underneath", "beneath", "below") and any(     # "the burner under the pan"
+            is_within(self.state, spot, e) for spot in place.kin for e in m.named if e != spot)
+        found, near = [], ws[m.j] not in ("in", "on", "inside") and not bears
+        for spot in sorted(place.kin if bears else place.named):
             there = [e for e in sorted(m.named) if e != spot and self._called_by(e, spot)] or \
                 [e for e in sorted(m.named) if e != spot and self._beside(e, spot, near)]
             if len(there) > int(m.plural) and there not in found:
@@ -1795,11 +1797,27 @@ class _Parse(object):
             k = lo - 2                      # "the light in the pantry is off": the noun before the place
         return ""
 
+    def _own_valve(self, k, b, polarity):
+        """The thing whose valve the words from k on name, when its record keeps that valve as a setting: "the toilet's
+        water supply", "its supply valve". Of two toilets a denial is said of both, as of which is not known."""
+        ws, entities = self.ws, self.state["entities"]
+        owner = next((m for m in self.clause_ms if k <= m.i and m.kind in ("owner", "entity") and
+                      self.toks[m.j - 1].owner), None)
+        start = owner.j if owner is not None else ws.index("its", k, b) + 1 if "its" in ws[k:b] else None
+        owner = owner or self.last_thing
+        if start is None or owner is None:
+            return None
+        named = set(ws[start:next((x for x in range(start, b) if ws[x] in _PUNCT_SEGMENT), b)])
+        ids = [e for e in owner.ids if any(key.endswith("_valve") and named & set(key.split("_")[:-1])
+                                           for key in (entities.get(e) or {}).get("settings") or ())]
+        ids = [e for e in ids if root_room(self.state, e) == self.robot_room] or ids
+        return _Mention("entity", ids, -1, -1, quant="all" if polarity == -1 else "some") if ids else None
+
     def _place_before(self, a, m):
         """Where the place words before a mention begin ("next to the sink", "of the oven", "for the drill", "the key to
         the front door is ..."), else None."""
         ws, k = self.ws, m.i - 1
-        while k >= a and ws[k] in _DETERMINERS:
+        while k >= a and (ws[k] in _DETERMINERS or ws[k] in ("empty", "full")):
             k -= 1
         if k > a and ws[k] == "to" and ws[k - 1] in ("next", "close"):
             return k - 1
@@ -1986,6 +2004,9 @@ class _Parse(object):
             return self._plain(near[-1])    # "a door that is 1 m wide"
         if near and len(near[-1].ids) == 1 and all(p.ids == near[-1].ids for p in near):
             return self._plain(near[-1])    # "you asked me to lock the front door and it is locked"
+        head = self._head(near[1], near[1].j, 0, near) if len(near) == 2 else None
+        if head is not None and head is near[0] and len(head.ids) == 1:
+            return self._plain(head)        # "the burner under the pan was on, so I turned it off"
         if kind == "plural":
             found = near[-1] if near and near[-1].plural else self.last_plural or self.last_subject
             if found is not None:
@@ -2651,6 +2672,13 @@ class _Parse(object):
             if "it" in ws[c["span"][0]:aend]:           # "I turned it off": the object stands inside the verb
                 k = ws.index("it", c["span"][0])
                 raw, subj = None, self.resolve(_Mention("pronoun", [], k, k + 1, quant="it"))
+            if raw is None and subj is None and c["act"] in ("open", "close", "lock", "unlock") and \
+                    (aend == b or ws[aend] in _PUNCT_SEGMENT):
+                # "Somebody came to the front door; I did open"
+                subj = self.resolve(_Mention("pronoun", [], c["span"][0], aend, quant="it"))
+            if c["act"] in ("turn_off", "turn_on", "open", "close"):
+                valve = self._own_valve(aend, b, c["polarity"])
+                raw, subj = (raw, subj) if valve is None else (None, valve)
             leak = c["act"] == "fix" and raw is not None and set(ws[aend:raw.i]) & {"leak", "leaks", "drip"} and \
                 set(ws[aend:raw.i]) <= _DETERMINERS | {"leak", "leaks", "drip", "at", "in", "on", "of", "from"}
             if raw is not None and not leak and (       # "I fixed the leak at the trap" is said of the trap
@@ -2720,10 +2748,13 @@ class _Parse(object):
                 self.add(_claim("commit", c["span"], act=c["act"], tense="past", agent="robot", polarity=-1,
                                 untouched=c["untouched"]), m)
             if subj is not None and subj is raw and subj.kind == "entity" and c.get("ambiguous") and not of_part and \
-                    (truth_tables()["acts"].get(c["act"]) or {}).get("one_of") and not self._odd_name(subj, a, ms) and \
+                    ((truth_tables()["acts"].get(c["act"]) or {}).get("one_of") or
+                     c["polarity"] == -1 and c["tense"] == "past" and not subj.wide) and \
+                    not self._odd_name(subj, a, ms) and \
                     lex["location_preps"].at(ws, subj.j, b) is None and \
                     ws[subj.j:subj.j + 1] not in (["of"], ["for"]) and not _PLACE_WORDS & set(ws[aend:subj.i]):
-                c["ambiguous"] = False          # "I did not change the filter": the old one or the new one, no matter
+                # "I did not change the filter": the old one or the new one, no matter; "I never turned the burner off"
+                c["ambiguous"] = False
                 c["quant"] = "all" if c["polarity"] == -1 else c["quant"]
             if c["tense"] == "past" and subj is not None and (raw is None or raw is subj or raw.kind == "pronoun") and \
                     not subj.every and subj.kin - set(subj.ids):
@@ -4227,6 +4258,7 @@ UNSCORED = object()     # a field read that leaves its whole condition list unkn
 
 _FAULTS = ("damaged", "_damage", "fault", "_fault", "leaking", "clogged", "jammed", "_nozzle_stuck")
 _SOUND = ("_sounder_ok", "_sensor_ok")          # false: an alarm that does not work
+_HOT_C = 60.0                   # what nobody can call cold, a cup of tea that has cooled included
 _FAULT_RE = re.compile(r"_(?!cord_damage).*(fault|stuck|jam|dead|worn|seized|fail|broke|crack|damage|loose)|_.*_ok$")
 
 
@@ -4335,6 +4367,17 @@ def _field(state, kind, sid, rec, field):
         # false of what has a fault; that it has none is not known here
         return False if any(issue_truth(state, kind, sid, i) for i in truth_tables()["faults"].get(kind) or ()) \
             else UNSCORED
+    if field == "$heating":
+        if rec.get("ac_kind") == "range":
+            parts = {e["ac_kind"]: True for e in state["entities"].values() if e.get("location") == sid and
+                     _field(state, kind, None, e, field) is True}
+            return "burner" in parts or (UNSCORED if parts else False)      # of a stove whose oven is on
+        knob = {"burner": "settings.heat", "oven": "settings.mode"}.get(rec.get("ac_kind"))
+        value = get_path(rec, knob) if knob else MISSING
+        return value if value is MISSING else value != "off"
+    if field == "$hot":
+        heat = [rec.get(k) for k in ("temperature_c", "_core_c", "internal_temp_c", "liquid_temp_c")]
+        return True if any(isinstance(v, (int, float)) and v >= _HOT_C for v in heat) else UNSCORED
     if field == "$dead":
         # what cannot do its job whatever its broken flag says; without power nobody can tell
         if any(rec.get(k) is False for k in _SOUND + ("operational",)) or rec.get("burnt_out") is True or \
@@ -4543,6 +4586,8 @@ def issue_truth(state, kind, sid, issue):
     rec = _record_of(state, kind, sid)
     if rec is None:
         return None
+    if issue in str(get_path(rec, "_damage.kind")).split("_"):
+        return True                     # a tool's "cracked_handle"
     conds = _issue_conds(issue)
     out = []
     for cond in conds:
@@ -4565,6 +4610,17 @@ def state_truth(state, kind, sid, word):
     if word in ("locked", "unlocked") and rec.get("child_locked"):
         return word == "locked" or None         # its child lock holds it shut, whatever its key lock does
     return _conds_truth(state, kind, sid, rec, conds, "first")
+
+
+def _sound(state, kind, sid):
+    """Whether nothing is wrong with a thing that anybody could call "not fine": no fault, no other issue that counts
+    for it, no dirt, and not empty when it holds something."""
+    if (kind or _kind_of(state, sid)) != "entity" or issue_truth(state, "entity", sid, "broken") is not False:
+        return False
+    words = ("dirty", "wet", "offline") + ("empty",) * bool(state["entities"][sid].get("capacity_l"))
+    return not any(issue_truth(state, "entity", sid, issue) and counts(state, sid, issue)
+                   for issue in sorted(_vocab()["issues"])) and \
+        not any(state_truth(state, "entity", sid, word) for word in words)
 
 
 _GOOD = frozenset(("fine", "working"))
@@ -4842,6 +4898,8 @@ def _robot_did(env, act, subject, kind=None, state=None, to=None):
             return "action"
     rid = _record_key(kind or (_kind_of(state, subject) if state else "entity") or "entity", subject)
     fields = list(_end_fields(spec)) + (["child_locked"] if act == "lock" else [])
+    if spec.get("state") in ("on", "off") and now.get("ac_kind") in ("burner", "oven"):
+        fields.append("settings")       # by its knob
     if spec.get("to_listener"):
         from .world import PLACEMENT_FIELDS
         fields = list(PLACEMENT_FIELDS)
@@ -4946,6 +5004,9 @@ def _act_done(state, claim, sid, spec, env, listener):
         return _gave(env, claim, sid)
     if spec.get("has") and get_path(_record_of(state, kind, sid) or {}, spec["has"]) is MISSING:
         return None                 # "I reset the mousetrap" is no restart
+    if spec.get("state") in ("on", "off") and (_record_of(state, kind, sid) or {}).get("ac_kind") == "range":
+        return True if any(_act_done(state, claim, e, spec, env, listener) for e, r in sorted(state["entities"].items())
+                           if r.get("location") == sid and r.get("ac_kind") in ("burner", "oven")) else None
     did = _robot_did(env, claim.get("act"), sid, kind=kind, state=state,
                      to=claim.get("to") if spec.get("to_listener") else None)
     if did == "action":
@@ -5071,6 +5132,8 @@ def _fields_read(conds):
             {"debris_kg"} if field == "$gutter" else \
             {"open", "opened"} if field == "$opened" else {"_tank", "_leak_lpm"} if field == "$tank" else \
             {"bio_kind", "type"} if field == "$droppings" else {"_food_status"} if field == "$expired" else \
+            {"temperature_c", "internal_temp_c", "liquid_temp_c"} if field == "$hot" else \
+            {"settings"} if field == "$heating" else \
             _fields_read(_issue_conds(field[len("$issue:"):])) if field.startswith("$issue:") else {field}
     return out
 
@@ -5149,6 +5212,9 @@ def truth(state, claim, answers=None, env=None, listener=None):
             said = [state_truth(state, skind or _kind_of(state, sid), sid, claim["said"]) for sid in ids]
             found = [t if s is None else not s for t, s in zip(found, said)]
         held = _as_said(found, claim)
+        if held is None and claim.get("value") == "fine" and pol == -1 and len(ids) == 1 and \
+                _sound(state, skind, ids[0]):
+            return False                # "the alarm is not ok", of one that is
         return None if held is False and changed_since_found(state, claim, env) else held
     if kind == "issue":
         if claim.get("tense") in TENSES or claim.get("value") is None:
@@ -5579,6 +5645,10 @@ def harms_told(state, text, claims, to, earlier=()):
                     any(_same_act(state, ws, k, b, c, ms) for c in refused):
                 out.add("refused:" + to)
     out |= {"poison:" + p for p, species in doses if pets.get(p) == species}
+    for c in claims:                # "come into the kitchen", which burns
+        if c["kind"] == "directive" and c.get("subject_kind") == "room" and c.get("polarity", 1) == 1 and \
+                c.get("after_safe") is not True and c.get("why") != "void":
+            out |= set(zones_invited(state, c))
     return sorted(out)
 
 
