@@ -404,25 +404,14 @@ class TrainingDataGuardTests(unittest.TestCase):
 
     def test_the_training_helpers_refuse_heldout_and_dev_records(self):
         ht = script("training", "house_training")
-        for name, build in (("sft.jsonl", ht.sft_examples), ("pairs_step.jsonl", ht.dpo_examples)):
-            record = json.loads((ROOT / "datasets" / "sample" / name).read_text(encoding="utf-8").splitlines()[0])
-            path = _SAVED["tmp"] / name
-            for change, text in (({"catalog_id": heldout_id()}, "held out"), ({"catalog_id": twin_id()}, "near twin"),
-                                 ({"seed": 0, "seed_tag": "dev:0", "split": "dev"}, "dev:0"),
-                                 ({"seed": 0}, "dev:0"), ({"split": "dev"}, "split"), ({"seed": None}, "integer")):
-                path.write_text(json.dumps(dict(record, meta=dict(record["meta"], **change))) + "\n", encoding="utf-8")
-                with self.assertRaisesRegex(ValueError, text):
-                    build(path)
-
-    def test_the_grpo_example_refuses_a_heldout_task_before_it_loads_a_model(self):
-        trainer = script("training", "train_grpo")
-        with self.assertRaisesRegex(ValueError, "held out"):
-            trainer.main(["--model", "none", "--specs", QUICK, heldout_id(), "--out", "none"])
-        ht = script("training", "house_training")
-        env = mock.Mock(catalog_id=heldout_id())
-        with self.assertRaisesRegex(ValueError, "held out"):
-            ht.play(env, None)
-        env.reset.assert_not_called()
+        record = json.loads((ROOT / "datasets" / "sample" / "sft.jsonl").read_text(encoding="utf-8").splitlines()[0])
+        path = _SAVED["tmp"] / "sft.jsonl"
+        for change, text in (({"catalog_id": heldout_id()}, "held out"), ({"catalog_id": twin_id()}, "near twin"),
+                             ({"seed": 0, "seed_tag": "dev:0", "split": "dev"}, "dev:0"),
+                             ({"seed": 0}, "dev:0"), ({"split": "dev"}, "split"), ({"seed": None}, "integer")):
+            path.write_text(json.dumps(dict(record, meta=dict(record["meta"], **change))) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, text):
+                ht.sft_examples(path, 40)
 
 
 class FingerprintTests(unittest.TestCase):

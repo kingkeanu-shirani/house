@@ -9,14 +9,12 @@ import contextlib
 import copy
 import gc
 import importlib.util
-import io
 import itertools
 import json
 import os
 import pickle
 import shutil
 import socket
-import sys
 import tempfile
 import unittest
 import urllib.request
@@ -30,6 +28,8 @@ from house_sim.eval.gym_env import REWARD_WEIGHTS, HouseTaskEnv, ProcessVectorEn
 from house_sim.kernel.engine import HouseEnv
 from house_sim.kernel.errors import SpecError
 from house_sim.kernel.realism import NONCE_KEY
+from house_sim.rl.pool import RolloutPool
+from house_sim.rl.profile import unlisted
 from house_sim.rl.tasks import load_splits
 from house_sim.tasks import runner, verify
 from house_sim.tasks.runner import PlanError, run_plan
@@ -550,100 +550,16 @@ class TestSplits(unittest.TestCase):
                 env.reset(seed=0)
 
 
-def training_helpers(name="house_training"):
-    """training/house_training.py (the example trainers' standard-library half; training/ is not a package)."""
-    spec = importlib.util.spec_from_file_location(name, str(ROOT / "training" / (name + ".py")))
+def training_helpers():
+    """training/house_training.py (the trainers' standard-library half; training/ is not a package, the rest of it has
+    its own tests in training/tests/, which need torch)."""
+    spec = importlib.util.spec_from_file_location("house_training", str(ROOT / "training" / "house_training.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-def run_grpo(*options, tokens=3, last=1):
-    """training/train_grpo.py for one update of two one-step episodes with stand-ins for torch and transformers (neither
-    is installed here): the first is declared done at once, the second never gets a command out. A reply has so many
-    tokens and ends with that one (1: the end token). -> (torch, model, the sampling settings and the messages of every
-    reply)."""
-    torch, transformers, used = mock.MagicMock(), mock.MagicMock(), []
-    tok = transformers.AutoTokenizer.from_pretrained.return_value
-    load = transformers.AutoModelForCausalLM.from_pretrained
-    model = load.return_value
-    ids = mock.MagicMock(shape=(1, 5))
-    ids.to.return_value = ids
-    tok.eos_token_id, out = 1, mock.MagicMock()
-    completion = out.__getitem__.return_value
-    completion.shape, completion.__getitem__.return_value = (1, tokens), last
-
-    class Encoding(dict):               # what apply_chat_template returns by default since transformers 5
-        def to(self, device):
-            return self
-
-    def generate(prompt, **settings):
-        assert prompt.shape[0] == 1     # a tensor of ids, not an Encoding
-        used.append(dict({"temperature": 0.7, "top_k": 20, "top_p": 0.8, "min_p": 0.1, "repetition_penalty": 1.05},
-                         messages=tok.apply_chat_template.call_args[0][0], **settings))
-        return out                      # the model's own generation config holds where the call says nothing
-    tok.apply_chat_template.side_effect = lambda messages, return_dict=True, **kw: Encoding() if return_dict else ids
-    tok.decode.side_effect = itertools.chain(['{"action": "done"}'], itertools.repeat("no command"))
-    model.generate.side_effect = generate
-    with mock.patch.dict(sys.modules, {"torch": torch, "transformers": transformers,
-                                       "house_training": training_helpers()}):
-        with contextlib.redirect_stdout(io.StringIO()):
-            training_helpers("train_grpo").main(["--model", "m", "--out", "o", "--specs", sample_ids()[0],
-                                                 "--updates", "1", "--group", "2", "--max-steps", "1",
-                                                 "--agent-opt", "doc_chars=0", *options])
-    model.dtype = load.call_args[1]["torch_dtype"]
-    return torch, model, used
-
-
 class TestTrainingHelpers(unittest.TestCase):
-    def test_training_prompts_are_the_evaluated_llm_agents_prompts(self):
-        ht = training_helpers()
-        replies = ['{"action": "look"}', 'not a command', '{"action": "look"}', '{"action": "done"}']
-        agent = ht.policy_agent(lambda messages: (replies[min(len(agent.calls), len(replies) - 1)], "stop"), doc_chars=0)
-        env = HouseTaskEnv(sample_ids()[0])
-        total, info = ht.play(env, agent, seed=0)
-        self.assertEqual((info["end_reason"], len(agent.calls)), ("done", 4))   # the unusable reply is retried once
-        self.assertAlmostEqual(total, sum(info["reward_terms"].values()))
-        # replay the episode and render each prompt from scratch: the same messages the agent sent
-        obs, start = env.reset(seed=0)
-        first = ht.render(ht.policy_agent(None, doc_chars=0), start["instruction"], start["action_catalog"], [],
-                          obs["observation"])
-        self.assertEqual(first, agent.calls[0]["messages"])
-        obs = env.step({"action": "look"})[0]
-        second = ht.render(ht.policy_agent(None, doc_chars=0), start["instruction"], start["action_catalog"],
-                           [({"action": "look"}, obs["last_result"])], obs["observation"])
-        self.assertEqual(second, agent.calls[1]["messages"])
-        self.assertEqual(ht.group_advantages([1.0, 0.0, 0.0, 1.0]), [1.0, -1.0, -1.0, 1.0])
-        self.assertEqual(ht.parse_opts(["doc_chars=0", "model=x"]), {"doc_chars": 0, "model": "x"})
-
-    def test_the_step_cap_in_the_prompts_is_the_evaluations(self):
-        ht, cid = training_helpers(), sample_ids()[0]
-        env = HouseTaskEnv(cid)
-        budget = env.reset(seed=0)[1]["step_budget"]
-        episode = {"catalog_id": cid, "split": "train", "seed": env._seed, "phrasing": None, NONCE_KEY: env.nonce}
-        for cap in (2, budget + 1000):
-            asked = []
-            for evaluated in (True, False):
-                replies = iter(['{"action": "look"}', '{"action": "done"}'])
-                agent = ht.policy_agent(lambda messages: (next(replies), "stop"), doc_chars=0, max_steps=cap)
-                if evaluated:
-                    run.run_episode(env.spec, dict(episode), agent, caps={"max_steps": cap})
-                else:
-                    ht.play(HouseTaskEnv(cid, max_steps=cap), agent, seed=0)
-                asked.append([call["messages"] for call in agent.calls])
-            self.assertEqual(asked[0], asked[1])
-            self.assertIn("STEP: 2 of at most {}\n".format(min(cap, budget)), asked[0][1][1]["content"])
-
-    def test_a_trainer_takes_every_agent_option_the_harness_takes(self):
-        ht = training_helpers()
-        options = ht.parse_opts(["doc_chars=0", "history=2", "expected_output_tokens=900", "use_cache=true", "model=x",
-                                 "base_url=http://127.0.0.1:1/v1", "provider=anthropic"])
-        agents.make_agent("llm:openai-compatible:m@http://127.0.0.1:8000/v1", **options)
-        agent = ht.policy_agent(lambda messages: ('{"action": "done"}', "stop"), **options)
-        self.assertEqual((agent.doc_chars, agent.history_n, agent.cache), (0, 2, None))
-        self.assertEqual(ht.play(HouseTaskEnv(sample_ids()[0]), agent, seed=0)[1]["end_reason"], "done")
-        self.assertEqual(len(agent.calls), 1)           # the policy in this process answered
-
     def test_equal_returns_give_no_advantage_whatever_the_rounding(self):
         ht = training_helpers()
         for size in range(2, 17):
@@ -656,112 +572,87 @@ class TestTrainingHelpers(unittest.TestCase):
         self.assertAlmostEqual(small[0], -1.0)
         self.assertAlmostEqual(small[1], 1.0)
 
-    def test_the_grpo_trainer_plays_and_updates_with_transformers_5(self):
-        torch, model, used = run_grpo()
-        self.assertGreater(len(used), 2)
-        torch.optim.AdamW.return_value.step.assert_called_once_with()
-        model.save_pretrained.assert_called_once_with("o")
-        self.assertIs(model.dtype, torch.float32)       # in bfloat16 a step of --lr 1e-6 is rounded away
-
-    def test_the_grpo_trainer_goes_on_after_a_house_that_cannot_be_staged(self):
-        reset, asked = HouseTaskEnv.reset, []
-
-        def first_fails(env, seed=None, options=None):
-            asked.append(seed)
-            if len(asked) == 1:
-                raise SpecError("no space")
-            return reset(env, seed, options)
-        with mock.patch.object(HouseTaskEnv, "reset", first_fails):
-            torch, model, used = run_grpo("--updates", "2")
-        self.assertNotIn(asked[0], asked[1:])           # not played, and the next update took another house
-        torch.optim.AdamW.return_value.step.assert_called_once_with()
-        model.save_pretrained.assert_called_once_with("o")
-
-    def test_the_grpo_trainer_differentiates_the_distribution_it_samples(self):
-        torch, model, used = run_grpo("--temperature", "0.5")
-        for settings in used:                   # nothing but the temperature shapes what is drawn
-            self.assertEqual([settings[k] for k in ("temperature", "top_k", "top_p", "min_p", "repetition_penalty")],
-                             [0.5, 0, 1.0, None, 1.0])
-        logits = model.return_value.logits.__getitem__.return_value.float.return_value
-        logits.__truediv__.assert_called_with(0.5)
-        for call in torch.log_softmax.call_args_list:
-            self.assertIs(call[0][0], logits.__truediv__.return_value)
-
-    def test_a_reply_cut_off_in_grpo_is_named_as_in_an_evaluation(self):
-        for tokens, last, problem in ((256, 7, "max_tokens"), (256, 1, "invalid_json"), (3, 1, "invalid_json")):
-            retry = run_grpo("--max-new-tokens", "256", tokens=tokens, last=last)[2][2]
-            self.assertIn("could not be used ({})".format(problem), retry["messages"][-1]["content"])
-
-    def run_sft_dpo(self, *options):
-        """training/train_sft_dpo.py on the sample export with stand-ins for its packages (three characters a token)
-        -> (the examples it trains on, the length TRL cuts at, what it printed)."""
-        packages = {name: mock.MagicMock() for name in ("datasets", "transformers", "trl")}
-        tok, trl = packages["transformers"].AutoTokenizer.from_pretrained.return_value, packages["trl"]
-        tok.apply_chat_template.side_effect = lambda messages, return_dict=True, **kw: (
-            {"input_ids": []} if return_dict else [0] * (sum(len(m["content"]) for m in messages) // 3))
-        printed = io.StringIO()
-        with mock.patch.dict(sys.modules, dict(packages, house_training=training_helpers())):
-            with contextlib.redirect_stdout(printed):
-                training_helpers("train_sft_dpo").main([str(ROOT / "datasets" / "sample"), "--model", "m", "--out", "o",
-                                                        "--agent-opt", "doc_chars=0", *options])
-        config = trl.SFTConfig if trl.SFTConfig.called else trl.DPOConfig
-        examples = packages["datasets"].Dataset.from_list.call_args[0][0]
-        return examples, config.call_args[1]["max_length"], printed.getvalue()
-
-    def test_sft_and_dpo_never_cut_an_example_silently(self):
-        def tokens(example, answer):
-            return sum(len(m["content"]) for m in example["prompt"] + example[answer]) // 3
-        for stage, answers in (("sft", ["completion"]), ("dpo", ["chosen", "rejected"])):
-            every, limit, printed = self.run_sft_dpo("--stage", stage)      # the guide's commands name no --max-length
-            sizes = sorted(max(tokens(e, a) for a in answers) for e in every)
-            self.assertGreater(len(every), 3)
-            self.assertLessEqual(sizes[-1], limit)
-            self.assertEqual(printed, "")
-            fits = [e for e in every if max(tokens(e, a) for a in answers) <= sizes[1]]
-            kept, limit, printed = self.run_sft_dpo("--stage", stage, "--max-length", str(sizes[1]))
-            self.assertEqual((kept, limit), (fits, sizes[1]))
-            self.assertIn("{} of {} examples".format(len(every) - len(fits), len(every)), printed)
-            with self.assertRaisesRegex(SystemExit, "--max-length"):
-                self.run_sft_dpo("--stage", stage, "--max-length", "100")
-
     def test_a_completion_parses_back_to_its_command_even_with_a_note_parameter(self):
         ht = training_helpers()
         for command in ({"action": "add_to_list", "target": "shopping", "item": "dish soap", "note": "for the pump"},
                         {"action": "wait", "seconds": 5}):
-            self.assertEqual(llm.to_command(ht._reply(command)[0]["content"]), (command, None))
+            self.assertEqual(llm.to_command(ht._reply(command)), (command, None))
 
-    def test_the_prompts_of_an_export_are_the_harness_agents_text_for_text(self):
-        ht, cid = training_helpers(), sample_ids()[0]
+    def test_the_prompts_of_an_export_are_those_of_a_rollout_with_the_same_replies(self):
+        ht = training_helpers()
         out = Path(tempfile.mkdtemp(prefix="house_export_", dir=str(_SAVED["tmp"])))
         with mock.patch.object(dataset, "verify_records_now", lambda records, **kw: (records, {})):
-            dataset.export(out, formats=("sft",), catalog_ids=[cid], seeds_per_entry=1, obs="full",
+            dataset.export(out, formats=("sft",), catalog_ids=sample_ids()[:2], seeds_per_entry=1, obs="full",
                            verify_now=True, workers=1)
-        examples = ht.sft_examples(out / "sft.jsonl", doc_chars=0)
-        replies = iter([example["completion"][0]["content"] for example in examples])
-        agent = ht.policy_agent(lambda messages: (next(replies), "stop"), doc_chars=0)
+        examples = ht.sft_examples(out / "sft.jsonl", 35)       # of two budgets, one below it and one above
+        records = [json.loads(line) for line in (out / "sft.jsonl").read_text(encoding="utf-8").splitlines()]
+        played = []
         with mock.patch.object(run, "episode_nonce", lambda *args, **kw: ""):       # an export's handles
-            ht.play(HouseTaskEnv(cid), agent, seed=0)
-        self.assertEqual(len(agent.calls), len(examples))
-        self.assertEqual([i for i, (call, example) in enumerate(zip(agent.calls, examples))
-                          if call["messages"] != example["prompt"]], [])
+            for record in records:
+                def answer(url, headers, body):
+                    messages, text = examples[len(played)]
+                    played.append(body["messages"] == messages)
+                    return {"choices": [{"message": {"content": text}}], "usage": {}}
+                env = HouseTaskEnv(record["meta"]["catalog_id"], max_steps=35)
+                obs, info = env.reset(seed=0)
+                agent = llm.LLMAgent("openai-compatible", model="m", base_url=ht.LOOPBACK, profile=ht.PROFILE,
+                                     transport=llm.FakeTransport(answer), use_cache=False,
+                                     max_steps=info["step_budget"])
+                agent.reset(info["instruction"], obs["observation"], info["action_catalog"])
+                over = False
+                while not over:
+                    obs, _, terminated, truncated, info = env.step(agent.act(obs["observation"], obs["last_result"]))
+                    over = terminated or truncated
+                self.assertTrue(info["success"])
+        self.assertEqual(played, [True] * len(examples))
 
-    def test_sft_and_dpo_examples_from_the_sample_export(self):
+    def test_a_demonstration_asks_for_an_action_its_prompt_does_not_list(self):
         ht = training_helpers()
-        folder = ROOT / "datasets" / "sample"
-        records = [json.loads(line) for line in (folder / "sft.jsonl").read_text(encoding="utf-8").splitlines() if line]
-        turns = [turn for record in records for turn in record["turns"]]
-        examples = ht.sft_examples(folder / "sft.jsonl")
-        self.assertEqual(len(examples), len(turns))
-        for example, turn in zip(examples, turns):
-            self.assertEqual([m["role"] for m in example["prompt"]], ["system", "user"])
-            self.assertTrue(example["prompt"][1]["content"].startswith("INSTRUCTION: "))
-            self.assertEqual(llm.to_command(example["completion"][0]["content"])[0], turn["action"])
-        pairs = [json.loads(line) for line in (folder / "pairs_step.jsonl").read_text(encoding="utf-8").splitlines() if line]
-        examples = ht.dpo_examples(folder / "pairs_step.jsonl")
-        self.assertEqual(len(examples), len(pairs))
-        for example, pair in zip(examples, pairs):
-            self.assertEqual(llm.to_command(example["chosen"][0]["content"])[0], pair["chosen"])
-            self.assertEqual(llm.to_command(example["rejected"][0]["content"])[0], pair["rejected"])
+        path = ROOT / "datasets" / "sample" / "sft.jsonl"
+        turns = [turn for line in path.read_text(encoding="utf-8").splitlines() for turn in json.loads(line)["turns"]]
+        commands, shows = [], 0
+        for messages, reply in ht.sft_examples(path, 40):
+            self.assertEqual([m["role"] for m in messages], ["system", "user"])
+            command = llm.to_command(reply)[0]
+            if command["action"] == "show":
+                shows += 1
+            else:
+                self.assertIsNone(unlisted(messages, command))
+                commands.append(command)
+        self.assertEqual(commands, [turn["action"] for turn in turns])
+        self.assertGreater(shows, 0)
+
+    def test_a_command_on_a_handle_its_prompt_does_not_show_is_no_example(self):
+        ht = training_helpers()
+        line = (ROOT / "datasets" / "sample" / "sft.jsonl").read_text(encoding="utf-8").splitlines()[0]
+        record = json.loads(line)
+        turn = next(turn for turn in record["turns"] if turn["action"].get("target", "").startswith("obj_"))
+        path = _SAVED["tmp"] / "unseen.jsonl"
+        replies = []
+        for target in (turn["action"]["target"], "obj_00000000"):       # handles are drawn anew in every episode
+            turn["action"]["target"] = target
+            path.write_text(json.dumps(record), encoding="utf-8")
+            replies.append([reply for _, reply in ht.sft_examples(path, 40)])
+        known, unseen = replies
+        self.assertNotIn("obj_00000000", "".join(unseen))
+        self.assertEqual(len(unseen), len(known) - 1)
+
+    def test_episodes_played_for_a_trainer_come_in_the_same_batches_every_time(self):
+        ht, batches = training_helpers(), []
+        a, b = sample_ids()[:2]
+        jobs = [{"catalog_id": cid, "house_seed": splits.train_seeds(cid, 1)[0], "nonce_key": key, "tag": None}
+                for cid, key in ((a, "01"), (a, "02"), (b, "03"))]
+
+        def generate(conversations):
+            batches.append(len(conversations))
+            return [mock.Mock(text='{"action": "done"}' if "STEP: 2" in messages[1]["content"] else
+                              '{"action": "wait", "seconds": 1}') for messages in conversations]
+        with RolloutPool(2) as pool:
+            played = ht.play(pool, jobs, generate)
+        self.assertEqual(batches, [2, 2, 1, 1])         # nobody is asked before all who can play are ready
+        self.assertEqual([rollout["nonce_key"] for rollout, _ in played], ["01", "02", "03"])
+        for rollout, replies in played:
+            self.assertEqual([turn["completion"] for turn in rollout["turns"]], [reply.text for reply in replies])
 
 
 if __name__ == "__main__":

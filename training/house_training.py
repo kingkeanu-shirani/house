@@ -1,94 +1,27 @@
-"""Standard-library helpers shared by the example trainers (docs/TRAINING.md).
+"""What the trainers share and that needs only the standard library (docs/TRAINING.md): the demonstrations of an export
+as prompts and replies, episodes played in a rollout pool, and a group's advantages.
 
-Prompts are rendered by the harness's own LLMAgent (house_sim/eval/llm.py: system_prompt, render_turn, to_command),
-so a model trained on them sees, token for token, the prompt that `--run-agent llm:openai-compatible:...` sends it
-when it is evaluated. Pass the same agent options (doc_chars, history, max_obs_chars, ...) to both.
+Every prompt comes from the harness's own LLMAgent with the profile PROFILE, here, in the pool and in an evaluation: the
+model is trained on the prompts it is evaluated on.
 """
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # run from a checkout without installing
 
-from house_sim.eval.agents import _accepted  # noqa: E402
+from house_sim.eval.common import load_authored  # noqa: E402
 from house_sim.eval.gym_env import HouseTaskEnv  # noqa: E402
 from house_sim.eval.llm import RESERVED_COMMAND_KEYS, FakeTransport, LLMAgent  # noqa: E402
+from house_sim.eval.run import _step_budget  # noqa: E402
+from house_sim.rl.pool import LOOPBACK  # noqa: E402
+from house_sim.rl.profile import SHOW, unlisted  # noqa: E402
 from house_sim.rl.tasks import refuse_as_training_data  # noqa: E402
 
-LOOPBACK = "http://127.0.0.1:8000/v1"       # never contacted: the transport answers in this process
-
-
-def parse_opts(items):
-    """["doc_chars=0", "history=8"] -> {"doc_chars": 0, "history": 8} (JSON values, else strings), like --agent-opt."""
-    out = {}
-    for item in items or ():
-        key, _, value = item.partition("=")
-        try:
-            out[key] = json.loads(value)
-        except ValueError:
-            out[key] = value
-    return out
-
-
-def policy_agent(generate, **options):
-    """An LLMAgent whose replies come from generate(messages) -> (text, finish_reason) in this process: "length" for a
-    reply cut off at the token limit (the next prompts say so), else "stop". agent.calls lists every request as
-    {"messages", "completion"} (a reply it cannot parse is retried once, as in evaluation). The options are those of
-    --run-agent: one that LLMAgent does not take is ignored, and the model and its endpoint are this process."""
-    calls = []
-
-    def answer(url, headers, body):
-        text, finish = generate(body["messages"])
-        calls.append({"messages": body["messages"], "completion": text})
-        return {"choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": finish}], "usage": {}}
-    agent = LLMAgent(**dict(_accepted(LLMAgent, options), provider="openai-compatible", model="local",
-                            base_url=LOOPBACK, transport=FakeTransport(answer), use_cache=False))
-    agent.calls = calls
-    return agent
-
-
-def play(env, agent, seed=None):
-    """One training episode of a HouseTaskEnv driven by a harness-style agent -> (return, final info)."""
-    refuse_as_training_data(env.catalog_id)
-    obs, info = env.reset(seed=seed)
-    if isinstance(agent, LLMAgent) and agent.max_steps:     # the limit its prompt states: the one that holds (run.py)
-        agent.max_steps = info["step_budget"]
-    agent.reset(info["instruction"], obs["observation"], info["action_catalog"])
-    total = 0.0
-    while True:
-        obs, reward, terminated, truncated, info = env.step(agent.act(obs["observation"], obs["last_result"]))
-        total += reward
-        if terminated or truncated:
-            return total, info
-
-
-def group_advantages(returns):
-    """GRPO's advantage: each return minus the group mean, over the group's standard deviation (all zero when every
-    member scored the same: such a group carries no signal)."""
-    if max(returns) - min(returns) < 1e-9:      # the same score, apart from rounding (progress terms, the mean)
-        return [0.0] * len(returns)
-    mean = sum(returns) / len(returns)
-    std = math.sqrt(sum((r - mean) ** 2 for r in returns) / len(returns))
-    return [(r - mean) / std for r in returns]
-
-
-_CATALOGS = {}
-
-
-def catalog_for(catalog_id, camera):
-    """The action catalog an episode in this camera mode offers (room mode hides the camera verbs)."""
-    if camera not in _CATALOGS:
-        _CATALOGS[camera] = HouseTaskEnv(catalog_id, camera=camera).reset()[1]["action_catalog"]
-    return _CATALOGS[camera]
-
-
-def render(agent, instruction, catalog, history, observation):
-    """The [system, user] messages the agent sends after `history` [(command, result)] on this observation."""
-    agent.reset(instruction, observation, catalog)
-    agent.history = [{"step": i + 1, "command": command, "result": result} for i, (command, result) in enumerate(history)]
-    agent.step = len(history) + 1
-    return [{"role": "system", "content": agent.system_text}, {"role": "user", "content": agent.render_turn(observation)}]
+PROFILE = "compact"
+HANDLE = re.compile("obj_[0-9a-f]{8,16}")
 
 
 def _records(path):
@@ -111,46 +44,69 @@ def _reply(command):
     reply = {k: v for k, v in command.items() if k not in nested}
     if nested:
         reply["params"] = nested
-    return [{"role": "assistant", "content": json.dumps(reply, ensure_ascii=False, sort_keys=True)}]
+    return json.dumps(reply, ensure_ascii=False, sort_keys=True)
 
 
-def sft_examples(path, **options):
-    """sft.jsonl of an export -> one {"prompt", "completion"} conversation per turn (the reference command)."""
-    agent = policy_agent(None, **options)       # renders prompts, asks for no reply
-    out = []
+def sft_examples(path, max_steps):
+    """sft.jsonl of an export -> [(messages, reply)]: what the harness's agent asks when the reference's commands answer
+    it. Before an action whose parameters the prompt does not list comes the show request a model needs there too.
+    max_steps: the cap on an episode's steps, which the prompts of the pool name too; a longer demonstration is left
+    out. So is a command on a handle its prompt does not show: handles are random, and it would teach to invent them."""
+    out, sent, catalogs, command, specs = [], None, {}, {}, load_authored()[0]
+
+    def answer(url, headers, body):
+        nonlocal sent
+        messages = body["messages"]
+        ask = {"action": SHOW, "target": unlisted(messages, command)}
+        sent = _reply(command if ask["target"] is None or sent == _reply(ask) else ask)
+        if set(HANDLE.findall(sent)) <= set(HANDLE.findall(json.dumps(messages))):
+            out.append((messages, sent))
+        return {"choices": [{"message": {"content": sent}}], "usage": {}}
+    agent = LLMAgent("openai-compatible", model="reference", base_url=LOOPBACK, transport=FakeTransport(answer),
+                     use_cache=False, profile=PROFILE, max_steps=max_steps)
     for record in _records(path):
-        catalog = catalog_for(record["meta"]["catalog_id"], record["meta"].get("camera"))
-        history = []
+        meta, result = record["meta"], None
+        agent.max_steps = min(max_steps, _step_budget(specs[meta["catalog_id"]], meta["seed"], False))
+        if sum(turn["action"]["action"] != "done" for turn in record["turns"]) > agent.max_steps:
+            continue
+        camera = meta.get("camera")         # the camera decides which actions there are
+        if camera not in catalogs:
+            catalogs[camera] = HouseTaskEnv(meta["catalog_id"], camera=camera).reset()[1]["action_catalog"]
+        agent.reset(record["instruction"], record["turns"][0]["observation"], catalogs[camera])
         for turn in record["turns"]:
-            out.append({"prompt": render(agent, record["instruction"], catalog, history, turn["observation"]),
-                        "completion": _reply(turn["action"])})
-            if turn["action"].get("action") != "done":      # the agent keeps no history entry for a done
-                history.append((turn["action"], turn.get("result")))
+            command = turn["action"]
+            if agent.act(turn["observation"], result) != command:
+                raise ValueError("{}: the agent reads another command than {}".format(path, command))
+            result = turn.get("result")
     return out
 
 
-def dpo_examples(path, **options):
-    """pairs_step.jsonl of an export -> {"prompt", "chosen", "rejected"} conversations at each first divergence."""
-    agent = policy_agent(None, **options)       # renders prompts, asks for no reply
-    out = []
-    for record in _records(path):
-        context = record["context"]
-        catalog = catalog_for(record["meta"]["catalog_id"], record["meta"].get("camera"))
-        history = [(h["action"], h.get("result")) for h in context["history"] if h["action"].get("action") != "done"]
-        out.append({"prompt": render(agent, context["instruction"], catalog, history, context["observation"]),
-                    "chosen": _reply(record["chosen"]), "rejected": _reply(record["rejected"])})
-    return out
+def play(pool, jobs, generate):
+    """Plays the jobs in the pool with generate([messages]) -> [reply with a .text] -> [(rollout, its replies, one per
+    turn)], in the order of the jobs. Each batch waits until no worker computes: what the model sees together then does
+    not depend on how fast a worker was, and a run can be repeated bit by bit."""
+    ids = [pool.submit(job) for job in jobs]
+    rollouts, replies = {}, {id: [] for id in ids}
+    while len(pool):
+        prompts = pool.poll(3600)
+        if prompts:
+            for prompt, reply in zip(prompts, generate([prompt["messages"] for prompt in prompts])):
+                replies[prompt["id"]].append(reply)
+                pool.reply(prompt["id"], reply.text)
+        rollouts.update((rollout["id"], rollout) for rollout in pool.finished())
+    return [(rollouts[id], replies[id]) for id in ids]
 
 
-def fitting(examples, tok, max_length):
-    """The SFT or DPO examples of at most max_length tokens: a trainer cuts longer ones without a word."""
-    def tokens(example):
-        return max(len(tok.apply_chat_template(example["prompt"] + example[answer], return_dict=False))
-                   for answer in ("completion", "chosen", "rejected") if answer in example)
-    kept = [example for example in examples if tokens(example) <= max_length]
-    if len(kept) < len(examples):
-        print("{} of {} examples are longer than --max-length {} and left out".format(
-            len(examples) - len(kept), len(examples), max_length))
-    if not kept:
-        raise SystemExit("no example fits --max-length {}".format(max_length))
-    return kept
+def playable(rows, max_steps):
+    """The eligibility rows of the tasks whose reference gets by with max_steps: on the others nothing can be earned."""
+    return [row for row in rows if (row["reference_steps"] or 0) <= max_steps]
+
+
+def group_advantages(returns):
+    """GRPO's advantage: each return minus the group mean, over the group's standard deviation (all zero when every
+    member scored the same: such a group carries no signal)."""
+    if max(returns) - min(returns) < 1e-9:      # the same score, apart from rounding (progress terms, the mean)
+        return [0.0] * len(returns)
+    mean = sum(returns) / len(returns)
+    std = math.sqrt(sum((r - mean) ** 2 for r in returns) / len(returns))
+    return [(r - mean) / std for r in returns]

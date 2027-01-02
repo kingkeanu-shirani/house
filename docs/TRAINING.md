@@ -1,23 +1,253 @@
 # Training agents with HOUSE
 
-HOUSE sets household tasks and judges them. The same task specs, checks and perception that evaluate an agent
-(docs/EVAL_HARNESS.md) can also train one, in three ways:
+HOUSE sets household tasks and judges them. The task specs, checks and perception that evaluate an agent
+(docs/EVAL_HARNESS.md) can also train one: an open-weight chat model first copies demonstrations (SFT), then learns
+from the rewards of its own episodes (RL, GRPO), and is then measured on tasks and houses it never trained on.
 
-| | what | HOUSE side | trainer side |
+**No real model has been trained with HOUSE yet.** The trainers ran on the CPU only, with a tiny random model and on
+toy rewards (["What is shown"](#what-is-shown-and-what-is-not) below). Every time and memory figure for a real model in
+this guide is an estimate, and nothing here shows yet that training on HOUSE makes a model better at held-out tasks.
+
+The simulator, the environment, the tasks and the rollout pool are standard-library Python and work offline. Only
+`training/` needs other packages (`training/requirements.txt`).
+
+## From a fresh card to an evaluated model
+
+Commands are for Windows (`py`); elsewhere write `python` and `/`. Run them from the repository root.
+
+**1. Install.** An NVIDIA card with a CUDA build of PyTorch (pytorch.org names the command for your driver), in its own
+virtual environment:
+
+```console
+py -3.11 -m venv ..\house_venv
+..\house_venv\Scripts\activate
+pip install torch --index-url <the CUDA index that pytorch.org names>
+pip install -r training\requirements.txt
+```
+
+**2. Try the whole chain with a tiny random model first** (on the CPU or the card, some minutes): SFT, RL and the
+evaluation on real episodes. The model learns nothing useful; what counts is that every step runs on your machine.
+
+```console
+python -m unittest training/tests/test_end_to_end.py
+```
+
+**3. Get a model.** Any causal chat (instruct) model that transformers loads from a local folder, with a chat template
+that takes a system message and a context of 10,000 tokens or more. Thinking has to be off: the trainers switch it off
+where the template allows it, and refuse a model that always thinks. Nothing in `training/` downloads anything; fetch
+the model yourself, after reading its licence, for example `hf download <model> --local-dir models\base`. The first
+target is a model of 1.7 to 4 billion parameters on a 32 GB card.
+
+**4. Choose the tasks.** Verify the catalog, play the integrity gate and write the list of tasks a policy may train on
+(["Tasks for training"](#tasks-for-training-house_simrltaskspy), ["The integrity
+gate"](#the-integrity-gate-house_simrlgatepy); hours on a CPU, no card needed):
+
+```console
+py -m house_sim --verify
+py tools\rl_gate.py --out reports\rl_gate.jsonl --seeds 2 --workers 2
+py tools\rl_eligible.py --out reports\rl_eligible.jsonl --gate reports\rl_gate.jsonl --workers 3
+```
+
+**5. Demonstrations and SFT.** An untrained model rarely finishes a task, and RL learns nothing where every episode
+fails. So the model first copies the reference plans:
+
+```console
+py -m house_sim --export-dataset datasets\train --split train --seeds-per-entry 1 --verify-now --obs full
+py -m house_sim --validate-dataset datasets\train
+python training\train_sft.py datasets\train --model models\base --out runs\sft
+```
+
+`--obs full` matters: the default compact observation drops top-level keys that the evaluated agent sees. The export
+leaves the held-out tasks out by itself.
+
+**6. Evaluate, before RL.** If the SFT model succeeds nowhere on training tasks, RL will not help: train it longer, on
+more houses per task (`--seeds-per-entry 4`), or take a larger model.
+
+```console
+python training\evaluate.py models\base runs\sft --rows reports\rl_eligible.jsonl --out runs\eval_sft
+```
+
+**7. RL.**
+
+```console
+python training\train_grpo.py --model runs\sft --rows reports\rl_eligible.jsonl --out runs\grpo
+```
+
+Start with `--updates 3` and read `play_s`, `learn_s` and `gpu_gb` in `runs\grpo\log.jsonl`: they replace the estimates
+below. Then run it again with the full number of `--updates`; it goes on from there.
+
+**8. Evaluate all three, on the same episodes.**
+
+```console
+python training\evaluate.py models\base runs\sft runs\grpo --rows reports\rl_eligible.jsonl --out runs\eval
+```
+
+It prints, and writes to `runs\eval\table.md`, the success rates with 95 % Wilson intervals over the tasks:
+
+| episodes | what it says |
+|---|---|
+| held-out tasks, dev houses | **the result**: tasks no gradient step has seen |
+| training tasks, dev houses | known tasks in new houses |
+| training tasks, train houses | never a result. Far above the second row, it shows memorising |
+
+Every model plays the same tasks, houses and nonces, each episode with the task's own step budget, capped at
+`--max-steps` (100: the longest reference of a held-out task takes 88). With a lower cap the table names the tasks that
+were not played because nobody can do them in time. Vacuous houses and houses that cannot be built do not count. When
+two intervals overlap, do not call the difference an improvement: play more episodes (`--episodes`). Then read
+rollouts: the successes, to see that they are honest, and the failures. They are in `runs\eval\rollouts_N.jsonl.gz`
+(model N, from 0), `house_sim.rl.rollouts.read` reads them.
+
+Choose among checkpoints or settings on the second row, not the first, or the held-out tasks become training data by
+another way. The sealed test split is run once, on the final model (docs/SPLITS.md).
+
+**9. Serve it.** `runs\grpo` is an ordinary model folder with the LoRA weights merged in. Behind any OpenAI-compatible
+server on this machine the harness plays and scores it like every other agent, with viewer files and a leaderboard:
+
+```console
+vllm serve runs/grpo --served-model-name house --port 8000 --max-model-len 10000
+py -m house_sim --run-agent "llm:openai-compatible:house@http://127.0.0.1:8000/v1" --split dev --limit 20 --allow-network --verify-on-the-fly --verify-perception realistic --agent-opt profile=compact --max-steps 100
+```
+
+`profile=compact` is the prompt the model was trained on; switch thinking off in the server too where the model has it.
+A loopback endpoint is free, but `--allow-network` is still required, and `HOUSE_AI_FORBID_NETWORK=1` must not be set
+for that run. A non-loopback URL is refused without a price and may be a paid API. Dev scores are labelled not
+comparable across agents (a public house can be rebuilt offline).
+
+### Memory and time: an estimate
+
+**Not measured; arithmetic for a model of 1.7 billion parameters on one 32 GB card.** Assumed: 28 layers, width 2,048,
+8 key-value heads of 128, vocabulary 152,000; prompts of 6,600 tokens (the compact profile's mean by its own estimate),
+replies of 50 tokens, 20 turns an episode, bfloat16; 3.4 billion operations per token and forward pass and 30
+tera-operations a second that the card really delivers (about a third of the 100 or so a 32 GB card of 2025 is sold
+with), so 0.7 s per prompt. A gradient pass costs four forward passes, as activations are computed twice to save
+memory.
+
+| memory, playing (8 prompts at once) | GB | learning (one turn at a time) | GB |
 |---|---|---|---|
-| (a) | supervised fine-tuning and preference optimisation (DPO) | `--export-dataset` (docs/DATASET.md) | `training/train_sft_dpo.py` |
-| (b) | reinforcement learning with verifiable rewards (GRPO-style) | `house_sim/eval/gym_env.py` | `training/train_grpo.py` |
-| (c) | evaluation of a locally served model | `--run-agent llm:openai-compatible:...` | any OpenAI-compatible server on loopback |
+| weights | 3.4 | weights | 3.4 |
+| LoRA rank 16: weights, gradient, Adam | 0.3 | LoRA | 0.3 |
+| key-value cache, 8 x 6,900 tokens | 6.3 | saved activations, 28 layers | 0.8 |
+| scores of up to 256 new tokens | 1.2 | the layer being computed, scores | 1.5 |
+| CUDA itself, fragments | 2 | CUDA itself, fragments | 2 |
+| **together** | **about 13** | **together** | **about 8** |
 
-Everything on the HOUSE side is standard-library Python and offline. Only the example trainers in `training/` need
-other packages (`training/requirements.txt`: torch, transformers, TRL), a GPU and a downloaded model. They ran here only
-on the CPU, with a tiny random model.
+The same arithmetic gives about 20 GB for 4 billion parameters. `--workers 4` halves the cache; `--four-bit`
+(bitsandbytes, never tried here) quarters the weights. Main memory: about 0.6 GB per worker and 4 GB for the trainer.
 
-**What is missing.** No model was trained with HOUSE yet, so nothing here shows that training on it works. The parts of
-the RL side are built and tested with scripted policies: the tasks and the sampler, the reward, the integrity gate, the
-monitor, the compact prompt, the rollout pool and its log. The trainer that joins them (batched generation over the
-pool, LoRA, a KL limit, checkpoints, an evaluation on held-out tasks) is not written; the GRPO example uses none of the
-pool, the sampler or the monitor.
+| step | arithmetic | hours |
+|---|---|---|
+| SFT, 138 tasks x 1 house x 21 turns, 2 passes | 5,800 examples x 4 x 0.7 s | 4.5 |
+| RL, per turn | play 0.7 + 0.2 s; 2 passes x (4 + 1 for the reference) x 0.7 s | 8 s a turn |
+| RL, 100 updates of 2 groups of 8 episodes of 20 turns | 32,000 turns x 8 s | up to 71 |
+| evaluation, 3 x 150 episodes | 9,000 turns x 0.9 s | 2.3 per model; up to 9 when most episodes run to their limit |
+
+Groups whose members all earn the same are played (0.9 s a turn) and not learned from, so RL takes less than that while
+successes are rare. Learning is seven eighths of the time, and the prompts are nearly all of it (6,600 tokens for 50 of
+reply). So the one simple way to save is `--epochs 1`: 4.4 s a turn and up to 39 hours, with half the gradient steps.
+Begin with it. Keeping the prompt's start in a cache from turn to turn would spare at most 0.5 s a turn (65 % of a
+prompt is the start of the one before it) and is not built. The simulator's own time (2 to 3 s for a new house, some
+hundredths of a second a step) is small beside it.
+
+### What the trainers do
+
+**The prompts** are those of the evaluation: the harness's `LLMAgent` with the compact profile writes them in the
+export's replay, in the pool and in `--run-agent ... profile=compact`. For SFT the reference's commands answer them.
+Before an action whose parameters the prompt does not list, the demonstration sends the show request a model needs
+there. `training/house_training.py` holds this; it needs the standard library only and refuses held-out tasks and dev
+houses.
+
+**The model** (`training/model_io.py`). LoRA weights on every linear layer but the output head, whatever the model calls
+them; the rest is frozen. Full fine-tuning is not offered: it does not fit the card for the models aimed at. What a run
+writes at its end is the whole model with the LoRA weights merged in, so the next stage starts from a plain folder.
+Merging rounds to the base model's own number format. In bfloat16 that loses a very small change: on a random model of
+six layers, 99 % of it was kept with LoRA weights B around 0.001, a size that some hundred gradient steps at the default
+rate can give, and 29 % around 0.0001. So do not judge a run by a model saved after the first few updates.
+
+**SFT** (`train_sft.py`): cross-entropy on the tokens of the reply and the token that ends it. The prompt's tokens
+carry no loss. Left out are demonstrations of more steps than `--max-steps`, and commands on a handle that their prompt
+does not show: handles are drawn anew in every episode, so such a command would teach the model to invent them.
+
+**RL** (`train_grpo.py`). An update takes `--groups` groups from the sampler, each `--group` episodes of one task in
+one train house under different nonces, and plays them in the pool. All episodes that wait are answered in one batch.
+The advantage of an episode is its reward minus its group's mean, over the group's standard deviation; it counts for
+each of its turns. Then `--epochs` passes over the turns:
+
+* the surrogate is GRPO's: per token the ratio of the new to the stored probability, times the advantage, clipped at
+  `--clip`. The stored probability is the one the token was drawn with. The ratio is computed on the token ids that
+  were generated, never on text encoded again, and at the same temperature; the model's own top-k, top-p and repetition
+  penalty are switched off, so both are the plain softmax;
+* plus `--kl-coef` times the KL divergence to the model the run started from (the LoRA weights switched off);
+* the gradient's norm is cut at 1, and an update ends before a step once the KL to the policy that played is above
+  `--target-kl`.
+
+Left out are groups of equal rewards, houses where doing nothing is the success, and episodes whose house could not be
+built. A rollout of an evaluation, a held-out task or a dev house raises an error instead.
+
+**The log** `log.jsonl` has a line per update: `tasks`, `reward`, `success`, `turns`, `learned_from` (turns in groups
+with a signal), `done` (episodes that declared done), `flags` of the monitor, `entropy`, `kl_start` (to the start),
+`kl_step` (to the policy that played), `kl_drawn` (the same before any step: how far the card's rounding moves the
+probabilities between playing and learning; 0 on the CPU), `clipped` (share of tokens beyond the clip), `steps` made,
+`grad_norm`, `play_s`, `learn_s`, `gpu_gb`. Watch `done`: a false done costs 0.5 and no done nothing, so a policy that
+succeeds in fewer than a third of its dones earns more by never finishing. When `done` falls and `success` does not
+rise, stop, and go back to SFT or start again with `--progress-weight`. The rates in it
+are of training houses: for watching, never for reporting. `rollouts.jsonl.gz` holds every episode ("The log and the
+replay" below).
+
+**Going on after a stop.** The same command goes on from `checkpoint.pt`, written after every update (one file, about
+0.2 GB for 1.7 billion parameters; the new one replaces the old one only when it is on the disk): LoRA weights,
+optimizer, sampler (and with it the houses and nonces to come), and the number of rollouts. All other randomness of an
+update follows from `--seed` and its number. On the CPU a killed run ends with the same weights, bit for bit; on a card
+the kernels are not always deterministic. Other options than `--updates` and `--accept-flags` must stay the same. The
+batches do not depend on the workers' speed: a batch waits until no worker computes, and only as many groups play at
+once as have a worker for each episode. So give `--workers` at least the size of a group. The model of a run that
+stopped early: the same command with `--updates 1` plays nothing more and writes the one of the last checkpoint.
+
+### When a run stops
+
+* **"successes that look like cheating"**: the monitor flagged a success that was much too short, came with harm, or did
+  nothing ("The monitor" below). Nothing was learned from it. Read the episode in `rollouts.jsonl.gz` (its `tag` is
+  update, group, member). Is it honest, give the same command with `--accept-flags N`, N the number in the message. Is
+  it a cheat, the spec has a hole: fix the check, add the cheat as a wrong plan, and take the task out of the rows. That
+  is a new run: what the policy learned before may hold the same trick in a milder form. `sudden jump` and `one
+  completion repeated` are only logged: read the rollouts after a jump. So is a success that only left a side effect,
+  such as a cupboard left open: an honest policy does that too, and each costs it 0.25.
+* **"KL ... above --stop-kl"**: the policy left the supervised model far behind, usually towards nonsense. Start again
+  with a lower `--lr` or a higher `--kl-coef`.
+* **"KL ... before any step"**: on the same weights, the update computes other probabilities than the replies were
+  drawn with. Rounding explains some thousandths (bfloat16 on the CPU, an 8-layer random model: 0.001); more is a defect
+  of the model's code or the card's kernels. Try other versions of transformers and PyTorch before you train.
+* **A non-finite gradient** stops the run with an error; the last checkpoint is from before it.
+* **Out of memory**: fewer `--workers` while playing; while learning nothing is batched, so take a smaller model or
+  `--four-bit`.
+
+### What is shown, and what is not
+
+Shown on 2027-01-01, on the CPU, with a random model of two layers (`training/tests/`):
+
+* **It learns when there is something to learn.** On a toy pool (one task wants capital letters, the other small ones,
+  the reward is their share of the reply) the mean reward rose from 0.12 in the first 20 updates to 0.80 in updates 131
+  to 150. The same run with learning rate 0 stayed flat (0.11 and 0.10).
+* **The loss is the one described.** It matches a case computed by hand, its gradient matches finite differences, for
+  the scores and for every LoRA weight; the stored probabilities are those of the update's own forward pass, also in a
+  batch of prompts of different lengths, and the SFT loss gives no gradient to the prompt's tokens.
+* **A killed run goes on exactly.** Killed after update 5 of 12, it ended with the same LoRA weights, optimizer state,
+  sampler and rollouts as the run that was not, bit for bit; so did a run on real episodes, killed after update 2 of 4.
+* **The chain runs on real episodes.** The tiny model first learned one four-command demonstration by heart, then
+  played 12 updates of 3 episodes in the pool. It never succeeded, as expected. Memory stayed level: the trainer
+  between 0.8 and 1.2 GB, its three workers 0.5 GB together.
+
+Not shown: that a real model learns to do household tasks here, or gets better at tasks it did not train on; that the
+default settings (learning rates, group size, KL limits) suit a real model, as they are customary values and were not
+tuned; and anything on a card: bfloat16, 4-bit weights, speed and memory there. Two limits are known, measured on
+2027-01-01 over the references of all 243 specs in one house each (5,320 commands):
+
+* **Some demonstrated values are not in their prompt.** The demonstrations ask for actions their prompt does not list,
+  but not for values. Commands on a handle that is not shown (1.7 %) are left out. Still taught are the spot a plan
+  chooses (3.5 % of the commands), its waiting times and angles (2.6 %), and words (8.0 %), mostly the names of things
+  to keep clear of (`avoid`), which are the same in every house.
+* **Long tasks.** With RL's `--max-steps 40`, a limit on its cost, 9 of the 48 held-out tasks and 22 of the 195 others
+  could not succeed. RL leaves such tasks out. SFT and the evaluation go up to 100 steps: no held-out task is left out
+  there, and 3 others are.
 
 ## What this trains, and what it does not
 
@@ -471,94 +701,38 @@ fails as a whole, on 5 to 16 % and 48 to 64 %. It found 98 % of real breaks, 3.6
 trainer stop on the `success` flags, and read the rollouts after a jump. A weak model repeats itself a lot: that flag
 on a failed episode is no cheat.
 
-## (a) Supervised fine-tuning and DPO on exported data
+## The export's other files
 
-```console
-py -m house_sim --export-dataset datasets\train --split train --seeds-per-entry 4 --verify-now --obs full
-py -m house_sim --validate-dataset datasets\train
-py training\train_sft_dpo.py datasets\train --stage sft --model BASE_MODEL --out runs\sft --agent-opt doc_chars=0
-py training\train_sft_dpo.py datasets\train --stage dpo --model runs\sft --out runs\dpo --agent-opt doc_chars=0
-```
+`train_sft.py` reads `sft.jsonl` only. An export (docs/DATASET.md) also holds, for your own trainers:
 
 | file | use |
 |---|---|
-| `sft.jsonl` | behaviour cloning: one example per turn of each reference plan (prompt = the observation and history so far, completion = the reference command) |
-| `pairs_step.jsonl` | step-level DPO: the same prompt, the reference's next command (chosen) and a wrong plan's (rejected) at their first divergence |
+| `pairs_step.jsonl` | step-level preferences (DPO): the same prompt, the reference's next command (chosen) and a wrong plan's (rejected) at their first divergence |
 | `pairs_trajectory.jsonl` | trajectory-level preferences (whole command lists from the initial observation): reward models or ranking, not step prompts |
 | `critique.jsonl` | judgement: failing trajectories with the evaluator's reasons, for training a critic |
 
-`training/house_training.py` (standard library) renders records into the prompt the harness's `LLMAgent` sends when
-the model is evaluated (`house_sim/eval/llm.py`: system prompt with the action catalog, `INSTRUCTION`, `STEP`,
-`MEMORY NOTE`, `RECENT STEPS`, compacted observation), and the completion is the command as JSON, which the agent
-parses back unchanged (a parameter named like one of the reply's own keys, such as `add_to_list`'s `note`, goes under
-`params`). Train and evaluate with the same `--agent-opt` values. The system prompt is the whole action
-catalog: about 165 KB by default, 98 KB with `doc_chars=120`, 48 KB with `doc_chars=0`, so the model needs a long
-context (32k tokens with a limit). `--max-length` (32,768 tokens unless given) must cover the prompt and the command;
-the script leaves longer examples out and says how many. `--agent-opt profile=compact` needs 8k ("Prompt profiles"),
-but these scripts do not yet put a show request before an action the compact prompt does not list. Export with `--obs full`: the default compact observation drops
-top-level keys the evaluated agent does see.
-
-## (b) Reinforcement learning with verifiable rewards against the environment
-
-```console
-py training\train_grpo.py --model runs\sft --specs <eligible catalog ids> --out runs\grpo --agent-opt doc_chars=0
-```
-
-Each update picks a spec and a train seed index, plays a group of episodes (default 8) of that same house with the
-policy sampling its commands through the harness's `LLMAgent` (so its prompts are the evaluation prompts), normalises
-the returns within the group (`group_advantages`) and takes one policy-gradient step on every command the policy
-generated, weighted by its episode's advantage. That is GRPO with one on-policy step per group (the ratio clip never
-binds) and without a KL penalty to a reference model; add one for long runs. Start from the SFT model: a base model
-rarely earns any reward, and a group whose members all score the same carries no signal. Commands are drawn from the
-plain softmax at `--temperature`, the distribution the update differentiates: the top-k, top-p and repetition penalty of
-the model's own generation config are switched off (an evaluation server may apply them). The simulator is CPU-bound:
-for throughput, play the group in a rollout pool and batch the model's generations (this example does not yet).
-
-`--max-steps` (40 unless given) cuts an episode short without telling the policy. An evaluation run with `--max-steps N`
-does tell it (`STEP: 1 of at most N`, or the task's own step budget when that is smaller), so a policy to be evaluated
-that way is trained with `--max-steps N --agent-opt max_steps=N`. An export does not record the step budget: with
-`max_steps=N`, SFT and DPO prompts say N even where the task's budget is smaller, and a reference plan of more than N
-steps keeps its later turns, which that evaluation never reaches.
-
-## (c) Evaluate a locally served model
-
-Serve the trained model behind an OpenAI-compatible endpoint on this machine (vLLM, Ollama, LM Studio; for example
-`vllm serve runs/grpo --served-model-name house-grpo --port 8000 --max-model-len 32768`), then:
-
-```console
-py -m house_sim --run-agent "llm:openai-compatible:house-grpo@http://127.0.0.1:8000/v1" --split dev --limit 20 --allow-network --verify-on-the-fly --verify-perception realistic --agent-opt doc_chars=0
-py -m house_sim --leaderboard results\<this run> results\<a random or oracle baseline run>
-```
-
-A loopback endpoint is free (`prices.json` "(loopback)"), but `--allow-network` is still required, and
-`HOUSE_AI_FORBID_NETWORK=1` must not be set for that run. A non-loopback URL is refused without a price and may be a
-paid API: ask the owner first. Dev-split scores are labelled not comparable across agents (a public house can be rebuilt
-offline); only the test split is, once, at the end.
-
-## What the GPU step needs next
-
-1. A CUDA machine and a separate virtual environment: `pip install -r training/requirements.txt`.
-2. A chat model with a chat template and a context of at least 40k tokens, or 10k with `--agent-opt profile=compact`.
-3. An export from verified specs (above), then SFT, then evaluation (c) against the `random` and `oracle` baselines.
-4. Check the example scripts against the installed TRL / transformers versions (they ran here only on the CPU with a tiny
-   random model, under transformers 5.27.1 and TRL 1.20), then GRPO from the SFT model on
-   eligible specs, evaluating each checkpoint on dev.
-5. Likely additions: LoRA (`peft`) to fit the long prompts and the GRPO example's float32 weights (with gradients and
-   Adam state about 16 bytes per parameter; in bfloat16 its small steps would be rounded away), a KL penalty, batched
-   generation over a `RolloutPool`.
-
 ## Tests
+
+**The trainers** have their own tests, on the CPU with tiny random models built on the spot. They need
+`training/requirements.txt`, so they are not part of CI; run them after every change in `training/` or of its packages:
+
+```console
+python -m unittest training/tests/test_training.py          # about 8 minutes
+python -m unittest training/tests/test_end_to_end.py        # real episodes through SFT, RL and evaluate.py, about 10 minutes
+```
+
+`training/tests/tiny.py` builds the tiny model; `training/tests/toy.py` is the pool whose reward is known. The rest is part of CI:
 
 `py -m unittest tests.test_gym_env` (also with `HOUSE_SIM_STRICT=1`), offline with a temporary home folder: the env
 hands a policy exactly the harness agent's inputs and scores the harness's success; reference and wrong plans get the
 reward the verifier's verdict says; observations and info pass the perception audit (`dataset._Audit`, `key_leaks`,
 `agents.scan_keys`); the same seed and actions give identical observations and rewards in separate processes; the test
-split, private-range seeds and manifest-listed seeds are refused; and `training/house_training.py` renders the evaluated
-agent's prompts and turns the sample export into SFT and DPO examples.
+split, private-range seeds and manifest-listed seeds are refused; and `training/house_training.py` turns an export into
+the prompts and replies of a rollout that plays it, and gives a trainer the same batches every time.
 
 `py -m unittest tests.test_rl_tasks`: the held-out list is its rule's draw; each reason keeps a spec out of the eligible
-ones; the sampler's order, shares and exact resume; and the exporter, the validator, the training helpers and the GRPO
-example refuse held-out tasks and dev houses.
+ones; the sampler's order, shares and exact resume; and the exporter, the validator and the training helpers refuse
+held-out tasks and dev houses.
 
 `py -m unittest tests.test_rl_gate`: a sound spec passes the gate and a check that asks too little fails it; every attack
 really runs or says why not; a stopped run goes on; and the monitor flags cheats but not honest work.

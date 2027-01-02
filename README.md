@@ -281,10 +281,10 @@ obs, reward, terminated, truncated, info = env.step({"action": "look"})
 - **Many episodes at once**: `house_sim.rl.pool.RolloutPool` plays them in worker processes, hands the trainer chat
   messages and takes text back, and replaces a worker that hangs or dies. `house_sim.rl.rollouts` logs the rollouts and
   replays one from the log.
-- [docs/TRAINING.md](docs/TRAINING.md) covers fine-tuning (SFT/DPO), RL and evaluating a locally served model. The
-  example trainers in [training/](training) need torch, transformers, TRL and a GPU; they ran only on the CPU with a
-  tiny random model. The trainer that uses the RL parts above is not written yet, and no model was trained with HOUSE
-  so far. This trains decisions and judgement, not motor skills.
+- [docs/TRAINING.md](docs/TRAINING.md) is the guide from a fresh card to an evaluated model: supervised fine-tuning on
+  demonstrations, RL (GRPO) on the pool's episodes, and success rates on held-out tasks with intervals. The trainers in
+  [training/](training) need torch, transformers and peft; they ran only on the CPU with a tiny random model. No real
+  model was trained with HOUSE so far. This trains decisions and judgement, not motor skills.
 - **Datasets** of SFT trajectories, preference pairs and critiques come from verified specs (train seeds by default,
   dev with `--split dev`, test refused). The export below takes about 20 s; without `--catalog-ids` it covers every
   spec that verifies and is not held out, a schema-4 one only when HARDENED (many minutes, about 100 MB). The sample
@@ -422,7 +422,7 @@ numbers, is [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md). In short:
 | [tests/](tests) | Unit tests (`test_*.py`) and the slow set (`slow_*.py`); `tests/data/` holds pinned digests and goldens, the perf registry and the CI allowlist |
 | [tools/](tools) | CI runners (`green_tests.py`, `run_check.py`), `run_ci_local.py` (CI's steps on your machine), the Python 3.9 lint, benchmarks, audits, `show_house.py` |
 | [house_physics/](house_physics) | Optional MuJoCo add-on (needs `mujoco`, Python 3.10+; left out of the wheel): an outcome provider for the kernel seam `house_sim/kernel/outcomes.py` and the one-room trial `python -m house_physics.trial`; round 4's fridge scene (`fridge.py`), its providers (`fridge_provider.py`, `door_provider.py`, `carton_provider.py`), the liquid rule (`pour.py`), the task table (`tasks.py`), the driver `python -m house_physics.run4` and each task's frozen pre-registrations `prereg_<task>_r1.json` and `prereg_<task>_r2.json` (round 2 is current) |
-| [training/](training) | Example trainers and their `requirements.txt` (optional, not part of the simulator) |
+| [training/](training) | The trainers (SFT, GRPO), the evaluation on held-out tasks, their tests and `requirements.txt` (optional, not part of the simulator) |
 | [demos/](demos), [datasets/sample/](datasets/sample), [reports/](reports) | `demos/`: the five sample replays and their manifest. `datasets/sample/`: a small exported dataset (a test fixture). `reports/`: generated output, git-ignored ([reports/README.md](reports/README.md)) |
 | [setup.py](setup.py), [Dockerfile](Dockerfile) | Optional pip packaging and container; [setup_project.py](setup_project.py) is the offline health check |
 
