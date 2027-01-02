@@ -1030,6 +1030,9 @@ What the hardened verification does not solve, and what is still open:
   nothing of it: one to three seconds beside a model's minutes, but about a third of a repeated run of the oracle.
 * Dataset demonstrations come from privileged reference plans (routes and `avoid` lists computed from true state);
   wrong plans are the spec authors' plausible mistakes, not a sample of agent failures (docs/DATASET.md).
+* The trainers (`training/`) ran only on the CPU with tiny random models: their default settings, bfloat16, 4-bit weights
+  and every time and memory figure for a real model are untested. Supervised examples ask for an action the compact
+  prompt does not list, but not for a value it leaves out (docs/TRAINING.md, "What is shown, and what is not").
 * An installed package writes its check log, run cache and house cache to the current folder, but `--verify` and
   `--compile` still write inside the package (`house_sim/resources`): verify in a clone.
 * JSON integrity hashes and fingerprints detect accidental changes, not malicious code or signed provenance; a hostile
@@ -1040,7 +1043,7 @@ What the hardened verification does not solve, and what is still open:
 
 ## 9. Not claimed
 
-No learned policy or LLM training, no sim-to-real transfer, no perceptual recognition from sensor data, no general
+No trained policy or model so far (docs/TRAINING.md), no sim-to-real transfer, no perceptual recognition from sensor data, no general
 common sense or open-ended language understanding, no language or accent generalization. Fire, smoke, gas, flooding
 and power faults are domain rule models (safety, plumbing_liquids, electrical), not combustion, fluid or circuit
 simulations; injuries are recorded by rules, not biomechanics. Quietness and resource use are symbolic tables.
