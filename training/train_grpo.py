@@ -86,6 +86,11 @@ def learn(policy, optimizer, turns, args):
             for key in log:
                 log[key] += sums[key]
         seen += count
+        if index == 0:
+            drawn = moved
+            if drawn > args.target_kl:
+                raise SystemExit("KL {:.3f} per token before any step: the update computes other probabilities than "
+                                 "the replies were drawn with (docs/TRAINING.md, \"When a run stops\")".format(drawn))
         if moved > args.target_kl:          # the steps so far moved it far enough: this one is not made
             optimizer.zero_grad()
             break
@@ -93,7 +98,7 @@ def learn(policy, optimizer, turns, args):
         optimizer.step()
         optimizer.zero_grad()
         steps += 1
-    return dict({key: value / seen for key, value in log.items()}, steps=steps, grad_norm=norm)
+    return dict({key: value / seen for key, value in log.items()}, kl_drawn=drawn, steps=steps, grad_norm=norm)
 
 
 def train(args, rows, pool):

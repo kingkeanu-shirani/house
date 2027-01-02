@@ -322,6 +322,15 @@ class TestGrpo(unittest.TestCase):
             lines = toy_run("cheat", "--updates", "2", "--accept-flags", "1")
         self.assertEqual([line["update"] for line in lines], [0, 1])
 
+    def test_it_stops_when_the_update_sees_other_probabilities_than_the_replies_were_drawn_with(self):
+        real = Policy.reply
+
+        def off(self, *args):
+            return [reply._replace(logps=[logp - 0.5 for logp in reply.logps]) for reply in real(self, *args)]
+        self.assertLess(toy_run("same", "--updates", "1")[0]["kl_drawn"], 1e-6)
+        with unittest.mock.patch.object(Policy, "reply", off), self.assertRaisesRegex(SystemExit, "before any step"):
+            toy_run("off", "--updates", "1")
+
     def test_the_files_a_run_goes_on_from_are_on_the_disk_before_they_count(self):
         calls, fsync, replace = [], os.fsync, os.replace
         with unittest.mock.patch.object(os, "fsync", lambda fd: calls.append("fsync") or fsync(fd)), \
