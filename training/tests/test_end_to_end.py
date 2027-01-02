@@ -85,7 +85,7 @@ class TestEndToEnd(unittest.TestCase):
             trainer = [memory[update][0] for update in sorted(memory) if update >= WARM]
             self.assertLess(max(trainer) - trainer[0], 100 * 2 ** 20)
             table = run("evaluate.py", folder / "sft", folder / "grpo", "--rows", folder / "rows.jsonl", "--out",
-                        folder / "eval", "--episodes", "2", "--workers", "2", "--max-steps", "2",
+                        folder / "eval", "--episodes", "2", "--workers", "2", "--max-steps", "5",
                         "--max-new-tokens", "16")
             print(table)
             played = [[{key: rollout[key] for key in ("tag", "catalog_id", "house_seed", "nonce_key", "evaluation")}

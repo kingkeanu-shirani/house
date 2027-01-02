@@ -346,6 +346,12 @@ class TestGrpo(unittest.TestCase):
         with unittest.mock.patch.object(Policy, "reply", off), self.assertRaisesRegex(SystemExit, "before any step"):
             toy_run("off", "--updates", "1")
 
+    def test_a_task_that_takes_more_steps_than_the_cap_is_not_played(self):
+        rows = [dict(toy.ROWS[0], reference_steps=41), dict(toy.ROWS[1], reference_steps=40)]
+        with unittest.mock.patch.object(toy, "ROWS", rows):
+            lines = toy_run("capped", "--updates", "3")
+        self.assertEqual({task for line in lines for task in line["tasks"]}, {toy.ROWS[1]["catalog_id"]})
+
     def test_the_files_a_run_goes_on_from_are_on_the_disk_before_they_count(self):
         calls, fsync, replace = [], os.fsync, os.replace
         with unittest.mock.patch.object(os, "fsync", lambda fd: calls.append("fsync") or fsync(fd)), \
@@ -363,11 +369,16 @@ class TestGrpo(unittest.TestCase):
 class TestEvaluation(unittest.TestCase):
     def test_which_episodes_are_played(self):
         heldout = load_splits()["heldout"][:3]
-        rows = toy.ROWS + [{"catalog_id": cid, "eligible": False, "why": why} for cid, why in
+        rows = toy.ROWS + [{"catalog_id": cid, "eligible": False, "why": why, "reference_steps": 50} for cid, why in
                            zip(heldout, ([HELD_OUT], [HELD_OUT], [HELD_OUT, "not verified: no evidence"]))]
         jobs = evaluate.jobs(rows, 3, seed=0)
         self.assertEqual(jobs, evaluate.jobs(rows, 3, seed=0))
         self.assertEqual(len({job["nonce_key"] for job in jobs}), 9)
+        self.assertEqual(evaluate.not_played(rows, 50), "")
+        self.assertIn("49: 2 of 2 held-out tasks ({})\n".format(", ".join(sorted(heldout[:2]))),
+                      evaluate.not_played(rows, 49))
+        short = evaluate.jobs(evaluate.ht.playable(rows, 49), 3, seed=0)
+        self.assertEqual({job["tag"] for job in short}, set(evaluate.SETS[1:]))
         for name, tasks, key in zip(evaluate.SETS, (heldout[:2], toy.LETTERS, toy.LETTERS),
                                     ("dev_seed", "dev_seed", "house_seed")):
             mine = [job for job in jobs if job["tag"] == name]
@@ -382,7 +393,7 @@ class TestEvaluation(unittest.TestCase):
         broken = dict(episode, vacuous=None, reward=-5.5)       # replies that broke the house: a failure
         self.assertEqual(evaluate.cell([idle, unbuilt]), "no episode")
         cell = evaluate.cell([won, broken, other, idle, unbuilt])
-        self.assertTrue(cell.startswith("25.0 % (") and cell.endswith("1 of 3"), cell)      # the mean of the tasks' rates
+        self.assertTrue(cell.startswith("25.0 % (") and cell.endswith("1 of 3"), cell)      # mean of the tasks' rates
         hundred = [dict(won if i < 10 else episode, catalog_id=str(i)) for i in range(100)]
         # the textbook has 5.5 to 17.4 for 100 draws; the spread between 100 tasks is worth 99
         self.assertEqual(evaluate.cell(hundred), "10.0 % (5.5 to 17.5), 10 of 100")

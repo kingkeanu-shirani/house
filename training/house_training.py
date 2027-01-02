@@ -86,6 +86,11 @@ def play(pool, jobs, generate):
     return [(rollouts[id], replies[id]) for id in ids]
 
 
+def playable(rows, max_steps):
+    """The eligibility rows of the tasks whose reference gets by with max_steps: on the others nothing can be earned."""
+    return [row for row in rows if (row["reference_steps"] or 0) <= max_steps]
+
+
 def group_advantages(returns):
     """GRPO's advantage: each return minus the group mean, over the group's standard deviation (all zero when every
     member scored the same: such a group carries no signal)."""

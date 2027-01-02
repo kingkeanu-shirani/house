@@ -104,7 +104,8 @@ def learn(policy, optimizer, turns, args):
 
 def train(args, rows, pool):
     """The run, on a RolloutPool or anything with its methods."""
-    sampler, monitor, flagged, start, kept = TaskSampler(rows, args.seed), Monitor(rows), [], 0, 0
+    sampler, monitor = TaskSampler(ht.playable(rows, args.max_steps), args.seed), Monitor(rows)
+    flagged, start, kept = [], 0, 0
     torch.manual_seed(args.seed)
     policy = Policy(args.model, args.lora_rank, args.four_bit)
     optimizer = torch.optim.AdamW(policy.weights.values(), lr=args.lr, weight_decay=0.0)
@@ -190,7 +191,7 @@ def options(argv=None):
     parser.add_argument("--group", type=int, default=8, help="episodes per group (same task, same house)")
     parser.add_argument("--workers", type=int, default=8, help="episodes at a time, and prompts in a batch")
     parser.add_argument("--max-steps", type=int, default=40, help="cap on each episode's step budget, which "
-                        "the prompt names")
+                        "the prompt names; tasks whose reference takes longer are not played")
     parser.add_argument("--max-new-tokens", type=int, default=256)
     parser.add_argument("--temperature", type=float, default=1.0)
     parser.add_argument("--lr", type=float, default=2e-5)

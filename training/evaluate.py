@@ -27,11 +27,27 @@ if __name__ != "__mp_main__":       # the pool's workers import this file too, a
 SETS = ("held-out tasks, dev houses", "training tasks, dev houses", "training tasks, train houses (never a result)")
 
 
+def task_sets(rows):
+    """The held-out tasks that are sound, and the training tasks."""
+    return ([row["catalog_id"] for row in rows if row["why"] == [HELD_OUT]],
+            [row["catalog_id"] for row in rows if row["eligible"]])
+
+
+def not_played(rows, max_steps):
+    """What the table says about the tasks that nobody is expected to do within the cap."""
+    lines = ""
+    for name, every, played in zip(("held-out", "training"), task_sets(rows), task_sets(ht.playable(rows, max_steps))):
+        left = sorted(set(every) - set(played))
+        if left:
+            lines += "Not played, as the reference takes more than --max-steps {}: {} of {} {} tasks ({})\n".format(
+                max_steps, len(left), len(every), name, ", ".join(left))
+    return lines
+
+
 def jobs(rows, episodes, seed):
     """At most so many episodes of each set: every task in one house, then in the next one. The train houses are the
     ones an export demonstrates first."""
-    heldout = [row["catalog_id"] for row in rows if row["why"] == [HELD_OUT]]
-    trained = [row["catalog_id"] for row in rows if row["eligible"]]
+    heldout, trained = task_sets(rows)
     rng, out = random.Random(seed), []
     for name, tasks, key in zip(SETS, (heldout, trained, trained), ("dev_seed", "dev_seed", "house_seed")):
         pairs = [(cid, house) for house in range(len(splits.DEV_SEEDS)) for cid in rng.sample(tasks, len(tasks))]
@@ -63,13 +79,15 @@ def main(argv=None):
     parser.add_argument("--out", required=True, help="a folder for the rollouts of each model and the table")
     parser.add_argument("--episodes", type=int, default=150, help="per set and model, at most")
     parser.add_argument("--workers", type=int, default=8)
-    parser.add_argument("--max-steps", type=int, default=40, help="as in train_grpo.py")
+    parser.add_argument("--max-steps", type=int, default=100, help="cap on each episode's step budget: the longest "
+                        "reference of a held-out task takes 88")
     parser.add_argument("--max-new-tokens", type=int, default=256)
     parser.add_argument("--temperature", type=float, default=0.0, help="0: always the likeliest token")
     parser.add_argument("--four-bit", action="store_true")
     parser.add_argument("--seed", type=int, default=0, help="chooses tasks, nonces and draws")
     args = parser.parse_args(argv)
-    episodes, columns = jobs(read_jsonl(args.rows), args.episodes, args.seed), []
+    rows, columns = read_jsonl(args.rows), []
+    episodes = jobs(ht.playable(rows, args.max_steps), args.episodes, args.seed)
     for number, path in enumerate(args.models):
         policy = Policy(path, four_bit=args.four_bit)
         torch.manual_seed(args.seed)
@@ -86,7 +104,7 @@ def main(argv=None):
         torch.cuda.empty_cache()
     lines = ["| episodes | {} |".format(" | ".join(args.models)), "|---" * (len(columns) + 1) + "|"]
     lines += ["| {} | {} |".format(name, " | ".join(column[i] for column in columns)) for i, name in enumerate(SETS)]
-    table = "\n".join(lines) + "\n"
+    table = "\n".join(lines) + "\n\n" + not_played(rows, args.max_steps)
     (Path(args.out) / "table.md").write_text(table, encoding="utf-8")
     print(json.dumps(vars(args)) + "\n\n" + table)
 
