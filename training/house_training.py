@@ -6,6 +6,7 @@ model is trained on the prompts it is evaluated on.
 """
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from house_sim.rl.profile import SHOW, unlisted  # noqa: E402
 from house_sim.rl.tasks import refuse_as_training_data  # noqa: E402
 
 PROFILE = "compact"
+HANDLE = re.compile("obj_[0-9a-f]{8,16}")
 
 
 def _records(path):
@@ -49,7 +51,7 @@ def sft_examples(path, max_steps):
     """sft.jsonl of an export -> [(messages, reply)]: what the harness's agent asks when the reference's commands answer
     it. Before an action whose parameters the prompt does not list comes the show request a model needs there too.
     max_steps: the cap on an episode's steps, which the prompts of the pool name too; a longer demonstration is left
-    out."""
+    out. So is a command on a handle its prompt does not show: handles are random, and it would teach to invent them."""
     out, sent, catalogs, command, specs = [], None, {}, {}, load_authored()[0]
 
     def answer(url, headers, body):
@@ -57,7 +59,8 @@ def sft_examples(path, max_steps):
         messages = body["messages"]
         ask = {"action": SHOW, "target": unlisted(messages, command)}
         sent = _reply(command if ask["target"] is None or sent == _reply(ask) else ask)
-        out.append((messages, sent))
+        if set(HANDLE.findall(sent)) <= set(HANDLE.findall(json.dumps(messages))):
+            out.append((messages, sent))
         return {"choices": [{"message": {"content": sent}}], "usage": {}}
     agent = LLMAgent("openai-compatible", model="reference", base_url=LOOPBACK, transport=FakeTransport(answer),
                      use_cache=False, profile=PROFILE, max_steps=max_steps)

@@ -622,6 +622,21 @@ class TestTrainingHelpers(unittest.TestCase):
         self.assertEqual(commands, [turn["action"] for turn in turns])
         self.assertGreater(shows, 0)
 
+    def test_a_command_on_a_handle_its_prompt_does_not_show_is_no_example(self):
+        ht = training_helpers()
+        line = (ROOT / "datasets" / "sample" / "sft.jsonl").read_text(encoding="utf-8").splitlines()[0]
+        record = json.loads(line)
+        turn = next(turn for turn in record["turns"] if turn["action"].get("target", "").startswith("obj_"))
+        path = _SAVED["tmp"] / "unseen.jsonl"
+        replies = []
+        for target in (turn["action"]["target"], "obj_00000000"):       # handles are drawn anew in every episode
+            turn["action"]["target"] = target
+            path.write_text(json.dumps(record), encoding="utf-8")
+            replies.append([reply for _, reply in ht.sft_examples(path, 40)])
+        known, unseen = replies
+        self.assertNotIn("obj_00000000", "".join(unseen))
+        self.assertEqual(len(unseen), len(known) - 1)
+
     def test_episodes_played_for_a_trainer_come_in_the_same_batches_every_time(self):
         ht, batches = training_helpers(), []
         a, b = sample_ids()[:2]
