@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # run from a ch
 from house_sim.eval.agents import _accepted  # noqa: E402
 from house_sim.eval.gym_env import HouseTaskEnv  # noqa: E402
 from house_sim.eval.llm import RESERVED_COMMAND_KEYS, FakeTransport, LLMAgent  # noqa: E402
+from house_sim.rl.tasks import refuse_as_training_data  # noqa: E402
 
 LOOPBACK = "http://127.0.0.1:8000/v1"       # never contacted: the transport answers in this process
 
@@ -48,7 +49,8 @@ def policy_agent(generate, **options):
 
 
 def play(env, agent, seed=None):
-    """One episode of a HouseTaskEnv driven by a harness-style agent -> (return, final info)."""
+    """One training episode of a HouseTaskEnv driven by a harness-style agent -> (return, final info)."""
+    refuse_as_training_data(env.catalog_id)
     obs, info = env.reset(seed=seed)
     if isinstance(agent, LLMAgent) and agent.max_steps:     # the limit its prompt states: the one that holds (run.py)
         agent.max_steps = info["step_budget"]
@@ -90,8 +92,15 @@ def render(agent, instruction, catalog, history, observation):
 
 
 def _records(path):
+    """An export's records; ValueError for one of a held-out task or of a house outside the train split."""
     with open(str(path), encoding="utf-8") as stream:
-        return [json.loads(line) for line in stream if line.strip()]
+        records = [json.loads(line) for line in stream if line.strip()]
+    for record in records:
+        meta = record["meta"]
+        refuse_as_training_data(meta["catalog_id"], meta.get("seed"))
+        if meta.get("split") != "train":
+            raise ValueError("{}: a record of split {!r} is not training data".format(path, meta.get("split")))
+    return records
 
 
 def _reply(command):

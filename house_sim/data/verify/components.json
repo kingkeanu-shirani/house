@@ -4,6 +4,8 @@
  "classes": {
   "harness": [
    "house_sim/eval/*",
+   "house_sim/rl/*",
+   "tasks/rl_splits.json",
    "tools/*",
    "tests/*",
    "docs/*",

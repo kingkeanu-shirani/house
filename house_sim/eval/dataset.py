@@ -1181,6 +1181,10 @@ def export(out_dir, formats=FORMATS, split="train", seeds_per_entry=2, max_pairs
     if max_pairs is not None and int(max_pairs) < 0:
         raise ValueError("max_pairs must be >= 0")
     sp, splits_source = splits_module()     # SplitsUnavailable: no stand-in, nothing is exported
+    from ..rl.tasks import kept_out, refuse_as_training_data
+    if split == "train":
+        for cid in _as_list(catalog_ids) or ():
+            refuse_as_training_data(cid)
     explicit = None
     if seeds is not None:
         given = _as_list(seeds) if isinstance(seeds, str) else seeds
@@ -1207,6 +1211,8 @@ def export(out_dir, formats=FORMATS, split="train", seeds_per_entry=2, max_pairs
     require_known(catalog_ids, [r["catalog_id"] for r in records], "no authored spec with this id")
     selected = select_records(records, kinds, domains, sections, catalog_ids)
     conflicts = select_records(records, kinds, domains, sections, catalog_ids, statuses=("DUPLICATE",))
+    held_out = sorted(r["catalog_id"] for r in selected if split == "train" and kept_out(r["catalog_id"]))
+    selected = [r for r in selected if r["catalog_id"] not in held_out]
     if verify_now:
         verified, unverified = verify_records_now(selected, seeds=sp.DEV_SEEDS, workers=workers)
         verification = {"mode": "now", "seeds": list(sp.DEV_SEEDS), "perception": "each spec's own"}
@@ -1223,7 +1229,7 @@ def export(out_dir, formats=FORMATS, split="train", seeds_per_entry=2, max_pairs
     for record in conflicts:   # ambiguous spec: neither its evidence nor a fresh verification can be attributed
         unverified[record["catalog_id"]] = "excluded: " + record["problems"][0]
     verification.update(candidates=len(selected) + len(conflicts), verified=[r["catalog_id"] for r in verified],
-                        unverified=dict(unverified))
+                        unverified=dict(unverified), held_out=held_out)
     jobs = []
     for record in verified:
         cid = record["catalog_id"]
@@ -1647,6 +1653,7 @@ def validate(path_or_dir, deep=True, root=None, allow_static=False):
         warn("vocabulary_unavailable", "house_sim.generator", "no house could be generated: the static id check only "
                                                                "recognises <type>_<n> shapes")
     split_opt, obs_opt = options.get("split"), options.get("obs")
+    from ..rl.tasks import kept_out
     entry_seen = OrderedDict()
     for fmt, fpath, info, listed in files:
         name = fpath.relative_to(path).as_posix() if path.is_dir() else fpath.name
@@ -1716,6 +1723,8 @@ def validate(path_or_dir, deep=True, root=None, allow_static=False):
                 error("schema", where, "split must be train or dev")
             if tag and split and not tag.startswith(str(split) + ":"):
                 error("split_mismatch", where, "seed_tag {} does not match split {}".format(tag, split))
+            if split == "train" and isinstance(cid, str) and kept_out(cid):
+                error("held_out", where, "{} is never training data: {} (tasks/rl_splits.json)".format(cid, kept_out(cid)))
             if with_manifest and split_opt and split != split_opt:
                 error("split_mismatch", where, "split {} differs from the manifest's options.split {}".format(split, split_opt))
             if with_manifest and obs_opt and meta.get("obs") != obs_opt:
@@ -1923,6 +1932,8 @@ def _print_manifest(manifest, out):
     print("  total {} records, {:.1f} KB".format(manifest["size"]["total_records"], manifest["size"]["total_bytes"] / 1024.0))
     for reason, n in sorted(manifest["counts"]["skip_reasons"].items(), key=lambda kv: (-kv[1], kv[0]))[:8]:
         print("  skipped {:4d}  {}".format(n, reason))
+    if ver["held_out"]:
+        print("  {} held-out tasks and near twins left out (tasks/rl_splits.json)".format(len(ver["held_out"])))
     if not ver["verified"]:
         print("  no selected spec has current passing verification; run `python -m house_sim --verify` or add --verify-now")
 

@@ -155,6 +155,11 @@ or edited, so there are no history-editing or thinking-block replay issues, and 
   invalid step. A `refusal` stop reason is not retried.
   An answer is booked before it is read, so an unusable one costs what it cost.
 
+The numbers above are the `full` prompt profile, the default. `--agent-opt profile=compact` sends a prompt of at most
+8,000 estimated tokens instead, for models with a small context; what it leaves out the model asks for with a show
+request, which the agent answers without a step (docs/TRAINING.md "Prompt profiles"). Runs with different profiles are
+different agents: `agent_options` records it, and a dry run's worst case counts the show requests.
+
 ### What the agent is shown when it does not fit (compact.py)
 
 No text is cut in the middle of a word, number or id (it ends at a space, quote or bracket, at a comma outside a number
@@ -681,10 +686,11 @@ explicit `private_dir`, or one `--run-id` with two `--out` folders, is not check
   but `["realistic"]`: such a run must be labelled and ranked apart from normal runs, like a privileged agent),
   `camera` (the `--camera` value, null: each spec's own) and `camera_modes` (the camera modes the episodes ran in),
   `code_fingerprint` (`house_sim.audit.fingerprint()`: simulation code and data, which
-  deliberately excludes `house_sim/eval` so harness edits do not invalidate verification evidence),
+  deliberately excludes `house_sim/eval` and `house_sim/rl` so harness and training edits do not invalidate
+  verification evidence),
   `harness_fingerprint` (`house_sim.audit.harness_fingerprint()`: every `.py`, `.json` and `.html` file of
-  `house_sim/eval`, i.e. the done protocol, `normalize_command`, the LLM prompt, prices.json and the viewer
-  template), `actions_hash`, `spec_hashes` (`house_sim.tasks.verify.spec_hash`), `commitment_root`
+  `house_sim/eval` and `house_sim/rl`, i.e. the done protocol, `normalize_command`, the LLM prompts, prices.json and the
+  viewer template), `actions_hash`, `spec_hashes` (`house_sim.tasks.verify.spec_hash`), `commitment_root`
   (`splits.commitment_root()`), `episode_source` (`splits` or `fallback`), `verification`, `authored_conflicts`,
   `agent_options` (an option an agent names, with its value when that is a scalar; any other option by name only,
   as `"<not recorded>"`; `extra_body` as its key names; see Safety rails; the `prices_path` and `cache_dir` options
@@ -897,7 +903,8 @@ fingerprints, `replay_log` reports mismatches, and the harness fingerprint moves
   leaderboard labels, the LLM camera paragraph, the viewer overlay), `tools/perception_audit.py --camera geometric`.
 * The system prompt with the full catalog is ~165 KB (~98 KB with `--agent-opt doc_chars=120`, ~48 KB with
   `doc_chars=0`, names and parameters only). Local servers need a context window that holds it (e.g.
-  `OLLAMA_CONTEXT_LENGTH=65536`, or 32768 with `doc_chars=120`), or they silently truncate the prompt.
+  `OLLAMA_CONTEXT_LENGTH=65536`, or 32768 with `doc_chars=120`), or they silently truncate the prompt. With `--agent-opt profile=compact`,
+  8,000 tokens and the reply are enough.
 * A result message longer than `max_message_chars` (600) is shortened, and a text that only one command returns (a long
   leaflet from `read`) cannot be asked for in parts: 1 of 77 `read` results in the recorded runs was longer. Raise the
   option when an agent must read long texts.
@@ -940,7 +947,7 @@ harness reads an agent's (`int()` / `float()`). `--verify-submission` then goes 
 all passed, 1 when one was rejected, 2 when one could not be checked).
 
 **Loading** (`load_runs`). Runs with different code fingerprints (`house_sim.audit.fingerprint()`, simulation code
-and data only), harness fingerprints (`harness_fingerprint()`, the digest of `house_sim/eval/**`), test commitment
+and data only), harness fingerprints (`harness_fingerprint()`, the digest of `house_sim/eval/**` and `house_sim/rl/**`), test commitment
 roots or spec hashes are refused unless `--allow-mixed` (every output is then labelled MIXED VERSIONS). Every episode
 record must carry every contract key with its type (`record_problems`, `REQUIRED_RECORD_KEYS`) and a non-empty seed
 tag: a record without `blocks`, `questions`, `invalid_steps`, `steps`, `sim_time_s`, `tokens` or `cost_usd` is a load

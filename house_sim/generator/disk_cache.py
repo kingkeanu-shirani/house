@@ -19,8 +19,8 @@ two processes building the same house write the same bytes. A folder that cannot
 (STATS["unwritable"] counts them) and stops no build.
 
 Fingerprint: sha256 over the cache format, the Python version (major.minor), the domains load_domains imports
-(HOUSE_SIM_DOMAINS changes them) and every source and data file of house_sim/ except eval/ and resources/
-(path and content): the generator, the kernel, every domain's furnishers and type data, and the task modules domains
+(HOUSE_SIM_DOMAINS changes them) and every source and data file of house_sim/ except eval/, rl/ and
+resources/ (path and content): the generator, the kernel, every domain's furnishers and type data, and the task modules domains
 import. A change to any of them starts a new directory; the first house written to it prunes the old ones (prune()).
 
 Correctness audit (22.5 (7)): the first cache hit per process and fingerprint is compared with a fresh build of that
@@ -47,7 +47,7 @@ PACKAGE = Path(__file__).resolve().parents[1]                # house_sim/
 DEFAULT_DIR = WORK / "reports" / "cache" / "houses"
 PRIVATE_BASE = 900_000_000                                   # eval/splits.PRIVATE_BASE: hidden seeds start here
 SOURCE_SUFFIXES = (".py", ".json", ".jsonl", ".csv", ".tsv", ".txt", ".yaml", ".yml", ".toml", ".ini", ".cfg")
-SKIP_DIRS = ("__pycache__", "eval", "resources")             # top-level house_sim/ folders generation never reads
+SKIP_DIRS = ("__pycache__", "eval", "rl", "resources")       # top-level house_sim/ folders generation never reads
 VERIFY_MODES = ("once", "always", "never")
 GZIP_LEVEL = 1
 OUTPUTS = ("registry", "report", "trace")                    # generate_house arguments that are objects, not inputs
