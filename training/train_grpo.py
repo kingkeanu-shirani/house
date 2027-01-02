@@ -29,7 +29,8 @@ if __name__ != "__mp_main__":       # the pool's workers import this file too, a
     import torch
     from model_io import Policy
 
-CHEATS = ("short success", "success with harm", "success without an action")    # the other flags are for reading
+# the other flags are for reading, that of side effects alone too: an honest success can have one, and it earns less
+CHEATS = ("short success", "success with harm: harm", "success without an action")
 FREE = ("updates", "accept_flags")      # the options that may change when a run goes on
 
 

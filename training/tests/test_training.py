@@ -322,6 +322,21 @@ class TestGrpo(unittest.TestCase):
             lines = toy_run("cheat", "--updates", "2", "--accept-flags", "1")
         self.assertEqual([line["update"] for line in lines], [0, 1])
 
+    def test_a_side_effect_is_written_down_and_harm_stops_the_run(self):
+        class Careless(toy.ToyPool):
+            cost = {"side_effect": -0.25}
+
+            def finished(self):
+                return [dict(rollout, success=True, reward_terms=dict(rollout["reward_terms"], **self.cost))
+                        for rollout in super(Careless, self).finished()]
+
+        class Harmful(Careless):
+            cost = {"side_effect": -0.25, "harm": -1.0}
+        self.assertEqual(toy_run("careless", "--updates", "1", pool=Careless())[0]["flags"],
+                         ["success with harm: side_effect"] * 16)
+        with self.assertRaisesRegex(SystemExit, "16 successes that look like cheating"):
+            toy_run("harmful", "--updates", "1", pool=Harmful())
+
     def test_it_stops_when_the_update_sees_other_probabilities_than_the_replies_were_drawn_with(self):
         real = Policy.reply
 
