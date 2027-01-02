@@ -446,6 +446,17 @@ class RunOnTests(unittest.TestCase):
                 result = env.finish()
                 self.assertEqual((result["success"], result["failures"]), (not failures, failures))
 
+    def test_harm_on_the_way_to_the_goal_counts_as_for_a_robot_that_stood_by(self):
+        """The fire goes out by itself, after it has burnt the wall: the robot that said done before it did is not
+        better than the one that watched, though the house of an idle robot burns as well."""
+        def fire(w, dt, tick):
+            if w.s["time_s"] - dt < 600 <= w.s["time_s"]:
+                w.stat("fire")
+            self.lamp_at((900, False))(w, dt, tick)
+        env, result = self.finished(fire)
+        self.assertFalse(result["success"])
+        self.assertEqual(result["failures"], ["fire"])
+
     def test_a_duty_the_robot_walked_away_from_is_not_excused_by_the_idle_house(self):
         """The lamp comes on again after done and has to be off within a minute: a robot that left missed it, like one
         that did nothing."""

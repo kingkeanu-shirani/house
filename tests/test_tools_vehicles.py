@@ -699,6 +699,18 @@ class HangingTests(unittest.TestCase):
             m.c["household"]["rules"] = ["no_wall_holes"]
         return m
 
+    def test_the_hang_skill_reaches_over_what_stands_along_the_wall(self):
+        """Nothing can stand within a cell of the spot; a stretched arm reaches it from two cells away."""
+        from house_sim.tasks.runner import Runner
+        m = self.build()
+        for x in (6, 7, 8):
+            for y in (0, 1):
+                m.add("box_{}_{}".format(x, y), "generic_item", "living", pos=[x, y], blocks_path=True, portable=False)
+        env = m.env(pos=(3, 1), hold={"right": "medium"})
+        Runner(env, {}, strict=True).skill("tools_vehicles.hang", item="wreath", hook="medium", wall="wall", height_m=1.6,
+                                           offset_m=2.1, settle_s=0)
+        self.assertEqual(ent(env, "wreath")["location"], "medium")
+
     def test_cured_rated_hook_holds_and_level(self):
         m = self.build()
         env = m.env(pos=(3, 1), hold={"right": "medium"})
