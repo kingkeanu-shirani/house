@@ -7,6 +7,7 @@ import copy
 import io
 import json
 import math
+import os
 import subprocess
 import sys
 import tempfile
@@ -320,6 +321,13 @@ class TestGrpo(unittest.TestCase):
             self.assertEqual(torch.load(Path(FOLDER.name) / "cheat" / "checkpoint.pt")["update"], 1)
             lines = toy_run("cheat", "--updates", "2", "--accept-flags", "1")
         self.assertEqual([line["update"] for line in lines], [0, 1])
+
+    def test_the_files_a_run_goes_on_from_are_on_the_disk_before_they_count(self):
+        calls, fsync, replace = [], os.fsync, os.replace
+        with unittest.mock.patch.object(os, "fsync", lambda fd: calls.append("fsync") or fsync(fd)), \
+                unittest.mock.patch.object(os, "replace", lambda *a: calls.append("replace") or replace(*a)):
+            toy_run("disk", "--updates", "1", "--groups", "1", "--group", "2")
+        self.assertEqual(calls, ["fsync"] * 3 + ["replace"])        # two rollouts, the new checkpoint, then its name
 
     def test_it_stops_when_it_runs_away_from_its_start(self):
         with self.assertRaisesRegex(SystemExit, "KL"):

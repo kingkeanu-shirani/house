@@ -9,6 +9,7 @@ reward is what the house gives for these replies, on the same code.
 """
 import gzip
 import json
+import os
 import zlib
 from pathlib import Path
 
@@ -59,6 +60,7 @@ class RolloutLog(object):
         line = json.dumps(rollout, sort_keys=True, allow_nan=False) + "\n"
         self._stream.write(gzip.compress(line.encode("ascii"), mtime=0))
         self._stream.flush()
+        os.fsync(self._stream.fileno())     # a checkpoint counts on it, also after a power failure
 
     def close(self):
         self._stream.close()

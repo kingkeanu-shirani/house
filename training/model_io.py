@@ -100,10 +100,13 @@ class Policy(object):
         return (logits.to(torch.promote_types(logits.dtype, torch.float32)) / temperature).log_softmax(-1)
 
     def save_checkpoint(self, path, optimizer, settings, **state):
-        """Everything a run needs to go on, in one file that is never half written."""
+        """Everything a run needs to go on, in one file that is never half written, not even when the power fails."""
         path.parent.mkdir(parents=True, exist_ok=True)
         new = path.with_suffix(".new")
-        torch.save(dict(state, settings=settings, weights=self.weights, optimizer=optimizer.state_dict()), new)
+        with open(new, "wb") as stream:
+            torch.save(dict(state, settings=settings, weights=self.weights, optimizer=optimizer.state_dict()), stream)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(new, path)
 
     def load_checkpoint(self, path, optimizer, settings):
