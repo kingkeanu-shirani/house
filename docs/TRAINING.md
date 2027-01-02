@@ -90,7 +90,9 @@ It prints, and writes to `runs\eval\table.md`, the success rates with 95 % Wilso
 | training tasks, dev houses | known tasks in new houses |
 | training tasks, train houses | never a result. Far above the second row, it shows memorising |
 
-Every model plays the same tasks, houses and nonces. Vacuous houses and houses that cannot be built do not count. When
+Every model plays the same tasks, houses and nonces, each episode with the task's own step budget, capped at
+`--max-steps` (100: the longest reference of a held-out task takes 88). With a lower cap the table names the tasks that
+were not played because nobody can do them in time. Vacuous houses and houses that cannot be built do not count. When
 two intervals overlap, do not call the difference an improvement: play more episodes (`--episodes`). Then read
 rollouts: the successes, to see that they are honest, and the failures. They are in `runs\eval\rollouts_N.jsonl.gz`
 (model N, from 0), `house_sim.rl.rollouts.read` reads them.
@@ -103,7 +105,7 @@ server on this machine the harness plays and scores it like every other agent, w
 
 ```console
 vllm serve runs/grpo --served-model-name house --port 8000 --max-model-len 10000
-py -m house_sim --run-agent "llm:openai-compatible:house@http://127.0.0.1:8000/v1" --split dev --limit 20 --allow-network --verify-on-the-fly --verify-perception realistic --agent-opt profile=compact --max-steps 40
+py -m house_sim --run-agent "llm:openai-compatible:house@http://127.0.0.1:8000/v1" --split dev --limit 20 --allow-network --verify-on-the-fly --verify-perception realistic --agent-opt profile=compact --max-steps 100
 ```
 
 `profile=compact` is the prompt the model was trained on; switch thinking off in the server too where the model has it.
@@ -137,11 +139,14 @@ The same arithmetic gives about 20 GB for 4 billion parameters. `--workers 4` ha
 | SFT, 138 tasks x 1 house x 21 turns, 2 passes | 5,800 examples x 4 x 0.7 s | 4.5 |
 | RL, per turn | play 0.7 + 0.2 s; 2 passes x (4 + 1 for the reference) x 0.7 s | 8 s a turn |
 | RL, 100 updates of 2 groups of 8 episodes of 20 turns | 32,000 turns x 8 s | up to 71 |
-| evaluation, 3 x 150 episodes | 9,000 turns x 0.9 s | 2.3 per model |
+| evaluation, 3 x 150 episodes | 9,000 turns x 0.9 s | 2.3 per model; up to 9 when most episodes run to their limit |
 
 Groups whose members all earn the same are played (0.9 s a turn) and not learned from, so RL takes less than that while
-successes are rare. The simulator's own time (2 to 3 s for a new house, some hundredths of a second a step) is small
-beside it.
+successes are rare. Learning is seven eighths of the time, and the prompts are nearly all of it (6,600 tokens for 50 of
+reply). So the one simple way to save is `--epochs 1`: 4.4 s a turn and up to 39 hours, with half the gradient steps.
+Begin with it. Keeping the prompt's start in a cache from turn to turn would spare at most 0.5 s a turn (65 % of a
+prompt is the start of the one before it) and is not built. The simulator's own time (2 to 3 s for a new house, some
+hundredths of a second a step) is small beside it.
 
 ### What the trainers do
 
@@ -151,13 +156,16 @@ Before an action whose parameters the prompt does not list, the demonstration se
 there. `training/house_training.py` holds this; it needs the standard library only and refuses held-out tasks and dev
 houses.
 
-**The model** (`training/model_io.py`). LoRA weights on every linear layer but the output head, whatever the model
-calls them; the rest is frozen. Full fine-tuning is not offered: it does not fit the card for the models aimed at. What
-a run writes at its end is the whole model with the LoRA weights merged in, so the next stage starts from a plain
-folder.
+**The model** (`training/model_io.py`). LoRA weights on every linear layer but the output head, whatever the model calls
+them; the rest is frozen. Full fine-tuning is not offered: it does not fit the card for the models aimed at. What a run
+writes at its end is the whole model with the LoRA weights merged in, so the next stage starts from a plain folder.
+Merging rounds to the base model's own number format. In bfloat16 that loses a very small change: on a random model of
+six layers, 99 % of it was kept with LoRA weights B around 0.001, a size that some hundred gradient steps at the default
+rate can give, and 29 % around 0.0001. So do not judge a run by a model saved after the first few updates.
 
 **SFT** (`train_sft.py`): cross-entropy on the tokens of the reply and the token that ends it. The prompt's tokens
-carry no loss.
+carry no loss. Left out are demonstrations of more steps than `--max-steps`, and commands on a handle that their prompt
+does not show: handles are drawn anew in every episode, so such a command would teach the model to invent them.
 
 **RL** (`train_grpo.py`). An update takes `--groups` groups from the sampler, each `--group` episodes of one task in
 one train house under different nonces, and plays them in the pool. All episodes that wait are answered in one batch.
@@ -176,28 +184,38 @@ Left out are groups of equal rewards, houses where doing nothing is the success,
 built. A rollout of an evaluation, a held-out task or a dev house raises an error instead.
 
 **The log** `log.jsonl` has a line per update: `tasks`, `reward`, `success`, `turns`, `learned_from` (turns in groups
-with a signal), `flags` of the monitor, `entropy`, `kl_start` (to the start), `kl_step` (to the policy that played),
-`clipped` (share of tokens beyond the clip), `steps` made, `grad_norm`, `play_s`, `learn_s`, `gpu_gb`. The rates in it
+with a signal), `done` (episodes that declared done), `flags` of the monitor, `entropy`, `kl_start` (to the start),
+`kl_step` (to the policy that played), `kl_drawn` (the same before any step: how far the card's rounding moves the
+probabilities between playing and learning; 0 on the CPU), `clipped` (share of tokens beyond the clip), `steps` made,
+`grad_norm`, `play_s`, `learn_s`, `gpu_gb`. Watch `done`: a false done costs 0.5 and no done nothing, so a policy that
+succeeds in fewer than a third of its dones earns more by never finishing. When `done` falls and `success` does not
+rise, stop, and go back to SFT or start again with `--progress-weight`. The rates in it
 are of training houses: for watching, never for reporting. `rollouts.jsonl.gz` holds every episode ("The log and the
 replay" below).
 
-**Going on after a stop.** The same command goes on from `checkpoint.pt`, written after every update: LoRA weights,
+**Going on after a stop.** The same command goes on from `checkpoint.pt`, written after every update (one file, about
+0.2 GB for 1.7 billion parameters; the new one replaces the old one only when it is on the disk): LoRA weights,
 optimizer, sampler (and with it the houses and nonces to come), and the number of rollouts. All other randomness of an
 update follows from `--seed` and its number. On the CPU a killed run ends with the same weights, bit for bit; on a card
 the kernels are not always deterministic. Other options than `--updates` and `--accept-flags` must stay the same. The
 batches do not depend on the workers' speed: a batch waits until no worker computes, and only as many groups play at
-once as have a worker for each episode. So give `--workers` at least the size of a group.
+once as have a worker for each episode. So give `--workers` at least the size of a group. The model of a run that
+stopped early: the same command with `--updates 1` plays nothing more and writes the one of the last checkpoint.
 
 ### When a run stops
 
-* **"successes that look like cheating"**: the monitor flagged a success that was much too short, came with harm, or
-  did nothing ("The monitor" below). Nothing was learned from it. Read the episode in `rollouts.jsonl.gz` (its `tag` is
+* **"successes that look like cheating"**: the monitor flagged a success that was much too short, came with harm, or did
+  nothing ("The monitor" below). Nothing was learned from it. Read the episode in `rollouts.jsonl.gz` (its `tag` is
   update, group, member). Is it honest, give the same command with `--accept-flags N`, N the number in the message. Is
-  it a cheat, the spec has a hole: fix the check, add the cheat as a wrong plan, and take the task out of the rows.
-  That is a new run: what the policy learned before may hold the same trick in a milder form. `sudden jump` and `one
-  completion repeated` are only logged: read the rollouts after a jump.
+  it a cheat, the spec has a hole: fix the check, add the cheat as a wrong plan, and take the task out of the rows. That
+  is a new run: what the policy learned before may hold the same trick in a milder form. `sudden jump` and `one
+  completion repeated` are only logged: read the rollouts after a jump. So is a success that only left a side effect,
+  such as a cupboard left open: an honest policy does that too, and each costs it 0.25.
 * **"KL ... above --stop-kl"**: the policy left the supervised model far behind, usually towards nonsense. Start again
   with a lower `--lr` or a higher `--kl-coef`.
+* **"KL ... before any step"**: on the same weights, the update computes other probabilities than the replies were
+  drawn with. Rounding explains some thousandths (bfloat16 on the CPU, an 8-layer random model: 0.001); more is a defect
+  of the model's code or the card's kernels. Try other versions of transformers and PyTorch before you train.
 * **A non-finite gradient** stops the run with an error; the last checkpoint is from before it.
 * **Out of memory**: fewer `--workers` while playing; while learning nothing is batched, so take a smaller model or
   `--four-bit`.
@@ -220,10 +238,16 @@ Shown on 2027-01-01, on the CPU, with a random model of two layers (`training/te
 
 Not shown: that a real model learns to do household tasks here, or gets better at tasks it did not train on; that the
 default settings (learning rates, group size, KL limits) suit a real model, as they are customary values and were not
-tuned; and anything on a card: bfloat16, 4-bit weights, speed and memory there. Two limits are known. The
-demonstrations ask for actions their prompt does not list, but not for a value the prompt leaves out: in 4 % or more of
-the reference commands the model is taught to use one it was not shown. And with `--max-steps 40` the tasks whose
-reference takes longer cannot succeed (4 of the 48 held-out ones); raise it in training and evaluation alike.
+tuned; and anything on a card: bfloat16, 4-bit weights, speed and memory there. Two limits are known, measured on
+2027-01-01 over the references of all 243 specs in one house each (5,320 commands):
+
+* **Some demonstrated values are not in their prompt.** The demonstrations ask for actions their prompt does not list,
+  but not for values. Commands on a handle that is not shown (1.7 %) are left out. Still taught are the spot a plan
+  chooses (3.5 % of the commands), its waiting times and angles (2.6 %), and words (8.0 %), mostly the names of things
+  to keep clear of (`avoid`), which are the same in every house.
+* **Long tasks.** With RL's `--max-steps 40`, a limit on its cost, 9 of the 48 held-out tasks and 22 of the 195 others
+  could not succeed. RL leaves such tasks out. SFT and the evaluation go up to 100 steps: no held-out task is left out
+  there, and 3 others are.
 
 ## What this trains, and what it does not
 

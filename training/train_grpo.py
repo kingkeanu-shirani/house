@@ -159,7 +159,8 @@ def train(args, rows, pool):
             learning = time.monotonic()
             line = {"update": update, "tasks": [group["catalog_id"] for group in groups],
                     "episodes": len(played), "turns": sum(len(replies) for _, replies in played),
-                    "learned_from": len(turns), "flags": flags, "play_s": round(learning - began, 1)}
+                    "learned_from": len(turns), "done": sum(r["end_reason"] == "done" for r, _ in played),
+                    "flags": flags, "play_s": round(learning - began, 1)}
             rewards = [r["reward"] for r, _ in played if r["reward"] is not None and not r["vacuous"]]
             if rewards:
                 line.update(reward=sum(rewards) / len(rewards), success=sum(
