@@ -11,8 +11,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # run from a checkout without installing
 
+from house_sim.eval.common import load_authored  # noqa: E402
 from house_sim.eval.gym_env import HouseTaskEnv  # noqa: E402
 from house_sim.eval.llm import RESERVED_COMMAND_KEYS, FakeTransport, LLMAgent  # noqa: E402
+from house_sim.eval.run import _step_budget  # noqa: E402
 from house_sim.rl.pool import LOOPBACK  # noqa: E402
 from house_sim.rl.profile import SHOW, unlisted  # noqa: E402
 from house_sim.rl.tasks import refuse_as_training_data  # noqa: E402
@@ -43,21 +45,27 @@ def _reply(command):
     return json.dumps(reply, ensure_ascii=False, sort_keys=True)
 
 
-def sft_examples(path):
+def sft_examples(path, max_steps):
     """sft.jsonl of an export -> [(messages, reply)]: what the harness's agent asks when the reference's commands answer
-    it. Before an action whose parameters the prompt does not list comes the show request a model needs there too."""
-    out, catalogs, command = [], {}, {}
+    it. Before an action whose parameters the prompt does not list comes the show request a model needs there too.
+    max_steps: the cap on an episode's steps, which the prompts of the pool name too; a longer demonstration is left
+    out."""
+    out, sent, catalogs, command, specs = [], None, {}, {}, load_authored()[0]
 
     def answer(url, headers, body):
+        nonlocal sent
         messages = body["messages"]
         ask = {"action": SHOW, "target": unlisted(messages, command)}
-        text = _reply(command if ask["target"] is None or (out and out[-1][1] == _reply(ask)) else ask)
-        out.append((messages, text))
-        return {"choices": [{"message": {"content": text}}], "usage": {}}
+        sent = _reply(command if ask["target"] is None or sent == _reply(ask) else ask)
+        out.append((messages, sent))
+        return {"choices": [{"message": {"content": sent}}], "usage": {}}
     agent = LLMAgent("openai-compatible", model="reference", base_url=LOOPBACK, transport=FakeTransport(answer),
-                     use_cache=False, profile=PROFILE)
+                     use_cache=False, profile=PROFILE, max_steps=max_steps)
     for record in _records(path):
         meta, result = record["meta"], None
+        agent.max_steps = min(max_steps, _step_budget(specs[meta["catalog_id"]], meta["seed"], False))
+        if sum(turn["action"]["action"] != "done" for turn in record["turns"]) > agent.max_steps:
+            continue
         camera = meta.get("camera")         # the camera decides which actions there are
         if camera not in catalogs:
             catalogs[camera] = HouseTaskEnv(meta["catalog_id"], camera=camera).reset()[1]["action_catalog"]

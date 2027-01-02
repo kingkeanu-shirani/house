@@ -51,6 +51,6 @@ def qwen():
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     import house_training as ht
-    examples = ht.sft_examples(Path(__file__).resolve().parents[2] / "datasets" / "sample" / "sft.jsonl")
+    examples = ht.sft_examples(Path(__file__).resolve().parents[2] / "datasets" / "sample" / "sft.jsonl", 40)
     build(sys.argv[1], qwen(), [text for messages, reply in examples for text in [reply] + [
         message["content"] for message in messages]], vocabulary=2000)

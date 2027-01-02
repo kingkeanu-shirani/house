@@ -31,10 +31,12 @@ def main(argv=None):
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--lora-rank", type=int, default=16)
     parser.add_argument("--four-bit", action="store_true", help="4-bit base weights (CUDA and bitsandbytes)")
+    parser.add_argument("--max-steps", type=int, default=100, help="cap on each episode's step budget, which the prompt "
+                        "names; longer demonstrations are left out")
     parser.add_argument("--save-every", type=int, default=50, help="steps between two checkpoints")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args(argv)
-    examples = ht.sft_examples(Path(args.dataset) / "sft.jsonl")
+    examples = ht.sft_examples(Path(args.dataset) / "sft.jsonl", args.max_steps)
     torch.manual_seed(args.seed)
     policy = Policy(args.model, args.lora_rank, args.four_bit)
     optimizer = torch.optim.AdamW(policy.weights.values(), lr=args.lr, weight_decay=0.0)

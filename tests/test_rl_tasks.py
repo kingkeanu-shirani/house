@@ -411,7 +411,7 @@ class TrainingDataGuardTests(unittest.TestCase):
                              ({"seed": 0}, "dev:0"), ({"split": "dev"}, "split"), ({"seed": None}, "integer")):
             path.write_text(json.dumps(dict(record, meta=dict(record["meta"], **change))) + "\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, text):
-                ht.sft_examples(path)
+                ht.sft_examples(path, 40)
 
 
 class FingerprintTests(unittest.TestCase):

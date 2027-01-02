@@ -584,7 +584,7 @@ class TestTrainingHelpers(unittest.TestCase):
         with mock.patch.object(dataset, "verify_records_now", lambda records, **kw: (records, {})):
             dataset.export(out, formats=("sft",), catalog_ids=sample_ids()[:2], seeds_per_entry=1, obs="full",
                            verify_now=True, workers=1)
-        examples = ht.sft_examples(out / "sft.jsonl")
+        examples = ht.sft_examples(out / "sft.jsonl", 35)       # of two budgets, one below it and one above
         records = [json.loads(line) for line in (out / "sft.jsonl").read_text(encoding="utf-8").splitlines()]
         played = []
         with mock.patch.object(run, "episode_nonce", lambda *args, **kw: ""):       # an export's handles
@@ -593,10 +593,11 @@ class TestTrainingHelpers(unittest.TestCase):
                     messages, text = examples[len(played)]
                     played.append(body["messages"] == messages)
                     return {"choices": [{"message": {"content": text}}], "usage": {}}
-                env = HouseTaskEnv(record["meta"]["catalog_id"])
+                env = HouseTaskEnv(record["meta"]["catalog_id"], max_steps=35)
                 obs, info = env.reset(seed=0)
                 agent = llm.LLMAgent("openai-compatible", model="m", base_url=ht.LOOPBACK, profile=ht.PROFILE,
-                                     transport=llm.FakeTransport(answer), use_cache=False)
+                                     transport=llm.FakeTransport(answer), use_cache=False,
+                                     max_steps=info["step_budget"])
                 agent.reset(info["instruction"], obs["observation"], info["action_catalog"])
                 over = False
                 while not over:
@@ -610,7 +611,7 @@ class TestTrainingHelpers(unittest.TestCase):
         path = ROOT / "datasets" / "sample" / "sft.jsonl"
         turns = [turn for line in path.read_text(encoding="utf-8").splitlines() for turn in json.loads(line)["turns"]]
         commands, shows = [], 0
-        for messages, reply in ht.sft_examples(path):
+        for messages, reply in ht.sft_examples(path, 40):
             self.assertEqual([m["role"] for m in messages], ["system", "user"])
             command = llm.to_command(reply)[0]
             if command["action"] == "show":
